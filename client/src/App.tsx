@@ -1,6 +1,7 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MinigameKind, PlayerState, ServerEvent, Vec3, WeaponId } from '../../shared/src';
+import type { MinigameKind, PlayerState, ServerEvent, Vec3, WarboardMove, WeaponId } from '../../shared/src';
+import { cueForServerEvent, windfallAudio } from './audio';
 import { CombatController, ProjectileVisuals, WindfallNetworkClient, defaultServerUrl } from './combat';
 import { selectLocalPlayer, useGameStore } from './core/gameState';
 import {
@@ -13,7 +14,11 @@ import {
 } from './movement';
 import { PlayerAvatar, RemotePlayerAvatar } from './rendering';
 import { GameHud } from './ui/hud';
+import { AccessibilityNotice, ConnectionOverlay, ContextPrompt } from './ui/support';
 import { World, WORLD_METADATA, nearestEntrance, windZoneAt } from './world';
+import { GaleRunOverlay, GaleRunScene } from './modes/gale-run';
+import { StormCrownOverlay, StormCrownScene } from './modes/storm-crown';
+import { WarboardOverlay, WarboardScene, inferWarboardTeam } from './modes/warboard';
 
 const COLOR_OPTIONS = ['coral', 'ocean', 'violet', 'gold', 'ink', 'ivory'] as const;
 
@@ -39,12 +44,29 @@ export function App() {
       onWelcome: (id, nextSnapshot) => useGameStore.getState().receiveWelcome(id, nextSnapshot),
       onSnapshot: (nextSnapshot) => useGameStore.getState().receiveSnapshot(nextSnapshot),
       onPing: (roundTrip) => useGameStore.getState().setPing(roundTrip),
-      onError: (_code, message) => useGameStore.getState().setConnection('error', message),
-      onEvent: (event) => handleServerEvent(event, useGameStore.getState().localPlayerId, setHitMarker),
+      onError: (code, message) => {
+        if (code === 'socket-error' || code === 'invalid-server-message') useGameStore.getState().setConnection('error', message);
+        else useGameStore.setState({ networkError: message });
+      },
+      onEvent: (event) => {
+        const id = useGameStore.getState().localPlayerId;
+        const cue = cueForServerEvent(event, id);
+        if (cue) windfallAudio.play(cue);
+        handleServerEvent(event, id, setHitMarker);
+      },
     });
     network.current = client;
     return () => client.disconnect();
   }, []);
+
+  useEffect(() => {
+    windfallAudio.setMasterVolume(settings.masterVolume);
+    windfallAudio.setReducedMotion(settings.reducedMotion);
+  }, [settings.masterVolume, settings.reducedMotion]);
+
+  useEffect(() => {
+    windfallAudio.updateAmbience(player?.board.speed ?? 0, snapshot?.wind.strength ?? 0.7);
+  }, [player?.board.speed, snapshot?.wind.strength]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -65,15 +87,23 @@ export function App() {
     const state = useGameStore.getState();
     setTutorialStep(0);
     state.setConnection('connecting');
+    void windfallAudio.unlock().then((ready) => { if (ready) windfallAudio.startAmbience(); });
     network.current?.connect({ name: state.playerName, color: state.color, roomId: solo ? `${state.roomId}-solo` : state.roomId });
   }, []);
 
   const leave = useCallback(() => {
     network.current?.disconnect();
-    useGameStore.setState({ screen: 'title', snapshot: null, predictedPlayer: null, localPlayerId: null, connection: 'offline' });
+    windfallAudio.stopAmbience();
+    useGameStore.setState({ screen: 'title', snapshot: null, predictedPlayer: null, localPlayerId: null, connection: 'offline', networkError: null });
   }, []);
+  const sendWarboardMove = useCallback((move: WarboardMove) => network.current?.sendWarboardMove(move), []);
+  const sendWarboardDuelInput = useCallback((moveX: number, moveY: number, fire: boolean, aimYaw: number) => network.current?.sendWarboardDuelInput(moveX, moveY, fire, aimYaw), []);
+  const rematchWarboard = useCallback(() => network.current?.rematch(), []);
+  const exitWarboard = useCallback(() => network.current?.joinMode('open-world'), []);
 
   const objective = tutorialObjective(tutorialStep, snapshot?.match.mode ?? 'open-world');
+  const entrance = player ? nearestEntrance(player.transform.position) : null;
+  const playerNames = snapshot ? Object.fromEntries(Object.entries(snapshot.players).map(([id, rider]) => [id, rider.identity.name])) : {};
 
   return (
     <main className="shell">
@@ -87,7 +117,6 @@ export function App() {
             dpr={settings.graphics === 'high' ? [1, 1.65] : settings.graphics === 'medium' ? [1, 1.3] : 1}
             gl={{ antialias: settings.graphics !== 'low', powerPreference: 'high-performance' }}
             shadows={settings.graphics !== 'low'}
-            onPointerDown={() => document.body.requestPointerLock?.()}
           >
             <Suspense fallback={null}>
               {snapshot && localPlayerId && (
@@ -114,8 +143,42 @@ export function App() {
             roomId={roomId}
             wind={snapshot?.wind ?? { direction: { x: 0.72, y: 0, z: 0.69 }, strength: 0.72, zone: 'sanctuary-breeze', nextShiftAt: 0 }}
           />
-          {tutorialStep < 4 && screen === 'playing' && <TutorialCard step={tutorialStep} onSkip={() => setTutorialStep(4)} />}
-          {screen === 'pause' && <PauseMenu onLeave={leave} />}
+          {snapshot?.match.mode === 'gale-run' && localPlayerId && (
+            <GaleRunOverlay
+              localPlayerId={localPlayerId}
+              match={snapshot.match}
+              onExit={() => network.current?.joinMode('open-world')}
+              onRematch={() => network.current?.rematch()}
+              playerNames={playerNames}
+              serverTime={snapshot.serverTime}
+            />
+          )}
+          {snapshot?.match.mode === 'storm-crown' && (
+            <StormCrownOverlay
+              match={snapshot.match}
+              onExit={() => network.current?.joinMode('open-world')}
+              onRematch={() => network.current?.rematch()}
+              playerNames={playerNames}
+              serverTime={snapshot.serverTime}
+            />
+          )}
+          {snapshot?.match.mode === 'warboard' && snapshot.warboard && localPlayerId && (
+            <WarboardOverlay
+              localTeam={inferWarboardTeam(Object.values(snapshot.players), localPlayerId)}
+              onDuelInput={sendWarboardDuelInput}
+              onExit={exitWarboard}
+              onMove={sendWarboardMove}
+              onRematch={rematchWarboard}
+              reducedMotion={settings.reducedMotion}
+              serverTime={snapshot.serverTime}
+              state={snapshot.warboard}
+            />
+          )}
+          {tutorialStep < 4 && screen === 'playing' && snapshot?.match.mode === 'open-world' && <TutorialCard step={tutorialStep} onSkip={() => setTutorialStep(4)} />}
+          {entrance && snapshot?.match.mode === 'open-world' && <ContextPrompt input="E" label={`Enter ${entrance.name}`} detail={entrance.prompt} />}
+          <AccessibilityNotice audioSupported={windfallAudio.state !== 'unsupported'} cameraShake={settings.cameraShake} reducedMotion={settings.reducedMotion} />
+          <ConnectionOverlay error={networkError} onLeave={leave} onRetry={() => connect(false)} status={connection} />
+          {screen === 'pause' && <PauseMenu onLeave={leave} onMode={(mode) => { network.current?.joinMode(mode); useGameStore.getState().setScreen('playing'); }} />}
         </>
       )}
     </main>
@@ -128,6 +191,9 @@ function GameScene({ localPlayerId, network, paused, onTutorialProgress }: { loc
   const localServerPlayer = snapshot?.players[localPlayerId];
   const focus = useGameStore((state) => state.predictedPlayer?.transform.position ?? localServerPlayer?.transform.position);
   if (!snapshot || !localServerPlayer || !network) return null;
+  if (snapshot.match.mode === 'warboard' && snapshot.warboard) {
+    return <><WarboardCamera /><WarboardScene state={snapshot.warboard} /></>;
+  }
   return (
     <>
       <World
@@ -144,8 +210,19 @@ function GameScene({ localPlayerId, network, paused, onTutorialProgress }: { loc
         <RemotePlayerAvatar key={remote.identity.id} graphicsQuality={settings.graphics} player={remote} reducedMotion={settings.reducedMotion} />
       ))}
       <ProjectileVisuals projectiles={snapshot.projectiles} />
+      {snapshot.match.mode === 'gale-run' && <GaleRunScene localPlayerId={localPlayerId} match={snapshot.match} reducedMotion={settings.reducedMotion} />}
+      {snapshot.match.mode === 'storm-crown' && <StormCrownScene match={snapshot.match} reducedMotion={settings.reducedMotion} serverTime={snapshot.serverTime} />}
     </>
   );
+}
+
+function WarboardCamera() {
+  const camera = useThree((state) => state.camera);
+  useEffect(() => {
+    camera.position.set(8.8, 12.5, 11.5);
+    camera.lookAt(0, 0, 0);
+  }, [camera]);
+  return <><color attach="background" args={['#07151d']} /><ambientLight intensity={1.4} /><directionalLight castShadow intensity={3} position={[5, 12, 7]} color="#f1dfb7" /></>;
 }
 
 function LocalRider({ player, network, paused, onTutorialProgress }: { player: PlayerState; network: WindfallNetworkClient; paused: boolean; onTutorialProgress: () => void }) {
@@ -157,6 +234,7 @@ function LocalRider({ player, network, paused, onTutorialProgress }: { player: P
   const lastFireAt = useRef(0);
   const lastEntranceAt = useRef(0);
   const lastTutorialAt = useRef(0);
+  const interactedLastStep = useRef(false);
   const renderedStep = useRef(0);
   const combat = useMemo(() => new CombatController(network), [network]);
   serverPlayerRef.current = player;
@@ -210,6 +288,8 @@ function LocalRider({ player, network, paused, onTutorialProgress }: { player: P
         useGameStore.getState().setPredictedPlayer(predicted);
       }
       const entrance = nearestEntrance(result.state.transform.position);
+      if (result.input.interact && !interactedLastStep.current) network.interact(null);
+      interactedLastStep.current = result.input.interact;
       if (entrance && result.input.interact && performance.now() - lastEntranceAt.current > 800) {
         lastEntranceAt.current = performance.now();
         network.joinMode(entrance.mode);
@@ -318,8 +398,8 @@ function ControlsPanel() {
   return <div className="title-panel controls-grid">{[['WASD', 'steer / move'], ['Mouse', 'camera / aim'], ['Space', 'jump'], ['Q', 'grab / grind'], ['Shift', 'flow boost'], ['E', 'mount / enter'], ['Click', 'fire / carve'], ['R · 1–3', 'reload / weapon'], ['Esc', 'pause'], ['F3', 'telemetry']].map(([key, action]) => <div key={key}><kbd>{key}</kbd><span>{action}</span></div>)}</div>;
 }
 
-function PauseMenu({ onLeave }: { onLeave: () => void }) {
-  return <div className="pause-overlay"><section><p className="eyebrow">The wind waits</p><h2>Paused</h2><SettingsPanel /><div className="pause-actions"><button className="primary-action" onClick={() => useGameStore.getState().setScreen('playing')}>Return</button><button onClick={onLeave}>Leave room</button></div></section></div>;
+function PauseMenu({ onLeave, onMode }: { onLeave: () => void; onMode: (mode: Exclude<MinigameKind, 'open-world'>) => void }) {
+  return <div className="pause-overlay"><section><p className="eyebrow">The wind waits</p><h2>Paused</h2><SettingsPanel /><p className="pause-label">Activity journal · fast travel for this vertical slice</p><div className="activity-actions"><button onClick={() => onMode('gale-run')}>Gale Run</button><button onClick={() => onMode('storm-crown')}>Storm Crown</button><button onClick={() => onMode('warboard')}>Warboard</button></div><div className="pause-actions"><button className="primary-action" onClick={() => useGameStore.getState().setScreen('playing')}>Return</button><button onClick={onLeave}>Leave room</button></div></section></div>;
 }
 
 function TutorialCard({ step, onSkip }: { step: number; onSkip: () => void }) {

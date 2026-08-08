@@ -9,6 +9,7 @@ import {
 } from '../../../shared/src/index';
 import { SERVER_TUNING } from './constants';
 import { AuthoritativeRoom } from './room';
+import { createBotDirector, type BotDirector } from '../bots/index';
 
 export interface ClientTransport {
   send(message: ServerMessage): void;
@@ -36,6 +37,7 @@ export interface AuthoritativeGameServerOptions {
 
 export class AuthoritativeGameServer {
   private readonly rooms = new Map<string, AuthoritativeRoom>();
+  private readonly botDirectors = new Map<string, BotDirector>();
   private readonly sessions = new Map<string, SessionState>();
   private readonly lastSnapshotAt = new Map<string, number>();
   private readonly now: () => number;
@@ -65,7 +67,7 @@ export class AuthoritativeGameServer {
   tick(now = this.now()): void {
     const snapshotPeriod = 1_000 / SERVER_TUNING.snapshotHz;
     for (const [roomId, room] of this.rooms) {
-      const events = room.step(now);
+      const events = [...(this.botDirectors.get(roomId)?.update(now) ?? []), ...room.step(now)];
       this.broadcastEvents(roomId, events);
       const lastSnapshot = this.lastSnapshotAt.get(roomId) ?? Number.NEGATIVE_INFINITY;
       if (now - lastSnapshot >= snapshotPeriod) {
@@ -93,6 +95,7 @@ export class AuthoritativeGameServer {
     const player = room?.getSnapshot(this.now()).players[playerId];
     if (!room || !player?.identity.isBot) return false;
     room.disconnectPlayer(playerId);
+    this.botDirectors.get(roomId)?.forget(playerId);
     this.broadcast(roomId, { type: 'room-state', room: this.lifecycle(room) });
     return true;
   }
@@ -149,6 +152,7 @@ export class AuthoritativeGameServer {
     }
     session.playerId = playerId;
     session.roomId = room.id;
+    this.botDirectors.get(room.id)?.reconcilePopulation(this.now());
     session.transport.send({
       type: 'welcome',
       playerId,
@@ -166,11 +170,14 @@ export class AuthoritativeGameServer {
     const room = this.rooms.get(session.roomId);
     if (!room) return;
     room.disconnectPlayer(session.playerId);
+    this.botDirectors.get(session.roomId)?.forget(session.playerId);
     const hasConnectedRider = [...this.sessions.values()].some((candidate) => candidate.roomId === session.roomId);
     if (!hasConnectedRider) {
       this.rooms.delete(session.roomId);
+      this.botDirectors.delete(session.roomId);
       this.lastSnapshotAt.delete(session.roomId);
     } else {
+      this.botDirectors.get(session.roomId)?.reconcilePopulation(this.now());
       this.broadcast(session.roomId, { type: 'room-state', room: this.lifecycle(room) });
     }
   }
@@ -180,6 +187,7 @@ export class AuthoritativeGameServer {
     if (!room) {
       room = new AuthoritativeRoom({ roomId, now: this.now(), idFactory: this.idFactory });
       this.rooms.set(roomId, room);
+      this.botDirectors.set(roomId, createBotDirector(room, { idFactory: this.idFactory }));
     }
     return room;
   }

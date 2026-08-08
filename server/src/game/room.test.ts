@@ -187,7 +187,7 @@ describe('network boundary', () => {
     expect(synchronized.snapshot.players[firstWelcome.playerId].transform.position.z).toBeGreaterThan(-6);
 
     first.close();
-    expect(secondMessages.at(-1)).toMatchObject({ type: 'room-state', room: { playerCount: 1 } });
+    expect(secondMessages.at(-1)).toMatchObject({ type: 'room-state', room: { playerCount: 2 } });
     now += 50;
     server.tick(now);
     const afterClose = secondMessages.at(-1);
@@ -195,6 +195,8 @@ describe('network boundary', () => {
     if (!afterClose || afterClose.type !== 'snapshot') throw new Error('expected post-close snapshot');
     expect(afterClose.snapshot.players[firstWelcome.playerId]).toBeUndefined();
     expect(afterClose.snapshot.players[secondWelcome.playerId]).toBeDefined();
+    expect(Object.values(afterClose.snapshot.players)).toHaveLength(2);
+    expect(Object.values(afterClose.snapshot.players).some((player) => player.identity.isBot)).toBe(true);
   });
 
   it('caps each room at eight server-owned players', () => {

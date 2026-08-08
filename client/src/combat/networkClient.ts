@@ -63,8 +63,9 @@ export class WindfallNetworkClient {
     });
     socket.addEventListener('close', (event) => {
       this.clearPingTimer();
-      if (this.socket === socket) this.socket = null;
-      this.handlers.onStatus?.('disconnected', event.reason || `Connection closed (${event.code}).`);
+      const wasCurrent = this.socket === socket;
+      if (wasCurrent) this.socket = null;
+      if (wasCurrent) this.handlers.onStatus?.('disconnected', event.reason || `Connection closed (${event.code}).`);
     });
   }
 

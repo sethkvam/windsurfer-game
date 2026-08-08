@@ -15,6 +15,8 @@ import {
 import { canDamage, damageForWeapon, isInSanctuary, validateFireRequest, type FireAuthorityState } from './combat';
 import { SERVER_TUNING, WEAPON_TUNING } from './constants';
 import { createPickups, createPlayer } from './factories';
+import { OpenWorldActivitiesController } from '../modes/activities/index';
+import { WarboardController, type WarboardUpdate } from '../modes/warboard/index';
 import {
   add,
   clamp,
@@ -81,6 +83,9 @@ export class AuthoritativeRoom {
     scores: {},
     winnerId: null,
   };
+  private readonly activities = new OpenWorldActivitiesController();
+  private warboard: WarboardController | null = null;
+  private warboardStartedAt: number | null = null;
 
   constructor(options: AuthoritativeRoomOptions) {
     this.id = options.roomId;
@@ -114,6 +119,10 @@ export class AuthoritativeRoom {
     this.inputs.delete(options.id);
     this.fireAuthority.set(options.id, { lastFireAt: Number.NEGATIVE_INFINITY, lastFireSequence: -1 });
     this.match.scores[options.id] = 0;
+    if (this.warboard && !options.isBot) {
+      const storm = this.warboard.getParticipants().find((participant) => participant.team === 'storm');
+      if (storm?.isBot) this.warboard.seat('storm', options.id, false);
+    }
     return player;
   }
 
@@ -127,6 +136,8 @@ export class AuthoritativeRoom {
     this.fireAuthority.delete(playerId);
     this.projectiles = this.projectiles.filter((projectile) => projectile.ownerId !== playerId);
     delete this.match.scores[playerId];
+    this.activities.removePlayer(playerId);
+    this.warboard?.replaceDisconnectedPlayer(playerId);
   }
 
   /** Server-side hook for arena transitions, bot setup, and deterministic tests. */
@@ -173,6 +184,17 @@ export class AuthoritativeRoom {
       case 'interact':
         return this.interact(player, message.targetId, now);
       case 'join-mode':
+        if (this.activities.supports(message.mode)) {
+          this.warboard = null;
+          this.warboardStartedAt = null;
+          const update = this.activities.start(message.mode, this.players.values(), now);
+          this.match = update.match;
+          return { events: update.events };
+        }
+        this.activities.leave();
+        if (message.mode === 'warboard') return this.startWarboard(playerId, now);
+        this.warboard = null;
+        this.warboardStartedAt = null;
         this.match = {
           mode: message.mode,
           phase: message.mode === 'open-world' ? 'idle' : 'lobby',
@@ -183,6 +205,16 @@ export class AuthoritativeRoom {
         };
         return { events: [{ type: 'mode', match: structuredClone(this.match) }] };
       case 'rematch':
+        if (this.warboard && this.match.mode === 'warboard') {
+          return this.applyWarboardUpdate(this.warboard.rematch(playerId, now), now);
+        }
+        if (this.activities.supports(this.match.mode)) {
+          const update = this.activities.rematch(this.players.values(), now);
+          if (update) {
+            this.match = update.match;
+            return { events: update.events };
+          }
+        }
         if (this.match.phase !== 'results') return { events: [], error: { code: 'rematch-unavailable', message: 'There is no finished match to replay.' } };
         this.match.phase = 'countdown';
         this.match.startedAt = now + 3_000;
@@ -191,8 +223,13 @@ export class AuthoritativeRoom {
         this.match.scores = Object.fromEntries([...this.players.keys()].map((id) => [id, 0]));
         return { events: [{ type: 'mode', match: structuredClone(this.match) }] };
       case 'warboard-move':
+        return this.warboard
+          ? this.applyWarboardUpdate(this.warboard.handleMove(playerId, message.move, now), now)
+          : { events: [], error: { code: 'mode-not-ready', message: 'Warboard messages require an active Warboard match.' } };
       case 'warboard-duel-input':
-        return { events: [], error: { code: 'mode-not-ready', message: 'Warboard messages require an active Warboard match.' } };
+        return this.warboard
+          ? this.applyWarboardUpdate(this.warboard.handleDuelInput(playerId, message, now), now)
+          : { events: [], error: { code: 'mode-not-ready', message: 'Warboard messages require an active Warboard match.' } };
       case 'hello':
         return { events: [], error: { code: 'already-joined', message: 'This player is already in a room.' } };
       case 'ping':
@@ -221,6 +258,24 @@ export class AuthoritativeRoom {
       } else {
         this.simulateIdle(player, elapsedSeconds);
       }
+      const nearbyPickup = this.pickups.find((pickup) => pickup.active && distanceSquared(player.transform.position, pickup.position) <= SERVER_TUNING.pickupRadius ** 2);
+      if (nearbyPickup) events.push(...this.interact(player, nearbyPickup.id, now).events);
+    }
+
+    const activityUpdate = this.activities.step(this.players.values(), now);
+    if (activityUpdate) {
+      this.match = activityUpdate.match;
+      events.push(...activityUpdate.events);
+      for (const knockback of activityUpdate.knockbacks) {
+        const player = this.players.get(knockback.playerId);
+        if (player) player.transform.velocity = add(player.transform.velocity, knockback.impulse);
+      }
+    }
+
+    if (this.warboard) {
+      const update = this.warboard.tick(now);
+      this.syncWarboardMatch(now);
+      events.push(...update.events);
     }
 
     events.push(...this.stepProjectiles(now, elapsedSeconds));
@@ -243,8 +298,49 @@ export class AuthoritativeRoom {
       pickups: this.pickups,
       wind: this.wind,
       match: this.match,
-      warboard: null,
+      warboard: this.warboard?.getState() ?? null,
     });
+  }
+
+  private startWarboard(playerId: string, now: number): RoomActionResult {
+    this.activities.leave();
+    const humans = [...this.players.values()].filter((candidate) => !candidate.identity.isBot);
+    if (!this.warboard) {
+      const sun = humans[0];
+      const opponent = humans[1];
+      this.warboard = new WarboardController({
+        sun: { playerId: sun?.identity.id ?? playerId, isBot: false },
+        storm: opponent ? { playerId: opponent.identity.id, isBot: false } : undefined,
+        now,
+      });
+      this.warboardStartedAt = now;
+    } else if (this.warboard.teamForPlayer(playerId) === null) {
+      const storm = this.warboard.getParticipants().find((participant) => participant.team === 'storm');
+      if (storm?.isBot) this.warboard.seat('storm', playerId, false);
+    }
+    this.syncWarboardMatch(now);
+    return { events: [{ type: 'mode', match: structuredClone(this.match) }] };
+  }
+
+  private applyWarboardUpdate(update: WarboardUpdate, now: number): RoomActionResult {
+    if (update.error) return { events: update.events, error: update.error };
+    this.syncWarboardMatch(now);
+    return { events: update.events };
+  }
+
+  private syncWarboardMatch(now: number): void {
+    if (!this.warboard) return;
+    const state = this.warboard.getState();
+    const participants = this.warboard.getParticipants();
+    const scoreFor = (team: 'sun' | 'storm') => state.pieces.filter((piece) => piece.alive && piece.team === team).length * 100;
+    this.match = {
+      mode: 'warboard',
+      phase: state.winner ? 'results' : 'active',
+      startedAt: this.warboardStartedAt ?? now,
+      endsAt: state.winner ? now : null,
+      scores: Object.fromEntries(participants.map((participant) => [participant.playerId, scoreFor(participant.team)])),
+      winnerId: this.warboard.winnerPlayerId(),
+    };
   }
 
   private fire(player: PlayerState, request: Extract<ClientMessage, { type: 'fire' }>['request'], now: number): RoomActionResult {
