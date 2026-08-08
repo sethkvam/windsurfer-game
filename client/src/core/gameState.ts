@@ -21,6 +21,7 @@ interface GameStore {
   networkError: string | null;
   localPlayerId: string | null;
   snapshot: ServerSnapshot | null;
+  predictedPlayer: PlayerState | null;
   ping: number;
   selectedMode: MinigameKind;
   debugVisible: boolean;
@@ -30,6 +31,7 @@ interface GameStore {
   setConnection(status: ConnectionStatus, error?: string): void;
   receiveWelcome(playerId: string, snapshot: ServerSnapshot): void;
   receiveSnapshot(snapshot: ServerSnapshot): void;
+  setPredictedPlayer(player: PlayerState | null): void;
   setPing(ping: number): void;
   setMode(mode: MinigameKind): void;
   toggleDebug(): void;
@@ -45,6 +47,7 @@ export const useGameStore = create<GameStore>((set) => ({
   networkError: null,
   localPlayerId: null,
   snapshot: null,
+  predictedPlayer: null,
   ping: 0,
   selectedMode: 'open-world',
   debugVisible: false,
@@ -52,8 +55,9 @@ export const useGameStore = create<GameStore>((set) => ({
   setScreen: (screen) => set({ screen }),
   configurePlayer: (playerName, color, roomId) => set({ playerName, color, roomId }),
   setConnection: (connection, error) => set({ connection, networkError: error ?? null }),
-  receiveWelcome: (localPlayerId, snapshot) => set({ localPlayerId, snapshot, connection: 'connected', screen: 'playing' }),
+  receiveWelcome: (localPlayerId, snapshot) => set({ localPlayerId, snapshot, predictedPlayer: snapshot.players[localPlayerId] ?? null, connection: 'connected', screen: 'playing' }),
   receiveSnapshot: (snapshot) => set({ snapshot }),
+  setPredictedPlayer: (predictedPlayer) => set({ predictedPlayer }),
   setPing: (ping) => set({ ping }),
   setMode: (selectedMode) => set({ selectedMode }),
   toggleDebug: () => set((state) => ({ debugVisible: !state.debugVisible })),
@@ -61,4 +65,4 @@ export const useGameStore = create<GameStore>((set) => ({
 }));
 
 export const selectLocalPlayer = (state: GameStore): PlayerState | null =>
-  state.localPlayerId && state.snapshot ? state.snapshot.players[state.localPlayerId] ?? null : null;
+  state.predictedPlayer ?? (state.localPlayerId && state.snapshot ? state.snapshot.players[state.localPlayerId] ?? null : null);
