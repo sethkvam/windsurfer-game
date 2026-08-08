@@ -44,12 +44,11 @@
 .wf-context-prompt strong { font: 500 17px/1.1 Georgia, serif; }
 .wf-context-prompt small { color: #b9c8c3; font-size: 10px; }
 .wf-context-prompt--urgent { border-bottom-color: #ef756e; }
-.wf-accessibility-notice { position: fixed; z-index: 44; right: 20px; bottom: 17px; max-width: calc(100vw - 40px); padding: 5px 8px; color: #b9c8c3; background: rgb(7 17 25 / 68%); border: 1px solid rgb(242 233 210 / 12%); font: 10px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; pointer-events: none; }
+.wf-accessibility-notice { position: fixed; z-index: 44; left: 50%; top: 18px; max-width: min(360px, calc(100vw - 40px)); padding: 5px 8px; color: #c8d5d1; background: rgb(7 17 25 / 78%); border: 1px solid rgb(242 233 210 / 18%); font: 10px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; text-align: center; transform: translateX(-50%); pointer-events: none; }
 .wf-wind-spinner { position: relative; display: inline-block; width: 66px; height: 45px; margin-bottom: 20px; }
 .wf-wind-spinner i { position: absolute; left: 0; width: 66px; height: 2px; background: linear-gradient(90deg, transparent, #4fc4ca 25%, #f2e9d2); border-radius: 50%; animation: wf-support-wind 1.5s ease-in-out infinite; transform-origin: right center; }
 .wf-wind-spinner i:nth-child(1) { top: 7px; } .wf-wind-spinner i:nth-child(2) { top: 21px; animation-delay: -.45s; } .wf-wind-spinner i:nth-child(3) { top: 35px; animation-delay: -.9s; }
 .wf-wind-spinner.is-still i { animation: none; opacity: .45; }
 @keyframes wf-support-wind { 0%, 100% { transform: scaleX(.45); opacity: .25; } 50% { transform: scaleX(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wf-wind-spinner i { animation: none; } }
-@media (max-width: 640px) { .wf-support { padding: 14px; } .wf-support__panel { padding: 24px 18px; } .wf-support--compact { right: 12px; bottom: 12px; } .wf-context-prompt { bottom: 158px; } }
-
+@media (max-width: 640px) { .wf-support { padding: 14px; } .wf-support__panel { padding: 24px 18px; } .wf-support--compact { right: 12px; bottom: 12px; } .wf-context-prompt { bottom: 158px; } .wf-accessibility-notice { top: 96px; } }

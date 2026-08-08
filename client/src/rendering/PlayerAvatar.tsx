@@ -1,10 +1,18 @@
 import { Billboard, Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Group, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Quaternion, Vector3 } from 'three';
 import type { PlayerState } from '../../../shared/src';
 import { InkEdges, ToonMaterial } from './ToonMaterials';
 import { COSMETIC_HEX, PALETTE, type GraphicsQuality } from './palette';
+
+const SAIL_GEOMETRY = new BufferGeometry();
+SAIL_GEOMETRY.setAttribute('position', new BufferAttribute(new Float32Array([
+  0, -1.35, 0,
+  0, 1.25, 0,
+  1.34, -1.12, 0,
+]), 3));
+SAIL_GEOMETRY.computeVertexNormals();
 
 export interface PlayerAvatarProps {
   player: PlayerState;
@@ -73,12 +81,7 @@ export function PlayerAvatar({
             <ToonMaterial color={PALETTE.ink} />
           </mesh>
           <mesh castShadow={graphicsQuality !== 'low'} position={[0.03, 1.45, 0.52]} rotation={[0, 0.02, -0.06 - player.board.sailAngle * 0.35]}>
-            <bufferGeometry>
-              <bufferAttribute
-                attach="attributes-position"
-                args={[new Float32Array([0, -1.35, 0, 0, 1.25, 0, 1.34, -1.12, 0]), 3]}
-              />
-            </bufferGeometry>
+            <primitive attach="geometry" object={SAIL_GEOMETRY} />
             <ToonMaterial color={color} emissive={color} emissiveIntensity={0.08} />
           </mesh>
           <Rider color={color} mounted />
@@ -162,4 +165,3 @@ function Rider({ color, mounted }: { color: string; mounted: boolean }) {
 export function RemotePlayerAvatar(props: Omit<PlayerAvatarProps, 'local' | 'smooth'>) {
   return <PlayerAvatar {...props} local={false} smooth />;
 }
-

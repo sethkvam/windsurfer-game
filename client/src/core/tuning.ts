@@ -12,5 +12,5 @@ export const TUNING = {
   },
   player: { footSpeed: 8, maxHealth: 100, respawnSeconds: 3 },
   combo: { timeoutSeconds: 3.5, boostCost: 35, maxFlow: 100 },
-  camera: { baseFov: 55, speedFov: 76, nearDistance: 6, farDistance: 11 },
+  camera: { baseFov: 55, speedFov: 76, nearDistance: 8.5, farDistance: 14.5 },
 } as const;

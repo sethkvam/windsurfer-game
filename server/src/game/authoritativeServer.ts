@@ -39,7 +39,7 @@ export class AuthoritativeGameServer {
   private readonly rooms = new Map<string, AuthoritativeRoom>();
   private readonly botDirectors = new Map<string, BotDirector>();
   private readonly sessions = new Map<string, SessionState>();
-  private readonly lastSnapshotAt = new Map<string, number>();
+  private readonly nextSnapshotAt = new Map<string, number>();
   private readonly now: () => number;
   private readonly idFactory: () => string;
 
@@ -69,10 +69,11 @@ export class AuthoritativeGameServer {
     for (const [roomId, room] of this.rooms) {
       const events = [...(this.botDirectors.get(roomId)?.update(now) ?? []), ...room.step(now)];
       this.broadcastEvents(roomId, events);
-      const lastSnapshot = this.lastSnapshotAt.get(roomId) ?? Number.NEGATIVE_INFINITY;
-      if (now - lastSnapshot >= snapshotPeriod) {
+      const deadline = this.nextSnapshotAt.get(roomId) ?? now;
+      if (now >= deadline) {
         this.broadcast(roomId, { type: 'snapshot', snapshot: room.getSnapshot(now) });
-        this.lastSnapshotAt.set(roomId, now);
+        const elapsedPeriods = Math.floor(Math.max(0, now - deadline) / snapshotPeriod) + 1;
+        this.nextSnapshotAt.set(roomId, deadline + elapsedPeriods * snapshotPeriod);
       }
     }
   }
@@ -175,7 +176,7 @@ export class AuthoritativeGameServer {
     if (!hasConnectedRider) {
       this.rooms.delete(session.roomId);
       this.botDirectors.delete(session.roomId);
-      this.lastSnapshotAt.delete(session.roomId);
+      this.nextSnapshotAt.delete(session.roomId);
     } else {
       this.botDirectors.get(session.roomId)?.reconcilePopulation(this.now());
       this.broadcast(session.roomId, { type: 'room-state', room: this.lifecycle(room) });

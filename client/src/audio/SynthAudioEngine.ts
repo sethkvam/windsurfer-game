@@ -237,6 +237,10 @@ export class SynthAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
     gain.connect(this.master);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+    };
     oscillator.start(now);
     oscillator.stop(now + duration + 0.02);
   }
@@ -257,6 +261,11 @@ export class SynthAudioEngine {
     source.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
     source.start(now);
     source.stop(now + duration + 0.02);
   }
@@ -305,4 +314,3 @@ function browserAudioContextFactory(): (() => AudioContext) | null {
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
-

@@ -59,6 +59,8 @@ export class KeyboardMouseInput implements MovementInputSource {
     this.target = null;
     this.pointerElement = null;
     this.keys.clear();
+    this.rightMouse = false;
+    this.options.onFireChange?.(false);
   }
 
   requestPointerLock(): void {

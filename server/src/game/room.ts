@@ -55,6 +55,13 @@ interface BufferedInput {
   receivedAt: number;
 }
 
+interface ServerAirTrick {
+  spinRadians: number;
+  flipRadians: number;
+  grabSeconds: number;
+  airborneSeconds: number;
+}
+
 export interface AuthoritativeRoomOptions {
   roomId: string;
   now?: number;
@@ -69,6 +76,7 @@ export class AuthoritativeRoom {
   private readonly players = new Map<string, PlayerState>();
   private readonly inputs = new Map<string, BufferedInput>();
   private readonly fireAuthority = new Map<string, FireAuthorityState>();
+  private readonly airTricks = new Map<string, ServerAirTrick>();
   private readonly idFactory: () => string;
   private projectiles: ProjectileState[] = [];
   private readonly pickups;
@@ -134,6 +142,7 @@ export class AuthoritativeRoom {
     this.players.delete(playerId);
     this.inputs.delete(playerId);
     this.fireAuthority.delete(playerId);
+    this.airTricks.delete(playerId);
     this.projectiles = this.projectiles.filter((projectile) => projectile.ownerId !== playerId);
     delete this.match.scores[playerId];
     this.activities.removePlayer(playerId);
@@ -247,16 +256,21 @@ export class AuthoritativeRoom {
 
     for (const player of this.players.values()) {
       this.finishReload(player, now);
+      if (player.combo.active && now - player.combo.lastTrickAt > 3_500) {
+        player.combo.active = false;
+        player.combo.score = 0;
+        player.combo.multiplier = 1;
+      }
       if (player.health.eliminated) {
         if (player.health.respawnAt !== null && now >= player.health.respawnAt) this.respawn(player);
         continue;
       }
       const buffered = this.inputs.get(player.identity.id);
       if (buffered && now - buffered.receivedAt <= 250) {
-        this.simulatePlayer(player, buffered.input, elapsedSeconds);
+        this.simulatePlayer(player, buffered.input, elapsedSeconds, events);
         if (buffered.input.jump) buffered.input = { ...buffered.input, jump: false };
       } else {
-        this.simulateIdle(player, elapsedSeconds);
+        this.simulateIdle(player, elapsedSeconds, events);
       }
       const nearbyPickup = this.pickups.find((pickup) => pickup.active && distanceSquared(player.transform.position, pickup.position) <= SERVER_TUNING.pickupRadius ** 2);
       if (nearbyPickup) events.push(...this.interact(player, nearbyPickup.id, now).events);
@@ -487,7 +501,7 @@ export class AuthoritativeRoom {
     return { events: [{ type: 'pickup', playerId: player.identity.id, pickupId: pickup.id }] };
   }
 
-  private simulatePlayer(player: PlayerState, input: InputSnapshot, dt: number): void {
+  private simulatePlayer(player: PlayerState, input: InputSnapshot, dt: number, events: ServerEvent[]): void {
     if (dt <= 0) return;
     const mounted = player.movementMode === 'mounted';
     const tuning = mounted ? SERVER_TUNING.mounted : SERVER_TUNING.onFoot;
@@ -530,17 +544,31 @@ export class AuthoritativeRoom {
     if (input.jump && player.board.grounded) {
       player.transform.velocity.y = tuning.jumpSpeed;
       player.board.grounded = false;
+      this.airTricks.set(player.identity.id, { spinRadians: 0, flipRadians: 0, grabSeconds: 0, airborneSeconds: 0 });
     }
-    if (!player.board.grounded) player.transform.velocity.y -= tuning.gravity * dt;
+    if (!player.board.grounded) {
+      player.transform.velocity.y -= tuning.gravity * dt;
+      const trick = this.airTricks.get(player.identity.id);
+      if (trick) {
+        trick.airborneSeconds += dt;
+        if (mounted) {
+          trick.spinRadians += Math.abs(input.moveX) * Math.PI * 1.85 * dt;
+          trick.flipRadians += Math.abs(input.moveY) * Math.PI * 1.65 * dt;
+          if (input.grab) trick.grabSeconds += dt;
+        }
+      }
+    }
     player.transform.position = add(player.transform.position, scale(player.transform.velocity, dt));
     if (player.transform.position.y <= 1) {
+      const landed = !player.board.grounded;
       player.transform.position.y = 1;
       player.transform.velocity.y = 0;
       player.board.grounded = true;
+      if (landed) this.finishAirTrick(player, events);
     }
   }
 
-  private simulateIdle(player: PlayerState, dt: number): void {
+  private simulateIdle(player: PlayerState, dt: number, events: ServerEvent[]): void {
     player.board.speed = Math.max(0, player.board.speed - 12 * dt);
     player.transform.velocity.x *= Math.max(0, 1 - 8 * dt);
     player.transform.velocity.z *= Math.max(0, 1 - 8 * dt);
@@ -551,8 +579,33 @@ export class AuthoritativeRoom {
         player.transform.position.y = 1;
         player.transform.velocity.y = 0;
         player.board.grounded = true;
+        this.finishAirTrick(player, events);
       }
     }
+  }
+
+  private finishAirTrick(player: PlayerState, events: ServerEvent[]): void {
+    const trick = this.airTricks.get(player.identity.id);
+    this.airTricks.delete(player.identity.id);
+    if (!trick || trick.airborneSeconds < 0.35 || player.movementMode !== 'mounted') return;
+    const spins = Math.floor((trick.spinRadians + Math.PI * 0.4) / (Math.PI * 2));
+    const flips = Math.floor((trick.flipRadians + Math.PI * 0.4) / (Math.PI * 2));
+    const kind = spins > 0 ? 'spin' : flips > 0 ? 'flip' : trick.grabSeconds >= 0.2 ? 'grab' : 'clean-landing';
+    const base = spins > 0 ? spins * 150 : flips > 0 ? flips * 220 : kind === 'grab' ? 125 : 70;
+    const label = spins > 0 ? `${spins * 360} spin` : flips > 0 ? `${flips * 360} flip` : kind === 'grab' ? 'Sail grab' : 'Clean landing';
+    const multiplier = player.combo.active ? Math.min(4, player.combo.multiplier + 0.35) : 1;
+    const earned = Math.round(base * multiplier);
+    player.combo.active = true;
+    player.combo.multiplier = multiplier;
+    player.combo.score += earned;
+    player.combo.flow = Math.min(100, player.combo.flow + base * 0.06);
+    player.combo.lastTrickAt = this.lastTickAt;
+    player.score += earned;
+    if (this.match.mode === 'open-world') this.match.scores[player.identity.id] = player.score;
+    events.push({
+      type: 'trick',
+      event: { playerId: player.identity.id, kind, value: earned, combo: player.combo.score, label, serverTime: this.lastTickAt },
+    });
   }
 
   private stepProjectiles(now: number, dt: number): ServerEvent[] {
@@ -601,6 +654,7 @@ export class AuthoritativeRoom {
     for (const weapon of Object.values(replacement.inventory.weapons)) weapon.reloadEndsAt = null;
     Object.assign(player, replacement);
     this.inputs.delete(player.identity.id);
+    this.airTricks.delete(player.identity.id);
   }
 
   private shiftWind(now: number): void {

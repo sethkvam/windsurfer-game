@@ -44,7 +44,7 @@ button { color: inherit; }
 .color-picks button { width: 28px; height: 28px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--swatch); }
 .color-picks button.is-active { outline: 2px solid #f4eedc; outline-offset: 3px; }
 .color-picks [data-color='coral'] { --swatch: #db6f66; }.color-picks [data-color='ocean'] { --swatch: #55aab8; }.color-picks [data-color='violet'] { --swatch: #8f71b5; }.color-picks [data-color='gold'] { --swatch: #d7ac55; }.color-picks [data-color='ink'] { --swatch: #181923; }.color-picks [data-color='ivory'] { --swatch: #ede3c7; }
-.play-actions, .pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .8rem; }
+.play-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: .8rem; }.pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .8rem; }
 button.primary-action { border-color: #e4bb67; background: #e4bb67; color: #10212a; font-weight: 800; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 .title-panel small { display: block; margin-top: .7rem; color: #8ea4a5; }

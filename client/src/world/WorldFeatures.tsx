@@ -1,8 +1,9 @@
-import { Billboard, Html, Line } from '@react-three/drei';
+import { Billboard, Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { Group, Quaternion, Vector3 } from 'three';
 import type { MinigameKind, PickupState } from '../../../shared/src';
+import { BrushLine } from '../rendering/BrushLine';
 import { InkEdges, ToonMaterial } from '../rendering/ToonMaterials';
 import { PALETTE, type GraphicsQuality } from '../rendering/palette';
 import {
@@ -51,16 +52,11 @@ export function WorldFeatures({
       ))}
       {showRouteGuides && TRICK_ROUTES.map((route) => (
         <group key={route.id} name={route.id}>
-          <Line
+          <BrushLine
             color={route.color}
-            dashed
-            dashScale={0.3}
-            dashSize={1.2}
-            gapSize={2.4}
             opacity={0.28}
-            points={route.points.map((point) => [point[0], point[1] + 0.15, point[2]])}
-            transparent
-            lineWidth={graphicsQuality === 'high' ? 2 : 1}
+            points={route.points}
+            yOffset={0.15}
           />
           {route.points.slice(1, -1).map((point, index) => (
             <mesh key={`${point[0]}-${point[2]}`} position={[point[0], point[1] + 0.2, point[2]]} rotation={[-Math.PI / 2, 0, index * 0.5]}>

@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Physics } from '@react-three/rapier';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MinigameKind, PlayerState, ServerEvent, Vec3, WarboardMove, WeaponId } from '../../shared/src';
+import type { MinigameKind, PlayerState, ServerEvent, Vec3, WarboardMove, WeaponId, WindState } from '../../shared/src';
 import { cueForServerEvent, windfallAudio } from './audio';
 import { CombatController, ProjectileVisuals, WindfallNetworkClient, defaultServerUrl } from './combat';
 import { selectLocalPlayer, useGameStore } from './core/gameState';
@@ -15,7 +16,7 @@ import {
 import { PlayerAvatar, RemotePlayerAvatar } from './rendering';
 import { GameHud } from './ui/hud';
 import { AccessibilityNotice, ConnectionOverlay, ContextPrompt } from './ui/support';
-import { World, WORLD_METADATA, nearestEntrance, windZoneAt } from './world';
+import { World, WorldPhysics, WORLD_METADATA, nearestEntrance, windZoneAt } from './world';
 import { GaleRunOverlay, GaleRunScene } from './modes/gale-run';
 import { StormCrownOverlay, StormCrownScene } from './modes/storm-crown';
 import { WarboardOverlay, WarboardScene, inferWarboardTeam } from './modes/warboard';
@@ -205,7 +206,10 @@ function GameScene({ localPlayerId, network, paused, onTutorialProgress }: { loc
         stormAmount={snapshot.match.mode === 'storm-crown' ? 0.8 : undefined}
         wind={snapshot.wind}
       />
-      <LocalRider key={localPlayerId} network={network} paused={paused} player={localServerPlayer} onTutorialProgress={onTutorialProgress} />
+      <Physics gravity={[0, -9.81, 0]} paused={paused} timeStep="vary">
+        <WorldPhysics graphicsQuality={settings.graphics} reducedMotion={settings.reducedMotion} wind={snapshot.wind} />
+      </Physics>
+      <LocalRider key={localPlayerId} network={network} paused={paused} player={localServerPlayer} wind={snapshot.wind} onTutorialProgress={onTutorialProgress} />
       {Object.values(snapshot.players).filter((remote) => remote.identity.id !== localPlayerId).map((remote) => (
         <RemotePlayerAvatar key={remote.identity.id} graphicsQuality={settings.graphics} player={remote} reducedMotion={settings.reducedMotion} />
       ))}
@@ -225,7 +229,7 @@ function WarboardCamera() {
   return <><color attach="background" args={['#07151d']} /><ambientLight intensity={1.4} /><directionalLight castShadow intensity={3} position={[5, 12, 7]} color="#f1dfb7" /></>;
 }
 
-function LocalRider({ player, network, paused, onTutorialProgress }: { player: PlayerState; network: WindfallNetworkClient; paused: boolean; onTutorialProgress: () => void }) {
+function LocalRider({ player, network, paused, wind, onTutorialProgress }: { player: PlayerState; network: WindfallNetworkClient; paused: boolean; wind: WindState; onTutorialProgress: () => void }) {
   const settings = useGameStore((state) => state.settings);
   const [renderPlayer, setRenderPlayer] = useState(player);
   const renderRef = useRef(renderPlayer);
@@ -270,9 +274,10 @@ function LocalRider({ player, network, paused, onTutorialProgress }: { player: P
     initialState,
     input,
     enabled: !paused && !player.health.eliminated,
-    getEnvironment: movementEnvironment,
+    getEnvironment: (state) => movementEnvironment(state, wind),
     onStep: (result) => {
-      network.sendInput(result.input);
+      renderedStep.current += 1;
+      if (renderedStep.current % 2 === 0) network.sendInput(result.input);
       const authority = serverPlayerRef.current;
       const predicted: PlayerState = {
         ...authority,
@@ -282,7 +287,6 @@ function LocalRider({ player, network, paused, onTutorialProgress }: { player: P
         combo: result.state.combo,
       };
       renderRef.current = predicted;
-      renderedStep.current += 1;
       if (renderedStep.current % 2 === 0) {
         setRenderPlayer(predicted);
         useGameStore.getState().setPredictedPlayer(predicted);
@@ -300,6 +304,25 @@ function LocalRider({ player, network, paused, onTutorialProgress }: { player: P
       }
     },
   });
+  useEffect(() => {
+    const predicted = movement.current;
+    if (!predicted) return;
+    const authoritative = player.transform.position;
+    const error = Math.hypot(
+      predicted.transform.position.x - authoritative.x,
+      predicted.transform.position.y - authoritative.y,
+      predicted.transform.position.z - authoritative.z,
+    );
+    if (player.health.eliminated || error > 8) {
+      predicted.transform = structuredClone(player.transform);
+      predicted.board = structuredClone(player.board);
+      predicted.movementMode = player.movementMode;
+    } else if (error > 1.5) {
+      predicted.transform.position.x += (authoritative.x - predicted.transform.position.x) * 0.12;
+      predicted.transform.position.y += (authoritative.y - predicted.transform.position.y) * 0.12;
+      predicted.transform.position.z += (authoritative.z - predicted.transform.position.z) * 0.12;
+    }
+  }, [movement, player.board, player.health.eliminated, player.movementMode, player.transform]);
   useSpeedResponsiveCamera({ movement, cameraShake: settings.cameraShake, reducedMotion: settings.reducedMotion, aimYaw: input.sample(0).aimYaw });
 
   useFrame(() => {
@@ -320,10 +343,9 @@ function movementFromPlayer(player: PlayerState): ArcadeMovementState {
   return state;
 }
 
-function movementEnvironment(state: ArcadeMovementState): MovementEnvironment {
-  const zone = windZoneAt(state.transform.position);
+function movementEnvironment(state: ArcadeMovementState, wind: WindState): MovementEnvironment {
   return {
-    wind: { direction: pointToVec3(zone.direction), strength: zone.strength, zone: zone.name },
+    wind: { direction: wind.direction, strength: wind.strength, zone: wind.zone },
     rails: WORLD_METADATA.rails.map((rail) => ({ id: rail.id, start: pointToVec3(rail.start), end: pointToVec3(rail.end), magical: rail.magical })),
     nearMiss: WORLD_METADATA.landmarks.some((landmark) => Math.hypot(state.transform.position.x - landmark.position[0], state.transform.position.z - landmark.position[2]) < Math.min(12, landmark.radius * 0.35)),
     surfaceAt: (position) => {
@@ -366,7 +388,8 @@ function TitleScreen({ connection, error, onConnect }: { connection: string; err
             <fieldset><legend>Ink color</legend><div className="color-picks">{COLOR_OPTIONS.map((option) => <button aria-label={option} className={color === option ? 'is-active' : ''} key={option} onClick={() => useGameStore.getState().configurePlayer(playerName, option, roomId)} data-color={option} />)}</div></fieldset>
             <div className="play-actions">
               <button className="primary-action" disabled={!playerName.trim() || connection === 'connecting'} onClick={() => onConnect(true)}>Solo voyage</button>
-              <button disabled={!playerName.trim() || connection === 'connecting'} onClick={() => onConnect(false)}>Host / join local</button>
+              <button disabled={!playerName.trim() || connection === 'connecting'} onClick={() => onConnect(false)}>Host local</button>
+              <button disabled={!playerName.trim() || connection === 'connecting'} onClick={() => onConnect(false)}>Join room</button>
             </div>
             <small>Open a second browser window with the same room name for multiplayer.</small>
           </div>

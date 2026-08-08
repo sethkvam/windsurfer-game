@@ -14,9 +14,10 @@ export interface CameraBehaviorOptions {
 }
 
 export function computeSpeedCamera(state: ArcadeMovementState, options: CameraBehaviorOptions = {}): CameraPose {
-  const maxSpeed = state.board.boostRemaining > 0 ? TUNING.board.boostSpeed : TUNING.board.maxSpeed;
-  const speedRatio = clamp(state.board.speed / maxSpeed, 0, 1);
-  const distance = lerp(TUNING.camera.nearDistance, TUNING.camera.farDistance, speedRatio);
+  // A fixed denominator prevents boost activation from narrowing the FOV and pulling the camera inward.
+  const speedRatio = clamp(state.board.speed / TUNING.board.boostSpeed, 0, 1);
+  const cameraResponse = options.reducedMotion ? 0.35 : speedRatio;
+  const distance = lerp(TUNING.camera.nearDistance, TUNING.camera.farDistance, cameraResponse);
   const cameraHeading = options.aimYaw ?? state.heading;
   const behind = scale(headingVector(cameraHeading), -distance);
   const speedHeight = options.reducedMotion ? 0 : speedRatio * MOVEMENT_TUNING.cameraSpeedHeight;
@@ -27,7 +28,7 @@ export function computeSpeedCamera(state: ArcadeMovementState, options: CameraBe
   return {
     position,
     target: add(state.transform.position, { x: 0, y: MOVEMENT_TUNING.cameraLookHeight, z: 0 }),
-    fov: lerp(TUNING.camera.baseFov, TUNING.camera.speedFov, speedRatio),
+    fov: options.reducedMotion ? TUNING.camera.baseFov : lerp(TUNING.camera.baseFov, TUNING.camera.speedFov, speedRatio),
     distance,
   };
 }
@@ -41,6 +42,8 @@ export interface SpeedCameraHookOptions extends CameraBehaviorOptions {
 export function useSpeedResponsiveCamera(options: SpeedCameraHookOptions): void {
   const camera = useThree((three) => three.camera);
   const target = useRef(new Vector3());
+  const desiredPosition = useRef(new Vector3());
+  const initialized = useRef(false);
   const latestOptions = useRef(options);
   latestOptions.current = options;
   useFrame((_, dt) => {
@@ -49,11 +52,18 @@ export function useSpeedResponsiveCamera(options: SpeedCameraHookOptions): void 
     if (!movement || currentOptions.enabled === false) return;
     const pose = computeSpeedCamera(movement, currentOptions);
     const blend = 1 - Math.exp(-(currentOptions.smoothing ?? MOVEMENT_TUNING.cameraSmoothing) * dt);
-    camera.position.lerp(new Vector3(pose.position.x, pose.position.y, pose.position.z), blend);
+    desiredPosition.current.set(pose.position.x, pose.position.y, pose.position.z);
     target.current.set(pose.target.x, pose.target.y, pose.target.z);
+    const firstFrame = !initialized.current;
+    if (firstFrame) {
+      camera.position.copy(desiredPosition.current);
+      initialized.current = true;
+    } else {
+      camera.position.lerp(desiredPosition.current, blend);
+    }
     camera.lookAt(target.current);
     if (camera instanceof PerspectiveCamera) {
-      camera.fov = lerp(camera.fov, pose.fov, blend);
+      camera.fov = firstFrame ? pose.fov : lerp(camera.fov, pose.fov, blend);
       camera.updateProjectionMatrix();
     }
   });

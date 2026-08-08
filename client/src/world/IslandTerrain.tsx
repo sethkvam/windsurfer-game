@@ -123,7 +123,7 @@ function Sanctuary({ castShadow }: { castShadow: boolean }) {
         );
       })}
       <mesh position={[0, 3.8, 0]}>
-        <octahedronGeometry args={[2.4, 0]} />
+        <octahedronGeometry args={[0.9, 0]} />
         <ToonMaterial color={PALETTE.gold} emissive={PALETTE.gold} emissiveIntensity={1.6} />
         <pointLight color={PALETTE.gold} distance={45} intensity={5} />
       </mesh>
@@ -238,4 +238,3 @@ function LanternGrove({ castShadow, graphicsQuality }: { castShadow: boolean; gr
     </group>
   );
 }
-

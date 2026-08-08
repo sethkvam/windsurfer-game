@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InputSnapshot } from '../../../shared/src';
 import { TUNING } from '../core/tuning';
+import { computeSpeedCamera } from './camera';
 import { awardTrick, createComboState } from './combo';
 import { scoreLanding } from './landing';
 import { headingVector } from './math';
@@ -100,5 +101,34 @@ describe('wipeout recovery', () => {
     expect(state.movementMode).toBe('mounted');
     expect(state.board.wipeoutRemaining).toBe(0);
     expect(state.board.grounded).toBe(true);
+  });
+});
+
+describe('speed-responsive camera', () => {
+  it('does not pull inward or narrow its FOV when boost activates at the same speed', () => {
+    const cruising = createArcadeMovementState('rider');
+    cruising.board.speed = TUNING.board.maxSpeed;
+    cruising.transform.velocity.z = TUNING.board.maxSpeed;
+    const beforeBoost = computeSpeedCamera(cruising);
+    cruising.board.boostRemaining = 1;
+    const afterBoost = computeSpeedCamera(cruising);
+    expect(afterBoost.distance).toBe(beforeBoost.distance);
+    expect(afterBoost.fov).toBe(beforeBoost.fov);
+
+    cruising.board.speed = TUNING.board.boostSpeed;
+    const atBoostSpeed = computeSpeedCamera(cruising);
+    expect(atBoostSpeed.distance).toBe(TUNING.camera.farDistance);
+    expect(atBoostSpeed.fov).toBe(TUNING.camera.speedFov);
+  });
+
+  it('keeps framing and FOV stable when reduced motion is enabled', () => {
+    const rider = createArcadeMovementState('rider');
+    const resting = computeSpeedCamera(rider, { reducedMotion: true, cameraShake: true });
+    rider.board.speed = TUNING.board.boostSpeed;
+    rider.simulationTime = 2;
+    const fast = computeSpeedCamera(rider, { reducedMotion: true, cameraShake: true });
+    expect(fast.distance).toBe(resting.distance);
+    expect(fast.fov).toBe(TUNING.camera.baseFov);
+    expect(fast.position).toEqual(resting.position);
   });
 });

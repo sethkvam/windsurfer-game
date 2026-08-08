@@ -16,11 +16,17 @@ export function ConnectionOverlay({ status, error, loading = false, onRetry, onL
   if (status === 'offline') return null;
   const pending = status === 'connecting' || loading;
   return (
-    <section className="wf-support wf-support--connection" role={pending ? 'status' : 'alert'} aria-live="assertive">
+    <section
+      className="wf-support wf-support--connection"
+      role={pending ? 'status' : 'alertdialog'}
+      aria-live="assertive"
+      aria-modal={pending ? undefined : true}
+      aria-labelledby="wf-connection-title"
+    >
       <div className="wf-support__panel">
         <WindSpinner still={!pending} />
         <p className="wf-support__eyebrow">{pending ? 'Seeking the room' : status === 'error' ? 'The line snapped' : 'The wind went quiet'}</p>
-        <h2>{pending ? 'Following a distant gust…' : 'Connection lost'}</h2>
+        <h2 id="wf-connection-title">{pending ? 'Following a distant gust…' : 'Connection lost'}</h2>
         <p>{pending ? 'The local server is gathering the island and its riders.' : error || 'The room closed before the voyage finished.'}</p>
         {!pending && (
           <div className="wf-support__actions">
@@ -63,7 +69,12 @@ const MODE_COPY: Record<ModeInstructionsProps['mode'], { eyebrow: string; title:
 export function ModeInstructions({ mode, onContinue, compact = false }: ModeInstructionsProps) {
   const copy = MODE_COPY[mode];
   return (
-    <section className={`wf-support wf-support--instructions${compact ? ' wf-support--compact' : ''}`} aria-labelledby={`instructions-${mode}`}>
+    <section
+      className={`wf-support wf-support--instructions${compact ? ' wf-support--compact' : ''}`}
+      aria-labelledby={`instructions-${mode}`}
+      aria-modal={compact ? undefined : true}
+      role="dialog"
+    >
       <div className="wf-support__panel">
         <p className="wf-support__eyebrow">{copy.eyebrow}</p>
         <h2 id={`instructions-${mode}`}>{copy.title}</h2>
@@ -90,7 +101,7 @@ export function ResultsPanel({ match, players, localPlayerId, onRematch, onRetur
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   const winner = match.winnerId ? players[match.winnerId] : undefined;
   return (
-    <section className="wf-support wf-support--results" aria-labelledby="wf-results-title">
+    <section className="wf-support wf-support--results" aria-labelledby="wf-results-title" aria-modal="true" role="dialog">
       <div className="wf-support__panel">
         <p className="wf-support__eyebrow">The weather remembers</p>
         <h2 id="wf-results-title">{winner ? `${botDisplayName(winner.identity)} prevails` : 'The line ends evenly'}</h2>

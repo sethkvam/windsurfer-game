@@ -1,8 +1,8 @@
-import { Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Points, Vector3 } from 'three';
 import type { WindState } from '../../../shared/src';
+import { BrushLine } from '../rendering/BrushLine';
 import { GRAPHICS_BUDGETS, PALETTE, type GraphicsQuality } from '../rendering/palette';
 import { WIND_TUNNELS, WIND_ZONES, type WorldPoint } from './worldData';
 
@@ -78,23 +78,16 @@ export function WindVisuals({
       ))}
       {WIND_TUNNELS.map((tunnel) => (
         <group key={tunnel.id}>
-          <Line
+          <BrushLine
             color={PALETTE.ivory}
-            dashed
-            dashScale={0.23}
-            dashSize={1.3}
-            gapSize={1.7}
             opacity={0.26}
-            points={tunnel.points.map((point) => [point[0], point[1], point[2]])}
-            transparent
-            lineWidth={graphicsQuality === 'high' ? 2.1 : 1.2}
+            points={tunnel.points}
           />
-          <Line
+          <BrushLine
             color={PALETTE.gold}
             opacity={0.16}
-            points={tunnel.points.map((point) => [point[0], point[1] + 0.35, point[2]])}
-            transparent
-            lineWidth={graphicsQuality === 'high' ? 5 : 3}
+            points={tunnel.points}
+            yOffset={0.35}
           />
         </group>
       ))}
