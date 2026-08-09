@@ -12,7 +12,15 @@ const piece = (id: string, team: WarboardTeam, kind: WarboardPieceKind, x: numbe
 });
 
 function scenario(pieces: WarboardPiece[], turn: WarboardTeam = 'sun', now = 0): WarboardState {
-  return { pieces, turn, turnEndsAt: now + WARBOARD_TUNING.turnDurationMs, duel: null, winner: null };
+  return {
+    pieces,
+    turn,
+    turnEndsAt: now + WARBOARD_TUNING.turnDurationMs,
+    duel: null,
+    duelSnapshot: null,
+    lastDuelResult: null,
+    winner: null,
+  };
 }
 
 function destinations(pieceToMove: WarboardPiece, pieces = [pieceToMove]): string[] {
@@ -59,6 +67,98 @@ describe('Warboard movement rules', () => {
 });
 
 describe('Warboard authoritative controller', () => {
+  it('publishes the complete authoritative duel snapshot to every observer', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+
+    const firstObserver = controller.getState();
+    const secondObserver = controller.getState();
+    expect(firstObserver.duelSnapshot).toEqual(secondObserver.duelSnapshot);
+    expect(firstObserver.duelSnapshot).toMatchObject({
+      phase: 'active',
+      startedAt: 100,
+      participants: {
+        sun: {
+          identity: { id: 'sun-player', isBot: false },
+          pieceId: 'sun-rider',
+          team: 'sun',
+          pieceKind: 'rider',
+          transform: { position: { x: -4.5, y: 0.9, z: 0 }, velocity: { x: 0, y: 0, z: 0 } },
+          health: { current: 90, max: 90, eliminated: false },
+          weapon: { id: 'coral-scatter' },
+          lastProcessedInput: -1,
+        },
+        storm: {
+          identity: { id: 'storm-player', isBot: false },
+          pieceId: 'storm-reef',
+          team: 'storm',
+          pieceKind: 'reef',
+        },
+      },
+      projectiles: [],
+      result: null,
+    });
+  });
+
+  it('accepts each sequenced duel intent once and rejects duplicates and reordering', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+    const accepted = controller.handleDuelInput('sun-player', duelInput(7, { moveX: 1 }), 110);
+    expect(accepted.error).toBeUndefined();
+    expect(accepted.state.duelSnapshot?.participants.sun.lastProcessedInput).toBe(7);
+    controller.tick(210);
+    const positionAfterAcceptedInput = controller.getState().duelSnapshot?.participants.sun.transform.position.x;
+
+    expect(controller.handleDuelInput('sun-player', duelInput(7, { moveX: -1 }), 220).error?.code).toBe('stale-duel-input');
+    expect(controller.handleDuelInput('sun-player', duelInput(6, { moveX: -1 }), 230).error?.code).toBe('stale-duel-input');
+    expect(controller.getState().duelSnapshot?.participants.sun.lastProcessedInput).toBe(7);
+    expect(controller.getState().duelSnapshot?.participants.sun.transform.position.x).toBe(positionAfterAcceptedInput);
+  });
+
+  it('simulates projectiles, hits, and knockback on the server from intent only', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+    controller.handleDuelInput('sun-player', duelInput(0, { fire: true, aimYaw: Math.PI / 2 }), 110);
+    const fired = controller.tick(200);
+    expect(fired.state.duelSnapshot?.projectiles).toHaveLength(1);
+    expect(fired.state.duelSnapshot?.participants.storm.health.current).toBe(145);
+
+    let update = fired;
+    for (let now = 300; now <= 800; now += 100) {
+      update = controller.tick(now);
+      if ((update.state.duelSnapshot?.participants.storm.health.current ?? 145) < 145) break;
+    }
+    expect(update.state.duelSnapshot?.participants.storm.health.current).toBe(111);
+    expect(update.state.duelSnapshot?.participants.storm.lastHitAt).not.toBeNull();
+    expect(update.state.duelSnapshot?.participants.storm.transform.velocity.x).toBeGreaterThan(0);
+  });
+
+  it('completes a human-versus-human controller trace with server-owned elimination', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+    let update = controller.tick(100);
+    for (let sequence = 0, now = 150; sequence < 160 && update.state.duel; sequence += 1, now += 50) {
+      controller.handleDuelInput('sun-player', duelInput(sequence, { fire: true, aimYaw: Math.PI / 2 }), now);
+      controller.handleDuelInput('storm-player', duelInput(sequence, { fire: true, aimYaw: -Math.PI / 2 }), now);
+      update = controller.tick(now);
+    }
+    expect(update.events).toContainEqual(expect.objectContaining({ type: 'duel-result' }));
+    expect(update.state.duel).toBeNull();
+    expect(update.state.duelSnapshot).toMatchObject({ phase: 'resolved', result: { winnerPieceId: expect.any(String), loserPieceId: expect.any(String) } });
+    expect(update.state.pieces.filter((candidate) => !candidate.alive)).toHaveLength(1);
+  });
+
+  it('resolves an idle duel at the authoritative timeout using server health', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+    const timedOut = controller.tick(100 + WARBOARD_TUNING.duelDurationMs);
+    expect(timedOut.events).toContainEqual(expect.objectContaining({
+      type: 'duel-result',
+      result: expect.objectContaining({ winnerPieceId: 'storm-reef', loserPieceId: 'sun-rider' }),
+    }));
+    expect(timedOut.state.duelSnapshot).toMatchObject({ phase: 'resolved', result: { winnerPieceId: 'storm-reef' } });
+  });
+
   it('starts an occupied-square duel and gives the winner control of the square', () => {
     const initialState = scenario([
       piece('sun-crown', 'sun', 'crown', 0, 4),
@@ -188,6 +288,8 @@ describe('Warboard authoritative controller', () => {
     expect(rematch.state.winner).toBeNull();
     expect(rematch.state.pieces.filter((candidate) => candidate.alive)).toHaveLength(10);
     expect(rematch.state.turn).toBe('sun');
+    expect(rematch.state.duelSnapshot).toBeNull();
+    expect(rematch.state.lastDuelResult).toBeNull();
   });
 
   it('replaces a disconnected human seat with a server bot', () => {
@@ -200,4 +302,44 @@ describe('Warboard authoritative controller', () => {
     expect(controller.getParticipants()).toContainEqual({ playerId: 'warboard-bot-storm', team: 'storm', isBot: true });
     expect(controller.teamForPlayer('storm-player')).toBeNull();
   });
+
+  it('hands an active disconnected fighter to a bot and expires resolved feedback safely', () => {
+    const controller = controllerAtContestedSquare();
+    controller.handleMove('sun-player', { pieceId: 'sun-rider', to: { x: 2, y: 2 } }, 100);
+    expect(controller.replaceDisconnectedPlayer('storm-player')).toBe('storm');
+    expect(controller.getState().duelSnapshot?.participants.storm.identity).toMatchObject({ id: 'warboard-bot-storm', isBot: true });
+    controller.tick(200);
+    expect(controller.getState().duelSnapshot?.participants.storm.weapon.firing).toBe(true);
+
+    const resolved = controller.resolveActiveDuel('sun-rider', 300);
+    expect(resolved.state.lastDuelResult?.winnerPieceId).toBe('sun-rider');
+    expect(controller.tick(300 + WARBOARD_TUNING.resolvedFeedbackMs).state).toMatchObject({ duelSnapshot: null, lastDuelResult: null });
+  });
 });
+
+function controllerAtContestedSquare(): WarboardController {
+  return new WarboardController({
+    sun: { playerId: 'sun-player', isBot: false },
+    storm: { playerId: 'storm-player', isBot: false },
+    initialState: scenario([
+      piece('sun-crown', 'sun', 'crown', 0, 4),
+      piece('sun-rider', 'sun', 'rider', 2, 1),
+      piece('storm-crown', 'storm', 'crown', 4, 0),
+      piece('storm-reef', 'storm', 'reef', 2, 2),
+    ]),
+    now: 0,
+  });
+}
+
+function duelInput(sequence: number, overrides: Partial<{ moveX: number; moveY: number; fire: boolean; aimYaw: number }> = {}) {
+  return {
+    type: 'warboard-duel-input' as const,
+    sequence,
+    dt: 0.05,
+    moveX: 0,
+    moveY: 0,
+    fire: false,
+    aimYaw: 0,
+    ...overrides,
+  };
+}

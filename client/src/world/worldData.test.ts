@@ -56,6 +56,7 @@ describe('world gameplay metadata', () => {
       ...WORLD_METADATA.rails.map((item) => item.id),
       ...WORLD_METADATA.ramps.map((item) => item.id),
       ...WORLD_METADATA.routes.map((item) => item.id),
+      ...WORLD_METADATA.routeBeacons.map((item) => item.id),
       ...WORLD_METADATA.minigameEntrances.map((item) => item.id),
       ...WORLD_METADATA.pickupSpawns.map((item) => item.id),
       ...WORLD_METADATA.landmarks.map((item) => item.id),
@@ -63,4 +64,3 @@ describe('world gameplay metadata', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
-

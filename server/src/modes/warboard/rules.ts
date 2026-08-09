@@ -44,6 +44,8 @@ export function createInitialState(now: number, turnDurationMs: number): Warboar
     turn: 'sun',
     turnEndsAt: now + turnDurationMs,
     duel: null,
+    duelSnapshot: null,
+    lastDuelResult: null,
     winner: null,
   };
 }

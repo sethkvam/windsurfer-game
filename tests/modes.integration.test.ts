@@ -55,4 +55,33 @@ describe('integrated authoritative modes', () => {
     room.handleMessage('human', { type: 'join-mode', mode: 'open-world' }, now + 1);
     expect(room.getSnapshot(now + 1)).toMatchObject({ match: { mode: 'open-world', phase: 'idle' }, warboard: null });
   });
+
+  it('replicates one authoritative Warboard arena state to two human clients and hands disconnects to a bot', () => {
+    const room = roomWithRider('warboard-two-client');
+    expect(room.joinPlayer({ id: 'rival', name: 'Kai', color: 'violet' })).not.toBeNull();
+    room.handleMessage('human', { type: 'join-mode', mode: 'warboard' }, 0);
+    room.handleMessage('human', { type: 'warboard-move', move: { pieceId: 'sun-gust-west', to: { x: 2, y: 2 } } }, 10);
+    room.handleMessage('rival', { type: 'warboard-move', move: { pieceId: 'storm-gust-west', to: { x: 2, y: 2 } } }, 20);
+
+    const sunClientSnapshot = room.getSnapshot(20).warboard?.duelSnapshot;
+    const stormClientSnapshot = room.getSnapshot(20).warboard?.duelSnapshot;
+    expect(sunClientSnapshot).toEqual(stormClientSnapshot);
+    expect(sunClientSnapshot).toMatchObject({
+      phase: 'active',
+      participants: {
+        sun: { identity: { id: 'human', isBot: false }, pieceId: 'sun-gust-west' },
+        storm: { identity: { id: 'rival', isBot: false }, pieceId: 'storm-gust-west' },
+      },
+    });
+
+    room.handleMessage('human', { type: 'warboard-duel-input', sequence: 0, dt: 0.05, moveX: 0, moveY: 0, fire: true, aimYaw: -Math.PI / 2 }, 30);
+    room.handleMessage('rival', { type: 'warboard-duel-input', sequence: 0, dt: 0.05, moveX: 0, moveY: 0, fire: true, aimYaw: Math.PI / 2 }, 30);
+    room.step(100);
+    expect(room.getSnapshot(100).warboard?.duelSnapshot?.projectiles).toHaveLength(2);
+
+    room.disconnectPlayer('rival');
+    expect(room.getSnapshot(101).warboard?.duelSnapshot?.participants.storm.identity).toMatchObject({ id: 'warboard-bot-storm', isBot: true });
+    room.handleMessage('human', { type: 'join-mode', mode: 'open-world' }, 102);
+    expect(room.getSnapshot(102).warboard).toBeNull();
+  });
 });

@@ -5,6 +5,7 @@ export * from './input';
 export * from './landing';
 export * from './math';
 export * from './movementTuning';
+export * from './reconciliation';
 export * from './simulation';
 export * from './types';
 export * from './wind';

@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "server": "node --watch --import tsx server/src/index.ts",
+    "server": "node --import tsx server/src/index.ts",
     "server:once": "node --import tsx server/src/index.ts",
     "dev:all": "concurrently -k -n client,server -c cyan,magenta \"npm:dev\" \"npm:server\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run check:bundle",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

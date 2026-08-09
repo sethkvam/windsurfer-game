@@ -1,9 +1,6 @@
 import type {
-  BoardPhysicsState,
-  ComboState,
+  DeterministicMovementState,
   InputSnapshot,
-  MovementMode,
-  PlayerTransform,
   TrickEvent,
   Vec3,
   WindState,
@@ -31,37 +28,9 @@ export interface MovementEnvironment {
   nearMiss?: boolean;
 }
 
-export interface AirState {
-  pitch: number;
-  roll: number;
-  spinRadians: number;
-  flipRadians: number;
-  grabSeconds: number;
-  fromMounted: boolean;
-  peakHeight: number;
-}
-
-export interface GrindState {
-  railId: string;
-  progress: number;
-  enteredAt: number;
-}
-
-export interface ArcadeMovementState {
-  playerId: string;
-  transform: PlayerTransform;
-  movementMode: MovementMode;
-  board: BoardPhysicsState;
-  combo: ComboState;
-  heading: number;
-  air: AirState;
-  grind: GrindState | null;
-  simulationTime: number;
-  totalTrickScore: number;
-  previousInput: Pick<InputSnapshot, 'jump' | 'boost' | 'interact' | 'grab'>;
-  nearMissCooldown: number;
-  recoverTo: 'mounted' | 'on-foot';
-}
+export type AirState = DeterministicMovementState['air'];
+export type GrindState = NonNullable<DeterministicMovementState['grind']>;
+export type ArcadeMovementState = DeterministicMovementState;
 
 export interface MovementStepResult {
   state: ArcadeMovementState;

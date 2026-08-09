@@ -3,9 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { Group, Quaternion, Vector3 } from 'three';
 import type { MinigameKind, PickupState } from '../../../shared/src';
-import { BrushLine } from '../rendering/BrushLine';
 import { InkEdges, ToonMaterial } from '../rendering/ToonMaterials';
 import { PALETTE, type GraphicsQuality } from '../rendering/palette';
+import { RouteGuide, ScenicRouteGuidance } from './ScenicRoutes';
 import {
   GRIND_RAILS,
   MINIGAME_ENTRANCES,
@@ -51,21 +51,16 @@ export function WorldFeatures({
         <GrindRail key={rail.id} rail={rail} />
       ))}
       {showRouteGuides && TRICK_ROUTES.map((route) => (
-        <group key={route.id} name={route.id}>
-          <BrushLine
-            color={route.color}
-            opacity={0.28}
-            points={route.points}
-            yOffset={0.15}
-          />
-          {route.points.slice(1, -1).map((point, index) => (
-            <mesh key={`${point[0]}-${point[2]}`} position={[point[0], point[1] + 0.2, point[2]]} rotation={[-Math.PI / 2, 0, index * 0.5]}>
-              <ringGeometry args={[1.4, 1.75, 3]} />
-              <meshBasicMaterial color={route.color} opacity={0.45} transparent />
-            </mesh>
-          ))}
-        </group>
+        <RouteGuide
+          graphicsQuality={graphicsQuality}
+          key={route.id}
+          reducedMotion={reducedMotion}
+          route={route}
+        />
       ))}
+      {showRouteGuides && (
+        <ScenicRouteGuidance graphicsQuality={graphicsQuality} reducedMotion={reducedMotion} />
+      )}
       {MINIGAME_ENTRANCES.map((entrance) => (
         <MinigameEntrance key={entrance.id} entrance={entrance} onEnterMode={onEnterMode} reducedMotion={reducedMotion} />
       ))}

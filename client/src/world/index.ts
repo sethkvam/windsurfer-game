@@ -1,5 +1,7 @@
 export * from './IslandTerrain';
 export * from './Ocean';
+export * from './routeGeometry';
+export * from './ScenicRoutes';
 export * from './WindVisuals';
 export * from './World';
 export * from './WorldFeatures';

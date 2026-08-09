@@ -98,7 +98,47 @@ export interface WarboardPiece { id: string; team: WarboardTeam; kind: WarboardP
 export interface WarboardMove { pieceId: string; to: WarboardSquare }
 export interface WarboardDuel { attackerPieceId: string; defenderPieceId: string; startedAt: number; endsAt: number; attackerHealth: number; defenderHealth: number }
 export interface WarboardDuelResult { winnerPieceId: string; loserPieceId: string; square: WarboardSquare; crownEliminated: boolean }
-export interface WarboardState { pieces: WarboardPiece[]; turn: WarboardTeam; turnEndsAt: number; duel: WarboardDuel | null; winner: WarboardTeam | null }
+export interface WarboardDuelWeaponState { id: WeaponId; cooldownEndsAt: number; firing: boolean }
+export interface WarboardDuelParticipantSnapshot {
+  identity: PlayerIdentity;
+  pieceId: string;
+  team: WarboardTeam;
+  pieceKind: WarboardPieceKind;
+  transform: PlayerTransform;
+  aim: { yaw: number; pitch: number };
+  health: HealthState;
+  weapon: WarboardDuelWeaponState;
+  lastProcessedInput: number;
+  lastHitAt: number | null;
+}
+export interface WarboardDuelProjectileSnapshot {
+  id: string;
+  ownerPieceId: string;
+  weapon: WeaponId;
+  position: Vec3;
+  velocity: Vec3;
+  spawnedAt: number;
+  expiresAt: number;
+}
+export interface WarboardDuelResultState extends WarboardDuelResult { resolvedAt: number }
+export interface WarboardDuelSnapshot {
+  id: string;
+  phase: 'active' | 'resolved';
+  startedAt: number;
+  endsAt: number;
+  participants: Record<WarboardTeam, WarboardDuelParticipantSnapshot>;
+  projectiles: WarboardDuelProjectileSnapshot[];
+  result: WarboardDuelResultState | null;
+}
+export interface WarboardState {
+  pieces: WarboardPiece[];
+  turn: WarboardTeam;
+  turnEndsAt: number;
+  duel: WarboardDuel | null;
+  duelSnapshot: WarboardDuelSnapshot | null;
+  lastDuelResult: WarboardDuelResultState | null;
+  winner: WarboardTeam | null;
+}
 
 export interface PlayerState {
   identity: PlayerIdentity;
@@ -140,7 +180,15 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('interact'), targetId: z.string().max(64).nullable() }),
   z.object({ type: z.literal('join-mode'), mode: z.enum(['open-world', 'gale-run', 'storm-crown', 'warboard']) }),
   warboardMoveSchema,
-  z.object({ type: z.literal('warboard-duel-input'), moveX: z.number().min(-1).max(1), moveY: z.number().min(-1).max(1), fire: z.boolean(), aimYaw: z.number().finite() }),
+  z.object({
+    type: z.literal('warboard-duel-input'),
+    sequence: z.number().int().nonnegative(),
+    dt: z.number().finite().min(0).max(0.1),
+    moveX: z.number().finite().min(-1).max(1),
+    moveY: z.number().finite().min(-1).max(1),
+    fire: z.boolean(),
+    aimYaw: z.number().finite(),
+  }),
   z.object({ type: z.literal('rematch') }),
   z.object({ type: z.literal('ping'), sentAt: z.number().finite() }),
 ]);

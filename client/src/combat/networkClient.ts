@@ -35,6 +35,7 @@ type SocketFactory = (url: string) => WebSocket;
 export class WindfallNetworkClient {
   private socket: WebSocket | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private duelInputSequence = 0;
 
   constructor(
     readonly url: string,
@@ -105,7 +106,15 @@ export class WindfallNetworkClient {
   }
 
   sendWarboardDuelInput(moveX: number, moveY: number, fire: boolean, aimYaw: number): void {
-    this.send({ type: 'warboard-duel-input', moveX, moveY, fire, aimYaw });
+    this.send({
+      type: 'warboard-duel-input',
+      sequence: this.duelInputSequence++,
+      dt: 1 / 20,
+      moveX,
+      moveY,
+      fire,
+      aimYaw,
+    });
   }
 
   rematch(): void {

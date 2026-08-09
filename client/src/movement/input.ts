@@ -68,10 +68,19 @@ export class KeyboardMouseInput implements MovementInputSource {
   }
 
   sample(dt: number): InputSnapshot {
+    return this.snapshot(this.sequence++, dt);
+  }
+
+  /** Reads current controls and aim without consuming a network input sequence. */
+  peek(dt = 0): InputSnapshot {
+    return this.snapshot(this.sequence, dt);
+  }
+
+  private snapshot(sequence: number, dt: number): InputSnapshot {
     const horizontal = Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
     const vertical = Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
     return {
-      sequence: this.sequence++,
+      sequence,
       dt: clamp(dt, 0, 0.1),
       moveX: horizontal,
       moveY: vertical,
