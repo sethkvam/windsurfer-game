@@ -1,0 +1,434 @@
+class_name WorldBuilder
+extends Node3D
+
+## Procedurally authors Windfall's complete 350 m coastal arena at runtime.
+## All geometry and materials are generated in code so the scene has no asset
+## import dependency. StyleDirector can reskin semantic groups without touching
+## collisions or course layout.
+
+const WATER_SIZE := 350.0
+const COURSE_RADIUS := 88.0
+
+var _wind_field
+var _built := false
+var _spawn_transform := Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.0)), GameConfig.START_POSITION)
+var _wind_visualizer: WindVisualizer
+
+var _sand_material: StandardMaterial3D
+var _rock_material: StandardMaterial3D
+var _foliage_material: StandardMaterial3D
+var _course_material: StandardMaterial3D
+var _course_accent_material: StandardMaterial3D
+
+
+func _ready() -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
+		settings.settings_changed.connect(_on_settings_changed)
+	if _wind_field != null and not _built:
+		_build_world()
+
+
+func configure(wind_field) -> void:
+	_wind_field = wind_field
+	if _built:
+		if _wind_visualizer != null:
+			_wind_visualizer.configure(_wind_field)
+		return
+	_build_world()
+
+
+func get_spawn_transform() -> Transform3D:
+	return _spawn_transform
+
+
+func _build_world() -> void:
+	if _built:
+		return
+	_built = true
+	name = "ProceduralCoastalArena"
+	_create_materials()
+	_build_atmosphere()
+	_build_water()
+	_build_islands()
+	_build_course_loop()
+	_build_boundary_reef()
+	_build_wind_visualization()
+	_on_settings_changed({})
+
+
+func _create_materials() -> void:
+	_sand_material = _material(Color("d9bb78"), 0.92, 0.0)
+	_rock_material = _material(Color("526d68"), 0.82, 0.0)
+	_foliage_material = _material(Color("2f7663"), 0.78, 0.0)
+	_course_material = _material(Color("f4df8c"), 0.58, 0.0)
+	_course_accent_material = _material(Color("ff754d"), 0.42, 0.0)
+	_course_accent_material.emission_enabled = true
+	_course_accent_material.emission = Color("a82d27")
+	_course_accent_material.emission_energy_multiplier = 0.45
+
+
+func _build_atmosphere() -> void:
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.72
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("9dc9d0")
+	environment.fog_light_energy = 0.55
+	environment.fog_density = 0.0035
+	environment.fog_height = -1.5
+	environment.fog_height_density = 0.055
+
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("377f9f")
+	sky_material.sky_horizon_color = Color("a8d8d2")
+	sky_material.ground_bottom_color = Color("24434b")
+	sky_material.ground_horizon_color = Color("91b7ad")
+	sky_material.sun_angle_max = 8.0
+	sky_material.sun_curve = 0.08
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	environment.sky = sky
+
+	var world_environment := WorldEnvironment.new()
+	world_environment.name = "CoastalAtmosphere"
+	world_environment.environment = environment
+	world_environment.add_to_group("style_environment")
+	world_environment.set_meta("style_role", "environment")
+	add_child(world_environment)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "WarmSun"
+	sun.rotation_degrees = Vector3(-52.0, -38.0, 0.0)
+	sun.light_color = Color("ffe9bd")
+	sun.light_energy = 1.22
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 230.0
+	sun.add_to_group("style_lighting")
+	sun.set_meta("style_role", "sun")
+	add_child(sun)
+
+
+func _build_water() -> void:
+	var water := MeshInstance3D.new()
+	water.name = "AnimatedWater"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(WATER_SIZE, WATER_SIZE)
+	plane.subdivide_width = 96
+	plane.subdivide_depth = 96
+	plane.material = _water_material()
+	water.mesh = plane
+	water.position.y = GameConfig.WATER_LEVEL
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mark_style(water, "style_water", "water")
+	add_child(water)
+
+	var seabed := MeshInstance3D.new()
+	seabed.name = "LagoonFloor"
+	var seabed_mesh := BoxMesh.new()
+	seabed_mesh.size = Vector3(WATER_SIZE, 2.0, WATER_SIZE)
+	seabed_mesh.material = _material(Color("406f73"), 1.0, 0.0)
+	seabed.mesh = seabed_mesh
+	seabed.position.y = -7.0
+	_mark_style(seabed, "style_seabed", "water")
+	add_child(seabed)
+
+
+func _build_islands() -> void:
+	# The home island opens toward the spawn, then smaller islets frame the loop.
+	_create_island("HomeIsland", Vector3(-68.0, -1.0, -20.0), 28.0, 5.8)
+	_create_island("NorthIslet", Vector3(48.0, -1.4, -100.0), 17.0, 4.1)
+	_create_island("EastIslet", Vector3(117.0, -1.2, 32.0), 20.0, 4.7)
+	_create_island("SouthIslet", Vector3(-18.0, -1.5, 124.0), 14.0, 3.8)
+
+	# A tall, unmistakable navigation landmark is visible from the entire arena.
+	var lighthouse_base := Vector3(-68.0, 6.1, -20.0)
+	_create_landmark_tower(lighthouse_base)
+
+
+func _create_island(label: String, position: Vector3, radius: float, height: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = position
+	body.collision_layer = 1
+	body.collision_mask = 2
+	body.add_to_group("world_collision")
+	add_child(body)
+
+	var collision := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius * 0.88
+	shape.height = height
+	collision.shape = shape
+	body.add_child(collision)
+
+	var beach := MeshInstance3D.new()
+	var beach_mesh := CylinderMesh.new()
+	beach_mesh.top_radius = radius * 0.72
+	beach_mesh.bottom_radius = radius
+	beach_mesh.height = height
+	beach_mesh.radial_segments = 32
+	beach_mesh.rings = 3
+	beach_mesh.material = _sand_material
+	beach.mesh = beach_mesh
+	_mark_style(beach, "style_land", "land")
+	body.add_child(beach)
+
+	var crown := MeshInstance3D.new()
+	var crown_mesh := CylinderMesh.new()
+	crown_mesh.top_radius = radius * 0.48
+	crown_mesh.bottom_radius = radius * 0.70
+	crown_mesh.height = height * 0.72
+	crown_mesh.radial_segments = 24
+	crown_mesh.material = _foliage_material
+	crown.mesh = crown_mesh
+	crown.position.y = height * 0.48
+	_mark_style(crown, "style_foliage", "foliage")
+	body.add_child(crown)
+
+	# Three rock teeth break up the procedural silhouette without random state.
+	for index in 3:
+		var angle := float(index) * TAU / 3.0 + radius * 0.07
+		var rock_position := Vector3(cos(angle) * radius * 0.73, height * 0.52, sin(angle) * radius * 0.73)
+		_create_rock_visual(body, rock_position, Vector3(radius * 0.18, height * 0.42, radius * 0.14))
+
+
+func _build_course_loop() -> void:
+	var course_root := Node3D.new()
+	course_root.name = "RideableCourseLoop"
+	course_root.add_to_group("course_loop")
+	add_child(course_root)
+
+	# Clockwise gates make the intended loop readable from spawn. Alternating
+	# coral and gold markers retain contrast in every StyleDirector palette.
+	var gate_angles := [18.0, 68.0, 117.0, 164.0, 212.0, 260.0, 310.0]
+	for index in gate_angles.size():
+		var angle := deg_to_rad(gate_angles[index])
+		var position := Vector3(cos(angle) * COURSE_RADIUS, 0.0, sin(angle) * COURSE_RADIUS)
+		var tangent := Vector3(-sin(angle), 0.0, cos(angle))
+		_create_gate(course_root, "Gate%02d" % (index + 1), position, tangent, index)
+
+	# Two broad launch ramps are placed on long downwind reaches.
+	_create_ramp(course_root, "WestLaunchRamp", Vector3(-100.0, 0.55, 45.0), deg_to_rad(28.0))
+	_create_ramp(course_root, "SouthLaunchRamp", Vector3(12.0, 0.55, 105.0), deg_to_rad(-82.0))
+
+	# Shallow stone arcs guide the eye between gates without fencing the rider in.
+	for index in 20:
+		var angle := TAU * float(index) / 20.0 + 0.10
+		var radius := COURSE_RADIUS + (4.0 if index % 2 == 0 else -4.0)
+		var position := Vector3(cos(angle) * radius, -0.55, sin(angle) * radius)
+		_create_course_buoy(course_root, "LoopBuoy%02d" % index, position, index)
+
+
+func _create_gate(parent: Node3D, label: String, position: Vector3, tangent: Vector3, index: int) -> void:
+	var gate := Node3D.new()
+	gate.name = label
+	gate.position = position
+	gate.add_to_group("course_gate")
+	gate.set_meta("course_order", index)
+	gate.basis = Basis.looking_at(-tangent, Vector3.UP)
+	parent.add_child(gate)
+
+	var material := _course_accent_material if index % 2 == 0 else _course_material
+	_create_gate_piece(gate, "PortPillar", Vector3(-5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
+	_create_gate_piece(gate, "StarboardPillar", Vector3(5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
+	_create_gate_piece(gate, "Header", Vector3(0.0, 5.35, 0.0), Vector3(12.1, 0.38, 0.42), material, false)
+
+
+func _create_gate_piece(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, collidable: bool) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = label
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = material
+	mesh_instance.mesh = box
+	mesh_instance.position = position
+	_mark_style(mesh_instance, "style_course", "landmark")
+	parent.add_child(mesh_instance)
+	if collidable:
+		var body := StaticBody3D.new()
+		body.name = "%sCollision" % label
+		body.position = position
+		body.collision_layer = 1
+		body.add_to_group("world_collision")
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		collision.shape = shape
+		body.add_child(collision)
+		parent.add_child(body)
+
+
+func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = position
+	body.rotation = Vector3(deg_to_rad(-9.5), yaw, 0.0)
+	body.collision_layer = 1
+	body.add_to_group("world_collision")
+	body.add_to_group("course_ramp")
+	parent.add_child(body)
+
+	var size := Vector3(9.5, 0.7, 13.0)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = _course_material
+	mesh_instance.mesh = mesh
+	_mark_style(mesh_instance, "style_ramp", "landmark")
+	body.add_child(mesh_instance)
+
+
+func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index: int) -> void:
+	var buoy := MeshInstance3D.new()
+	buoy.name = label
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.42
+	mesh.height = 0.84
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	mesh.material = _course_accent_material if index % 2 == 0 else _course_material
+	buoy.mesh = mesh
+	buoy.position = position
+	_mark_style(buoy, "style_course", "landmark")
+	parent.add_child(buoy)
+
+
+func _build_boundary_reef() -> void:
+	var reef_root := Node3D.new()
+	reef_root.name = "BoundaryReef"
+	reef_root.add_to_group("boundary_reef")
+	add_child(reef_root)
+
+	# Low overlapping reef shelves form a readable, collidable arena edge while
+	# their generous gaps keep the horizon organic rather than wall-like.
+	for index in 28:
+		var angle := TAU * float(index) / 28.0
+		var radius := GameConfig.WORLD_RADIUS - 5.5
+		var position := Vector3(cos(angle) * radius, -0.72, sin(angle) * radius)
+		var body := StaticBody3D.new()
+		body.name = "ReefShelf%02d" % index
+		body.position = position
+		body.rotation.y = -angle
+		body.collision_layer = 1
+		body.add_to_group("world_collision")
+		reef_root.add_child(body)
+
+		var size := Vector3(15.2, 1.7 + float(index % 3) * 0.22, 5.8)
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		collision.shape = shape
+		body.add_child(collision)
+
+		var reef_mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = size
+		box.material = _rock_material
+		reef_mesh.mesh = box
+		_mark_style(reef_mesh, "style_reef", "land")
+		body.add_child(reef_mesh)
+
+
+func _create_landmark_tower(position: Vector3) -> void:
+	var landmark := Node3D.new()
+	landmark.name = "WindwardBeacon"
+	landmark.position = position
+	landmark.add_to_group("landmark")
+	add_child(landmark)
+	_create_gate_piece(landmark, "BeaconTower", Vector3.ZERO, Vector3(4.2, 15.0, 4.2), _course_material, true)
+	var lamp := OmniLight3D.new()
+	lamp.name = "BeaconLamp"
+	lamp.position.y = 8.4
+	lamp.omni_range = 34.0
+	lamp.light_color = Color("ffb34f")
+	lamp.light_energy = 3.0
+	lamp.add_to_group("style_lighting")
+	landmark.add_child(lamp)
+
+
+func _create_rock_visual(parent: Node3D, position: Vector3, size: Vector3) -> void:
+	var rock := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	mesh.material = _rock_material
+	rock.mesh = mesh
+	rock.position = position
+	rock.scale = size
+	_mark_style(rock, "style_rock", "land")
+	parent.add_child(rock)
+
+
+func _build_wind_visualization() -> void:
+	_wind_visualizer = WindVisualizer.new()
+	_wind_visualizer.name = "SpatialWindStreaks"
+	_wind_visualizer.configure(_wind_field)
+	add_child(_wind_visualizer)
+
+
+func _on_settings_changed(_snapshot: Dictionary) -> void:
+	if _wind_visualizer == null:
+		return
+	var settings := get_node_or_null("/root/GameSettings")
+	var count := 62
+	if settings != null:
+		var budget: Dictionary = settings.get_graphics_budget()
+		count = int(budget.get("wind_streaks", count))
+		if bool(settings.reduced_motion):
+			count = mini(count, 28)
+	_wind_visualizer.set_streak_budget(count)
+
+
+func _material(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic
+	return material
+
+
+func _water_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 shallow_color : source_color = vec3(0.06, 0.48, 0.55);
+uniform vec3 deep_color : source_color = vec3(0.015, 0.15, 0.25);
+uniform float wave_height = 0.22;
+
+void vertex() {
+	float broad = sin(VERTEX.x * 0.115 + TIME * 1.25) * cos(VERTEX.z * 0.092 - TIME * 0.86);
+	float chop = sin((VERTEX.x + VERTEX.z) * 0.31 + TIME * 2.05) * 0.34;
+	VERTEX.y += (broad + chop) * wave_height;
+}
+
+void fragment() {
+	float glint = pow(max(dot(NORMAL, normalize(vec3(0.4, 0.85, 0.25))), 0.0), 18.0);
+	float bands = sin(UV.x * 540.0 + TIME * 1.4) * sin(UV.y * 410.0 - TIME * 1.1);
+	float foam = smoothstep(0.87, 1.0, bands);
+	ALBEDO = mix(deep_color, shallow_color, 0.58 + NORMAL.y * 0.24) + foam * 0.08 + glint * 0.18;
+	ROUGHNESS = 0.20;
+	METALLIC = 0.08;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _mark_style(node: Node, group: StringName, role: String) -> void:
+	node.add_to_group(group)
+	node.set_meta("style_role", role)

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project_dir="$(cd "$script_dir/.." && pwd)"
+
+if [[ -n "${GODOT_BIN:-}" ]]; then
+  godot_bin="$GODOT_BIN"
+elif command -v godot4 >/dev/null 2>&1; then
+  godot_bin="$(command -v godot4)"
+elif command -v godot >/dev/null 2>&1; then
+  godot_bin="$(command -v godot)"
+elif [[ -x /Applications/Godot_mono.app/Contents/MacOS/Godot ]]; then
+  godot_bin=/Applications/Godot_mono.app/Contents/MacOS/Godot
+else
+  echo "Godot 4 was not found. Set GODOT_BIN to the engine executable." >&2
+  exit 1
+fi
+
+validation_log="${TMPDIR:-/tmp}/windfall-godot-validation.log"
+tests=(
+  test_wind_physics.gd
+  test_wind_surfer.gd
+  world_structure_test.gd
+  presentation_test.gd
+  integration_smoke_test.gd
+)
+
+echo "Godot: $($godot_bin --version)"
+for test_script in "${tests[@]}"; do
+  echo "==> $test_script"
+  "$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \
+    --log-file "$validation_log" --script "res://tests/$test_script"
+done
+
+echo "==> main scene runtime smoke"
+"$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \
+  --log-file "$validation_log" --quit-after 30
+
+echo "All Windfall Godot checks passed."

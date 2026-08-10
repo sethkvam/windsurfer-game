@@ -1,0 +1,51 @@
+extends Node3D
+
+## Lead-owned composition root. Every major system is runtime-authored so the
+## playable slice has no imported art or audio dependency.
+
+var wind_field: WindField
+var world: WorldBuilder
+var player: WindSurfer
+var style_director: StyleDirector
+var hud: GameHUD
+var audio_director: AudioDirector
+
+func _ready() -> void:
+	name = "Windfall"
+
+	wind_field = WindField.new()
+	wind_field.name = "WindField"
+	add_child(wind_field)
+
+	world = WorldBuilder.new()
+	world.name = "World"
+	add_child(world)
+	world.configure(wind_field)
+	# WorldBuilder gives itself a descriptive standalone name while building;
+	# keep the public composition path stable for tests and tooling.
+	world.name = "World"
+
+	player = WindSurfer.new()
+	player.name = "WindSurfer"
+	player.collision_layer = 2
+	player.collision_mask = 1
+	player.global_transform = world.get_spawn_transform()
+	player.configure(wind_field)
+	add_child(player)
+	player.set_spawn_transform(world.get_spawn_transform())
+
+	style_director = StyleDirector.new()
+	style_director.name = "StyleDirector"
+	add_child(style_director)
+	# Applying to the composition root styles both the environment and rider.
+	style_director.apply_current_style(self)
+
+	hud = GameHUD.new()
+	hud.name = "GameHUD"
+	add_child(hud)
+	hud.configure(player, world, style_director)
+
+	audio_director = AudioDirector.new()
+	audio_director.name = "AudioDirector"
+	add_child(audio_director)
+	audio_director.configure(player, world)
