@@ -1,9 +1,9 @@
-node_modules/
-dist/
-coverage/
+web/node_modules/
+web/dist/
+web/coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
-.playwright-cli/
-output/playwright/
+web/.playwright-cli/
+web/output/playwright/

@@ -53,20 +53,28 @@ export class WindfallNetworkClient {
     const socket = this.socketFactory(this.url);
     this.socket = socket;
     socket.addEventListener('open', () => {
+      if (this.socket !== socket) {
+        socket.close(1000, 'client disconnect');
+        return;
+      }
       this.handlers.onStatus?.('connected');
       this.send({ type: 'hello', protocol: PROTOCOL_VERSION, ...options });
       this.pingTimer = setInterval(() => this.send({ type: 'ping', sentAt: performance.now() }), 2_000);
     });
-    socket.addEventListener('message', (event) => void this.receive(event.data));
+    socket.addEventListener('message', (event) => {
+      if (this.socket === socket) void this.receive(event.data);
+    });
     socket.addEventListener('error', () => {
+      if (this.socket !== socket) return;
       this.handlers.onStatus?.('error', 'The WebSocket connection failed.');
       this.handlers.onError?.('socket-error', 'Could not reach the Windfall room server.');
     });
     socket.addEventListener('close', (event) => {
-      this.clearPingTimer();
       const wasCurrent = this.socket === socket;
-      if (wasCurrent) this.socket = null;
-      if (wasCurrent) this.handlers.onStatus?.('disconnected', event.reason || `Connection closed (${event.code}).`);
+      if (!wasCurrent) return;
+      this.clearPingTimer();
+      this.socket = null;
+      this.handlers.onStatus?.('disconnected', event.reason || `Connection closed (${event.code}).`);
     });
   }
 
@@ -74,7 +82,9 @@ export class WindfallNetworkClient {
     this.clearPingTimer();
     const socket = this.socket;
     this.socket = null;
-    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) socket.close(1000, 'client disconnect');
+    // Closing a CONNECTING browser WebSocket emits a noisy console warning.
+    // The guarded open listener closes a stale attempt as soon as it settles.
+    if (socket?.readyState === WebSocket.OPEN) socket.close(1000, 'client disconnect');
   }
 
   sendInput(input: InputSnapshot): void {
