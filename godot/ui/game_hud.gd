@@ -23,9 +23,11 @@ var _compass: WindCompass
 var _high_readability := true
 var _latest_telemetry: Dictionary = {}
 var _interface_theme: Theme
+var _settings_owns_pause := false
 
 func _ready() -> void:
 	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
@@ -350,10 +352,17 @@ func _toggle_readability() -> void:
 
 func _set_settings_visible(enabled: bool) -> void:
 	_settings_panel.visible = enabled
+	_settings_owns_pause = enabled
+	get_tree().paused = enabled
 	if enabled:
 		_art_button.grab_focus()
 	else:
 		_art_button.release_focus()
+
+func _exit_tree() -> void:
+	if _settings_owns_pause and get_tree() != null:
+		get_tree().paused = false
+		_settings_owns_pause = false
 
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")

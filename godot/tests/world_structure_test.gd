@@ -45,10 +45,44 @@ func _run() -> void:
 		return
 	if not _require(world.get_tree().get_nodes_in_group("style_land").size() >= 4, "islands expose style hooks"):
 		return
+	var batch_stats: Dictionary = world.get_prop_batch_stats()
+	if not _require(int(batch_stats.get("logical_instances", 0)) == 67, "all repeated course props enter the batching contract"):
+		return
+	if not _require(int(batch_stats.get("draw_batches", 999)) < 100, "spatial MultiMesh clustering bounds repeated-prop draw batches"):
+		return
+	if not _require(int(batch_stats.get("low_batches", 0)) >= 15, "buoys and rocks retain low-detail distance proxies"):
+		return
+	if not _require(world.get_tree().get_nodes_in_group("batched_prop").size() == int(batch_stats.get("draw_batches", -1)), "every reported prop batch is a MultiMesh node"):
+		return
+	var ranged_high: MultiMeshInstance3D
+	for node in world.get_tree().get_nodes_in_group("prop_lod_high"):
+		if node is MultiMeshInstance3D and node.visibility_range_end > 0.0:
+			ranged_high = node
+			break
+	if not _require(ranged_high != null, "high-detail prop clusters expose a finite LOD range"):
+		return
+	var balanced_range := ranged_high.visibility_range_end
+	var settings := root.get_node_or_null("GameSettings")
+	if settings != null:
+		settings.set_graphics_quality(0)
+		await process_frame
+		if not _require(ranged_high.visibility_range_end < balanced_range, "Performance quality switches to proxy LOD sooner"):
+			return
+		settings.set_graphics_quality(1)
+	if not _require(world.get_tree().get_nodes_in_group("blender_authored_art").size() >= 70, "Blender-authored landmark and course art is batched"):
+		return
+	if not _require(world.find_child("WindwardBeaconArt", true, false) is Node3D, "authored windward beacon is composed"):
+		return
 	if not _require(wind.sample_count > 0, "wind visualization samples the supplied WindField"):
 		return
 
-	print("World structure test passed: %d wind samples" % wind.sample_count)
+	print(
+		"World structure test passed: %d wind samples; %d repeated props -> %d draw batches" % [
+			wind.sample_count,
+			int(batch_stats.logical_instances),
+			int(batch_stats.draw_batches),
+		]
+	)
 	quit(0)
 
 

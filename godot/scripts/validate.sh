@@ -22,6 +22,8 @@ tests=(
   test_wind_physics.gd
   test_wind_surfer.gd
   world_structure_test.gd
+  asset_import_test.gd
+  graphics_fx_test.gd
   presentation_test.gd
   integration_smoke_test.gd
 )

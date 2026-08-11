@@ -34,9 +34,34 @@ func _run() -> void:
 		return
 	if not _require(game.get_node_or_null("AudioDirector") is AudioDirector, "audio director is composed"):
 		return
+	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 70, "authored hero and batched environment art are composed"):
+		return
+	if not _require(game.find_child("BoardSpray", true, false) is GPUParticles3D, "board wake and spray VFX are composed"):
+		return
 	if not _require(_telemetry_packets > 0, "player publishes live telemetry"):
 		return
 	if not _require(float(_last_telemetry.get("wind_speed_mps", 0.0)) > 0.0, "telemetry includes sampled wind"):
+		return
+
+	var player := game.get_node("WindSurfer") as WindSurfer
+	var world := game.get_node("World") as WorldBuilder
+	var batch_stats: Dictionary = world.get_prop_batch_stats()
+	if not _require(int(batch_stats.get("logical_instances", 0)) == 67 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
+		return
+	if not _require(player.get_sail_surface_material() is ShaderMaterial, "live wind-reactive sail material is composed"):
+		return
+	var hud := game.get_node("GameHUD") as GameHUD
+	var simulation_time_before_settings := player.simulation_time
+	hud.call("_set_settings_visible", true)
+	if not _require(paused, "opening settings pauses the scene tree"):
+		return
+	for _index in 3:
+		await physics_frame
+		await process_frame
+	if not _require(is_equal_approx(player.simulation_time, simulation_time_before_settings), "settings freeze sailing simulation"):
+		return
+	hud.call("_set_settings_visible", false)
+	if not _require(not paused, "closing settings resumes the scene tree"):
 		return
 
 	var settings := root.get_node("GameSettings")

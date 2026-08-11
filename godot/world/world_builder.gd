@@ -1,10 +1,16 @@
 class_name WorldBuilder
 extends Node3D
 
-## Procedurally authors Windfall's complete 350 m coastal arena at runtime.
-## All geometry and materials are generated in code so the scene has no asset
-## import dependency. StyleDirector can reskin semantic groups without touching
-## collisions or course layout.
+const OceanSurfaceMaterialScript := preload("res://world/ocean_surface_material.gd")
+const PropBatcherScript := preload("res://world/prop_batcher.gd")
+const BEACON_ASSET_PATH := "res://assets/models/windward_beacon.glb"
+const GATE_ASSET_PATH := "res://assets/models/course_gate.glb"
+const BUOY_ASSET_PATH := "res://assets/models/course_buoy.glb"
+const ROCK_ASSET_PATH := "res://assets/models/reef_rock.glb"
+
+## Authors Windfall's complete 350 m coastal arena at runtime. Course layout,
+## collision, and fallbacks stay deterministic in code while compact Blender
+## props add detail. StyleDirector reskins both without touching physics.
 
 const WATER_SIZE := 350.0
 const COURSE_RADIUS := 88.0
@@ -19,6 +25,12 @@ var _rock_material: StandardMaterial3D
 var _foliage_material: StandardMaterial3D
 var _course_material: StandardMaterial3D
 var _course_accent_material: StandardMaterial3D
+var _water_material_instance: ShaderMaterial
+var _asset_cache := {}
+var _prop_batcher: Node3D
+var _buoy_proxy: CylinderMesh
+var _rock_proxy: SphereMesh
+var _reef_proxy: BoxMesh
 
 
 func _ready() -> void:
@@ -48,11 +60,15 @@ func _build_world() -> void:
 	_built = true
 	name = "ProceduralCoastalArena"
 	_create_materials()
+	_prop_batcher = PropBatcherScript.new()
+	_prop_batcher.name = "BatchedCourseArt"
+	add_child(_prop_batcher)
 	_build_atmosphere()
 	_build_water()
 	_build_islands()
 	_build_course_loop()
 	_build_boundary_reef()
+	_prop_batcher.build_batches()
 	_build_wind_visualization()
 	_on_settings_changed({})
 
@@ -117,8 +133,8 @@ func _build_water() -> void:
 	water.name = "AnimatedWater"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(WATER_SIZE, WATER_SIZE)
-	plane.subdivide_width = 96
-	plane.subdivide_depth = 96
+	plane.subdivide_width = 160
+	plane.subdivide_depth = 160
 	plane.material = _water_material()
 	water.mesh = plane
 	water.position.y = GameConfig.WATER_LEVEL
@@ -233,9 +249,20 @@ func _create_gate(parent: Node3D, label: String, position: Vector3, tangent: Vec
 	parent.add_child(gate)
 
 	var material := _course_accent_material if index % 2 == 0 else _course_material
-	_create_gate_piece(gate, "PortPillar", Vector3(-5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
-	_create_gate_piece(gate, "StarboardPillar", Vector3(5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
-	_create_gate_piece(gate, "Header", Vector3(0.0, 5.35, 0.0), Vector3(12.1, 0.38, 0.42), material, false)
+	var authored_art: bool = _prop_batcher.queue_asset_instance(
+		GATE_ASSET_PATH,
+		_relative_to_world(gate, Transform3D.IDENTITY),
+		"landmark",
+		"CourseGate",
+		"all"
+	)
+	if authored_art:
+		_create_box_collision(gate, "PortPillarCollision", Vector3(-5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55))
+		_create_box_collision(gate, "StarboardPillarCollision", Vector3(5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55))
+	else:
+		_create_gate_piece(gate, "PortPillar", Vector3(-5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
+		_create_gate_piece(gate, "StarboardPillar", Vector3(5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55), material, true)
+		_create_gate_piece(gate, "Header", Vector3(0.0, 5.35, 0.0), Vector3(12.1, 0.38, 0.42), material, false)
 
 
 func _create_gate_piece(parent: Node3D, label: String, position: Vector3, size: Vector3, material: Material, collidable: bool) -> void:
@@ -260,6 +287,20 @@ func _create_gate_piece(parent: Node3D, label: String, position: Vector3, size: 
 		collision.shape = shape
 		body.add_child(collision)
 		parent.add_child(body)
+
+
+func _create_box_collision(parent: Node3D, label: String, position: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = label
+	body.position = position
+	body.collision_layer = 1
+	body.add_to_group("world_collision")
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
 
 
 func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) -> void:
@@ -289,6 +330,26 @@ func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) 
 
 
 func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index: int) -> void:
+	var cluster := "%02d" % int(index / 5)
+	var placement := _relative_to_world(parent, Transform3D(Basis.IDENTITY, position))
+	var authored_art: bool = _prop_batcher.queue_asset_instance(
+		BUOY_ASSET_PATH,
+		placement,
+		"landmark",
+		"CourseBuoy",
+		cluster,
+		125.0
+	)
+	if authored_art:
+		_prop_batcher.queue_mesh_instance(
+			"CourseBuoyProxy",
+			_buoy_proxy_mesh(),
+			_relative_to_world(parent, Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.55)),
+			"landmark",
+			cluster,
+			110.0
+		)
+		return
 	var buoy := MeshInstance3D.new()
 	buoy.name = label
 	var mesh := SphereMesh.new()
@@ -330,13 +391,33 @@ func _build_boundary_reef() -> void:
 		collision.shape = shape
 		body.add_child(collision)
 
-		var reef_mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = size
-		box.material = _rock_material
-		reef_mesh.mesh = box
-		_mark_style(reef_mesh, "style_reef", "land")
-		body.add_child(reef_mesh)
+		var cluster := "%02d" % int(index / 4)
+		var authored_scale := Vector3(size.x / 3.10, size.y / 2.10, size.z / 2.11)
+		var authored_art: bool = _prop_batcher.queue_asset_instance(
+			ROCK_ASSET_PATH,
+			_relative_to_world(body, Transform3D(Basis.IDENTITY.scaled(authored_scale), Vector3.ZERO)),
+			"land",
+			"BoundaryRock",
+			cluster,
+			155.0
+		)
+		if authored_art:
+			_prop_batcher.queue_mesh_instance(
+				"BoundaryRockProxy",
+				_reef_proxy_mesh(),
+				_relative_to_world(body, Transform3D(Basis.IDENTITY.scaled(size), Vector3.UP * size.y * 0.5)),
+				"land",
+				cluster,
+				135.0
+			)
+		else:
+			var reef_mesh := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = size
+			box.material = _rock_material
+			reef_mesh.mesh = box
+			_mark_style(reef_mesh, "style_reef", "land")
+			body.add_child(reef_mesh)
 
 
 func _create_landmark_tower(position: Vector3) -> void:
@@ -345,10 +426,15 @@ func _create_landmark_tower(position: Vector3) -> void:
 	landmark.position = position
 	landmark.add_to_group("landmark")
 	add_child(landmark)
-	_create_gate_piece(landmark, "BeaconTower", Vector3.ZERO, Vector3(4.2, 15.0, 4.2), _course_material, true)
+	var authored_art := _instantiate_authored_asset(BEACON_ASSET_PATH, "WindwardBeaconArt", "landmark")
+	if authored_art != null:
+		landmark.add_child(authored_art)
+		_create_box_collision(landmark, "BeaconTowerCollision", Vector3(0.0, 7.35, 0.0), Vector3(3.4, 14.7, 3.4))
+	else:
+		_create_gate_piece(landmark, "BeaconTower", Vector3.ZERO, Vector3(4.2, 15.0, 4.2), _course_material, true)
 	var lamp := OmniLight3D.new()
 	lamp.name = "BeaconLamp"
-	lamp.position.y = 8.4
+	lamp.position.y = 12.75 if authored_art != null else 8.4
 	lamp.omni_range = 34.0
 	lamp.light_color = Color("ffb34f")
 	lamp.light_energy = 3.0
@@ -357,6 +443,26 @@ func _create_landmark_tower(position: Vector3) -> void:
 
 
 func _create_rock_visual(parent: Node3D, position: Vector3, size: Vector3) -> void:
+	var cluster := parent.name
+	var authored_scale := Vector3(size.x / 1.55, size.y / 1.05, size.z / 1.055)
+	var authored_art: bool = _prop_batcher.queue_asset_instance(
+		ROCK_ASSET_PATH,
+		_relative_to_world(parent, Transform3D(Basis.IDENTITY.scaled(authored_scale), position)),
+		"land",
+		"IslandRock",
+		cluster,
+		155.0
+	)
+	if authored_art:
+		_prop_batcher.queue_mesh_instance(
+			"IslandRockProxy",
+			_rock_proxy_mesh(),
+			_relative_to_world(parent, Transform3D(Basis.IDENTITY.scaled(size), position + Vector3.UP * size.y)),
+			"land",
+			cluster,
+			135.0
+		)
+		return
 	var rock := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 1.0
@@ -371,6 +477,67 @@ func _create_rock_visual(parent: Node3D, position: Vector3, size: Vector3) -> vo
 	parent.add_child(rock)
 
 
+func _instantiate_authored_asset(path: String, label: String, role: String) -> Node3D:
+	if not ResourceLoader.exists(path):
+		return null
+	if not _asset_cache.has(path):
+		_asset_cache[path] = load(path) as PackedScene
+	var packed: PackedScene = _asset_cache[path]
+	if packed == null:
+		return null
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		return null
+	instance.name = label
+	instance.add_to_group("blender_authored_art")
+	var nodes: Array[Node] = [instance]
+	var cursor := 0
+	while cursor < nodes.size():
+		var current := nodes[cursor]
+		for child in current.get_children():
+			nodes.append(child)
+		if current is GeometryInstance3D:
+			current.set_meta("style_role", role)
+			current.add_to_group("style_" + role)
+		cursor += 1
+	return instance
+
+
+func get_prop_batch_stats() -> Dictionary:
+	return _prop_batcher.get_stats() if _prop_batcher != null else {}
+
+
+func _relative_to_world(parent: Node3D, local_transform: Transform3D) -> Transform3D:
+	return global_transform.affine_inverse() * parent.global_transform * local_transform
+
+
+func _buoy_proxy_mesh() -> CylinderMesh:
+	if _buoy_proxy == null:
+		_buoy_proxy = CylinderMesh.new()
+		_buoy_proxy.top_radius = 0.20
+		_buoy_proxy.bottom_radius = 0.34
+		_buoy_proxy.height = 1.10
+		_buoy_proxy.radial_segments = 6
+	return _buoy_proxy
+
+
+func _rock_proxy_mesh() -> SphereMesh:
+	if _rock_proxy == null:
+		_rock_proxy = SphereMesh.new()
+		_rock_proxy.radius = 1.0
+		_rock_proxy.height = 2.0
+		_rock_proxy.radial_segments = 6
+		_rock_proxy.rings = 3
+	return _rock_proxy
+
+
+func _reef_proxy_mesh() -> BoxMesh:
+	if _reef_proxy == null:
+		_reef_proxy = BoxMesh.new()
+		_reef_proxy.size = Vector3.ONE
+	return _reef_proxy
+
+
 func _build_wind_visualization() -> void:
 	_wind_visualizer = WindVisualizer.new()
 	_wind_visualizer.name = "SpatialWindStreaks"
@@ -379,9 +546,16 @@ func _build_wind_visualization() -> void:
 
 
 func _on_settings_changed(_snapshot: Dictionary) -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	if _prop_batcher != null:
+		_prop_batcher.apply_quality(int(settings.graphics_quality) if settings != null else 1)
+	if _water_material_instance != null:
+		OceanSurfaceMaterialScript.apply_reduced_motion(
+			_water_material_instance,
+			bool(settings.reduced_motion) if settings != null else false
+		)
 	if _wind_visualizer == null:
 		return
-	var settings := get_node_or_null("/root/GameSettings")
 	var count := 62
 	if settings != null:
 		var budget: Dictionary = settings.get_graphics_budget()
@@ -400,33 +574,11 @@ func _material(color: Color, roughness: float, metallic: float) -> StandardMater
 
 
 func _water_material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-
-uniform vec3 shallow_color : source_color = vec3(0.06, 0.48, 0.55);
-uniform vec3 deep_color : source_color = vec3(0.015, 0.15, 0.25);
-uniform float wave_height = 0.22;
-
-void vertex() {
-	float broad = sin(VERTEX.x * 0.115 + TIME * 1.25) * cos(VERTEX.z * 0.092 - TIME * 0.86);
-	float chop = sin((VERTEX.x + VERTEX.z) * 0.31 + TIME * 2.05) * 0.34;
-	VERTEX.y += (broad + chop) * wave_height;
-}
-
-void fragment() {
-	float glint = pow(max(dot(NORMAL, normalize(vec3(0.4, 0.85, 0.25))), 0.0), 18.0);
-	float bands = sin(UV.x * 540.0 + TIME * 1.4) * sin(UV.y * 410.0 - TIME * 1.1);
-	float foam = smoothstep(0.87, 1.0, bands);
-	ALBEDO = mix(deep_color, shallow_color, 0.58 + NORMAL.y * 0.24) + foam * 0.08 + glint * 0.18;
-	ROUGHNESS = 0.20;
-	METALLIC = 0.08;
-}
-"""
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
+	var settings := get_node_or_null("/root/GameSettings")
+	_water_material_instance = OceanSurfaceMaterialScript.create(
+		bool(settings.reduced_motion) if settings != null else false
+	)
+	return _water_material_instance
 
 
 func _mark_style(node: Node, group: StringName, role: String) -> void:

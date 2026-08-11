@@ -52,9 +52,9 @@ func _make_loop_player(player_name: String, stream: AudioStreamWAV) -> AudioStre
 	audio_player.stream = stream
 	audio_player.bus = "Master"
 	add_child(audio_player)
-	# Headless verification has no mixer callback to retire WAV playback objects;
-	# keeping the generated streams attached still lets tests inspect the graph.
-	if DisplayServer.get_name() != "headless":
+	# Headless and Dummy-audio verification have no real mixer callback to retire
+	# WAV playback objects; streams stay attached so tests can inspect the graph.
+	if _audio_playback_available():
 		audio_player.play()
 	return audio_player
 
@@ -85,7 +85,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 		_on_telemetry({"speed_mps": _last_speed_mps, "true_wind_mps": _last_wind_mps})
 
 func _play_one_shot(stream: AudioStreamWAV, linear_volume: float, pitch: float) -> void:
-	if DisplayServer.get_name() == "headless":
+	if not _audio_playback_available():
 		return
 	var one_shot := AudioStreamPlayer.new()
 	one_shot.stream = stream
@@ -172,3 +172,6 @@ func _settings() -> Node:
 
 func _events() -> Node:
 	return get_node_or_null("/root/GameEvents")
+
+func _audio_playback_available() -> bool:
+	return DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy"

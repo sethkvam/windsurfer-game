@@ -3,6 +3,7 @@ extends SceneTree
 const StyleDirectorScript := preload("res://styles/style_director.gd")
 const GameHUDScript := preload("res://ui/game_hud.gd")
 const AudioDirectorScript := preload("res://audio/audio_director.gd")
+const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
 
@@ -47,6 +48,14 @@ func _run() -> void:
 	sail.name = "MainSail"
 	sail.mesh = PlaneMesh.new()
 	world.add_child(sail)
+	var reactive_sail := MeshInstance3D.new()
+	reactive_sail.name = "ReactiveSailCanopy"
+	reactive_sail.mesh = PlaneMesh.new()
+	reactive_sail.set_meta("style_role", "sail")
+	reactive_sail.set_meta("wind_deformed_sail", true)
+	var reactive_sail_material := SailSurfaceMaterialScript.create(false)
+	reactive_sail.material_override = reactive_sail_material
+	world.add_child(reactive_sail)
 	var wind_particles := GPUParticles3D.new()
 	wind_particles.name = "WindStreaks"
 	wind_particles.amount = 8
@@ -73,24 +82,33 @@ func _run() -> void:
 	_check(animated_water.material_override == null, "style preserves authored animated water shader")
 	_check(animated_material.get_shader_parameter("wave_height") != null, "style parameterizes animated water")
 	_check(sail.material_overlay != null, "Coastal Ink assigns calligraphic outline")
+	_check(reactive_sail.material_override == reactive_sail_material and reactive_sail.material_overlay != null, "style preserves reactive sail shader and outline")
 	_check(wind_particles.amount == 28, "Performance uses the wind-streak budget")
 	_check(wind_multimesh.material_override != null, "style colors MultiMesh wind cues")
 	_check(multimesh.visible_instance_count == 28, "Performance budgets MultiMesh wind cues")
 	_check(settings.sailing_realism == GameSettingsScript.SailingRealism.SIMULATION, "visual changes leave sailing realism untouched")
 	var coastal_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
+	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.NATURAL_REALISM)
 	var natural_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
+	var reactive_natural: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	_check(sail.material_overlay == null, "Natural Realism removes ink outline")
 	_check(not coastal_color.is_equal_approx(natural_color), "Natural Realism differs from Coastal Ink")
+	_check(not reactive_coastal.is_equal_approx(reactive_natural), "reactive sail follows the Natural Realism palette")
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.STORMGLASS)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.HIGH)
 	_check(sail.material_overlay == null, "Stormglass removes ink outline")
 	var storm_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
+	var reactive_storm: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	_check(not natural_color.is_equal_approx(storm_color), "all three art profiles are materially distinct")
+	_check(not reactive_natural.is_equal_approx(reactive_storm), "reactive sail follows the Stormglass palette")
 	_check(wind_particles.amount == 110, "High uses the wind-streak budget")
 	_check(multimesh.visible_instance_count == 110, "High restores MultiMesh wind cues")
+	settings.set_reduced_motion(true)
+	_check(float(reactive_sail_material.get_shader_parameter("motion_scale")) < 0.3, "reduced motion reaches the reactive sail shader")
+	settings.set_reduced_motion(false)
 
 	var hud := GameHUDScript.new()
 	root.add_child(hud)

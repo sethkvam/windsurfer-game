@@ -2,11 +2,11 @@
 
 This is an additive, single-player Godot interpretation of Windfall. It lives beside the browser multiplayer version and focuses on the part that benefits most from a native physics loop: readable, physically grounded windsurfing with runtime-selectable art and realism.
 
-Everything in the scene—including the arena, rider, sail, water, wind cues, interface, and audio—is generated in code. No imported assets, plugins, accounts, or network services are required.
+Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. No accounts or network services are required.
 
 ## Run it
 
-The project was validated with Godot 4.6.2. From the repository root:
+The project was validated with Godot 4.7.1. From the repository root:
 
 ```bash
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path godot
@@ -23,12 +23,12 @@ Controls:
 | Space | Jump |
 | Shift | Boost while charge remains |
 | R | Reset to the launch point |
-| Escape | Open settings |
+| Escape | Pause and open settings |
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
 
-The HUD shows board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and a wind compass. A seven-gate loop, two launch ramps, reef boundary, four islands, and lighthouse make the 350-meter arena easy to read.
+The HUD shows board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and a wind compass. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy now visualizes the live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics.
 
 ## Wind and sailing model
 
@@ -51,10 +51,10 @@ This is a gameplay simulation, not certified marine-engineering software. It int
 The settings keep three concerns independent:
 
 - **Art direction:** Coastal Ink uses graphic outlines and the original warm/coral palette; Natural Realism uses restrained marine colors and rough PBR-like surfaces; Stormglass uses violet fog, emissive accents, and high cinematic contrast.
-- **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, and shadows without changing the wind field or course.
+- **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, shadows, and repeated-prop LOD ranges without changing the wind field or course.
 - **Sailing realism:** Accessible adds strong trim/stability assistance and gentler gust response; Balanced is the default physically grounded handling; Simulation requires manual trim, retains minimal stability help, applies full gust response, and enforces the no-go zone strictly.
 
-Reduced motion lowers water displacement and animated wind density. High readability enlarges interface text and strengthens information backing.
+Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spray activity, and animated wind density. High readability enlarges interface text and strengthens information backing. The ocean uses multi-scale directional displacement, reconstructed normals, Fresnel response, crest foam, scene-depth shoreline foam, and sun glint while retaining each profile's palette.
 
 ## Validate it
 
@@ -62,17 +62,20 @@ Reduced motion lowers water displacement and animated wind density. High readabi
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic force tests, player construction/reset/telemetry checks, procedural-world structure checks, all style/quality independence checks, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic force tests, Blender GLB import/hierarchy checks, authored-player and VFX construction, world structure checks, all style/quality independence checks, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 
 - `core/` — shared units, settings, and event seams.
 - `physics/` — deterministic wind and sail/board force models.
-- `player/` — windsurfer controller, procedural rig, and spring camera.
-- `world/` — procedural arena, animated water, collisions, and wind visualization.
+- `assets/models/` — runtime Blender GLBs plus deterministic manifests/import settings.
+- `player/` — windsurfer controller, authored/procedural visual fallback, reactive sail, wake/spray, and spring camera.
+- `world/` — deterministic arena/collisions, spatial MultiMesh prop batching/LOD, animated ocean, and wind visualization.
 - `styles/` — three art profiles and quality application.
 - `ui/` and `audio/` — telemetry/settings and synthesized sound.
 - `tests/` — headless deterministic and integration checks.
+
+Blender generator scripts, audited MCP setup, and editable `.blend` sources live in the repository-level `tools/blender/` directory. See its README and `docs/BLENDER_GRAPHICS_ORCHESTRATION.md` for the reproducible asset contract and small-team execution prompt.
 
 ## Current boundary
 

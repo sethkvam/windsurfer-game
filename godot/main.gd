@@ -1,7 +1,7 @@
 extends Node3D
 
-## Lead-owned composition root. Every major system is runtime-authored so the
-## playable slice has no imported art or audio dependency.
+## Lead-owned composition root. Systems, physics, and fallbacks are runtime
+## authored; compact Blender GLBs provide optional presentation detail.
 
 var wind_field: WindField
 var world: WorldBuilder

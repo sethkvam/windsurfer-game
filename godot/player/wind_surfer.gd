@@ -1,8 +1,12 @@
 class_name WindSurfer
 extends CharacterBody3D
 
-## Complete windsurfer controller: SI-unit force integration, procedural rig,
-## water handling, jump/landing, boost, reset, camera and HUD telemetry.
+const BoardVFXScript := preload("res://player/board_vfx.gd")
+const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
+const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
+
+## Complete windsurfer controller: SI-unit force integration, authored hero
+## with procedural fallback, water handling, VFX, camera, and telemetry.
 
 var wind_field: WindField
 var simulation_time := 0.0
@@ -15,11 +19,16 @@ var _spawn_transform := Transform3D.IDENTITY
 var _visual_root: Node3D
 var _sail_pivot: Node3D
 var _camera_rig: SpringFollowCamera
+var _board_vfx: Node3D
+var _sail_surface_material: ShaderMaterial
+var _visual_wind_pressure := 0.0
+var _visual_gust_strength := 0.0
 var _last_gust_factor := 0.0
 var _last_aero := {}
 var _last_hydro := {}
 var _landing_air_time := 0.0
 var _owns_wind_field := false
+var _uses_authored_visuals := false
 
 const WATER_RIDE_HEIGHT := 0.52
 const MAX_HEEL_RAD := deg_to_rad(31.0)
@@ -37,7 +46,14 @@ func _ready() -> void:
 		add_child(wind_field)
 		_owns_wind_field = true
 	_build_collision()
-	_build_procedural_rig()
+	_build_visual_rig()
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and not settings.settings_changed.is_connected(_on_visual_settings_changed):
+		settings.settings_changed.connect(_on_visual_settings_changed)
+	_board_vfx = BoardVFXScript.new()
+	_board_vfx.name = "BoardVFX"
+	add_child(_board_vfx)
+	_board_vfx.configure(self)
 	_camera_rig = SpringFollowCamera.new()
 	_camera_rig.name = "SpringFollowCamera"
 	_camera_rig.configure(self)
@@ -85,7 +101,8 @@ func _physics_process(delta: float) -> void:
 	)
 
 	var net_force: Vector3 = _last_aero.force + _last_hydro.force
-	if Input.is_action_pressed("boost") and boost_charge > 0.0 and on_water:
+	var boost_active := Input.is_action_pressed("boost") and boost_charge > 0.0 and on_water
+	if boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
 		boost_charge = maxf(0.0, boost_charge - delta * 0.24)
 	else:
@@ -97,7 +114,15 @@ func _physics_process(delta: float) -> void:
 	_integrate_vertical(delta, on_water)
 	_update_heel(delta, board_right, float(tuning.stability_assist), on_water)
 	move_and_slide()
-	_update_presentation(delta, apparent)
+	_update_presentation(delta, apparent, wind_sample.gust_factor)
+	if _board_vfx != null:
+		_board_vfx.update_from_state(
+			Vector2(velocity.x, velocity.z).length(),
+			float(_last_hydro.get("planing_factor", 0.0)),
+			boost_active,
+			is_airborne,
+			delta
+		)
 	_emit_wind_events(wind_sample)
 	_emit_telemetry(wind_sample, apparent)
 
@@ -152,13 +177,25 @@ func _limit_horizontal_speed() -> void:
 		velocity.x = horizontal.x
 		velocity.z = horizontal.y
 
-func _update_presentation(delta: float, apparent: Vector3) -> void:
+func _update_presentation(delta: float, apparent: Vector3, gust_factor: float) -> void:
 	if _visual_root == null:
 		return
 	_visual_root.rotation.z = lerpf(_visual_root.rotation.z, heel_angle, 1.0 - exp(-8.0 * delta))
 	if _sail_pivot != null:
 		_sail_pivot.rotation.y = lerpf(_sail_pivot.rotation.y, _signed_sheet_angle(apparent, global_transform.basis.x), 1.0 - exp(-10.0 * delta))
 		_sail_pivot.rotation.z = -heel_angle * 0.22
+	if _sail_surface_material != null:
+		var force_pressure := Vector3(_last_aero.get("force", Vector3.ZERO)).length() / 1150.0
+		var target_pressure := clampf(maxf(apparent.length() / 18.0, force_pressure), 0.0, 1.0)
+		_visual_wind_pressure = lerpf(_visual_wind_pressure, target_pressure, 1.0 - exp(-4.8 * delta))
+		_visual_gust_strength = lerpf(_visual_gust_strength, gust_factor, 1.0 - exp(-7.2 * delta))
+		var sheet_tension := 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)
+		SailSurfaceMaterialScript.update_state(
+			_sail_surface_material,
+			_visual_wind_pressure,
+			_visual_gust_strength,
+			sheet_tension
+		)
 
 func _emit_wind_events(sample: WindSample) -> void:
 	if sample.gust_factor > 0.72 and _last_gust_factor <= 0.72:
@@ -204,6 +241,12 @@ func reset_to_spawn() -> void:
 func set_spawn_transform(value: Transform3D) -> void:
 	_spawn_transform = value
 
+func uses_authored_visuals() -> bool:
+	return _uses_authored_visuals
+
+func get_sail_surface_material() -> ShaderMaterial:
+	return _sail_surface_material
+
 func _get_sailing_tuning() -> Dictionary:
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and settings.has_method("get_sailing_tuning"):
@@ -231,10 +274,55 @@ func _build_collision() -> void:
 	collision.position.y = -0.08
 	add_child(collision)
 
-func _build_procedural_rig() -> void:
+func _build_visual_rig() -> void:
 	_visual_root = Node3D.new()
-	_visual_root.name = "ProceduralRig"
+	_visual_root.name = "VisualRig"
 	add_child(_visual_root)
+	if _try_build_authored_rig():
+		return
+	_build_procedural_rig()
+
+func _try_build_authored_rig() -> bool:
+	if not ResourceLoader.exists(HERO_ASSET_PATH):
+		return false
+	var packed := load(HERO_ASSET_PATH) as PackedScene
+	if packed == null:
+		return false
+	var hero := packed.instantiate()
+	hero.name = "AuthoredWindsurferHero"
+	_visual_root.add_child(hero)
+	_sail_pivot = hero.find_child("SailRig", true, false) as Node3D
+	if _sail_pivot == null:
+		_visual_root.remove_child(hero)
+		hero.free()
+		return false
+	_mark_imported_hero(hero)
+	hero.add_to_group("blender_authored_art")
+	_uses_authored_visuals = true
+	return true
+
+func _mark_imported_hero(root_node: Node) -> void:
+	var nodes: Array[Node] = [root_node]
+	var cursor := 0
+	while cursor < nodes.size():
+		var current := nodes[cursor]
+		for child in current.get_children():
+			nodes.append(child)
+		if current is GeometryInstance3D:
+			var lower_name := current.name.to_lower()
+			var role := ""
+			if "sail" in lower_name or "mast" in lower_name or "boom" in lower_name:
+				role = "sail"
+			elif "board" in lower_name or "fin" in lower_name or "strap" in lower_name:
+				role = "board"
+			if not role.is_empty():
+				current.set_meta("style_role", role)
+				current.add_to_group("style_" + role)
+			if current is MeshInstance3D and "sailcanopy" in lower_name:
+				_attach_sail_surface(current as MeshInstance3D)
+		cursor += 1
+
+func _build_procedural_rig() -> void:
 
 	var board_mesh := SphereMesh.new()
 	board_mesh.radius = 1.0
@@ -254,6 +342,7 @@ func _build_procedural_rig() -> void:
 	_add_cylinder(_sail_pivot, "Boom", Vector3(0.0, 2.15, 0.02), Vector3(0.0, 2.3, -1.32), 0.035, Color("343b42"), "sail")
 	var sail := _mesh_instance("SailCanopy", _make_sail_mesh(), Color("ed6849"), "sail")
 	_sail_pivot.add_child(sail)
+	_attach_sail_surface(sail)
 
 	var rider := Node3D.new()
 	rider.name = "Rider"
@@ -319,3 +408,17 @@ func _make_sail_mesh() -> ArrayMesh:
 	sail_material.albedo_color.a = 0.93
 	result.surface_set_material(0, sail_material)
 	return result
+
+func _attach_sail_surface(sail: MeshInstance3D) -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	_sail_surface_material = SailSurfaceMaterialScript.create(
+		bool(settings.reduced_motion) if settings != null else false
+	)
+	sail.material_override = _sail_surface_material
+	sail.set_meta("wind_deformed_sail", true)
+
+func _on_visual_settings_changed(snapshot: Dictionary) -> void:
+	SailSurfaceMaterialScript.apply_reduced_motion(
+		_sail_surface_material,
+		bool(snapshot.get("reduced_motion", false))
+	)

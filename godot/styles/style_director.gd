@@ -6,6 +6,7 @@ extends Node
 
 const VisualProfileData := preload("res://styles/visual_profiles.gd")
 const GameSettingsData := preload("res://core/game_settings.gd")
+const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 
 var _world_root: Node
 var _additional_roots: Array[Node] = []
@@ -123,7 +124,9 @@ func _apply_meshes(root: Node, profile: Dictionary, reduced_motion: bool, art_st
 			continue
 		if role == "water" and geometry is MeshInstance3D and _style_water_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style):
 			continue
-		geometry.material_override = _make_surface_material(role, profile)
+		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion):
+			continue
+		geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
 		if geometry is MeshInstance3D:
 			var mesh_instance := geometry as MeshInstance3D
 			if bool(profile.outline) and role in ["land", "foliage", "sail", "board", "landmark"]:
@@ -146,6 +149,8 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 	var water_color: Color = profile.water
 	shader_material.set_shader_parameter("shallow_color", water_color.lightened(0.18))
 	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.44))
+	shader_material.set_shader_parameter("shore_foam_color", Color(profile.wind, 1.0))
+	shader_material.set_shader_parameter("shore_foam_strength", float([0.82, 0.66, 1.02][clampi(art_style, 0, 2)]))
 	var wave_height: float = float([0.16, 0.22, 0.31][clampi(art_style, 0, 2)])
 	shader_material.set_shader_parameter("wave_height", 0.07 if reduced_motion else wave_height)
 	# Clear a previous StandardMaterial override while preserving the authored shader.
@@ -153,7 +158,25 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 		mesh_instance.material_override = null
 	return true
 
+func _style_sail_shader(mesh_instance: MeshInstance3D, profile: Dictionary, reduced_motion: bool) -> bool:
+	if not mesh_instance.has_meta("wind_deformed_sail"):
+		return false
+	var material := mesh_instance.material_override as ShaderMaterial
+	if material == null:
+		return false
+	SailSurfaceMaterialScript.apply_style(
+		material,
+		profile.sail,
+		float(profile.roughness),
+		float(profile.metallic)
+	)
+	SailSurfaceMaterialScript.apply_reduced_motion(material, reduced_motion)
+	mesh_instance.material_overlay = _make_outline_material(profile) if bool(profile.outline) else null
+	return true
+
 func _presentation_role(node: Node) -> String:
+	if node.has_meta("presentation_effect"):
+		return ""
 	if node.has_meta("style_role"):
 		return str(node.get_meta("style_role")).to_lower()
 	for role in ["water", "land", "foliage", "sail", "board", "wind", "landmark"]:
@@ -168,7 +191,7 @@ func _presentation_role(node: Node) -> String:
 		return "foliage"
 	if "sail" in lower_name or "mast" in lower_name or "boom" in lower_name:
 		return "sail"
-	if "board" in lower_name or "rider" in lower_name:
+	if "board" in lower_name:
 		return "board"
 	if "wind" in lower_name or "streak" in lower_name or "gust" in lower_name:
 		return "wind"
@@ -176,7 +199,7 @@ func _presentation_role(node: Node) -> String:
 		return "landmark"
 	return ""
 
-func _make_surface_material(role: String, profile: Dictionary) -> StandardMaterial3D:
+func _make_surface_material(role: String, profile: Dictionary, surface_name := "") -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = profile.get(role, Color.WHITE)
 	material.roughness = float(profile.roughness)
@@ -190,6 +213,15 @@ func _make_surface_material(role: String, profile: Dictionary) -> StandardMateri
 		material.albedo_color = color
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if role == "sail" and ("canopy" in surface_name or "window" in surface_name):
+		material.albedo_color.a = 0.86 if "window" not in surface_name else 0.56
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if role == "landmark" and "lens" in surface_name:
+		material.emission_enabled = true
+		material.emission = profile.landmark.lightened(0.28)
+		material.emission_energy_multiplier = 1.8
+		material.roughness = 0.18
 	return material
 
 func _make_outline_material(profile: Dictionary) -> ShaderMaterial:

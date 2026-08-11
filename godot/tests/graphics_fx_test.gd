@@ -1,0 +1,109 @@
+extends SceneTree
+
+const BoardVFXScript := preload("res://player/board_vfx.gd")
+const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
+const OceanSurfaceMaterialScript := preload("res://world/ocean_surface_material.gd")
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
+var _failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var settings := root.get_node_or_null("GameSettings")
+	if settings == null:
+		settings = GameSettingsScript.new()
+		settings.name = "GameSettings"
+		root.add_child(settings)
+	var original: Dictionary = settings.snapshot()
+
+	var player := Node3D.new()
+	player.name = "VFXTestPlayer"
+	root.add_child(player)
+	var effects := BoardVFXScript.new()
+	effects.name = "BoardVFX"
+	player.add_child(effects)
+	effects.configure(player)
+	await process_frame
+
+	var port_wake := effects.get_node_or_null("WakePort") as MeshInstance3D
+	var starboard_wake := effects.get_node_or_null("WakeStarboard") as MeshInstance3D
+	var spray := effects.get_node_or_null("BoardSpray") as GPUParticles3D
+	_check(port_wake != null and starboard_wake != null, "paired wake ribbons are constructed")
+	_check(port_wake != null and port_wake.is_in_group("board_wake"), "wake ribbons expose their semantic group")
+	_check(spray != null and spray.is_in_group("spray_particles"), "spray exposes StyleDirector's budget group")
+	_check(spray != null and spray.process_material is ParticleProcessMaterial, "spray has physical ballistic particle motion")
+
+	effects.update_from_state(11.0, 0.92, true, false, 1.0)
+	_check(effects.intensity > 0.8, "planing boost drives strong visual intensity")
+	_check(port_wake.visible and port_wake.scale.z > 3.0, "speed lengthens visible wakes")
+	_check(spray.emitting and spray.amount_ratio > 0.7, "speed and boost drive spray emission")
+
+	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
+	await process_frame
+	_check(spray.amount == 40, "Performance quality applies the spray budget")
+	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.HIGH)
+	await process_frame
+	_check(spray.amount == 180, "High quality applies the spray budget")
+	settings.set_reduced_motion(true)
+	await process_frame
+	effects.update_from_state(11.0, 0.92, true, false, 1.0)
+	_check(spray.amount <= 51, "reduced motion sharply caps spray density")
+	_check(port_wake.scale.z < 4.2, "reduced motion shortens the wake animation footprint")
+	effects.update_from_state(11.0, 1.0, true, true, 1.0)
+	_check(not spray.emitting and not port_wake.visible, "airborne state suppresses water contact effects")
+
+	var sail_material := SailSurfaceMaterialScript.create(false)
+	_check(sail_material is ShaderMaterial and sail_material.shader != null, "sail factory creates a shader material")
+	SailSurfaceMaterialScript.update_state(sail_material, 0.82, 0.74, 0.28)
+	_check(is_equal_approx(float(sail_material.get_shader_parameter("wind_pressure")), 0.82), "sail camber follows supplied wind pressure")
+	_check(is_equal_approx(float(sail_material.get_shader_parameter("gust_strength")), 0.74), "sail flutter follows supplied gust strength")
+	_check("VERTEX.x +=" in sail_material.shader.code and "sheet_tension" in sail_material.shader.code, "sail shader deforms only presentation vertices")
+	SailSurfaceMaterialScript.apply_reduced_motion(sail_material, true)
+	_check(float(sail_material.get_shader_parameter("motion_scale")) < 0.3, "reduced motion sharply limits sail deformation")
+
+	var ocean := OceanSurfaceMaterialScript.create(false)
+	_check(ocean is ShaderMaterial and ocean.shader != null, "ocean factory creates a shader material")
+	var ocean_mesh := MeshInstance3D.new()
+	ocean_mesh.name = "OceanShaderCompileProbe"
+	ocean_mesh.mesh = PlaneMesh.new()
+	ocean_mesh.material_override = ocean
+	root.add_child(ocean_mesh)
+	await process_frame
+	_check(ocean.get_shader_parameter("shallow_color") != null, "ocean exposes shallow_color for StyleDirector")
+	_check(ocean.get_shader_parameter("deep_color") != null, "ocean exposes deep_color for StyleDirector")
+	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_height")), 0.22), "ocean exposes the normal wave height")
+	_check(ocean.get_shader_parameter("primary_direction") is Vector2, "ocean exposes directional wave controls")
+	_check(ocean.get_shader_parameter("foam_strength") != null, "ocean exposes crest foam control")
+	_check(ocean.get_shader_parameter("specular_strength") != null, "ocean exposes sun glint control")
+	_check(ocean.get_shader_parameter("shore_foam_width") != null, "ocean exposes shoreline foam width")
+	_check(ocean.get_shader_parameter("shore_foam_strength") != null, "ocean exposes shoreline foam intensity")
+	var shader_code: String = ocean.shader.code
+	_check("NORMAL = normalize" in shader_code, "ocean reconstructs normals from displacement")
+	_check("fresnel" in shader_code and "sun_glint" in shader_code, "ocean includes Fresnel and sun glint")
+	_check("hint_depth_texture" in shader_code and "INV_PROJECTION_MATRIX" in shader_code, "shore foam reconstructs scene depth")
+	_check("water_to_scene" in shader_code and "shoreline" in shader_code, "shore foam responds to shallow geometry intersections")
+	_check("wave_world_position" in shader_code, "shore foam breakup remains anchored in world space")
+	OceanSurfaceMaterialScript.apply_reduced_motion(ocean, true)
+	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_height")), 0.07), "reduced motion lowers ocean displacement")
+	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_speed")), 0.22), "reduced motion slows ocean animation")
+	_check(is_equal_approx(float(ocean.get_shader_parameter("shore_flow_speed")), 0.10), "reduced motion slows shoreline foam flow")
+
+	settings.set_art_style(int(original.art_style))
+	settings.set_graphics_quality(int(original.graphics_quality))
+	settings.set_sailing_realism(int(original.sailing_realism))
+	settings.set_reduced_motion(bool(original.reduced_motion))
+	ocean_mesh.queue_free()
+	player.queue_free()
+	await process_frame
+	if _failures == 0:
+		print("PASS graphics_fx_test")
+	quit(_failures)
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		print("  ok: ", message)
+	else:
+		_failures += 1
+		push_error("FAIL: " + message)
