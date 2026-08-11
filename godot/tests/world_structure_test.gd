@@ -15,6 +15,15 @@ class StubWindField:
 		return sample
 
 
+class CalmWindField:
+	extends RefCounted
+
+	func sample_at(_position: Vector3, _simulation_time: float) -> WindSample:
+		var sample := WindSample.new()
+		sample.velocity = Vector3.ZERO
+		return sample
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -75,6 +84,25 @@ func _run() -> void:
 		return
 	if not _require(wind.sample_count > 0, "wind visualization samples the supplied WindField"):
 		return
+	var visualizer := world.find_child("SpatialWindStreaks", true, false) as WindVisualizer
+	if not _require(visualizer != null and visualizer.get_visible_streak_count() > 0, "moving wind produces visible speed-scaled streaks"):
+		return
+	var moving_color := visualizer.multimesh.get_instance_color(0)
+	if not _require(moving_color.a > 0.0, "moving wind animates streak brightness"):
+		return
+
+	var calm_visualizer := WindVisualizer.new()
+	calm_visualizer.name = "CalmWindProbe"
+	calm_visualizer.configure(CalmWindField.new())
+	root.add_child(calm_visualizer)
+	for _frame in 2:
+		await physics_frame
+		await process_frame
+	if not _require(calm_visualizer.get_visible_streak_count() == 0, "calm wind produces no visible world streaks"):
+		return
+	if not _require(calm_visualizer.multimesh.visible_instance_count == 0, "calm wind removes the streak draw range"):
+		return
+	calm_visualizer.queue_free()
 
 	print(
 		"World structure test passed: %d wind samples; %d repeated props -> %d draw batches" % [

@@ -26,6 +26,6 @@ The Godot port is additive under `godot/`; the TypeScript browser implementation
 1. A headless project import and script parse completes without errors.
 2. Wind samples are deterministic, continuous in space/time, and include base flow, periodic gusts, and bounded turbulence.
 3. Sail drive uses apparent wind, angle of attack, lift/drag coefficients, projected sail area, and a credible upwind no-go zone; board response includes hydrodynamic drag, lateral resistance, planing, heel, and stability assistance selected by realism mode.
-4. A playable run supports steering, manual sail trim, jump, boost, reset, a following camera, visible wind cues, telemetry, and a compact course.
+4. A playable run supports speed-dependent rail steering, manual sail trim, momentum-carrying tacks and gybes, a visible backwinded-sail catapult for poorly eased low-speed tacks, jump, boost, reset, a following camera, player-up speed/gust/direction-reactive wind cues that disappear in calm air, telemetry, and a compact course.
 5. Coastal Ink, Natural Realism, and Stormglass styles plus Performance/Balanced/High quality and Accessible/Balanced/Simulation sailing are selectable at runtime.
 6. All content is procedural or code-authored; no external art or sound assets are required.

@@ -20,6 +20,7 @@ var _readability_button: Button
 var _realism_help: Label
 var _style_chip: Label
 var _compass: WindCompass
+var _compass_label: Label
 var _high_readability := true
 var _latest_telemetry: Dictionary = {}
 var _interface_theme: Theme
@@ -90,24 +91,27 @@ func _build_interface() -> void:
 		["heel", "HEEL", "0.0 deg"],
 		["flow", "FLOW / PLANING", "displacement"],
 		["point", "POINT OF SAIL", "—"],
+		["maneuver", "TACK / MANEUVER", "—"],
 	]:
 		_add_telemetry_row(telemetry_box, item[0], item[1], item[2])
 
 	var compass_panel := _make_panel()
 	compass_panel.name = "WindCompassPanel"
 	compass_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	compass_panel.position = Vector2(-204.0, 20.0)
-	compass_panel.custom_minimum_size = Vector2(184.0, 206.0)
+	compass_panel.position = Vector2(-244.0, 20.0)
+	compass_panel.custom_minimum_size = Vector2(224.0, 206.0)
 	safe_area.add_child(compass_panel)
 	var compass_box := VBoxContainer.new()
 	compass_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	compass_panel.add_child(compass_box)
-	var compass_label := Label.new()
-	compass_label.text = "WIND  /  APPARENT"
-	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	compass_label.add_theme_font_size_override("font_size", 12)
-	compass_box.add_child(compass_label)
+	_compass_label = Label.new()
+	_compass_label.name = "WindStateLabel"
+	_compass_label.text = "CALM  /  NO WIND"
+	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_compass_label.add_theme_font_size_override("font_size", 12)
+	compass_box.add_child(_compass_label)
 	_compass = WindCompassControl.new()
+	_compass.name = "WindCompass"
 	_compass.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	compass_box.add_child(_compass)
 
@@ -124,18 +128,22 @@ func _build_interface() -> void:
 	var onboarding := _make_panel()
 	onboarding.name = "Onboarding"
 	onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	onboarding.position = Vector2(20.0, -102.0)
-	onboarding.custom_minimum_size = Vector2(550.0, 82.0)
+	onboarding.position = Vector2(20.0, -132.0)
+	onboarding.custom_minimum_size = Vector2(700.0, 112.0)
 	safe_area.add_child(onboarding)
 	var onboarding_box := VBoxContainer.new()
 	onboarding.add_child(onboarding_box)
 	var control_line := Label.new()
-	control_line.text = "A / D  steer     W / S  trim     SPACE  jump     SHIFT  boost     R  reset"
+	control_line.text = "A / D  rail pressure     W / S  sheet in / ease     SPACE  jump     SHIFT  boost"
 	onboarding_box.add_child(control_line)
 	var option_line := Label.new()
-	option_line.text = "1  art style     2  graphics     3  sailing realism     ESC  settings"
+	option_line.text = "Carve through the wind to tack; bear away through dead downwind to gybe.  R  reset"
 	option_line.add_theme_color_override("font_color", Color("#93dce8"))
 	onboarding_box.add_child(option_line)
+	var settings_line := Label.new()
+	settings_line.text = "1  art style     2  graphics     3  sailing realism     ESC  settings"
+	settings_line.add_theme_color_override("font_color", Color("#93dce8"))
+	onboarding_box.add_child(settings_line)
 
 	_build_settings_panel(safe_area)
 
@@ -247,8 +255,9 @@ func _on_telemetry(data: Dictionary) -> void:
 	var drive := _number(data, ["drive_force_n", "sail_drive_n", "drive"])
 	var heel := _number(data, ["heel_degrees", "heel_deg", "heel"])
 	var flow := _number(data, ["flow", "planing_factor", "planing_ratio", "flow_ratio"])
+	var gust := _number(data, ["gust_factor", "gust", "gust_strength"])
 	_set_telemetry("speed", "%.1f kn" % (speed * 1.94384))
-	_set_telemetry("wind", "%.1f kn" % (wind * 1.94384))
+	_set_telemetry("wind", "calm" if wind < WindCompass.CALM_THRESHOLD_MPS else "%.1f kn" % (wind * 1.94384))
 	_set_telemetry("apparent", "%.1f kn" % (apparent * 1.94384))
 	if data.has("sail_trim_degrees"):
 		_set_telemetry("trim", "%.0f deg" % trim_degrees)
@@ -258,6 +267,7 @@ func _on_telemetry(data: Dictionary) -> void:
 	_set_telemetry("heel", "%.1f deg" % heel)
 	var flow_text := "planing  %d %%" % roundi(clampf(flow, 0.0, 1.0) * 100.0) if flow >= 0.5 else "displacement"
 	_set_telemetry("flow", flow_text)
+	_set_telemetry("maneuver", str(data.get("maneuver", data.get("tack", "—"))))
 	var point_of_sail := str(_first(data, ["point_of_sail", "sailing_point", "point"], ""))
 	var true_vector: Variant = _first(data, ["true_wind_vector", "wind_vector", "wind_velocity"], Vector3.ZERO)
 	var apparent_vector: Variant = _first(data, ["apparent_wind_vector", "apparent_wind_velocity"], Vector3.ZERO)
@@ -270,7 +280,34 @@ func _on_telemetry(data: Dictionary) -> void:
 	if point_of_sail.is_empty() and true_vector is Vector3:
 		point_of_sail = _derive_point_of_sail(board_forward, true_vector as Vector3)
 	_set_telemetry("point", point_of_sail if not point_of_sail.is_empty() else "—")
-	_compass.set_wind(true_vector, apparent_vector, heading)
+	_update_wind_state(wind, true_vector, gust)
+	_compass.set_wind(true_vector, apparent_vector, heading, gust)
+
+func _update_wind_state(speed_mps: float, wind_vector: Variant, gust: float) -> void:
+	if _compass_label == null:
+		return
+	if speed_mps < WindCompass.CALM_THRESHOLD_MPS:
+		_compass_label.text = "CALM  /  NO WIND"
+		_compass_label.add_theme_color_override("font_color", Color("#8da3aa"))
+		return
+	var state := "GUST" if gust >= 0.65 else "WIND"
+	_compass_label.text = "%s  %.1f kn  •  FROM %s" % [
+		state,
+		speed_mps * 1.94384,
+		_wind_from_cardinal(wind_vector),
+	]
+	_compass_label.add_theme_color_override("font_color", Color("#a7f4ff") if state == "GUST" else Color("#d5f8ff"))
+
+func _wind_from_cardinal(wind_vector: Variant) -> String:
+	if not (wind_vector is Vector3):
+		return "—"
+	var velocity := wind_vector as Vector3
+	var source := -Vector2(velocity.x, velocity.z)
+	if source.length_squared() < 0.001:
+		return "—"
+	var angle := wrapf(atan2(source.x, -source.y), 0.0, TAU)
+	var names: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	return names[wrapi(roundi(angle / (TAU / 8.0)), 0, names.size())]
 
 func _derive_point_of_sail(board_forward: Vector3, wind_velocity: Vector3) -> String:
 	if wind_velocity.length_squared() < 0.001:

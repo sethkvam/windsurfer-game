@@ -18,8 +18,8 @@ Controls:
 
 | Input | Action |
 | --- | --- |
-| A / D or left / right | Steer the board |
-| W / S or up / down | Sheet the sail in / out |
+| A / D or left / right | Apply rail/weight pressure to carve; turn through the wind to tack or through dead downwind to gybe |
+| W / S or up / down | Sheet the sail in / ease it out; ease during the hand-over, then sheet in on the new tack |
 | Space | Jump |
 | Shift | Boost while charge remains |
 | R | Reset to the launch point |
@@ -28,7 +28,9 @@ Controls:
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
 
-The HUD shows board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and a wind compass. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy now visualizes the live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics.
+There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water; press R to reset after a wipeout. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the wipeout state during the transfer.
+
+The HUD shows board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy now visualizes the live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics.
 
 ## Wind and sailing model
 
@@ -42,6 +44,7 @@ The 60 Hz sailing loop uses:
 - longitudinal hydrodynamic drag, lateral resistance and leeway;
 - reduced wetted area through the planing transition;
 - sail-force heel, stability response, gravity, jumping, and landing;
+- speed-dependent rail steering, momentum-carrying tacks and gybes, progressive sail-side transfer, and rider weight shift;
 - SI-oriented tuning: meters, seconds, kilograms, newtons, and pascals where practical.
 
 This is a gameplay simulation, not certified marine-engineering software. It intentionally caps extreme speed and retains a small amount of stability help in the default mode.

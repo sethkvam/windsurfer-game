@@ -128,9 +128,34 @@ func _run() -> void:
 		"point_of_sail": "close reach",
 		"true_wind_vector": Vector3(1.0, 0.0, -1.0),
 		"apparent_wind_vector": Vector3(0.3, 0.0, -1.0),
+		"gust_factor": 0.78,
 	})
 	await process_frame
 	_check(hud.get_node("SafeArea/TelemetryPanel") != null, "HUD builds responsive telemetry")
+	var compass := hud.find_child("WindCompass", true, false) as WindCompass
+	var wind_state_label := hud.find_child("WindStateLabel", true, false) as Label
+	_check(compass != null and compass.true_wind.length() > 1.0, "wind compass preserves speed magnitude for animated scaling")
+	_check(wind_state_label != null and "GUST" in wind_state_label.text and "FROM" in wind_state_label.text, "wind compass headline exposes gust, speed and source direction")
+	events.telemetry_updated.emit({
+		"speed_mps": 0.0,
+		"true_wind_mps": 0.0,
+		"apparent_wind_mps": 0.0,
+		"true_wind_vector": Vector3.ZERO,
+		"apparent_wind_vector": Vector3.ZERO,
+		"gust_factor": 0.0,
+	})
+	await process_frame
+	_check(compass != null and compass.is_calm(), "calm wind suppresses compass arrows")
+	_check(wind_state_label != null and wind_state_label.text == "CALM  /  NO WIND", "calm wind is stated without a fake direction")
+	var player_up_probe := WindCompass.new()
+	root.add_child(player_up_probe)
+	await process_frame
+	player_up_probe.set_wind(Vector3(-10.0, 0.0, 0.0), Vector3(-12.0, 0.0, 0.0), PI * 0.5)
+	var relative_forward := player_up_probe.to_player_view(Vector2.LEFT).normalized()
+	var relative_north := player_up_probe.to_player_view(Vector2.UP).normalized()
+	_check(relative_forward.is_equal_approx(Vector2.UP), "player heading remains fixed at the top of the compass")
+	_check(relative_north.is_equal_approx(Vector2.RIGHT), "compass cardinals rotate relative to player POV")
+	player_up_probe.queue_free()
 	_check(audio.get_node("WindBed") != null, "audio director builds procedural loop")
 
 	settings.set_art_style(int(original.art_style))

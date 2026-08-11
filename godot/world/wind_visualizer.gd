@@ -9,11 +9,15 @@ const MAX_STREAKS := 110
 const ARENA_RADIUS := 164.0
 const MIN_HEIGHT := 1.2
 const HEIGHT_SPAN := 6.4
+const CALM_THRESHOLD_MPS := 0.35
+const STRONG_WIND_MPS := 22.0
 
 var _wind_field
 var _positions: Array[Vector3] = []
+var _directions: Array[Vector3] = []
 var _simulation_time := 0.0
 var _active_count := 62
+var _visible_streak_count := 0
 
 
 func _ready() -> void:
@@ -55,11 +59,12 @@ func _create_instances() -> void:
 	multimesh = instances
 
 	_positions.resize(MAX_STREAKS)
+	_directions.resize(MAX_STREAKS)
 	for index in MAX_STREAKS:
 		_positions[index] = _seed_position(index)
+		_directions[index] = Vector3.ZERO
 		instances.set_instance_transform(index, Transform3D(Basis.IDENTITY, _positions[index]))
-		var phase := float((index * 37) % MAX_STREAKS) / float(MAX_STREAKS - 1)
-		instances.set_instance_color(index, Color(0.78, 0.94, 1.0, lerpf(0.25, 0.86, phase)))
+		instances.set_instance_color(index, Color(0.78, 0.94, 1.0, 0.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -67,25 +72,55 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_simulation_time += delta
+	_visible_streak_count = 0
 	for index in _active_count:
 		var position := _positions[index]
 		var sample = _wind_field.sample_at(position, _simulation_time)
 		var velocity: Vector3 = sample.velocity
 		var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-		if horizontal.length_squared() < 0.0001:
-			horizontal = Vector3.FORWARD
+		var speed := horizontal.length()
+		if speed < CALM_THRESHOLD_MPS:
+			_hide_streak(index, position)
+			continue
+		_visible_streak_count += 1
 
-		position += horizontal * delta * 0.72
-		position.y += sin(_simulation_time * 1.7 + float(index) * 0.83) * delta * 0.08
+		var gust: float = clampf(float(sample.gust_factor), 0.0, 1.0)
+		var speed_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, speed), 0.0, 1.0)
+		var pulse := 0.5 + 0.5 * sin(_simulation_time * (2.0 + speed * 0.045) + float(index) * 0.83)
+		position += horizontal * delta * lerpf(0.76, 0.94, speed_ratio)
+		position.y += sin(_simulation_time * 1.9 + float(index) * 0.83) * delta * lerpf(0.06, 0.15, gust)
 		if position.length_squared() > ARENA_RADIUS * ARENA_RADIUS:
 			position = _wrap_position(position, index)
 		_positions[index] = position
 
-		var direction := horizontal.normalized()
+		var target_direction := horizontal.normalized()
+		var direction_response := 1.0 - exp(-lerpf(4.0, 8.0, speed_ratio) * delta)
+		var direction: Vector3 = target_direction
+		if _directions[index].length_squared() > 0.5:
+			direction = _directions[index].slerp(target_direction, direction_response).normalized()
+		_directions[index] = direction
 		var basis := Basis.looking_at(-direction, Vector3.UP)
-		var length_scale := clampf(horizontal.length() * 0.18, 1.1, 3.5)
-		basis = basis.scaled(Vector3(1.0, 1.0, length_scale))
+		var length_scale := lerpf(0.65, 5.0, speed_ratio) * lerpf(1.0, 1.28, gust) * lerpf(0.96, 1.04, pulse)
+		var width_scale := lerpf(0.82, 1.38, speed_ratio)
+		basis = basis.scaled(Vector3(width_scale, width_scale, length_scale))
 		multimesh.set_instance_transform(index, Transform3D(basis, position))
+		var alpha := lerpf(0.12, 0.88, speed_ratio) * lerpf(0.80, 1.0, pulse) * lerpf(0.92, 1.18, gust)
+		multimesh.set_instance_color(index, Color(0.78, 0.94, 1.0, clampf(alpha, 0.0, 1.0)))
+	# When the sampled field is entirely calm, remove the draw range as well as
+	# hiding individual transforms. This makes the zero-wind contract explicit.
+	multimesh.visible_instance_count = _active_count if _visible_streak_count > 0 else 0
+
+
+func get_visible_streak_count() -> int:
+	return _visible_streak_count
+
+
+func _hide_streak(index: int, position: Vector3) -> void:
+	# A zero transform plus transparent instance color prevents a calm sample
+	# from inventing a decorative fallback direction.
+	var hidden_basis := Basis.IDENTITY.scaled(Vector3.ZERO)
+	multimesh.set_instance_transform(index, Transform3D(hidden_basis, position))
+	multimesh.set_instance_color(index, Color(0.78, 0.94, 1.0, 0.0))
 
 
 func _seed_position(index: int) -> Vector3:
