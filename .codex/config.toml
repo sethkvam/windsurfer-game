@@ -1,0 +1,26 @@
+[mcp_servers.blender]
+command = "/Users/kvams/.local/bin/blender-mcp-server"
+enabled = true
+required = false
+startup_timeout_sec = 10
+tool_timeout_sec = 120
+default_tools_approval_mode = "writes"
+enabled_tools = [
+  "blender_scene_get_info",
+  "blender_scene_list_objects",
+  "blender_object_get_transform",
+  "blender_object_get_hierarchy",
+  "blender_material_list",
+  "blender_object_create",
+  "blender_object_translate",
+  "blender_object_rotate",
+  "blender_object_scale",
+  "blender_object_duplicate",
+  "blender_material_create",
+  "blender_material_assign",
+  "blender_history_undo",
+  "blender_history_redo",
+]
+
+[mcp_servers.blender.env]
+BLENDER_BIN = "/Applications/Blender.app/Contents/MacOS/Blender"

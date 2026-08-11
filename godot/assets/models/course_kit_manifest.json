@@ -1,0 +1,257 @@
+{
+  "asset_count": 4,
+  "assets": {
+    "CourseBuoy": {
+      "bounds_blender_xyz_m": {
+        "max": [
+          0.395,
+          0.3851,
+          1.18
+        ],
+        "min": [
+          -0.395,
+          -0.3851,
+          0.0
+        ],
+        "size": [
+          0.79,
+          0.7702,
+          1.18
+        ]
+      },
+      "bytes": 30212,
+      "file": "godot/assets/models/course_buoy.glb",
+      "materials": [
+        "CourseCoral",
+        "CourseGold",
+        "NauticalNavy"
+      ],
+      "mesh_objects": [
+        "BuoyBody",
+        "BuoyDiamondTopmark",
+        "BuoyDiamondTopmarkMirror",
+        "BuoyLowerRing",
+        "BuoyTopStem",
+        "BuoyUpperRing"
+      ],
+      "objects": [
+        "CourseBuoy",
+        "BuoyBody",
+        "BuoyDiamondTopmark",
+        "BuoyDiamondTopmarkMirror",
+        "BuoyLowerRing",
+        "BuoyTopStem",
+        "BuoyUpperRing"
+      ],
+      "root": "CourseBuoy",
+      "sha256": "138951e7b306281386415c0eb8637355eb189ee1a7c53d25ecac42a27d06a549",
+      "triangles": 384
+    },
+    "CourseGate": {
+      "bounds_blender_xyz_m": {
+        "max": [
+          6.227,
+          0.52,
+          5.42
+        ],
+        "min": [
+          -6.227,
+          -0.52,
+          0.0
+        ],
+        "size": [
+          12.4539,
+          1.04,
+          5.42
+        ]
+      },
+      "bytes": 54452,
+      "file": "godot/assets/models/course_gate.glb",
+      "materials": [
+        "CourseCoral",
+        "CourseGold",
+        "NauticalNavy"
+      ],
+      "mesh_objects": [
+        "GateHeader",
+        "GateHeaderGoldInset",
+        "GatePortFoot",
+        "GatePortPennant",
+        "GatePortPylonBand01",
+        "GatePortPylonBand02",
+        "GatePortPylonBand03",
+        "GatePortShoulderRing",
+        "GateStarboardFoot",
+        "GateStarboardPennant",
+        "GateStarboardPylonBand01",
+        "GateStarboardPylonBand02",
+        "GateStarboardPylonBand03",
+        "GateStarboardShoulderRing"
+      ],
+      "objects": [
+        "CourseGate",
+        "GateHeader",
+        "GateHeaderGoldInset",
+        "GatePortFoot",
+        "GatePortPennant",
+        "GatePortPylonBand01",
+        "GatePortPylonBand02",
+        "GatePortPylonBand03",
+        "GatePortShoulderRing",
+        "GateStarboardFoot",
+        "GateStarboardPennant",
+        "GateStarboardPylonBand01",
+        "GateStarboardPylonBand02",
+        "GateStarboardPylonBand03",
+        "GateStarboardShoulderRing"
+      ],
+      "root": "CourseGate",
+      "sha256": "9215adbc98e3206dbf69f9a5e5afb02713980da1b788a1f11af9832fc2d12d9c",
+      "triangles": 736
+    },
+    "ReefRock": {
+      "bounds_blender_xyz_m": {
+        "max": [
+          1.6972,
+          1.0556,
+          2.1011
+        ],
+        "min": [
+          -1.4024,
+          -1.0556,
+          0.0
+        ],
+        "size": [
+          3.0996,
+          2.1112,
+          2.1011
+        ]
+      },
+      "bytes": 9420,
+      "file": "godot/assets/models/reef_rock.glb",
+      "materials": [
+        "RockBasalt",
+        "RockLichen"
+      ],
+      "mesh_objects": [
+        "RockLichenCap",
+        "RockMain",
+        "RockShoulder"
+      ],
+      "objects": [
+        "ReefRock",
+        "RockLichenCap",
+        "RockMain",
+        "RockShoulder"
+      ],
+      "root": "ReefRock",
+      "sha256": "8dac509a4a7e52808809f6fca505a3634c2224deda5bd61c3880090eed2da9d8",
+      "triangles": 60
+    },
+    "WindwardBeacon": {
+      "bounds_blender_xyz_m": {
+        "max": [
+          2.1,
+          2.1,
+          14.72
+        ],
+        "min": [
+          -2.1,
+          -2.1,
+          0.0
+        ],
+        "size": [
+          4.2,
+          4.2,
+          14.72
+        ]
+      },
+      "bytes": 109424,
+      "file": "godot/assets/models/windward_beacon.glb",
+      "materials": [
+        "BeaconIvory",
+        "BeaconLensGlass",
+        "CourseCoral",
+        "CourseGold",
+        "NauticalNavy"
+      ],
+      "mesh_objects": [
+        "BeaconFinial",
+        "BeaconFinialTop",
+        "BeaconFoundation",
+        "BeaconFoundationStep",
+        "BeaconGalleryDeck",
+        "BeaconGalleryPost01",
+        "BeaconGalleryPost02",
+        "BeaconGalleryPost03",
+        "BeaconGalleryPost04",
+        "BeaconGalleryPost05",
+        "BeaconGalleryPost06",
+        "BeaconGalleryPost07",
+        "BeaconGalleryPost08",
+        "BeaconGalleryPost09",
+        "BeaconGalleryPost10",
+        "BeaconGalleryRail",
+        "BeaconLensFrame01",
+        "BeaconLensFrame02",
+        "BeaconLensFrame03",
+        "BeaconLensFrame04",
+        "BeaconLensFrame05",
+        "BeaconLensFrame06",
+        "BeaconLensFrame07",
+        "BeaconLensFrame08",
+        "BeaconLensRoom",
+        "BeaconRoof",
+        "BeaconTowerBand01",
+        "BeaconTowerBand02",
+        "BeaconTowerBand03",
+        "BeaconTowerBand04",
+        "BeaconTowerBand05"
+      ],
+      "objects": [
+        "WindwardBeacon",
+        "BeaconFinial",
+        "BeaconFinialTop",
+        "BeaconFoundation",
+        "BeaconFoundationStep",
+        "BeaconGalleryDeck",
+        "BeaconGalleryPost01",
+        "BeaconGalleryPost02",
+        "BeaconGalleryPost03",
+        "BeaconGalleryPost04",
+        "BeaconGalleryPost05",
+        "BeaconGalleryPost06",
+        "BeaconGalleryPost07",
+        "BeaconGalleryPost08",
+        "BeaconGalleryPost09",
+        "BeaconGalleryPost10",
+        "BeaconGalleryRail",
+        "BeaconLensFrame01",
+        "BeaconLensFrame02",
+        "BeaconLensFrame03",
+        "BeaconLensFrame04",
+        "BeaconLensFrame05",
+        "BeaconLensFrame06",
+        "BeaconLensFrame07",
+        "BeaconLensFrame08",
+        "BeaconLensRoom",
+        "BeaconRoof",
+        "BeaconTowerBand01",
+        "BeaconTowerBand02",
+        "BeaconTowerBand03",
+        "BeaconTowerBand04",
+        "BeaconTowerBand05"
+      ],
+      "root": "WindwardBeacon",
+      "sha256": "03d9fe14a594531846bdb848c1ffa2d128126f5393c7f473a833d0a2a98f6fbf",
+      "triangles": 1496
+    }
+  },
+  "combined_triangles": 2676,
+  "generator": "tools/blender/build_course_kit.py",
+  "godot_import_up_axis": "+Y",
+  "schema": 1,
+  "source_blend": "tools/blender/source/course_kit.blend",
+  "units": "meters",
+  "up_axis_in_blender": "+Z"
+}
