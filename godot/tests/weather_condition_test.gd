@@ -61,6 +61,24 @@ func _test_provider_contract_and_deterministic_simulation() -> void:
 	var provider_contract := WeatherProviderScript.new()
 	_expect(provider_contract.has_signal("weather_changed"), "weather provider exposes the substitution signal")
 	_expect(provider_contract.get_snapshot() is Dictionary, "weather provider exposes a snapshot")
+	var default_weather := WeatherContractScript.default_weather()
+	_expect(int(default_weather.schema_version) == 2, "weather uses the shared schema-v2 physics contract")
+	for key in ["wind_mps", "wind_from_degrees", "gust_delta_mps", "gust_period_seconds", "direction_variation_degrees", "turbulence_mps"]:
+		_expect(default_weather.has(key), "schema-v2 weather includes %s" % key)
+	var sanitized := WeatherContractScript.sanitize_weather({
+		"wind_mps": "not a number",
+		"wind_from_degrees": -65.0,
+		"gust_delta_mps": 80.0,
+		"gust_period_seconds": -4.0,
+		"direction_variation_degrees": 90.0,
+		"turbulence_mps": INF,
+	})
+	_expect(is_equal_approx(float(sanitized.wind_mps), float(default_weather.wind_mps)), "malformed sustained wind falls back safely")
+	_expect(is_equal_approx(float(sanitized.wind_from_degrees), 295.0), "meteorological direction normalizes into [0, 360)")
+	_expect(is_equal_approx(float(sanitized.gust_delta_mps), 20.0), "gust delta is bounded")
+	_expect(is_equal_approx(float(sanitized.gust_period_seconds), 2.0), "gust period is bounded")
+	_expect(is_equal_approx(float(sanitized.direction_variation_degrees), 35.0), "direction variation is bounded")
+	_expect(is_equal_approx(float(sanitized.turbulence_mps), float(default_weather.turbulence_mps)), "non-finite turbulence falls back safely")
 
 	var first := SimulatedWeatherProviderScript.new()
 	var second := SimulatedWeatherProviderScript.new()
@@ -74,16 +92,24 @@ func _test_provider_contract_and_deterministic_simulation() -> void:
 		_expect(str(first_snapshot.get("source", "")) == "simulated", "simulated snapshots identify their source")
 
 	first.configure(9127, 0.0)
-	var phase_names: Array[String] = [str(first.get_snapshot().condition_name)]
+	var phase_snapshots: Array[Dictionary] = [first.get_snapshot()]
 	for delta in [181.0, 121.0, 141.0]:
 		first.advance(delta)
-		phase_names.append(str(first.get_snapshot().condition_name))
+		phase_snapshots.append(first.get_snapshot())
+	var phase_names: Array[String] = []
+	for snapshot in phase_snapshots:
+		phase_names.append(str(snapshot.condition_name))
 	_expect(phase_names == ["clear", "overcast", "rain", "squall"], "the deterministic cycle has readable clear, overcast, rain and squall phases")
+	_expect(float(phase_snapshots[0].wind_mps) < float(phase_snapshots[1].wind_mps), "overcast is windier than clear")
+	_expect(float(phase_snapshots[1].wind_mps) < float(phase_snapshots[2].wind_mps), "rain is windier than overcast")
+	_expect(float(phase_snapshots[2].wind_mps) < float(phase_snapshots[3].wind_mps), "squalls are windier than rain")
+	_expect(float(phase_snapshots[0].gust_delta_mps) < float(phase_snapshots[3].gust_delta_mps), "gust strength rises with weather severity")
+	_expect(float(phase_snapshots[0].turbulence_mps) < float(phase_snapshots[3].turbulence_mps), "turbulence rises with weather severity")
 
 	var other_seed := SimulatedWeatherProviderScript.new()
 	other_seed.configure(44, 0.0)
 	first.reset(0.0)
-	_expect(other_seed.get_snapshot() != first.get_snapshot(), "the explicit seed participates in the generated presentation weather")
+	_expect(other_seed.get_snapshot() != first.get_snapshot(), "the explicit seed participates in the generated weather")
 	var seeded_initial := first.get_snapshot()
 	first.advance(250.0)
 	first.reset(0.0)
@@ -192,7 +218,7 @@ func _test_director_substitution_and_coalescing() -> void:
 	director.weather_updated.connect(_on_weather_updated)
 	root.add_child(director)
 	await process_frame
-	director.set_process(false)
+	director.set_physics_process(false)
 	_updates.clear()
 
 	_expect(director.is_in_group("weather_director"), "weather director exposes its composition group")
@@ -218,9 +244,9 @@ func _test_director_substitution_and_coalescing() -> void:
 		var next_snapshot: Dictionary = stub.get_snapshot()
 		next_snapshot.precipitation = precipitation
 		stub.publish(next_snapshot)
-	director._process(0.10)
+	director._physics_process(0.10)
 	_expect(_updates.is_empty(), "rapid provider changes are held inside the bounded update interval")
-	director._process(0.16)
+	director._physics_process(0.16)
 	_expect(_updates.size() == 1, "rapid provider changes coalesce into one director update")
 	if not _updates.is_empty():
 		_expect(is_equal_approx(float(_updates[0].weather.precipitation), 0.9), "the coalesced update carries the newest weather")
@@ -234,12 +260,11 @@ func _test_director_substitution_and_coalescing() -> void:
 	_expect(director.condition_snapshot() == WeatherContractScript.new_condition(), "director can restore a pristine equipment state")
 
 	# This module runs in a plain SceneTree with no sailing world. Guard the
-	# architectural boundary as source text too so it cannot quietly gain a
-	# physical-wind dependency later.
+	# provider boundary and deterministic clock ownership as source text.
 	var provider_source := _read_text("res://world/simulated_weather_provider.gd").to_lower()
 	var director_source := _read_text("res://world/weather_director.gd").to_lower()
-	_expect("windfield" not in provider_source and "wind_field" not in provider_source, "simulated presentation weather has no WindField dependency")
-	_expect("_physics_process" not in director_source, "weather director never enters the sailing physics loop")
+	_expect("windfield" not in provider_source and "wind_field" not in provider_source, "simulated weather provider has no WindField dependency")
+	_expect("func _physics_process" in director_source, "weather director owns fixed-tick authoritative weather advancement")
 
 	director.queue_free()
 	await process_frame
@@ -255,6 +280,11 @@ func _weather_is_bounded(snapshot: Dictionary) -> bool:
 		and float(snapshot.salt_air) >= 0.0 and float(snapshot.salt_air) <= 1.0
 		and float(snapshot.temperature_c) >= -30.0 and float(snapshot.temperature_c) <= 55.0
 		and float(snapshot.wind_mps) >= 0.0 and float(snapshot.wind_mps) <= 45.0
+		and float(snapshot.wind_from_degrees) >= 0.0 and float(snapshot.wind_from_degrees) < 360.0
+		and float(snapshot.gust_delta_mps) >= 0.0 and float(snapshot.gust_delta_mps) <= 20.0
+		and float(snapshot.gust_period_seconds) >= 2.0 and float(snapshot.gust_period_seconds) <= 60.0
+		and float(snapshot.direction_variation_degrees) >= 0.0 and float(snapshot.direction_variation_degrees) <= 35.0
+		and float(snapshot.turbulence_mps) >= 0.0 and float(snapshot.turbulence_mps) <= 8.0
 	)
 
 

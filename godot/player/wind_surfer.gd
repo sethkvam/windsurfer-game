@@ -4,6 +4,7 @@ extends CharacterBody3D
 const BoardVFXScript := preload("res://player/board_vfx.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const TrickControllerScript := preload("res://player/trick_controller.gd")
+const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 
 ## Complete windsurfer controller: SI-unit force integration, authored hero
@@ -47,6 +48,9 @@ var _visual_gust_strength := 0.0
 var _last_gust_factor := 0.0
 var _last_aero := {}
 var _last_hydro := {}
+var _last_dynamics := {}
+var _roll_rate_rps := 0.0
+var _yaw_rate_rps := 0.0
 var _landing_air_time := 0.0
 var _owns_wind_field := false
 var _uses_authored_visuals := false
@@ -150,28 +154,27 @@ func _physics_process(delta: float) -> void:
 	var physical_steering := 0.0 if is_airborne else steering
 	var physical_sheet_input := 0.0 if is_airborne else sheet_input
 	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
-	var turn_authority := _turn_authority(horizontal_speed, on_water)
-	rotate_y(-physical_steering * GameConfig.BOARD_TURN_RATE * turn_authority * delta)
-	board_forward = -global_transform.basis.z.normalized()
-	board_right = global_transform.basis.x.normalized()
 	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
 	var sail_chord := board_forward.rotated(Vector3.UP, sail_rotation_angle)
-	_last_aero = SailingPhysics.aerodynamic_forces(
-		apparent,
-		wind_sample.velocity,
-		board_forward,
-		sail_chord,
-		GameConfig.SAIL_AREA_M2,
-		float(tuning.no_go_softening)
+	_last_dynamics = SailingDynamicsScript.evaluate(
+		{
+			"velocity": velocity,
+			"board_forward": board_forward,
+			"sail_chord": sail_chord,
+			"heel_angle": heel_angle,
+			"roll_rate_rps": _roll_rate_rps,
+			"yaw_rate_rps": _yaw_rate_rps,
+			"on_water": on_water,
+		},
+		{"steering": physical_steering},
+		wind_sample,
+		tuning
 	)
-	_last_hydro = SailingPhysics.hydrodynamic_forces(
-		velocity,
-		board_forward,
-		GameConfig.PLANING_THRESHOLD_MPS,
-		float(tuning.drag_scale),
-		lerpf(1.0, 1.45, float(tuning.stability_assist))
-	)
+	_last_aero = Dictionary(_last_dynamics.aerodynamic)
+	_last_hydro = Dictionary(_last_dynamics.hydrodynamic)
+	effective_wind = Vector3(_last_dynamics.effective_true_wind)
+	apparent = Vector3(_last_dynamics.apparent_wind)
 	_update_bad_turn_risk(
 		physical_steering,
 		effective_wind,
@@ -184,7 +187,7 @@ func _physics_process(delta: float) -> void:
 		delta
 	)
 
-	var net_force: Vector3 = _last_hydro.force if is_wiped_out else _last_aero.force + _last_hydro.force
+	var net_force := Vector3(_last_dynamics.net_force)
 	# Boost remains an arcade affordance, but it cannot motor the board through
 	# the no-go zone or replace the momentum needed to finish a tack.
 	var boost_active := (
@@ -205,6 +208,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z += net_force.z / GameConfig.TOTAL_MASS_KG * delta
 	_limit_horizontal_speed()
 	_integrate_vertical(delta, on_water)
+	_integrate_attitude(delta, on_water)
 	if is_airborne and trick_controller != null:
 		trick_controller.update_airborne(
 			delta,
@@ -214,7 +218,6 @@ func _physics_process(delta: float) -> void:
 			Input.is_action_pressed("trick_grab_right"),
 			Input.is_action_just_pressed("trick_signature")
 		)
-	_update_heel(delta, board_right, float(tuning.stability_assist), on_water, physical_steering, horizontal_speed)
 	move_and_slide()
 	if is_airborne:
 		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
@@ -246,19 +249,6 @@ func _signed_sheet_angle(apparent: Vector3, board_right: Vector3) -> float:
 	if is_zero_approx(tack_sign):
 		tack_sign = 1.0
 	return sail_sheet_angle * tack_sign
-
-func _turn_authority(horizontal_speed: float, on_water: bool) -> float:
-	# A finned board is steered by rail pressure and rig loading, not a rudder.
-	# Retain a little displacement-mode authority so a player cannot become
-	# stranded, while requiring speed for a quick carve.
-	var authority := clampf(0.12 + horizontal_speed / 7.2, 0.12, 1.0)
-	if maneuver == Maneuver.TACK:
-		authority *= 1.12
-	elif maneuver == Maneuver.GYBE:
-		authority *= 1.05
-	if not on_water:
-		authority *= 0.34
-	return authority
 
 func _update_bad_turn_risk(
 	steering: float,
@@ -292,13 +282,20 @@ func _update_bad_turn_risk(
 	)
 	var sail_force_n := Vector3(_last_aero.get("force", Vector3.ZERO)).length()
 	var loaded_backwind := sail_is_backwinded and sail_force_n > 260.0
+	var overload_ratio := float(_last_dynamics.get("overload_ratio", 0.0))
+	var sustained_overload := overload_ratio > 1.55 and sail_force_n > 620.0
 	var dangerous := (
 		on_water
-		and maneuver == Maneuver.TACK
-		and absf(steering) > 0.35
 		and apparent.length() > 5.0
 		and ease_ratio < BAD_TURN_EASE_THRESHOLD
-		and (stalled_in_irons or loaded_backwind)
+		and (
+			(
+				maneuver == Maneuver.TACK
+				and absf(steering) > 0.35
+				and (stalled_in_irons or loaded_backwind)
+			)
+			or sustained_overload
+		)
 	)
 	if not dangerous:
 		_bad_turn_risk = maxf(0.0, _bad_turn_risk - delta * 2.0)
@@ -343,6 +340,8 @@ func _begin_wipeout(apparent: Vector3, sail_force_n: float) -> void:
 
 func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
 	_bad_turn_risk = 0.0
+	_roll_rate_rps *= exp(-3.0 * delta)
+	_yaw_rate_rps *= exp(-3.0 * delta)
 	velocity.x *= exp(-1.25 * delta)
 	velocity.z *= exp(-1.25 * delta)
 	var height_error := GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT - global_position.y
@@ -405,6 +404,8 @@ func _finish_recovery() -> void:
 	# presentation and velocities are settled; global_transform is untouched.
 	velocity = Vector3.ZERO
 	heel_angle = 0.0
+	_roll_rate_rps = 0.0
+	_yaw_rate_rps = 0.0
 	is_airborne = false
 	maneuver = Maneuver.NONE
 	maneuver_progress = 0.0
@@ -662,24 +663,21 @@ func _align_body_to_grind(direction: Vector3) -> void:
 	flat = flat.normalized()
 	rotation.y = atan2(-flat.x, -flat.z)
 
-func _update_heel(
-	delta: float,
-	board_right: Vector3,
-	stability_assist: float,
-	on_water: bool,
-	steering: float,
-	horizontal_speed: float
-) -> void:
-	var lateral_sail_force: float = _last_aero.force.dot(board_right)
-	var raw_target := clampf(-lateral_sail_force / 980.0, -1.0, 1.0) * MAX_HEEL_RAD
-	var target := raw_target * lerpf(1.0, 0.38, stability_assist)
+func _integrate_attitude(delta: float, on_water: bool) -> void:
 	if on_water:
-		var carve_weight := clampf(horizontal_speed / 9.0, 0.0, 1.0)
-		var maneuver_weight := 1.45 if maneuver != Maneuver.NONE else 1.0
-		target += -steering * deg_to_rad(8.5) * carve_weight * maneuver_weight
-	else:
-		target += Input.get_axis("steer_left", "steer_right") * deg_to_rad(9.0)
-	heel_angle = lerpf(heel_angle, target, 1.0 - exp(-5.2 * delta))
+		_roll_rate_rps += float(_last_dynamics.get("roll_acceleration_rps2", 0.0)) * delta
+		_roll_rate_rps = clampf(_roll_rate_rps, -1.45, 1.45)
+		heel_angle = clampf(heel_angle + _roll_rate_rps * delta, -MAX_HEEL_RAD, MAX_HEEL_RAD)
+		_yaw_rate_rps += float(_last_dynamics.get("yaw_acceleration_rps2", 0.0)) * delta
+		_yaw_rate_rps = clampf(_yaw_rate_rps, -GameConfig.BOARD_TURN_RATE * 1.35, GameConfig.BOARD_TURN_RATE * 1.35)
+		rotate_y(_yaw_rate_rps * delta)
+		return
+	# Air tricks own the presentation rotation; gently settle the physical board
+	# attitude until the fin is back in the water.
+	_roll_rate_rps *= exp(-2.2 * delta)
+	_yaw_rate_rps *= exp(-1.4 * delta)
+	var air_target := Input.get_axis("steer_left", "steer_right") * deg_to_rad(9.0)
+	heel_angle = lerpf(heel_angle, air_target, 1.0 - exp(-3.0 * delta))
 
 func _limit_horizontal_speed() -> void:
 	var horizontal := Vector2(velocity.x, velocity.z)
@@ -742,19 +740,17 @@ func _update_rider_pose(delta: float, apparent: Vector3) -> void:
 		return
 	_restore_rider_part_transforms()
 	var wind_load := clampf(Vector2(apparent.x, apparent.z).length() / 16.0, 0.25, 1.0)
-	var rider_side := _stable_wind_side
+	var physical_lean := float(_last_dynamics.get("rider_lean_ratio", -_stable_wind_side * 0.35))
 	var transfer_pose := 0.0
 	if maneuver != Maneuver.NONE:
-		var transfer := smoothstep(0.12, 0.88, maneuver_progress)
-		rider_side = lerpf(_maneuver_start_wind_side, -_maneuver_start_wind_side, transfer)
 		transfer_pose = sin(maneuver_progress * PI)
 	var target_position := _rider_base_position
-	target_position.x += rider_side * 0.13 * wind_load
+	target_position.x += physical_lean * 0.18 * wind_load
 	target_position.y -= transfer_pose * (0.06 if maneuver == Maneuver.GYBE else 0.02)
 	target_position.z -= transfer_pose * (0.10 if maneuver == Maneuver.TACK else 0.04)
 	_rider_rig.position = _rider_rig.position.lerp(target_position, 1.0 - exp(-7.0 * delta))
 	var target_rotation := _rider_base_rotation
-	target_rotation.z -= rider_side * deg_to_rad(4.5) * wind_load
+	target_rotation.z += physical_lean * deg_to_rad(7.0) * wind_load
 	target_rotation.y += transfer_pose * deg_to_rad(10.0) * _maneuver_start_wind_side
 	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
@@ -1095,6 +1091,17 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"sail_trim_degrees": rad_to_deg(sail_sheet_angle),
 		"sail_rotation_degrees": rad_to_deg(sail_rotation_angle),
 		"drive_force_n": maxf(0.0, Vector3(_last_aero.get("force", Vector3.ZERO)).dot(-global_transform.basis.z)),
+		"sail_force_n": float(_last_dynamics.get("sail_force_n", Vector3(_last_aero.get("force", Vector3.ZERO)).length())),
+		"lateral_sail_force_n": float(_last_dynamics.get("lateral_sail_force_n", 0.0)),
+		"sail_heel_moment_nm": float(_last_dynamics.get("sail_heel_moment_nm", 0.0)),
+		"rider_righting_moment_nm": float(_last_dynamics.get("rider_righting_moment_nm", 0.0)),
+		"board_restoring_moment_nm": float(_last_dynamics.get("board_restoring_moment_nm", 0.0)),
+		"yaw_moment_nm": float(_last_dynamics.get("yaw_moment_nm", 0.0)),
+		"fin_load_n": float(_last_dynamics.get("fin_load_n", 0.0)),
+		"rider_lean_ratio": float(_last_dynamics.get("rider_lean_ratio", 0.0)),
+		"rig_overload_ratio": float(_last_dynamics.get("overload_ratio", 0.0)),
+		"roll_rate_rps": _roll_rate_rps,
+		"yaw_rate_rps": _yaw_rate_rps,
 		"angle_of_attack_degrees": rad_to_deg(float(_last_aero.get("angle_of_attack_rad", 0.0))),
 		"lift_coefficient": float(_last_aero.get("lift_coefficient", 0.0)),
 		"drag_coefficient": float(_last_aero.get("drag_coefficient", 0.0)),
@@ -1149,6 +1156,9 @@ func reset_to_spawn() -> void:
 	sail_rotation_angle = 0.66
 	boost_charge = 1.0
 	heel_angle = 0.0
+	_roll_rate_rps = 0.0
+	_yaw_rate_rps = 0.0
+	_last_dynamics.clear()
 	is_airborne = false
 	is_wiped_out = false
 	recovery_phase = RecoveryPhase.NONE

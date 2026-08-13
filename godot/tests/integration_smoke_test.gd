@@ -166,6 +166,7 @@ func _run() -> void:
 	await process_frame
 	var clear_rain: Dictionary = weather_presentation.get_state()
 	var clear_condition: Dictionary = weather_director.condition_snapshot()
+	var clear_wind_speed := float(_last_telemetry.get("base_wind_speed_mps", 0.0))
 	var clear_board_material := _surface_material(board_shell)
 	var clear_rider_material := _surface_material(rider_torso)
 	var clear_board_color := clear_board_material.albedo_color
@@ -183,6 +184,7 @@ func _run() -> void:
 	var rainy_board_material := _surface_material(board_shell)
 	var rainy_rider_material := _surface_material(rider_torso)
 	var rainy_sail_condition: Vector4 = player.get_sail_surface_material().get_shader_parameter("equipment_condition")
+	var rainy_wind_speed := float(_last_telemetry.get("base_wind_speed_mps", 0.0))
 	if not _require(
 		float(rainy_weather.precipitation) > 0.7
 		and float(rainy_rain.precipitation) > float(clear_rain.precipitation)
@@ -193,6 +195,8 @@ func _run() -> void:
 		return
 	if not _require(float(rainy_condition.wetness) > float(clear_condition.wetness), "live weather advances persistent equipment wetness"):
 		return
+	if not _require(rainy_wind_speed > clear_wind_speed, "the same rainy macro-weather update smoothly reaches live sailing wind"):
+		return
 	if not _require(
 		not rainy_board_material.albedo_color.is_equal_approx(clear_board_color)
 		and not is_equal_approx(rainy_board_material.roughness, clear_board_roughness)
@@ -201,7 +205,7 @@ func _run() -> void:
 		"condition updates reach live board, rider equipment, and reactive sail materials"
 	):
 		return
-	if not _require(int(settings.sailing_realism) == original_realism, "presentation weather and equipment condition never change sailing realism"):
+	if not _require(int(settings.sailing_realism) == original_realism, "weather and equipment condition never change the selected sailing realism mode"):
 		return
 
 	print("PASS integration_smoke_test: %d telemetry packets" % _telemetry_packets)

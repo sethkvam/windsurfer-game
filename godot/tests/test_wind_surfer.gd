@@ -89,6 +89,10 @@ func _on_telemetry(data: Dictionary) -> void:
 	_expect(data.has("apparent_wind_mps"), "telemetry must include apparent wind")
 	_expect(data.has("planing_factor"), "telemetry must include planing state")
 	_expect(data.has("heel_degrees"), "telemetry must include heel")
+	_expect(data.has("sail_heel_moment_nm"), "telemetry must include physical sail heel moment")
+	_expect(data.has("rider_righting_moment_nm"), "telemetry must include rider counterbalance")
+	_expect(data.has("yaw_moment_nm"), "telemetry must include sail, fin, and steering yaw response")
+	_expect(data.has("rig_overload_ratio"), "telemetry must include rig overload")
 	_expect(data.has("maneuver"), "telemetry must identify the active maneuver or tack")
 	_expect(data.has("tack"), "telemetry must identify port or starboard tack")
 	_expect(data.has("wiped_out"), "telemetry must identify a wipeout")
@@ -161,8 +165,6 @@ func _test_real_maneuvers(surfer: WindSurfer) -> void:
 	_expect(surfer.maneuver == WindSurfer.Maneuver.NONE, "crossing dead downwind must complete the gybe")
 	_expect(maneuver_starts.has("gybe"), "a gybe must publish its start event")
 	_expect(maneuver_completions.has("gybe"), "a gybe must publish its completion event")
-	_expect(surfer._turn_authority(9.0, true) > surfer._turn_authority(0.0, true) * 3.0, "rail steering must gain authority with water speed")
-
 func _steering_toward(forward: Vector3, target: Vector3) -> float:
 	return 1.0 if forward.rotated(Vector3.UP, -0.08).angle_to(target) < forward.angle_to(target) else -1.0
 

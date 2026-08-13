@@ -57,6 +57,8 @@ func _ready() -> void:
 	weather_director.name = "WeatherDirector"
 	weather_director.configure()
 	add_child(weather_director)
+	wind_field.set_weather(weather_director.call("weather_snapshot"))
+	weather_director.weather_updated.connect(_on_weather_updated)
 
 	weather_presentation = WeatherPresentationScript.new()
 	weather_presentation.name = "WeatherPresentation"
@@ -92,3 +94,7 @@ func _on_player_telemetry(data: Dictionary) -> void:
 	if bool(data.get("grinding", false)):
 		activity = maxf(activity, 0.82)
 	weather_director.call("set_activity", activity)
+
+func _on_weather_updated(weather: Dictionary, _condition: Dictionary) -> void:
+	if is_instance_valid(wind_field):
+		wind_field.set_weather(weather)

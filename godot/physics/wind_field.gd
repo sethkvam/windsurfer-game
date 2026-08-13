@@ -12,10 +12,39 @@ extends Node
 @export var prevailing_direction := Vector3(0.91, 0.0, 0.42)
 
 const TAU_F := TAU
+const WeatherContractScript := preload("res://world/weather_contract.gd")
+const WEATHER_RESPONSE_TAU_SECONDS := 4.0
+const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
+
+var _weather_target: Dictionary = {}
+var _transition_from: Dictionary = {}
+var _transition_start_time := 0.0
+var _latest_sample_time := 0.0
+var _has_sample_time := false
+
+
+func set_weather(snapshot: Dictionary) -> void:
+	var sanitized := WeatherContractScript.sanitize_weather(snapshot)
+	var target := _wind_parameters_from_weather(sanitized)
+	if not _weather_target.is_empty() and _parameters_match(target, _weather_target):
+		return
+	var clock_time := _latest_sample_time if _has_sample_time else 0.0
+	_transition_from = _parameters_at(clock_time)
+	_weather_target = target
+	_transition_start_time = clock_time
+
 
 func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
+	var bounded_time := simulation_time
+	if is_nan(bounded_time) or is_inf(bounded_time):
+		bounded_time = 0.0
+	if not _has_sample_time or bounded_time > _latest_sample_time:
+		_latest_sample_time = bounded_time
+		_has_sample_time = true
+	var parameters := _parameters_at(bounded_time)
 	var sample := WindSample.new()
-	var along := Vector2(prevailing_direction.x, prevailing_direction.z).normalized()
+	var direction_3d := Vector3(parameters.direction)
+	var along := Vector2(direction_3d.x, direction_3d.z).normalized()
 	if along.length_squared() < 0.5:
 		along = Vector2.RIGHT
 	var across := Vector2(-along.y, along.x)
@@ -23,17 +52,19 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 	# Open-water logarithmic shear, clamped near the surface for stable play.
 	var height_m := maxf(world_position.y + 2.0, 0.5)
 	var shear := clampf(0.88 + 0.075 * log(height_m + 1.0), 0.82, 1.13)
-	var base_2d := along * base_speed_mps * shear
+	var base_2d := along * float(parameters.speed_mps) * shear
 	sample.base_velocity = Vector3(base_2d.x, 0.0, base_2d.y)
 
 	# A wide travelling pressure band provides a periodic, spatially coherent gust.
 	var distance_along := Vector2(world_position.x, world_position.z).dot(along)
-	var gust_phase := TAU_F * (simulation_time / maxf(gust_period_seconds, 0.1) - distance_along / 128.0)
+	var current_gust_period := float(parameters.gust_period_seconds)
+	var gust_phase := TAU_F * (bounded_time / maxf(current_gust_period, 0.1) - distance_along / 128.0)
 	var gust_wave := 0.5 + 0.5 * sin(gust_phase)
 	# Smooth peaked gusts, while retaining a small coherent lull/veer component.
 	var gust_envelope := gust_wave * gust_wave * (3.0 - 2.0 * gust_wave)
-	var gust_speed := gust_delta_mps * gust_envelope
-	var gust_veer := 0.08 * sin(gust_phase - 0.7)
+	var gust_speed := float(parameters.gust_delta_mps) * gust_envelope
+	var gust_veer_limit := tan(deg_to_rad(float(parameters.direction_variation_degrees)))
+	var gust_veer := gust_veer_limit * sin(gust_phase - 0.7)
 	var gust_2d := (along + across * gust_veer).normalized() * gust_speed
 	sample.gust_velocity = Vector3(gust_2d.x, 0.0, gust_2d.y)
 	sample.gust_factor = gust_envelope
@@ -42,7 +73,7 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 	var scale := maxf(turbulence_scale_m, 1.0)
 	var px := world_position.x / scale
 	var pz := world_position.z / scale
-	var t := simulation_time
+	var t := bounded_time
 	var longitudinal := (
 		0.58 * sin(1.37 * px + 0.71 * pz + 0.43 * t + 0.8)
 		+ 0.27 * sin(-0.83 * px + 1.61 * pz - 0.79 * t + 2.4)
@@ -53,9 +84,68 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 		+ 0.30 * sin(1.74 * px + 0.47 * pz - 0.91 * t + 5.0)
 		+ 0.15 * sin(-2.23 * px - 0.88 * pz + 1.23 * t + 1.2)
 	)
-	var turbulence_2d := (along * longitudinal + across * lateral) * turbulence_limit_mps
-	if turbulence_2d.length() > turbulence_limit_mps:
-		turbulence_2d = turbulence_2d.normalized() * turbulence_limit_mps
+	var current_turbulence_limit := float(parameters.turbulence_mps)
+	var turbulence_2d := (along * longitudinal + across * lateral) * current_turbulence_limit
+	if turbulence_2d.length() > current_turbulence_limit:
+		turbulence_2d = turbulence_2d.normalized() * current_turbulence_limit
 	sample.turbulence_velocity = Vector3(turbulence_2d.x, 0.0, turbulence_2d.y)
 	sample.velocity = sample.base_velocity + sample.gust_velocity + sample.turbulence_velocity
 	return sample
+
+
+func _parameters_at(simulation_time: float) -> Dictionary:
+	if _weather_target.is_empty():
+		return _standalone_parameters()
+	var elapsed := maxf(simulation_time - _transition_start_time, 0.0)
+	var blend := 1.0 - exp(-elapsed / WEATHER_RESPONSE_TAU_SECONDS)
+	var from_direction := Vector3(_transition_from.direction).normalized()
+	var target_direction := Vector3(_weather_target.direction).normalized()
+	var from_angle := atan2(from_direction.x, from_direction.z)
+	var target_angle := atan2(target_direction.x, target_direction.z)
+	var direction_angle := lerp_angle(from_angle, target_angle, blend)
+	return {
+		"speed_mps": lerpf(float(_transition_from.speed_mps), float(_weather_target.speed_mps), blend),
+		"direction": Vector3(sin(direction_angle), 0.0, cos(direction_angle)),
+		"gust_delta_mps": lerpf(float(_transition_from.gust_delta_mps), float(_weather_target.gust_delta_mps), blend),
+		"gust_period_seconds": lerpf(float(_transition_from.gust_period_seconds), float(_weather_target.gust_period_seconds), blend),
+		"direction_variation_degrees": lerpf(float(_transition_from.direction_variation_degrees), float(_weather_target.direction_variation_degrees), blend),
+		"turbulence_mps": lerpf(float(_transition_from.turbulence_mps), float(_weather_target.turbulence_mps), blend),
+	}
+
+
+func _standalone_parameters() -> Dictionary:
+	var direction := prevailing_direction
+	if direction.length_squared() < 0.5:
+		direction = Vector3.RIGHT
+	return {
+		"speed_mps": clampf(base_speed_mps, 0.0, 45.0),
+		"direction": Vector3(direction.x, 0.0, direction.z).normalized(),
+		"gust_delta_mps": clampf(gust_delta_mps, 0.0, 20.0),
+		"gust_period_seconds": clampf(gust_period_seconds, 2.0, 60.0),
+		"direction_variation_degrees": DEFAULT_DIRECTION_VARIATION_DEGREES,
+		"turbulence_mps": clampf(turbulence_limit_mps, 0.0, 8.0),
+	}
+
+
+func _wind_parameters_from_weather(weather: Dictionary) -> Dictionary:
+	var from_angle := deg_to_rad(float(weather.wind_from_degrees))
+	var source_direction := Vector3(sin(from_angle), 0.0, -cos(from_angle))
+	return {
+		"speed_mps": float(weather.wind_mps),
+		"direction": -source_direction,
+		"gust_delta_mps": float(weather.gust_delta_mps),
+		"gust_period_seconds": float(weather.gust_period_seconds),
+		"direction_variation_degrees": float(weather.direction_variation_degrees),
+		"turbulence_mps": float(weather.turbulence_mps),
+	}
+
+
+func _parameters_match(first: Dictionary, second: Dictionary) -> bool:
+	return (
+		is_equal_approx(float(first.speed_mps), float(second.speed_mps))
+		and Vector3(first.direction).is_equal_approx(Vector3(second.direction))
+		and is_equal_approx(float(first.gust_delta_mps), float(second.gust_delta_mps))
+		and is_equal_approx(float(first.gust_period_seconds), float(second.gust_period_seconds))
+		and is_equal_approx(float(first.direction_variation_degrees), float(second.direction_variation_degrees))
+		and is_equal_approx(float(first.turbulence_mps), float(second.turbulence_mps))
+	)

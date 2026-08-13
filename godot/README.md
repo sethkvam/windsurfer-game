@@ -39,20 +39,23 @@ For freestyle play, approach a ramp or raised rail with speed. Spins, flips, Sai
 
 The HUD leads with the current gate, distance, lap time, progress, session best, and event confirmations, then retains the deeper sailing telemetry: board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. A dedicated freestyle card distinguishes pending score from banked total, exposes combo and Flow, and adds a balance meter only while grinding. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy visualizes live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics. Wipeouts add dedicated water-entry, treading, and reboard effects plus synthesized audio; tricks, rail locks, and clean freestyle landings have cached procedural cues and bounded chase-camera emphasis.
 
-## Wind and sailing model
+## Weather, wind, and sailing model
 
-`WindField.sample_at(position, time)` is the single source for both forces and visible wind streaks. It combines a prevailing flow with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so it is continuous in space and time and independent of frame rate.
+The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for both sailing forces and visible wind streaks. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
 
 The 60 Hz sailing loop uses:
 
-- apparent wind (`true wind - board velocity`);
+- locally sampled true wind and apparent wind (`true wind - board velocity`);
 - dynamic pressure, projected sail area, angle of attack, lift and drag coefficient curves, and post-stall loss;
 - a credible upwind no-go zone rather than omnidirectional acceleration;
-- longitudinal hydrodynamic drag, lateral resistance and leeway;
+- sail force applied through the rig's center of effort, producing drive plus roll and yaw moments;
+- longitudinal board drag plus fin/lateral resistance and leeway, including a resisting yaw moment;
 - reduced wetted area through the planing transition;
-- sail-force heel, stability response, gravity, jumping, and landing;
-- speed-dependent rail steering, momentum-carrying tacks and gybes, progressive sail-side transfer, and rider weight shift;
+- rider weight shift and righting moment opposed to sail heel, with bounded stability assistance according to realism mode;
+- moment-driven heel and speed-dependent yaw, momentum-carrying tacks and gybes, progressive sail-side transfer, gravity, jumping, and landing;
 - SI-oriented tuning: meters, seconds, kilograms, newtons, and pascals where practical.
+
+In short, the force path is `weather -> true wind -> apparent wind -> sail lift/drag -> board and fin resistance -> rider righting and steering -> acceleration, heel, yaw, or overload`. Easing the sail reduces both useful drive and rig load; stronger wind raises dynamic pressure quadratically, so squalls demand earlier trim and weight response. Weather presentation and wind physics read the same sanitized snapshot, while `WindField` remains the sole spatial wind authority.
 
 This is a gameplay simulation, not certified marine-engineering software. It intentionally caps extreme speed and retains a small amount of stability help in the default mode.
 
@@ -70,9 +73,9 @@ Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spr
 
 Each art direction has an original analytic texture pack for five atlases: `hero_board`, `hero_sail`, `hero_rider`, `course_trim`, and `reef`. Every atlas has `basecolor`, OpenGL tangent-space `normal`, packed `orm` (R ambient occlusion, G roughness, B metallic), `customization` (RGB primary/secondary/accent tint weights), and `condition` (RGB wetness/salt-and-dirt/abrasion susceptibility) maps. The shipping integrated-GPU pack uses 1024px hero atlases and 512px course/reef atlases; the same runtime contract reserves a future High tier at 2048px and 1024px. Missing maps retain the authored material fallback. See `tools/blender/README.md` for the deterministic rebuild commands and complete channel contract.
 
-Presentation weather is offline and deterministic by default, cycling through clear, overcast, rain, and squall snapshots from an explicit seed and supplied game time. New equipment starts exactly pristine; wetness, salt, sun fade, and abrasion then respond gradually to bounded weather and activity. Only those four condition values are saved locally in `user://equipment_condition.json`. The save never contains location, weather-source, or provider-specific data.
+Local weather is offline and deterministic by default, cycling through clear, overcast, rain, and squall snapshots from an explicit seed and supplied game time. Each sanitized snapshot drives both presentation and the target macro wind regime; the spatial `WindField` applies the transition and continues to generate coherent gusts and turbulence. New equipment starts exactly pristine; wetness, salt, sun fade, and abrasion then respond gradually to bounded weather and activity. Only those four equipment-condition values are saved locally in `user://equipment_condition.json`. The save never contains location, weather-source, or provider-specific data.
 
-`WeatherProvider` is deliberately limited to a bounded snapshot and change signal. A future real-world provider must be an explicit opt-in replacement through that interface; it cannot make location or network access part of the default provider contract. Simulated or live presentation weather never feeds `WindField`, sailing forces, collision, handling, or scoring.
+`WeatherProvider` is deliberately limited to a bounded snapshot and change signal. A future real-world provider must be an explicit opt-in replacement through that interface; it cannot make location or network access part of the default provider contract. Regardless of provider, sanitized wind values enter sailing only through `WindField`; weather cannot bypass it to mutate collision, controls, or scoring.
 
 ## Validate it
 
@@ -80,7 +83,7 @@ Presentation weather is offline and deterministic by default, cycling through cl
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 

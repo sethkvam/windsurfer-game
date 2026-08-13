@@ -1,8 +1,9 @@
 class_name WeatherProvider
 extends Node
 
-## Provider-neutral boundary for presentation weather. Implementations expose
-## only bounded snapshots; network and location concerns stay outside this API.
+## Provider-neutral boundary for authoritative macro weather. Implementations
+## expose only bounded snapshots; network and location concerns stay outside
+## this API, while local wind variation stays inside the wind volume.
 
 signal weather_changed(snapshot: Dictionary)
 

@@ -25,7 +25,10 @@ func as_telemetry() -> Dictionary:
 		"wind_velocity": velocity,
 		"wind_speed_mps": speed(),
 		"wind_speed_knots": speed() * 1.943844,
+		"base_wind_velocity": base_velocity,
+		"base_wind_speed_mps": base_velocity.length(),
+		"gust_velocity": gust_velocity,
+		"turbulence_velocity": turbulence_velocity,
 		"gust_factor": gust_factor,
 		"dynamic_pressure_pa": dynamic_pressure(),
 	}
-

@@ -1,9 +1,10 @@
 class_name WeatherDirector
 extends Node
 
-## Presentation-only composition root. Weather advances on normal process time,
-## never through the sailing simulation, and condition persistence contains no
-## provider payload.
+## Authoritative macro-weather composition root. Weather advances on fixed
+## physics time so the wind regime, visible weather, and equipment condition all
+## observe the same deterministic snapshot. Persistence contains no provider
+## payload.
 
 signal weather_updated(weather: Dictionary, condition: Dictionary)
 
@@ -98,7 +99,7 @@ func set_activity(activity: float) -> void:
 	_activity = clampf(activity, 0.0, 1.0)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	var bounded_delta := 0.0 if is_nan(delta) or is_inf(delta) else maxf(delta, 0.0)
 	if is_zero_approx(bounded_delta):
 		return
@@ -161,7 +162,20 @@ func _on_provider_weather_changed(snapshot: Dictionary) -> void:
 func _sanitize_weather(snapshot: Dictionary) -> Dictionary:
 	var sanitized := WeatherContractScript.sanitize_weather(snapshot)
 	var fallback := WeatherContractScript.default_weather()
-	for key in ["precipitation", "humidity", "sunlight", "uv_index", "salt_air", "temperature_c", "wind_mps"]:
+	for key in [
+		"precipitation",
+		"humidity",
+		"sunlight",
+		"uv_index",
+		"salt_air",
+		"temperature_c",
+		"wind_mps",
+		"wind_from_degrees",
+		"gust_delta_mps",
+		"gust_period_seconds",
+		"direction_variation_degrees",
+		"turbulence_mps",
+	]:
 		var value := float(sanitized[key])
 		if is_nan(value) or is_inf(value):
 			sanitized[key] = fallback[key]
