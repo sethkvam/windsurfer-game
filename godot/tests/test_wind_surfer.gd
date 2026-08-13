@@ -5,6 +5,7 @@ var telemetry_count := 0
 var maneuver_starts: Array[String] = []
 var maneuver_completions: Array[String] = []
 var wipeout_count := 0
+var last_telemetry: Dictionary = {}
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -91,6 +92,8 @@ func _on_telemetry(data: Dictionary) -> void:
 	_expect(data.has("maneuver"), "telemetry must identify the active maneuver or tack")
 	_expect(data.has("tack"), "telemetry must identify port or starboard tack")
 	_expect(data.has("wiped_out"), "telemetry must identify a wipeout")
+	_expect(data.has("recovery_phase"), "telemetry must identify the current recovery phase")
+	last_telemetry = data
 
 func _test_real_maneuvers(surfer: WindSurfer) -> void:
 	var incoming := Vector3.FORWARD
@@ -178,7 +181,12 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	var right := forward.cross(Vector3.UP).normalized()
 	var wind_flow := -incoming * 12.0
 	var rider := surfer.find_child("RiderRig", true, false) as Node3D
-	var rider_start := rider.position
+	var rider_start := Transform3D(
+		Basis.from_euler(surfer._rider_base_rotation),
+		surfer._rider_base_position
+	)
+	var recovery_start_position := GameConfig.START_POSITION + Vector3(17.0, 0.0, -13.0)
+	surfer.global_position = recovery_start_position
 	surfer.maneuver = WindSurfer.Maneuver.TACK
 	surfer._maneuver_crossed = true
 	surfer.sail_sheet_angle = deg_to_rad(12.0)
@@ -226,10 +234,89 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 		)
 	_expect(surfer.is_wiped_out, "a stalled, loaded tack must catapult the rider")
 	_expect(wipeout_count == 1, "the failed tack must publish one wipeout event")
-	_expect("WIPEOUT" in surfer._maneuver_status(), "wipeout state must tell the player how to recover")
-	surfer._wipeout_elapsed = 0.58
-	surfer._update_rider_pose(0.30, wind_flow)
-	_expect(rider.position.distance_to(rider_start) > 0.25, "sail force must visibly push the rider off the board")
+	_expect(surfer.recovery_phase == WindSurfer.RecoveryPhase.CATAPULT, "a failed tack must begin with the catapult phase")
+	_expect(surfer._recovery_phase_name() == "catapult", "catapult must have a player-facing phase name")
+	_expect("CATAPULT" in surfer._maneuver_status(), "catapult state must tell the player what is happening")
+
+	var field := surfer.wind_field
+	_advance_wipeout(surfer, field, 0.40)
+	var catapult_pose := rider.transform
+	_expect(_rider_pose_changed(rider, rider_start), "sail force must visibly push the rider off the board during the catapult")
+	_expect(last_telemetry.get("recovery_phase", "") == "catapult", "catapult telemetry must report its recovery phase")
+
+	_expect(
+		_advance_until_recovery_phase(surfer, field, WindSurfer.RecoveryPhase.TREADING, WindSurfer.CATAPULT_DURATION_SECONDS + 0.25),
+		"catapult recovery must advance to treading water"
+	)
+	var treading_pose := rider.transform
+	_expect(surfer._recovery_phase_name() == "treading", "treading water must have a player-facing phase name")
+	_expect("TREADING WATER" in surfer._maneuver_status(), "treading water state must tell the player what is happening")
+	_expect(_rider_pose_changed(rider, catapult_pose), "treading water pose must be distinct from the catapult pose")
+	_expect(last_telemetry.get("recovery_phase", "") == "treading", "treading telemetry must report its recovery phase")
+	var treading_limb := _first_authored_limb(surfer)
+	_expect(treading_limb != null, "the authored rider needs an arm or leg for treading-water motion")
+	if treading_limb != null:
+		var limb_pose := treading_limb.transform
+		_advance_wipeout(surfer, field, 0.30)
+		_expect(not treading_limb.transform.is_equal_approx(limb_pose), "treading water must loop a present authored arm or leg")
+
+	_expect(
+		_advance_until_recovery_phase(surfer, field, WindSurfer.RecoveryPhase.CLIMBING, WindSurfer.TREADING_DURATION_SECONDS + 0.25),
+		"treading-water recovery must advance to climbing aboard"
+	)
+	var climbing_pose := rider.transform
+	_expect(surfer._recovery_phase_name() == "climbing", "climbing aboard must have a player-facing phase name")
+	_expect("CLIMBING ABOARD" in surfer._maneuver_status(), "climbing state must tell the player what is happening")
+	_expect(_rider_pose_changed(rider, treading_pose), "climbing pose must be distinct from the treading-water pose")
+	_expect(last_telemetry.get("recovery_phase", "") == "climbing", "climbing telemetry must report its recovery phase")
+
+	var completion_position := surfer.global_position
+	var recovery_completed := false
+	for frame in 120:
+		var sample := field.sample_at(surfer.global_position, float(frame) / 60.0)
+		var apparent := sample.velocity - surfer.velocity
+		var position_before_step := surfer.global_position
+		surfer._update_wipeout(1.0 / 60.0, sample, apparent)
+		if surfer.recovery_phase == WindSurfer.RecoveryPhase.NONE:
+			recovery_completed = true
+			completion_position = position_before_step
+			break
+	_expect(recovery_completed, "climbing aboard must complete without a manual reset")
+	_expect(not surfer.is_wiped_out, "automatic recovery must return the rider to sailing-ready")
+	_expect(surfer.recovery_phase == WindSurfer.RecoveryPhase.NONE, "completed recovery must clear the recovery phase")
+	_expect(surfer._recovery_phase_name() == "riding", "completed recovery must return to riding")
+	_expect(surfer.global_position.distance_to(completion_position) < 0.15, "recovery completion must preserve the current world position")
+	_expect(surfer.global_position.distance_to(surfer._spawn_transform.origin) > 1.0, "automatic recovery must not teleport the board to spawn")
+	_expect(surfer.velocity.length() < 0.25, "completed recovery must leave velocity safe and near zero")
+	_expect(not _rider_pose_changed(rider, rider_start), "completed recovery must restore the authored rider pose")
+	_expect(last_telemetry.get("recovery_phase", "") == "riding", "completed recovery telemetry must return to riding")
+
+func _advance_wipeout(surfer: WindSurfer, field: WindField, duration: float) -> void:
+	var steps := int(ceil(duration * 60.0))
+	for frame in steps:
+		var sample := field.sample_at(surfer.global_position, float(frame) / 60.0)
+		var apparent := sample.velocity - surfer.velocity
+		surfer._update_wipeout(1.0 / 60.0, sample, apparent)
+
+func _advance_until_recovery_phase(surfer: WindSurfer, field: WindField, target_phase: int, timeout_seconds: float) -> bool:
+	var steps := int(ceil(timeout_seconds * 60.0))
+	for frame in steps:
+		var sample := field.sample_at(surfer.global_position, float(frame) / 60.0)
+		var apparent := sample.velocity - surfer.velocity
+		surfer._update_wipeout(1.0 / 60.0, sample, apparent)
+		if surfer.recovery_phase == target_phase:
+			return true
+	return surfer.recovery_phase == target_phase
+
+func _first_authored_limb(surfer: WindSurfer) -> Node3D:
+	for name in ["RiderLeftUpperArm", "RiderRightUpperArm", "RiderLeftForearm", "RiderRightForearm", "RiderLeftThigh", "RiderRightThigh", "RiderLeftShin", "RiderRightShin"]:
+		var limb := surfer.find_child(name, true, false) as Node3D
+		if limb != null:
+			return limb
+	return null
+
+func _rider_pose_changed(rider: Node3D, baseline: Transform3D) -> bool:
+	return rider.position.distance_to(baseline.origin) > 0.06 or rider.transform.basis.get_rotation_quaternion().angle_to(baseline.basis.get_rotation_quaternion()) > deg_to_rad(4.0)
 
 func _on_wipeout_started(reason: String, sail_force_n: float) -> void:
 	if reason == "Backwinded sail" and sail_force_n > 0.0:

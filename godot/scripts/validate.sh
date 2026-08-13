@@ -21,8 +21,13 @@ validation_log="${TMPDIR:-/tmp}/windfall-godot-validation.log"
 tests=(
   test_wind_physics.gd
   test_wind_surfer.gd
+  course_director_test.gd
+  camera_polish_test.gd
+  recovery_feedback_test.gd
   world_structure_test.gd
   asset_import_test.gd
+  board_asset_quality_test.gd
+  board_surface_material_test.gd
   graphics_fx_test.gd
   presentation_test.gd
   integration_smoke_test.gd
@@ -33,10 +38,20 @@ for test_script in "${tests[@]}"; do
   echo "==> $test_script"
   "$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \
     --log-file "$validation_log" --script "res://tests/$test_script"
+  if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$validation_log"; then
+    echo "Godot reported a script-load failure in $test_script." >&2
+    tail -80 "$validation_log" >&2
+    exit 1
+  fi
 done
 
 echo "==> main scene runtime smoke"
 "$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \
   --log-file "$validation_log" --quit-after 30
+if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$validation_log"; then
+  echo "Godot reported a script-load failure in the main-scene smoke test." >&2
+  tail -80 "$validation_log" >&2
+  exit 1
+fi
 
 echo "All Windfall Godot checks passed."

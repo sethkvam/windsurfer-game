@@ -1,5 +1,8 @@
 extends SceneTree
 
+const CourseDirectorScript := preload("res://gameplay/course_director.gd")
+const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
+
 var _telemetry_packets := 0
 var _last_telemetry: Dictionary = {}
 
@@ -28,11 +31,18 @@ func _run() -> void:
 		return
 	if not _require(game.get_node_or_null("WindSurfer") is WindSurfer, "playable windsurfer is composed"):
 		return
+	if not _require(game.get_node_or_null("CourseDirector") != null and game.get_node("CourseDirector").get_script() == CourseDirectorScript, "ordered time-trial course is composed"):
+		return
 	if not _require(game.get_node_or_null("StyleDirector") is StyleDirector, "style director is composed"):
 		return
 	if not _require(game.get_node_or_null("GameHUD") is GameHUD, "HUD is composed"):
 		return
 	if not _require(game.get_node_or_null("AudioDirector") is AudioDirector, "audio director is composed"):
+		return
+	var recovery_feedback := game.find_child("RecoveryFeedback", true, false)
+	if not _require(recovery_feedback != null and recovery_feedback.get_script() == RecoveryFeedbackScript, "recovery water-contact feedback is composed"):
+		return
+	if not _require(game.find_child("ActiveGateBeacon", true, false) is Node3D, "active-gate world guidance is composed"):
 		return
 	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 70, "authored hero and batched environment art are composed"):
 		return
@@ -51,6 +61,8 @@ func _run() -> void:
 	if not _require(player.get_sail_surface_material() is ShaderMaterial, "live wind-reactive sail material is composed"):
 		return
 	var hud := game.get_node("GameHUD") as GameHUD
+	if not _require(hud.find_child("CoursePanel", true, false) is PanelContainer, "goal-first course HUD is composed"):
+		return
 	var simulation_time_before_settings := player.simulation_time
 	hud.call("_set_settings_visible", true)
 	if not _require(paused, "opening settings pauses the scene tree"):

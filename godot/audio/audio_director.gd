@@ -14,11 +14,13 @@ var _master_volume := 0.8
 var _last_speed_mps := 0.0
 var _last_wind_mps := 0.0
 var _rng := RandomNumberGenerator.new()
+var _one_shot_streams: Dictionary = {}
 
 func _ready() -> void:
 	_rng.seed = 0x57494e44
 	_wind_player = _make_loop_player("WindBed", _synthesize_noise_loop(2.4, 0.045, 0.82))
 	_water_player = _make_loop_player("WaterBed", _synthesize_noise_loop(2.9, 0.018, 0.58))
+	_build_one_shot_streams()
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
 		events.telemetry_updated.connect(_on_telemetry)
@@ -28,6 +30,14 @@ func _ready() -> void:
 		events.jump_started.connect(_on_jump)
 	if events != null and not events.landing_scored.is_connected(_on_landing):
 		events.landing_scored.connect(_on_landing)
+	if events != null and not events.wipeout_started.is_connected(_on_wipeout):
+		events.wipeout_started.connect(_on_wipeout)
+	if events != null and not events.recovery_phase_changed.is_connected(_on_recovery_phase):
+		events.recovery_phase_changed.connect(_on_recovery_phase)
+	if events != null and not events.gate_cleared.is_connected(_on_gate_cleared):
+		events.gate_cleared.connect(_on_gate_cleared)
+	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
+		events.lap_completed.connect(_on_lap_completed)
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
@@ -70,14 +80,32 @@ func _on_telemetry(data: Dictionary) -> void:
 
 func _on_gust(strength: float, _direction: Vector3) -> void:
 	var intensity := clampf(strength if strength <= 1.5 else strength / 20.0, 0.25, 1.0)
-	_play_one_shot(_synthesize_noise_burst(0.48, 0.04, 0.90), _master_volume * intensity * 0.42, lerpf(0.85, 1.15, intensity))
+	_play_named_one_shot("gust", _master_volume * intensity * 0.42, lerpf(0.85, 1.15, intensity))
 
 func _on_jump() -> void:
-	_play_one_shot(_synthesize_chirp(0.22, 170.0, 390.0), _master_volume * 0.34, 1.0)
+	_play_named_one_shot("jump", _master_volume * 0.34, 1.0)
 
 func _on_landing(_label: String, score: int) -> void:
 	var emphasis := clampf(float(score) / 1000.0, 0.0, 1.0)
-	_play_one_shot(_synthesize_chirp(0.28, 110.0, 72.0), _master_volume * lerpf(0.30, 0.52, emphasis), 1.0)
+	_play_named_one_shot("landing", _master_volume * lerpf(0.30, 0.52, emphasis), 1.0)
+
+func _on_wipeout(_reason: String, sail_force_n: float) -> void:
+	var impact := clampf(sail_force_n / 1200.0, 0.35, 1.0)
+	_play_named_one_shot("wipeout", _master_volume * lerpf(0.28, 0.72, impact), lerpf(0.88, 1.08, impact))
+
+func _on_recovery_phase(phase: String) -> void:
+	match phase.to_lower():
+		"treading":
+			_play_named_one_shot("water_entry", _master_volume * 0.46, 1.0)
+		"climbing":
+			_play_named_one_shot("reboard", _master_volume * 0.38, 1.0)
+
+func _on_gate_cleared(_gate_index: int, gate_count: int, _split_seconds: float) -> void:
+	var completion := clampf(float(_gate_index) / maxf(float(gate_count), 1.0), 0.0, 1.0)
+	_play_named_one_shot("gate_clear", _master_volume * lerpf(0.30, 0.46, completion), lerpf(0.94, 1.12, completion))
+
+func _on_lap_completed(_lap_number: int, _lap_seconds: float, _best_seconds: float, is_personal_best: bool) -> void:
+	_play_named_one_shot("lap_complete", _master_volume * (0.62 if is_personal_best else 0.50), 1.0)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	_master_volume = clampf(float(snapshot.get("master_volume", 0.8)), 0.0, 1.0)
@@ -94,6 +122,28 @@ func _play_one_shot(stream: AudioStreamWAV, linear_volume: float, pitch: float) 
 	add_child(one_shot)
 	one_shot.finished.connect(one_shot.queue_free)
 	one_shot.play()
+
+func get_one_shot_stream(name: String) -> AudioStreamWAV:
+	return _one_shot_streams.get(name) as AudioStreamWAV
+
+func _build_one_shot_streams() -> void:
+	# Streams are synthesized once so event playback stays allocation-light. The
+	# cache is also inspectable in Dummy/headless runs, where playback is skipped.
+	_one_shot_streams = {
+		"gust": _synthesize_noise_burst(0.48, 0.04, 0.90),
+		"jump": _synthesize_chirp(0.22, 170.0, 390.0),
+		"landing": _synthesize_chirp(0.28, 110.0, 72.0),
+		"wipeout": _synthesize_noise_burst(0.52, 0.13, 0.92),
+		"water_entry": _synthesize_noise_burst(0.34, 0.18, 0.66),
+		"reboard": _synthesize_chirp(0.20, 126.0, 228.0),
+		"gate_clear": _synthesize_chirp(0.18, 520.0, 760.0),
+		"lap_complete": _synthesize_chirp(0.46, 360.0, 940.0),
+	}
+
+func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:
+	var stream := get_one_shot_stream(name)
+	if stream != null:
+		_play_one_shot(stream, linear_volume, pitch)
 
 func _synthesize_noise_loop(duration: float, smoothing: float, brightness: float) -> AudioStreamWAV:
 	var count := maxi(64, int(duration * SAMPLE_RATE))

@@ -63,6 +63,14 @@ func set_reduced_motion(value: bool) -> void:
 	reduced_motion = value
 	_emit_change()
 
+func set_camera_shake(value: bool) -> void:
+	camera_shake = value
+	_emit_change()
+
+func set_master_volume(value: float) -> void:
+	master_volume = clampf(value, 0.0, 1.0)
+	_emit_change()
+
 func get_sailing_tuning() -> Dictionary:
 	match sailing_realism:
 		SailingRealism.ACCESSIBLE:
@@ -101,4 +109,3 @@ func get_graphics_budget() -> Dictionary:
 
 func _emit_change() -> void:
 	settings_changed.emit(snapshot())
-

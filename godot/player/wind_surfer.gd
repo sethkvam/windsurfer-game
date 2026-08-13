@@ -14,6 +14,13 @@ enum Maneuver {
 	GYBE,
 }
 
+enum RecoveryPhase {
+	NONE,
+	CATAPULT,
+	TREADING,
+	CLIMBING,
+}
+
 var wind_field: WindField
 var simulation_time := 0.0
 var sail_sheet_angle := 0.66
@@ -24,6 +31,7 @@ var is_airborne := false
 var is_wiped_out := false
 var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
+var recovery_phase: int = RecoveryPhase.NONE
 
 var _spawn_transform := Transform3D.IDENTITY
 var _visual_root: Node3D
@@ -50,6 +58,8 @@ var _wipeout_push_local := Vector3.RIGHT
 var _wipeout_sail_force_n := 0.0
 var _rider_base_position := Vector3.ZERO
 var _rider_base_rotation := Vector3.ZERO
+var _rider_pose_parts: Dictionary = {}
+var _rider_part_base_transforms: Dictionary = {}
 
 const WATER_RIDE_HEIGHT := 0.52
 const MAX_HEEL_RAD := deg_to_rad(31.0)
@@ -62,6 +72,9 @@ const GYBE_EXIT_RAD := deg_to_rad(150.0)
 const MIN_MANEUVER_SPEED_MPS := 1.4
 const FAILED_TACK_MAX_SPEED_MPS := 3.4
 const BAD_TURN_EASE_THRESHOLD := 0.52
+const CATAPULT_DURATION_SECONDS := 1.15
+const TREADING_DURATION_SECONDS := 1.65
+const CLIMB_DURATION_SECONDS := 1.35
 
 func configure(source_wind_field: WindField) -> void:
 	wind_field = source_wind_field
@@ -78,6 +91,7 @@ func _ready() -> void:
 	if _rider_rig != null:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
+		_cache_rider_part_transforms()
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_visual_settings_changed):
 		settings.settings_changed.connect(_on_visual_settings_changed)
@@ -279,16 +293,18 @@ func _begin_wipeout(apparent: Vector3, sail_force_n: float) -> void:
 	_wipeout_elapsed = 0.0
 	_bad_turn_risk = 0.0
 	is_wiped_out = true
+	recovery_phase = RecoveryPhase.CATAPULT
+	_announce_recovery_phase()
 	maneuver = Maneuver.NONE
 	maneuver_progress = 0.0
 	_maneuver_crossed = false
+	_restore_rider_part_transforms()
 	var shove_mps := clampf(_wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
 	velocity += push_world * shove_mps
 	heel_angle += clampf(_wipeout_push_local.x, -1.0, 1.0) * deg_to_rad(13.0)
 	_emit_event("wipeout_started", ["Backwinded sail", _wipeout_sail_force_n])
 
 func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
-	_wipeout_elapsed += delta
 	_bad_turn_risk = 0.0
 	velocity.x *= exp(-1.25 * delta)
 	velocity.z *= exp(-1.25 * delta)
@@ -297,11 +313,81 @@ func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -
 	velocity.y *= exp(-8.5 * delta)
 	heel_angle = lerpf(heel_angle, 0.0, 1.0 - exp(-2.3 * delta))
 	move_and_slide()
-	_update_presentation(delta, apparent, wind_sample.gust_factor)
+	_advance_recovery_clock(delta)
+	if is_wiped_out:
+		_update_presentation(delta, apparent, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), 0.0, false, false, delta)
 	_emit_wind_events(wind_sample)
 	_emit_telemetry(wind_sample, apparent)
+
+func _advance_recovery_clock(delta: float) -> void:
+	var remaining := maxf(delta, 0.0)
+	var transitions := 0
+	while is_wiped_out and transitions < 4:
+		var duration := _recovery_phase_duration(recovery_phase)
+		if duration <= 0.0:
+			_finish_recovery()
+			break
+		var phase_remaining := maxf(0.0, duration - _wipeout_elapsed)
+		if remaining < phase_remaining:
+			_wipeout_elapsed += remaining
+			break
+		_wipeout_elapsed = duration
+		remaining = maxf(0.0, remaining - phase_remaining)
+		transitions += 1
+		match recovery_phase:
+			RecoveryPhase.CATAPULT:
+				recovery_phase = RecoveryPhase.TREADING
+				_wipeout_elapsed = 0.0
+				_announce_recovery_phase()
+			RecoveryPhase.TREADING:
+				recovery_phase = RecoveryPhase.CLIMBING
+				_wipeout_elapsed = 0.0
+				_announce_recovery_phase()
+			RecoveryPhase.CLIMBING:
+				_finish_recovery()
+			_:
+				_finish_recovery()
+		if remaining <= 0.0:
+			break
+
+func _recovery_phase_duration(phase: int) -> float:
+	match phase:
+		RecoveryPhase.CATAPULT:
+			return CATAPULT_DURATION_SECONDS
+		RecoveryPhase.TREADING:
+			return TREADING_DURATION_SECONDS
+		RecoveryPhase.CLIMBING:
+			return CLIMB_DURATION_SECONDS
+		_:
+			return 0.0
+
+func _finish_recovery() -> void:
+	# Recovery happens wherever the drifting board came to rest. Only the
+	# presentation and velocities are settled; global_transform is untouched.
+	velocity = Vector3.ZERO
+	heel_angle = 0.0
+	is_airborne = false
+	maneuver = Maneuver.NONE
+	maneuver_progress = 0.0
+	_maneuver_elapsed = 0.0
+	_maneuver_crossed = false
+	_bad_turn_risk = 0.0
+	_wipeout_elapsed = 0.0
+	_wipeout_sail_force_n = 0.0
+	if _rider_rig != null:
+		_rider_rig.position = _rider_base_position
+		_rider_rig.rotation = _rider_base_rotation
+	_restore_rider_part_transforms()
+	if _sail_pivot != null:
+		_sail_pivot.rotation.y = sail_rotation_angle
+		_sail_pivot.rotation.z = 0.0
+	if _visual_root != null:
+		_visual_root.rotation.z = 0.0
+	recovery_phase = RecoveryPhase.NONE
+	is_wiped_out = false
+	_announce_recovery_phase()
 
 func _update_maneuver_state(
 	steering: float,
@@ -403,9 +489,31 @@ func _maneuver_kind_name(kind: int) -> String:
 func _tack_name(wind_side: float) -> String:
 	return "starboard tack" if wind_side > 0.0 else "port tack"
 
+func _recovery_phase_name() -> String:
+	match recovery_phase:
+		RecoveryPhase.CATAPULT:
+			return "catapult"
+		RecoveryPhase.TREADING:
+			return "treading"
+		RecoveryPhase.CLIMBING:
+			return "climbing"
+		_:
+			return "riding"
+
+func _announce_recovery_phase() -> void:
+	_emit_event("recovery_phase_changed", [_recovery_phase_name()])
+
 func _maneuver_status() -> String:
 	if is_wiped_out:
-		return "WIPEOUT — PRESS R"
+		match recovery_phase:
+			RecoveryPhase.CATAPULT:
+				return "CATAPULT — RECOVERING (R TO RESET)"
+			RecoveryPhase.TREADING:
+				return "TREADING WATER — RECOVERING (R TO RESET)"
+			RecoveryPhase.CLIMBING:
+				return "CLIMBING ABOARD — RECOVERING (R TO RESET)"
+			_:
+				return "CATAPULT — RECOVERING (R TO RESET)"
 	match maneuver:
 		Maneuver.TACK:
 			return "tacking"
@@ -468,8 +576,23 @@ func _update_presentation(delta: float, apparent: Vector3, gust_factor: float) -
 			var slam_side := signf(_wipeout_push_local.x)
 			if is_zero_approx(slam_side):
 				slam_side = 1.0
-			_sail_pivot.rotation.y = lerp_angle(_sail_pivot.rotation.y, sail_rotation_angle + slam_side * deg_to_rad(24.0), 1.0 - exp(-5.0 * delta))
-			_sail_pivot.rotation.z = lerp_angle(_sail_pivot.rotation.z, -slam_side * deg_to_rad(62.0), 1.0 - exp(-3.8 * delta))
+			var knocked_down_weight := 1.0
+			var water_roll := -slam_side * deg_to_rad(62.0)
+			if recovery_phase == RecoveryPhase.TREADING:
+				water_roll += sin(_wipeout_elapsed * TAU * 0.72) * deg_to_rad(3.5)
+			elif recovery_phase == RecoveryPhase.CLIMBING:
+				var climb_progress := clampf(_wipeout_elapsed / CLIMB_DURATION_SECONDS, 0.0, 1.0)
+				knocked_down_weight = 1.0 - smoothstep(0.08, 0.90, climb_progress)
+			_sail_pivot.rotation.y = lerp_angle(
+				_sail_pivot.rotation.y,
+				sail_rotation_angle + slam_side * deg_to_rad(24.0) * knocked_down_weight,
+				1.0 - exp(-5.0 * delta)
+			)
+			_sail_pivot.rotation.z = lerp_angle(
+				_sail_pivot.rotation.z,
+				water_roll * knocked_down_weight,
+				1.0 - exp(-4.8 * delta)
+			)
 		else:
 			_sail_pivot.rotation.y = lerp_angle(_sail_pivot.rotation.y, sail_rotation_angle, 1.0 - exp(-10.0 * delta))
 			_sail_pivot.rotation.z = -heel_angle * 0.22
@@ -513,7 +636,14 @@ func _update_rider_pose(delta: float, apparent: Vector3) -> void:
 	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
 
 func _update_wipeout_rider_pose(delta: float) -> void:
-	var progress := clampf(_wipeout_elapsed / 1.15, 0.0, 1.0)
+	match recovery_phase:
+		RecoveryPhase.TREADING:
+			_update_treading_rider_pose(delta)
+			return
+		RecoveryPhase.CLIMBING:
+			_update_climbing_rider_pose(delta)
+			return
+	var progress := clampf(_wipeout_elapsed / CATAPULT_DURATION_SECONDS, 0.0, 1.0)
 	var eased := smoothstep(0.0, 1.0, progress)
 	var flight_height := sin(progress * PI) * 1.15 - eased * 0.34
 	var target_position := _rider_base_position + _wipeout_push_local * (2.25 * eased)
@@ -529,6 +659,145 @@ func _update_wipeout_rider_pose(delta: float) -> void:
 	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-10.0 * delta))
 	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-10.0 * delta))
 	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-10.0 * delta))
+
+func _update_treading_rider_pose(delta: float) -> void:
+	var cycle := _wipeout_elapsed * TAU * 0.82
+	var stroke := sin(cycle)
+	var target_position := _recovery_water_position()
+	target_position += _wipeout_push_local * (sin(cycle * 0.5) * 0.06)
+	target_position.y += sin(cycle * 1.15) * 0.10
+	_rider_rig.position = _rider_rig.position.lerp(target_position, 1.0 - exp(-8.0 * delta))
+	var target_rotation := _rider_base_rotation
+	target_rotation.x += deg_to_rad(5.0) + cos(cycle) * deg_to_rad(3.0)
+	target_rotation.z += stroke * deg_to_rad(4.0)
+	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-8.5 * delta))
+	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-8.5 * delta))
+	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-8.5 * delta))
+	_apply_rider_limb_pose(
+		Vector3(deg_to_rad(28.0 + stroke * 34.0), 0.0, deg_to_rad(-16.0)),
+		Vector3(deg_to_rad(28.0 - stroke * 34.0), 0.0, deg_to_rad(16.0)),
+		Vector3(deg_to_rad(-10.0 - stroke * 24.0), 0.0, deg_to_rad(-8.0)),
+		Vector3(deg_to_rad(-10.0 + stroke * 24.0), 0.0, deg_to_rad(8.0))
+	)
+
+func _update_climbing_rider_pose(delta: float) -> void:
+	var progress := clampf(_wipeout_elapsed / CLIMB_DURATION_SECONDS, 0.0, 1.0)
+	var push_direction := Vector3(_wipeout_push_local.x, 0.0, _wipeout_push_local.z).normalized()
+	var water_position := _recovery_water_position()
+	var edge_offset := _board_edge_offset(push_direction)
+	var edge_position := _rider_base_position + edge_offset + push_direction * 0.30
+	edge_position.y -= 0.82
+	var deck_position := _rider_base_position + edge_offset * 0.38
+	deck_position.y -= 0.10
+	var target_position: Vector3
+	if progress < 0.34:
+		var reach := smoothstep(0.0, 1.0, progress / 0.34)
+		target_position = water_position.lerp(edge_position, reach)
+	elif progress < 0.72:
+		var hoist := smoothstep(0.0, 1.0, (progress - 0.34) / 0.38)
+		target_position = edge_position.lerp(deck_position, hoist)
+		target_position.y += sin(hoist * PI) * 0.22
+	else:
+		var settle := smoothstep(0.0, 1.0, (progress - 0.72) / 0.28)
+		target_position = deck_position.lerp(_rider_base_position, settle)
+	_rider_rig.position = _rider_rig.position.lerp(target_position, 1.0 - exp(-11.0 * delta))
+
+	var lean_weight := smoothstep(0.08, 0.42, progress) * (1.0 - smoothstep(0.65, 1.0, progress))
+	var target_rotation := _rider_base_rotation
+	target_rotation.x -= push_direction.z * deg_to_rad(58.0) * lean_weight
+	target_rotation.z += push_direction.x * deg_to_rad(58.0) * lean_weight
+	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-11.0 * delta))
+	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-11.0 * delta))
+	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-11.0 * delta))
+
+	var clamber := sin(progress * PI * 3.0)
+	var pose_weight := 1.0 - smoothstep(0.70, 1.0, progress)
+	_apply_rider_limb_pose(
+		Vector3(deg_to_rad(-58.0 + clamber * 15.0) * pose_weight, 0.0, deg_to_rad(-20.0) * pose_weight),
+		Vector3(deg_to_rad(-66.0 - clamber * 15.0) * pose_weight, 0.0, deg_to_rad(20.0) * pose_weight),
+		Vector3(deg_to_rad(38.0 - clamber * 22.0) * pose_weight, 0.0, deg_to_rad(-12.0) * pose_weight),
+		Vector3(deg_to_rad(38.0 + clamber * 22.0) * pose_weight, 0.0, deg_to_rad(12.0) * pose_weight)
+	)
+
+func _recovery_water_position() -> Vector3:
+	var result := _rider_base_position + _wipeout_push_local * 2.25
+	result.y -= 1.45
+	return result
+
+func _board_edge_offset(direction: Vector3) -> Vector3:
+	if direction.length_squared() < 0.001:
+		return Vector3.RIGHT * 0.70
+	var flat_direction := Vector3(direction.x, 0.0, direction.z).normalized()
+	var ellipse_term := (
+		pow(flat_direction.x / 0.70, 2.0)
+		+ pow(flat_direction.z / 1.65, 2.0)
+	)
+	return flat_direction / sqrt(maxf(ellipse_term, 0.001))
+
+func _cache_rider_part_transforms() -> void:
+	_rider_pose_parts.clear()
+	_rider_part_base_transforms.clear()
+	_cache_rider_pose_part(&"left_arm", [
+		"RiderLeftUpperArm",
+		"RiderLeftForearm",
+		"RiderLeftHand",
+		"LeftArm",
+	])
+	_cache_rider_pose_part(&"right_arm", [
+		"RiderRightUpperArm",
+		"RiderRightForearm",
+		"RiderRightHand",
+		"RightArm",
+	])
+	_cache_rider_pose_part(&"left_leg", [
+		"RiderLeftThigh",
+		"RiderLeftShin",
+		"LeftLeg",
+	])
+	_cache_rider_pose_part(&"right_leg", [
+		"RiderRightThigh",
+		"RiderRightShin",
+		"RightLeg",
+	])
+
+func _cache_rider_pose_part(role: StringName, candidate_names: Array) -> void:
+	var parts: Array[Node3D] = []
+	for candidate_name in candidate_names:
+		var part := _rider_rig.find_child(String(candidate_name), true, false) as Node3D
+		if part == null or parts.has(part):
+			continue
+		parts.append(part)
+		_rider_part_base_transforms[part] = part.transform
+	_rider_pose_parts[role] = parts
+
+func _restore_rider_part_transforms() -> void:
+	for part_variant in _rider_part_base_transforms.keys():
+		var part := part_variant as Node3D
+		if part != null and is_instance_valid(part):
+			part.transform = _rider_part_base_transforms[part]
+
+func _apply_rider_limb_pose(
+	left_arm: Vector3,
+	right_arm: Vector3,
+	left_leg: Vector3,
+	right_leg: Vector3
+) -> void:
+	_apply_rider_part_rotation(&"left_arm", left_arm)
+	_apply_rider_part_rotation(&"right_arm", right_arm)
+	_apply_rider_part_rotation(&"left_leg", left_leg)
+	_apply_rider_part_rotation(&"right_leg", right_leg)
+
+func _apply_rider_part_rotation(role: StringName, rotation_offset: Vector3) -> void:
+	var parts: Array = _rider_pose_parts.get(role, [])
+	for part_variant in parts:
+		var part := part_variant as Node3D
+		if part == null or not is_instance_valid(part):
+			continue
+		var base_transform: Transform3D = _rider_part_base_transforms.get(part, part.transform)
+		part.transform = Transform3D(
+			base_transform.basis * Basis.from_euler(rotation_offset),
+			base_transform.origin
+		)
 
 func _emit_wind_events(sample: WindSample) -> void:
 	if sample.gust_factor > 0.72 and _last_gust_factor <= 0.72:
@@ -563,6 +832,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"maneuver": _maneuver_status(),
 		"maneuver_progress": maneuver_progress,
 		"wiped_out": is_wiped_out,
+		"recovery_phase": _recovery_phase_name(),
 		"wipeout_sail_force_n": _wipeout_sail_force_n,
 	})
 	_emit_event("telemetry_updated", [data])
@@ -576,6 +846,7 @@ func reset_to_spawn() -> void:
 	heel_angle = 0.0
 	is_airborne = false
 	is_wiped_out = false
+	recovery_phase = RecoveryPhase.NONE
 	_landing_air_time = 0.0
 	maneuver = Maneuver.NONE
 	maneuver_progress = 0.0
@@ -587,8 +858,13 @@ func reset_to_spawn() -> void:
 	if _rider_rig != null:
 		_rider_rig.position = _rider_base_position
 		_rider_rig.rotation = _rider_base_rotation
+	_restore_rider_part_transforms()
 	if _sail_pivot != null:
+		_sail_pivot.rotation.y = sail_rotation_angle
 		_sail_pivot.rotation.z = 0.0
+	if _visual_root != null:
+		_visual_root.rotation.z = 0.0
+	_announce_recovery_phase()
 	_emit_event("run_reset")
 
 func set_spawn_transform(value: Transform3D) -> void:

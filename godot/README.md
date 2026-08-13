@@ -2,7 +2,7 @@
 
 This is an additive, single-player Godot interpretation of Windfall. It lives beside the browser multiplayer version and focuses on the part that benefits most from a native physics loop: readable, physically grounded windsurfing with runtime-selectable art and realism.
 
-Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. No accounts or network services are required.
+Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. The freeride board uses a sculpted rocker and rails, segmented EVA traction, padded straps, mast-track hardware, swept carbon fin, rail paint, deck graphics, and physically differentiated PBR finishes without changing the authoritative collision. No accounts or network services are required.
 
 ## Run it
 
@@ -14,6 +14,8 @@ The project was validated with Godot 4.7.1. From the repository root:
 
 Or import `godot/project.godot` in the Godot project manager and press **F6**/**Run Project**.
 
+The main objective is the **Windward Circuit**. Follow the cyan beacon through all seven gates in order. Gate 1 starts the clock, gate 7 completes the lap, and the HUD keeps the best time for the current play session. Pressing R cancels an active attempt while preserving that session best.
+
 Controls:
 
 | Input | Action |
@@ -22,15 +24,15 @@ Controls:
 | W / S or up / down | Sheet the sail in / ease it out; ease during the hand-over, then sheet in on the new tack |
 | Space | Jump |
 | Shift | Boost while charge remains |
-| R | Reset to the launch point |
+| R | Immediately reset to the launch point (optional recovery shortcut) |
 | Escape | Pause and open settings |
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
 
-There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water; press R to reset after a wipeout. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the wipeout state during the transfer.
+There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
 
-The HUD shows board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy now visualizes the live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics.
+The HUD leads with the current gate, distance, lap time, progress, session best, and event confirmations, then retains the deeper sailing telemetry: board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy visualizes live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics. Wipeouts add dedicated water-entry, treading, and reboard effects plus synthesized audio; the chase camera widens with speed, anticipates lateral travel, and provides bounded impact feedback.
 
 ## Wind and sailing model
 
@@ -49,15 +51,15 @@ The 60 Hz sailing loop uses:
 
 This is a gameplay simulation, not certified marine-engineering software. It intentionally caps extreme speed and retains a small amount of stability help in the default mode.
 
-## Phase 2 options
+## Presentation and handling options
 
 The settings keep three concerns independent:
 
 - **Art direction:** Coastal Ink uses graphic outlines and the original warm/coral palette; Natural Realism uses restrained marine colors and rough PBR-like surfaces; Stormglass uses violet fog, emissive accents, and high cinematic contrast.
-- **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, shadows, and repeated-prop LOD ranges without changing the wind field or course.
+- **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, shadows, repeated-prop LOD ranges, and 3D multisample coverage without changing the wind field or course. High uses 4x MSAA to keep fine board rails and hardware crisp.
 - **Sailing realism:** Accessible adds strong trim/stability assistance and gentler gust response; Balanced is the default physically grounded handling; Simulation requires manual trim, retains minimal stability help, applies full gust response, and enforces the no-go zone strictly.
 
-Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spray activity, and animated wind density. High readability enlarges interface text and strengthens information backing. The ocean uses multi-scale directional displacement, reconstructed normals, Fresnel response, crest foam, scene-depth shoreline foam, and sun glint while retaining each profile's palette.
+Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spray activity, animated wind density, camera FOV change, banking, and impact impulses. Camera impact feedback can also be disabled independently, and master volume is adjustable from the pause menu. High readability enlarges interface text and strengthens information backing. The ocean uses multi-scale directional displacement, reconstructed normals, Fresnel response, crest foam, scene-depth shoreline foam, and sun glint while retaining each profile's palette.
 
 ## Validate it
 
@@ -65,7 +67,7 @@ Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spr
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic force tests, Blender GLB import/hierarchy checks, authored-player and VFX construction, world structure checks, all style/quality independence checks, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic force and recovery tests, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 
@@ -73,6 +75,7 @@ The validation script runs deterministic force tests, Blender GLB import/hierarc
 - `physics/` — deterministic wind and sail/board force models.
 - `assets/models/` — runtime Blender GLBs plus deterministic manifests/import settings.
 - `player/` — windsurfer controller, authored/procedural visual fallback, reactive sail, wake/spray, and spring camera.
+- `gameplay/` — deterministic Windward Circuit order, timing, active-gate guidance, and session best.
 - `world/` — deterministic arena/collisions, spatial MultiMesh prop batching/LOD, animated ocean, and wind visualization.
 - `styles/` — three art profiles and quality application.
 - `ui/` and `audio/` — telemetry/settings and synthesized sound.

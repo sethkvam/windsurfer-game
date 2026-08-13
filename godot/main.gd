@@ -3,9 +3,14 @@ extends Node3D
 ## Lead-owned composition root. Systems, physics, and fallbacks are runtime
 ## authored; compact Blender GLBs provide optional presentation detail.
 
+const CourseDirectorScript := preload("res://gameplay/course_director.gd")
+const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
+
 var wind_field: WindField
 var world: WorldBuilder
 var player: WindSurfer
+var recovery_feedback: Node3D
+var course_director: Node3D
 var style_director: StyleDirector
 var hud: GameHUD
 var audio_director: AudioDirector
@@ -33,6 +38,16 @@ func _ready() -> void:
 	player.configure(wind_field)
 	add_child(player)
 	player.set_spawn_transform(world.get_spawn_transform())
+
+	recovery_feedback = RecoveryFeedbackScript.new()
+	recovery_feedback.name = "RecoveryFeedback"
+	recovery_feedback.configure(player)
+	player.add_child(recovery_feedback)
+
+	course_director = CourseDirectorScript.new()
+	course_director.name = "CourseDirector"
+	course_director.configure(player, world)
+	add_child(course_director)
 
 	style_director = StyleDirector.new()
 	style_director.name = "StyleDirector"

@@ -1,0 +1,153 @@
+class_name BoardSurfaceMaterial
+extends RefCounted
+
+## Applies profile colour to the board without erasing authored surface detail.
+## The baseline is deliberately stored on each MeshInstance3D, rather than on
+## the imported Mesh resource, so shared imported meshes remain untouched.
+
+const BASELINE_META := "_board_surface_material_baseline_v1"
+
+static func apply_style(mesh_instance: MeshInstance3D, profile: Dictionary) -> bool:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return false
+	var mesh := mesh_instance.mesh
+	var surface_count := mesh.get_surface_count()
+	if surface_count <= 0:
+		return false
+	var baselines := _baseline_materials(mesh_instance, surface_count)
+	# A broad override flattens every imported surface. Surface overrides retain
+	# the shell, grip, fin, and hardware distinctions in one mesh instance.
+	mesh_instance.material_override = null
+	for surface_index in surface_count:
+		var baseline: Material = baselines[surface_index]
+		var subtype := classify_surface(mesh_instance, baseline)
+		mesh_instance.set_surface_override_material(
+			surface_index,
+			_make_styled_material(baseline, subtype, profile)
+		)
+	return true
+
+static func classify_surface(mesh_instance: MeshInstance3D, source: Material = null) -> String:
+	var hint := mesh_instance.name.to_lower()
+	if source != null:
+		hint += " " + source.resource_name.to_lower()
+	if _contains_any(hint, ["deckpad", "deck_pad", "deckgrip", "deck_grip", "eva", "grip"]):
+		return "eva_deck_pad"
+	if _contains_any(hint, ["footstrap", "foot_strap", "strap"]):
+		return "padded_strap"
+	if _contains_any(hint, ["fin", "carbon"]):
+		return "carbon_fin"
+	if _contains_any(hint, ["bolt", "screw", "hardware", "track", "joint", "handle", "mastbase", "mast_base"]):
+		return "metal_hardware"
+	if _contains_any(hint, ["rail", "accent", "decal", "logo", "graphic", "stripe"]):
+		return "accent_decal"
+	return "composite_shell"
+
+static func _baseline_materials(mesh_instance: MeshInstance3D, surface_count: int) -> Array:
+	var cached: Variant = mesh_instance.get_meta(BASELINE_META) if mesh_instance.has_meta(BASELINE_META) else null
+	if cached is Array and cached.size() == surface_count:
+		return cached
+	var baselines: Array = []
+	for surface_index in surface_count:
+		# Per-surface authored overrides take precedence over the imported mesh
+		# material. We intentionally ignore material_override: it may be a prior
+		# presentation pass and is never an authored surface baseline.
+		var source: Material = mesh_instance.get_surface_override_material(surface_index)
+		if source == null:
+			source = mesh_instance.mesh.surface_get_material(surface_index)
+		baselines.append(source.duplicate(false) if source != null else null)
+	mesh_instance.set_meta(BASELINE_META, baselines)
+	return baselines
+
+static func _make_styled_material(baseline: Material, subtype: String, profile: Dictionary) -> StandardMaterial3D:
+	var styled: StandardMaterial3D
+	if baseline is StandardMaterial3D:
+		# A shallow duplicate retains texture resource identity, transparency,
+		# culling, UV settings, and useful importer PBR flags without mutating the
+		# imported resource or recursively copying its maps.
+		styled = (baseline as StandardMaterial3D).duplicate(false) as StandardMaterial3D
+	else:
+		styled = StandardMaterial3D.new()
+	var authored_color := styled.albedo_color
+	var board_color: Color = profile.get("board", Color("d6d1c4"))
+	var profile_roughness := clampf(float(profile.get("roughness", 0.52)), 0.08, 0.96)
+	var profile_metallic := clampf(float(profile.get("metallic", 0.04)), 0.0, 0.85)
+	var tint := _profile_tint(authored_color, board_color, subtype)
+	styled.albedo_color = Color(tint.r, tint.g, tint.b, authored_color.a)
+
+	match subtype:
+		"eva_deck_pad":
+			styled.roughness = maxf(0.76, minf(0.94, maxf(styled.roughness, profile_roughness + 0.22)))
+			styled.metallic = 0.0
+			styled.clearcoat_enabled = false
+			styled.metallic_specular = 0.28
+		"carbon_fin":
+			styled.roughness = clampf(lerpf(styled.roughness, 0.36 + profile_roughness * 0.18, 0.60), 0.24, 0.54)
+			styled.metallic = minf(0.10, maxf(styled.metallic, profile_metallic * 0.30))
+			styled.clearcoat_enabled = true
+			styled.clearcoat = 0.28
+			styled.clearcoat_roughness = 0.22
+			styled.metallic_specular = 0.58
+		"padded_strap":
+			styled.roughness = maxf(0.70, minf(0.92, maxf(styled.roughness, profile_roughness + 0.16)))
+			styled.metallic = 0.0
+			styled.clearcoat_enabled = false
+			styled.metallic_specular = 0.30
+		"metal_hardware":
+			styled.roughness = clampf(lerpf(styled.roughness, 0.28 + profile_roughness * 0.16, 0.70), 0.18, 0.46)
+			styled.metallic = maxf(0.68, profile_metallic)
+			styled.clearcoat_enabled = false
+			styled.metallic_specular = 0.72
+		"accent_decal":
+			styled.roughness = clampf(lerpf(styled.roughness, 0.30 + profile_roughness * 0.12, 0.58), 0.18, 0.48)
+			styled.metallic = minf(0.18, maxf(styled.metallic, profile_metallic * 0.50))
+			styled.clearcoat_enabled = true
+			styled.clearcoat = 0.18
+			styled.clearcoat_roughness = 0.20
+			styled.metallic_specular = 0.50
+		_:
+			# Composite shells stay smooth enough to read as a finished laminate,
+			# with a restrained clear coat rather than synthetic mirror gloss.
+			styled.roughness = clampf(lerpf(styled.roughness, 0.32 + profile_roughness * 0.22, 0.58), 0.22, 0.56)
+			styled.metallic = minf(0.16, maxf(styled.metallic, profile_metallic * 0.38))
+			styled.clearcoat_enabled = true
+			styled.clearcoat = 0.34
+			styled.clearcoat_roughness = 0.18
+			styled.metallic_specular = 0.56
+	# No emission is introduced: imported emission settings remain untouched,
+	# and profile tinting cannot turn board parts into glowing effects.
+	return styled
+
+static func _profile_tint(authored_color: Color, board_color: Color, subtype: String) -> Color:
+	var base := Color(authored_color.r, authored_color.g, authored_color.b, 1.0)
+	var target := Color(board_color.r, board_color.g, board_color.b, 1.0)
+	match subtype:
+		"eva_deck_pad":
+			target = target.darkened(0.28)
+			return _bounded_color(base.lerp(target, 0.58))
+		"carbon_fin":
+			var carbon := Color(0.045, 0.060, 0.075, 1.0).lerp(target.darkened(0.42), 0.22)
+			return _bounded_color(base.lerp(carbon, 0.78))
+		"padded_strap":
+			return _bounded_color(base.lerp(target.darkened(0.38), 0.60))
+		"metal_hardware":
+			var neutral := Color(target.get_luminance(), target.get_luminance(), target.get_luminance(), 1.0)
+			return _bounded_color(base.lerp(neutral.darkened(0.24), 0.70))
+		"accent_decal":
+			return _bounded_color(base.lerp(target, 0.82))
+		_:
+			return _bounded_color(base.lerp(target, 0.66))
+
+static func _bounded_color(color: Color) -> Color:
+	return Color(
+		clampf(color.r, 0.035, 0.94),
+		clampf(color.g, 0.035, 0.94),
+		clampf(color.b, 0.035, 0.94),
+		1.0
+	)
+
+static func _contains_any(hint: String, terms: Array[String]) -> bool:
+	for term in terms:
+		if term in hint:
+			return true
+	return false

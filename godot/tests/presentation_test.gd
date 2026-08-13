@@ -48,6 +48,26 @@ func _run() -> void:
 	sail.name = "MainSail"
 	sail.mesh = PlaneMesh.new()
 	world.add_child(sail)
+	var board_shell := MeshInstance3D.new()
+	board_shell.name = "BoardShell"
+	var board_shell_mesh := BoxMesh.new()
+	var authored_shell := StandardMaterial3D.new()
+	authored_shell.resource_name = "BoardShell"
+	authored_shell.albedo_color = Color("d7d2c5")
+	authored_shell.roughness = 0.32
+	board_shell_mesh.material = authored_shell
+	board_shell.mesh = board_shell_mesh
+	world.add_child(board_shell)
+	var board_deck := MeshInstance3D.new()
+	board_deck.name = "BoardDeckPad"
+	var board_deck_mesh := BoxMesh.new()
+	var authored_deck := StandardMaterial3D.new()
+	authored_deck.resource_name = "BoardDeckGrip_EVA"
+	authored_deck.albedo_color = Color("242a2d")
+	authored_deck.roughness = 0.86
+	board_deck_mesh.material = authored_deck
+	board_deck.mesh = board_deck_mesh
+	world.add_child(board_deck)
 	var reactive_sail := MeshInstance3D.new()
 	reactive_sail.name = "ReactiveSailCanopy"
 	reactive_sail.mesh = PlaneMesh.new()
@@ -78,10 +98,16 @@ func _run() -> void:
 	settings.set_art_style(GameSettingsScript.ArtStyle.COASTAL_INK)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
 	director.apply_current_style(world)
+	_check(root.msaa_3d == Viewport.MSAA_DISABLED, "Performance avoids multisample cost")
 	_check(water.material_override != null, "style assigns water material")
 	_check(animated_water.material_override == null, "style preserves authored animated water shader")
 	_check(animated_material.get_shader_parameter("wave_height") != null, "style parameterizes animated water")
 	_check(sail.material_overlay != null, "Coastal Ink assigns calligraphic outline")
+	var coastal_shell := board_shell.get_surface_override_material(0) as StandardMaterial3D
+	var coastal_deck := board_deck.get_surface_override_material(0) as StandardMaterial3D
+	_check(board_shell.material_override == null and coastal_shell != null, "style preserves authored board surfaces instead of flattening them")
+	_check(coastal_shell.roughness < coastal_deck.roughness, "style retains distinct composite-shell and EVA finishes")
+	_check(board_shell.material_overlay != null, "Coastal Ink outlines the detailed board")
 	_check(reactive_sail.material_override == reactive_sail_material and reactive_sail.material_overlay != null, "style preserves reactive sail shader and outline")
 	_check(wind_particles.amount == 28, "Performance uses the wind-streak budget")
 	_check(wind_multimesh.material_override != null, "style colors MultiMesh wind cues")
@@ -92,13 +118,16 @@ func _run() -> void:
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.NATURAL_REALISM)
 	var natural_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
+	var natural_board_color: Color = (board_shell.get_surface_override_material(0) as StandardMaterial3D).albedo_color
 	var reactive_natural: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	_check(sail.material_overlay == null, "Natural Realism removes ink outline")
+	_check(board_shell.material_overlay == null and not natural_board_color.is_equal_approx(coastal_shell.albedo_color), "Natural Realism retints the authored board without an outline")
 	_check(not coastal_color.is_equal_approx(natural_color), "Natural Realism differs from Coastal Ink")
 	_check(not reactive_coastal.is_equal_approx(reactive_natural), "reactive sail follows the Natural Realism palette")
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.STORMGLASS)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.HIGH)
+	_check(root.msaa_3d == Viewport.MSAA_4X and root.use_debanding, "High keeps fine board silhouettes crisp with 4x MSAA")
 	_check(sail.material_overlay == null, "Stormglass removes ink outline")
 	var storm_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_storm: Color = reactive_sail_material.get_shader_parameter("sail_color")
@@ -126,12 +155,45 @@ func _run() -> void:
 		"heel_degrees": 14.0,
 		"planing_ratio": 0.8,
 		"point_of_sail": "close reach",
+		"maneuver": "TREADING WATER — RECOVERING (R TO RESET)",
 		"true_wind_vector": Vector3(1.0, 0.0, -1.0),
 		"apparent_wind_vector": Vector3(0.3, 0.0, -1.0),
 		"gust_factor": 0.78,
 	})
 	await process_frame
 	_check(hud.get_node("SafeArea/TelemetryPanel") != null, "HUD builds responsive telemetry")
+	var telemetry_panel := hud.get_node("SafeArea/TelemetryPanel") as PanelContainer
+	var course_panel := hud.find_child("CoursePanel", true, false) as PanelContainer
+	var course_objective := hud.find_child("CourseObjective", true, false) as Label
+	var course_timer := hud.find_child("CourseTimer", true, false) as Label
+	var master_volume := hud.find_child("MasterVolume", true, false) as HSlider
+	_check(course_panel != null and course_objective != null and course_timer != null, "HUD exposes a goal-first course readout")
+	_check(not telemetry_panel.get_global_rect().intersects(course_panel.get_global_rect()), "expanded recovery telemetry does not cover the course objective")
+	events.course_updated.emit({
+		"gate_count": 7,
+		"next_gate": 3,
+		"lap_number": 2,
+		"lap_active": true,
+		"elapsed_seconds": 42.35,
+		"best_seconds": 81.20,
+		"distance_to_next": 36.0,
+		"objective": "Gate 3 / 7",
+		"progress": 2.0 / 7.0,
+	})
+	await process_frame
+	_check("GATE 3 / 7" in course_objective.text and "36 m" in course_objective.text, "course objective combines ordered progress and world distance")
+	_check("00:42.35" in course_timer.text, "course timer formats deterministic lap time")
+	events.gate_cleared.emit(3, 7, 42.35)
+	await process_frame
+	var toast := hud.find_child("EventToastLabel", true, false) as Label
+	_check(toast != null and "GATE 3 / 7" in toast.text, "gate clear produces a redundant text confirmation")
+	_check(master_volume != null, "settings expose a master-volume control")
+	settings.set_camera_shake(false)
+	settings.set_master_volume(0.55)
+	await process_frame
+	var camera_button := hud._camera_shake_button
+	_check(camera_button != null and "OFF" in camera_button.text, "settings expose live camera-impact control")
+	_check(master_volume != null and is_equal_approx(master_volume.value, 55.0), "master-volume setting is reflected without a signal loop")
 	var compass := hud.find_child("WindCompass", true, false) as WindCompass
 	var wind_state_label := hud.find_child("WindStateLabel", true, false) as Label
 	_check(compass != null and compass.true_wind.length() > 1.0, "wind compass preserves speed magnitude for animated scaling")
@@ -162,6 +224,12 @@ func _run() -> void:
 	settings.set_graphics_quality(int(original.graphics_quality))
 	settings.set_sailing_realism(int(original.sailing_realism))
 	settings.set_reduced_motion(bool(original.reduced_motion))
+	settings.set_camera_shake(bool(original.camera_shake))
+	settings.set_master_volume(float(original.master_volume))
+	# Clear instance overrides before freeing the synthetic mesh resources. The
+	# dummy renderer otherwise reports null-material teardown noise in headless CI.
+	board_shell.set_surface_override_material(0, null)
+	board_deck.set_surface_override_material(0, null)
 	audio.queue_free()
 	hud.queue_free()
 	director.queue_free()

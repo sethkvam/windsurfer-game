@@ -16,11 +16,26 @@ var _art_button: Button
 var _graphics_button: Button
 var _realism_button: Button
 var _reduced_motion_button: Button
+var _camera_shake_button: Button
 var _readability_button: Button
+var _volume_slider: HSlider
+var _volume_value: Label
 var _realism_help: Label
 var _style_chip: Label
 var _compass: WindCompass
 var _compass_label: Label
+var _course_panel: PanelContainer
+var _course_title: Label
+var _course_objective: Label
+var _course_timer: Label
+var _course_best: Label
+var _course_progress: ProgressBar
+var _toast_panel: PanelContainer
+var _toast_label: Label
+var _toast_remaining := 0.0
+var _onboarding: PanelContainer
+var _sailing_time := 0.0
+var _course_started := false
 var _high_readability := true
 var _latest_telemetry: Dictionary = {}
 var _interface_theme: Theme
@@ -35,11 +50,21 @@ func _ready() -> void:
 		events.telemetry_updated.connect(_on_telemetry)
 	if events != null and not events.style_applied.is_connected(_on_style_applied):
 		events.style_applied.connect(_on_style_applied)
+	if events != null and not events.course_updated.is_connected(_on_course_updated):
+		events.course_updated.connect(_on_course_updated)
+	if events != null and not events.gate_cleared.is_connected(_on_gate_cleared):
+		events.gate_cleared.connect(_on_gate_cleared)
+	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
+		events.lap_completed.connect(_on_lap_completed)
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
 	if settings != null:
 		_on_settings_changed(settings.snapshot())
+
+func _process(delta: float) -> void:
+	_update_toast(delta)
+	_update_onboarding(delta)
 
 func configure(player: Node, world: Node, style_director: Node) -> void:
 	_player = player
@@ -125,14 +150,16 @@ func _build_interface() -> void:
 	_style_chip.add_theme_stylebox_override("normal", _panel_style(Color(0.02, 0.04, 0.07, 0.82), 14))
 	safe_area.add_child(_style_chip)
 
-	var onboarding := _make_panel()
-	onboarding.name = "Onboarding"
-	onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	onboarding.position = Vector2(20.0, -132.0)
-	onboarding.custom_minimum_size = Vector2(700.0, 112.0)
-	safe_area.add_child(onboarding)
+	_build_course_panel(safe_area)
+
+	_onboarding = _make_panel()
+	_onboarding.name = "Onboarding"
+	_onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_onboarding.position = Vector2(20.0, -132.0)
+	_onboarding.custom_minimum_size = Vector2(700.0, 112.0)
+	safe_area.add_child(_onboarding)
 	var onboarding_box := VBoxContainer.new()
-	onboarding.add_child(onboarding_box)
+	_onboarding.add_child(onboarding_box)
 	var control_line := Label.new()
 	control_line.text = "A / D  rail pressure     W / S  sheet in / ease     SPACE  jump     SHIFT  boost"
 	onboarding_box.add_child(control_line)
@@ -147,12 +174,76 @@ func _build_interface() -> void:
 
 	_build_settings_panel(safe_area)
 
+func _build_course_panel(parent: Control) -> void:
+	_course_panel = _make_panel()
+	_course_panel.name = "CoursePanel"
+	_course_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	# Bias the objective card slightly right so long recovery telemetry remains
+	# readable at the 1280 px reference resolution without covering the goal.
+	_course_panel.position = Vector2(-160.0, 70.0)
+	_course_panel.custom_minimum_size = Vector2(440.0, 112.0)
+	parent.add_child(_course_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 3)
+	_course_panel.add_child(column)
+	_course_title = Label.new()
+	_course_title.name = "CourseTitle"
+	_course_title.text = "WINDWARD CIRCUIT  /  LAP 01"
+	_course_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_course_title.add_theme_font_size_override("font_size", 12)
+	_course_title.add_theme_color_override("font_color", Color("#88ecff"))
+	column.add_child(_course_title)
+	_course_objective = Label.new()
+	_course_objective.name = "CourseObjective"
+	_course_objective.text = "GATE 1 / 7  •  CROSS TO START"
+	_course_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_course_objective.add_theme_font_size_override("font_size", 19)
+	column.add_child(_course_objective)
+	var timing_row := HBoxContainer.new()
+	column.add_child(timing_row)
+	_course_timer = Label.new()
+	_course_timer.name = "CourseTimer"
+	_course_timer.text = "TIME  --:--.--"
+	_course_timer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_course_timer.add_theme_color_override("font_color", Color("#f7e9a6"))
+	timing_row.add_child(_course_timer)
+	_course_best = Label.new()
+	_course_best.name = "CourseBest"
+	_course_best.text = "BEST  --:--.--"
+	_course_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_course_best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_course_best.add_theme_color_override("font_color", Color("#a8bdc7"))
+	timing_row.add_child(_course_best)
+	_course_progress = ProgressBar.new()
+	_course_progress.name = "CourseProgress"
+	_course_progress.min_value = 0.0
+	_course_progress.max_value = 100.0
+	_course_progress.value = 0.0
+	_course_progress.show_percentage = false
+	_course_progress.custom_minimum_size.y = 7.0
+	column.add_child(_course_progress)
+
+	_toast_panel = _make_panel()
+	_toast_panel.name = "EventToast"
+	_toast_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_toast_panel.position = Vector2(-280.0, -118.0)
+	_toast_panel.custom_minimum_size = Vector2(560.0, 56.0)
+	_toast_panel.modulate.a = 0.0
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(_toast_panel)
+	_toast_label = Label.new()
+	_toast_label.name = "EventToastLabel"
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 20)
+	_toast_panel.add_child(_toast_label)
+
 func _build_settings_panel(parent: Control) -> void:
 	_settings_panel = _make_panel()
 	_settings_panel.name = "SettingsPanel"
 	_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_settings_panel.position = Vector2(-275.0, -294.0)
-	_settings_panel.custom_minimum_size = Vector2(550.0, 588.0)
+	_settings_panel.position = Vector2(-295.0, -370.0)
+	_settings_panel.custom_minimum_size = Vector2(590.0, 740.0)
 	_settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_panel.visible = false
 	parent.add_child(_settings_panel)
@@ -178,6 +269,10 @@ func _build_settings_panel(parent: Control) -> void:
 	_reduced_motion_button = _option_button(column, "Reduced motion", _toggle_reduced_motion)
 	var motion_help := _help_label("Reduces camera and interface motion while preserving readable wind feedback.")
 	column.add_child(motion_help)
+	_camera_shake_button = _option_button(column, "Camera impact feedback", _toggle_camera_shake)
+	var shake_help := _help_label("Adds restrained landing, gate, and wipeout impulses. Reduced motion always limits this feedback.")
+	column.add_child(shake_help)
+	_build_volume_control(column)
 	_readability_button = _option_button(column, "High readability", _toggle_readability)
 	var readability_help := _help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone.")
 	column.add_child(readability_help)
@@ -185,6 +280,29 @@ func _build_settings_panel(parent: Control) -> void:
 	close.text = "Resume sailing"
 	close.pressed.connect(func() -> void: _set_settings_visible(false))
 	column.add_child(close)
+
+func _build_volume_control(parent: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var caption := Label.new()
+	caption.text = "Master volume"
+	caption.custom_minimum_size.x = 150.0
+	row.add_child(caption)
+	_volume_slider = HSlider.new()
+	_volume_slider.name = "MasterVolume"
+	_volume_slider.min_value = 0.0
+	_volume_slider.max_value = 100.0
+	_volume_slider.step = 5.0
+	_volume_slider.value = 80.0
+	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_volume_slider.value_changed.connect(_set_master_volume_percent)
+	row.add_child(_volume_slider)
+	_volume_value = Label.new()
+	_volume_value.text = "80 %"
+	_volume_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_volume_value.custom_minimum_size.x = 62.0
+	row.add_child(_volume_value)
 
 func _make_theme() -> Theme:
 	var result := Theme.new()
@@ -283,6 +401,71 @@ func _on_telemetry(data: Dictionary) -> void:
 	_update_wind_state(wind, true_vector, gust)
 	_compass.set_wind(true_vector, apparent_vector, heading, gust)
 
+func _on_course_updated(data: Dictionary) -> void:
+	if _course_panel == null:
+		return
+	var gate_count := maxi(1, int(data.get("gate_count", 7)))
+	var next_gate := clampi(int(data.get("next_gate", 1)), 1, gate_count)
+	var lap := maxi(1, int(data.get("lap_number", 1)))
+	var active := bool(data.get("lap_active", false))
+	var elapsed := maxf(0.0, float(data.get("elapsed_seconds", 0.0)))
+	var best := maxf(0.0, float(data.get("best_seconds", 0.0)))
+	var distance := maxf(0.0, float(data.get("distance_to_next", 0.0)))
+	var progress := clampf(float(data.get("progress", 0.0)), 0.0, 1.0)
+	_course_started = _course_started or active or progress > 0.0
+	_course_title.text = "WINDWARD CIRCUIT  /  LAP %02d" % lap
+	var objective := str(data.get("objective", "GATE %d / %d" % [next_gate, gate_count])).to_upper()
+	_course_objective.text = "%s  •  %.0f m" % [objective, distance]
+	_course_timer.text = "TIME  %s" % (_format_course_time(elapsed) if active else "--:--.--")
+	_course_best.text = "BEST  %s" % (_format_course_time(best) if best > 0.0 else "--:--.--")
+	_course_progress.value = progress * 100.0
+
+func _on_gate_cleared(gate_index: int, gate_count: int, split_seconds: float) -> void:
+	_show_toast(
+		"GATE %d / %d   •   %s" % [gate_index, gate_count, _format_course_time(split_seconds)],
+		1.25,
+		Color("#a7f4ff")
+	)
+
+func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: float, is_personal_best: bool) -> void:
+	_show_toast(
+		("NEW PERSONAL BEST" if is_personal_best else "LAP COMPLETE") + "   •   " + _format_course_time(lap_seconds),
+		3.0,
+		Color("#ffe985") if is_personal_best else Color("#d9f6ff")
+	)
+
+func _show_toast(message: String, duration: float, color: Color) -> void:
+	if _toast_panel == null or _toast_label == null:
+		return
+	_toast_label.text = message
+	_toast_label.add_theme_color_override("font_color", color)
+	_toast_remaining = maxf(duration, 0.1)
+	_toast_panel.modulate.a = 1.0
+
+func _update_toast(delta: float) -> void:
+	if _toast_panel == null:
+		return
+	if _toast_remaining > 0.0:
+		_toast_remaining = maxf(0.0, _toast_remaining - delta)
+		_toast_panel.modulate.a = move_toward(_toast_panel.modulate.a, 1.0, delta * 8.0)
+	else:
+		_toast_panel.modulate.a = move_toward(_toast_panel.modulate.a, 0.0, delta * 2.8)
+
+func _update_onboarding(delta: float) -> void:
+	if _onboarding == null or get_tree().paused:
+		return
+	var speed := _number(_latest_telemetry, ["speed_mps", "board_speed_mps", "speed"])
+	if speed > 2.5 and not bool(_latest_telemetry.get("wiped_out", false)):
+		_sailing_time += delta
+	var target_alpha := 0.0 if _course_started or _sailing_time >= 10.0 else 1.0
+	_onboarding.modulate.a = move_toward(_onboarding.modulate.a, target_alpha, delta * 1.8)
+
+func _format_course_time(seconds: float) -> String:
+	var safe_seconds := maxf(0.0, seconds)
+	var minutes := int(safe_seconds / 60.0)
+	var remainder := fmod(safe_seconds, 60.0)
+	return "%02d:%05.2f" % [minutes, remainder]
+
 func _update_wind_state(speed_mps: float, wind_vector: Variant, gust: float) -> void:
 	if _compass_label == null:
 		return
@@ -347,7 +530,11 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_graphics_button.text = "Graphics                                    %s   [2]" % snapshot.graphics_quality_name
 	_realism_button.text = "Sailing realism                         %s   [3]" % snapshot.sailing_realism_name
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
+	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
 	_readability_button.text = "High readability                               %s" % ("ON" if _high_readability else "OFF")
+	var volume_percent := roundi(clampf(float(snapshot.master_volume), 0.0, 1.0) * 100.0)
+	_volume_slider.set_value_no_signal(volume_percent)
+	_volume_value.text = "%d %%" % volume_percent
 	_style_chip.text = "%s  •  %s  •  %s sailing" % [snapshot.art_style_name, snapshot.graphics_quality_name, snapshot.sailing_realism_name]
 	var explanations := [
 		"Accessible: strong auto-trim and stability help, softer no-go response, gentler gusts.",
@@ -378,6 +565,18 @@ func _toggle_reduced_motion() -> void:
 	var settings := _settings()
 	if settings != null:
 		settings.set_reduced_motion(not bool(settings.reduced_motion))
+
+func _toggle_camera_shake() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_camera_shake(not bool(settings.camera_shake))
+
+func _set_master_volume_percent(value: float) -> void:
+	if _volume_value != null:
+		_volume_value.text = "%d %%" % roundi(value)
+	var settings := _settings()
+	if settings != null:
+		settings.set_master_volume(value / 100.0)
 
 func _toggle_readability() -> void:
 	_high_readability = not _high_readability

@@ -15,6 +15,12 @@ Run the generators serially. Concurrent headless Blender 5.2 launches can conten
 
 The scripts write reproducible `.blend` sources to `tools/blender/source/` and runtime `.glb` files to `godot/assets/models/`. Blender sources intentionally stay outside `godot/`; otherwise Godot redundantly launches Blender during its own import scan.
 
+The windsurfer manifest records total and board-only triangle counts, Blender-axis board bounds, semantic board mesh names, material families, and a SHA-256 of both the generator and exported GLB. The authored board remains below the 20,000-triangle hero ceiling and contains no collision geometry; Godot continues to own deterministic collision and the procedural fallback. After replacing a GLB, force Godot's editor import before focused tests if the local `.godot/` cache still points to the prior artifact:
+
+```bash
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --editor --audio-driver Dummy --path godot --import
+```
+
 ## Project-scoped Blender MCP
 
 The commonly referenced `ahujasid/blender-mcp` source was unavailable during installation, so Windfall does not trust or enable that package. The configured bridge is source-pinned to `djeada/blender-mcp-server` commit `7eed33edf4aca2ab0ca84a6da27321f89f68b504` (`v0.1.3`) and pins `mcp==1.29.0` because upstream's open-ended dependency is incompatible with MCP 2.x.

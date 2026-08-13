@@ -7,6 +7,7 @@ extends Node
 const VisualProfileData := preload("res://styles/visual_profiles.gd")
 const GameSettingsData := preload("res://core/game_settings.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
+const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
 
 var _world_root: Node
 var _additional_roots: Array[Node] = []
@@ -47,6 +48,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
 	var profile := VisualProfileData.get_profile(int(snapshot.get("art_style", 0)))
+	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
 	_apply_environment(profile)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)))
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
@@ -64,6 +66,15 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	var events := _events()
 	if events != null:
 		events.style_applied.emit(snapshot)
+
+func _apply_viewport_quality(quality: int) -> void:
+	# Compatibility rendering cannot use temporal AA, so use bounded multisample
+	# coverage to keep the board rails, mast hardware, and fin silhouette crisp.
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(quality, 0, 2)]
+	viewport.use_debanding = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
 
 func _apply_environment(profile: Dictionary) -> void:
 	var world_environment := _find_world_environment()
@@ -126,7 +137,10 @@ func _apply_meshes(root: Node, profile: Dictionary, reduced_motion: bool, art_st
 			continue
 		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion):
 			continue
-		geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
+		if role == "board" and geometry is MeshInstance3D:
+			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile)
+		else:
+			geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
 		if geometry is MeshInstance3D:
 			var mesh_instance := geometry as MeshInstance3D
 			if bool(profile.outline) and role in ["land", "foliage", "sail", "board", "landmark"]:
