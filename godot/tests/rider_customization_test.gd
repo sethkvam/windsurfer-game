@@ -1,6 +1,7 @@
 extends SceneTree
 
 const RiderCustomizationScript := preload("res://player/rider_customization.gd")
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 
 var _failures := 0
 
@@ -80,7 +81,11 @@ func _run() -> void:
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 0}))
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 3}))
 	_check(_surface_color(arm).is_equal_approx(retro_arm), "repeated rider application retints from an immutable baseline without drift")
-	_check(first_arm_texture == wet_source.albedo_texture and (arm.get_surface_override_material(0) as StandardMaterial3D).normal_texture == wet_source.normal_texture, "shallow rider copies preserve authored texture identity")
+	var runtime_albedo := ModelTextureLibraryScript.get_texture(0, "hero_rider", "basecolor")
+	var runtime_normal := ModelTextureLibraryScript.get_texture(0, "hero_rider", "normal")
+	var expected_albedo: Texture2D = runtime_albedo if runtime_albedo != null else wet_source.albedo_texture
+	var expected_normal: Texture2D = runtime_normal if runtime_normal != null else wet_source.normal_texture
+	_check(first_arm_texture == expected_albedo and (arm.get_surface_override_material(0) as StandardMaterial3D).normal_texture == expected_normal, "shallow rider copies use style maps when available and retain authored maps as fallback")
 	_check(wet_source.albedo_color.is_equal_approx(Color("253b50")) and is_equal_approx(wet_source.roughness, 0.57) and vest_source.albedo_color.is_equal_approx(Color("2d5267")), "source rider materials remain unchanged")
 	_check(not first_arm.is_equal_approx(retro_arm), "outfit changes are visibly material")
 
@@ -107,6 +112,21 @@ func _run() -> void:
 	var styled_b := RiderCustomizationScript.customize_profile(alternate_style_profile, _snapshot({"board_livery": 1, "sail_livery": 1}))
 	_check(not styled_a.board.is_equal_approx(styled_b.board) and not styled_a.sail.is_equal_approx(styled_b.sail), "liveries blend with, rather than replace, each art profile")
 
+	var texture_pack := _texture_pack()
+	var packed_diagnostics := RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {})
+	var packed_arm := arm.get_surface_override_material(0) as StandardMaterial3D
+	_check(packed_diagnostics.rider_meshes_styled == 8 and packed_arm.albedo_texture == texture_pack.textures.basecolor and packed_arm.normal_texture == texture_pack.textures.normal, "explicit hero rider pack styles only rider meshes")
+	_check(packed_arm.detail_enabled and packed_arm.detail_mask == texture_pack.textures.customization, "outfit colours preserve the rider customization mask")
+	var dry_arm_color := packed_arm.albedo_color
+	var dry_arm_roughness := packed_arm.roughness
+	RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {"wetness": 1.0})
+	var wet_arm := arm.get_surface_override_material(0) as StandardMaterial3D
+	_check(wet_arm.albedo_color.get_luminance() < dry_arm_color.get_luminance() and wet_arm.roughness < dry_arm_roughness, "rider equipment wetness is visibly monotonic")
+	var first_packed_wet := wet_arm.albedo_color
+	RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {"wetness": 1.0})
+	_check((arm.get_surface_override_material(0) as StandardMaterial3D).albedo_color.is_equal_approx(first_packed_wet), "rider condition updates do not accumulate tint drift")
+	_check(board.get_surface_override_material(0) == null and sail.get_surface_override_material(0) == null, "textured rider pass still leaves board and sail ownership untouched")
+
 	_check(root.transform.is_equal_approx(root_transform) and collision.transform.is_equal_approx(collision_transform), "cosmetics leave gameplay transforms untouched")
 	_check(root.get_groups() == root_groups and root.get_meta("keep_me") == "unchanged" and collision.shape == collision_shape, "cosmetics leave groups, metadata, and collision-like nodes untouched")
 	root.free()
@@ -131,6 +151,18 @@ func _material(resource_name: String, color: Color) -> StandardMaterial3D:
 	material.albedo_texture = GradientTexture2D.new()
 	material.normal_texture = GradientTexture2D.new()
 	return material
+
+func _texture_pack() -> Dictionary:
+	return {
+		"availability": "complete",
+		"textures": {
+			"basecolor": GradientTexture2D.new(),
+			"normal": GradientTexture2D.new(),
+			"orm": GradientTexture2D.new(),
+			"customization": GradientTexture2D.new(),
+			"condition": GradientTexture2D.new(),
+		},
+	}
 
 func _snapshot(overrides: Dictionary) -> Dictionary:
 	var snapshot := {

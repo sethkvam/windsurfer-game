@@ -1,6 +1,7 @@
 extends SceneTree
 
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 
 var _failures := 0
 
@@ -26,7 +27,13 @@ func _run() -> void:
 	var fin := board.get_surface_override_material(2) as StandardMaterial3D
 	_check(shell != null and deck != null and fin != null, "creates per-surface material overrides")
 	_check(shell != deck and deck != fin, "keeps surface materials distinct")
-	_check(shell.albedo_texture == shell_source.albedo_texture and shell.normal_texture == shell_source.normal_texture and shell.roughness_texture == shell_source.roughness_texture and shell.metallic_texture == shell_source.metallic_texture and shell.ao_texture == shell_source.ao_texture, "preserves authored PBR textures by identity")
+	var coastal_albedo := ModelTextureLibraryScript.get_texture(0, "hero_board", "basecolor")
+	var coastal_normal := ModelTextureLibraryScript.get_texture(0, "hero_board", "normal")
+	var coastal_orm := ModelTextureLibraryScript.get_texture(0, "hero_board", "orm")
+	var expected_shell_albedo: Texture2D = coastal_albedo if coastal_albedo != null else shell_source.albedo_texture
+	var expected_shell_normal: Texture2D = coastal_normal if coastal_normal != null else shell_source.normal_texture
+	_check(shell.albedo_texture == expected_shell_albedo and shell.normal_texture == expected_shell_normal, "uses style basecolor/normal maps when available and authored maps as fallback")
+	_check((coastal_orm != null and shell.roughness_texture == coastal_orm and shell.metallic_texture == coastal_orm and shell.ao_texture == coastal_orm) or (coastal_orm == null and shell.roughness_texture == shell_source.roughness_texture and shell.metallic_texture == shell_source.metallic_texture and shell.ao_texture == shell_source.ao_texture), "uses style ORM when available and authored PBR channels as fallback")
 	_check(shell_source.albedo_color.is_equal_approx(Color("d9d2bf")) and is_equal_approx(shell_source.roughness, 0.47) and not shell_source.clearcoat_enabled, "does not mutate the authored shell material")
 	_check(BoardSurfaceMaterialScript.classify_surface(board, shell_source) == "composite_shell", "classifies a composite shell")
 	var deck_part := _named_board_part("BoardDeckPad")
@@ -45,8 +52,26 @@ func _run() -> void:
 	_check(BoardSurfaceMaterialScript.apply_style(board, storm), "applies a changed profile")
 	var storm_shell := board.get_surface_override_material(0) as StandardMaterial3D
 	_check(not storm_shell.albedo_color.is_equal_approx(first_shell_color), "a new profile retints the shell")
-	_check(storm_shell.albedo_texture == shell_source.albedo_texture, "a changed profile retains authored texture identity")
+	_check(storm_shell.albedo_texture == expected_shell_albedo, "a changed profile retains the selected texture identity")
 	_check(storm_shell.albedo_color.is_equal_approx(_expected_shell_color(shell_source.albedo_color, Color("88e7ff"))), "new styles retint from the immutable authored baseline")
+
+	var texture_pack := _texture_pack()
+	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {}), "board accepts an explicit hero texture pack")
+	var textured_shell := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(textured_shell.albedo_texture == texture_pack.textures.basecolor and textured_shell.normal_texture == texture_pack.textures.normal, "hero board maps replace authored basecolor and normal maps")
+	_check(textured_shell.ao_texture == texture_pack.textures.orm and textured_shell.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN and textured_shell.metallic_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_BLUE, "hero board uses packed ORM channels")
+	_check(textured_shell.detail_mask == texture_pack.textures.customization and textured_shell.detail_enabled, "board livery retains the authored customization mask")
+	var pristine_color := textured_shell.albedo_color
+	var pristine_roughness := textured_shell.roughness
+	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {"wetness": 1.0}), "board condition can be updated through the public seam")
+	var wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(wet_shell.albedo_color.get_luminance() < pristine_color.get_luminance() and wet_shell.roughness < pristine_roughness, "wet board condition is visibly monotonic")
+	var first_wet_color := wet_shell.albedo_color
+	var first_wet_roughness := wet_shell.roughness
+	BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {"wetness": 1.0})
+	var repeated_wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(repeated_wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(repeated_wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
+	_check(shell_source.albedo_texture != texture_pack.textures.basecolor and shell_source.albedo_color.is_equal_approx(Color("d9d2bf")), "texture-pack application leaves authored board resources unchanged")
 
 	for surface_index in mesh.get_surface_count():
 		board.set_surface_override_material(surface_index, null)
@@ -85,6 +110,18 @@ func _three_surface_mesh(materials: Array) -> ArrayMesh:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(surface_index, materials[surface_index])
 	return mesh
+
+func _texture_pack() -> Dictionary:
+	return {
+		"availability": "complete",
+		"textures": {
+			"basecolor": GradientTexture2D.new(),
+			"normal": GradientTexture2D.new(),
+			"orm": GradientTexture2D.new(),
+			"customization": GradientTexture2D.new(),
+			"condition": GradientTexture2D.new(),
+		},
+	}
 
 func _named_board_part(node_name: String) -> MeshInstance3D:
 	var part := MeshInstance3D.new()

@@ -31,6 +31,10 @@ tests=(
   board_asset_quality_test.gd
   board_surface_material_test.gd
   rider_customization_test.gd
+  model_texture_asset_test.gd
+  model_texture_runtime_test.gd
+  weather_condition_test.gd
+  weather_presentation_test.gd
   graphics_fx_test.gd
   presentation_test.gd
   integration_smoke_test.gd

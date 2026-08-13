@@ -5,12 +5,16 @@ extends Node3D
 
 const CourseDirectorScript := preload("res://gameplay/course_director.gd")
 const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
+const WeatherDirectorScript := preload("res://world/weather_director.gd")
+const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
 var player: WindSurfer
 var recovery_feedback: Node3D
 var course_director: Node3D
+var weather_director: Node
+var weather_presentation: Node3D
 var style_director: StyleDirector
 var hud: GameHUD
 var audio_director: AudioDirector
@@ -49,9 +53,19 @@ func _ready() -> void:
 	course_director.configure(player, world)
 	add_child(course_director)
 
+	weather_director = WeatherDirectorScript.new()
+	weather_director.name = "WeatherDirector"
+	weather_director.configure()
+	add_child(weather_director)
+
+	weather_presentation = WeatherPresentationScript.new()
+	weather_presentation.name = "WeatherPresentation"
+	player.add_child(weather_presentation)
+
 	style_director = StyleDirector.new()
 	style_director.name = "StyleDirector"
 	add_child(style_director)
+	style_director.configure_weather(weather_director, weather_presentation)
 	# Applying to the composition root styles both the environment and rider.
 	style_director.apply_current_style(self)
 
@@ -64,3 +78,17 @@ func _ready() -> void:
 	audio_director.name = "AudioDirector"
 	add_child(audio_director)
 	audio_director.configure(player, world)
+
+	var events := get_node_or_null("/root/GameEvents")
+	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):
+		events.telemetry_updated.connect(_on_player_telemetry)
+
+func _on_player_telemetry(data: Dictionary) -> void:
+	if not is_instance_valid(weather_director):
+		return
+	var activity := clampf(float(data.get("speed_mps", 0.0)) / 20.0, 0.0, 1.0)
+	if bool(data.get("airborne", false)):
+		activity = maxf(activity, 0.72)
+	if bool(data.get("grinding", false)):
+		activity = maxf(activity, 0.82)
+	weather_director.call("set_activity", activity)

@@ -5,9 +5,32 @@ extends RefCounted
 ## The baseline is deliberately stored on each MeshInstance3D, rather than on
 ## the imported Mesh resource, so shared imported meshes remain untouched.
 
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
+const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
+
 const BASELINE_META := "_board_surface_material_baseline_v1"
 
-static func apply_style(mesh_instance: MeshInstance3D, profile: Dictionary) -> bool:
+## Compatible style entry point. snapshot may provide art_style; condition is a
+## provider-neutral WeatherContract condition dictionary. Both are optional so
+## existing callers retain procedural/authored behavior.
+static func apply_style(
+	mesh_instance: MeshInstance3D,
+	profile: Dictionary,
+	snapshot: Dictionary = {},
+	condition: Dictionary = {}
+) -> bool:
+	var art_style := int(snapshot.get("art_style", 0))
+	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_board")
+	return apply_texture_pack(mesh_instance, profile, texture_pack, condition)
+
+## Explicit pack seam for future graphics tiers and deterministic tests. The
+## pack augments missing authored maps and replaces only maps it actually has.
+static func apply_texture_pack(
+	mesh_instance: MeshInstance3D,
+	profile: Dictionary,
+	texture_pack: Dictionary,
+	condition: Dictionary = {}
+) -> bool:
 	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
 	var mesh := mesh_instance.mesh
@@ -21,11 +44,27 @@ static func apply_style(mesh_instance: MeshInstance3D, profile: Dictionary) -> b
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
 		var subtype := classify_surface(mesh_instance, baseline)
+		var response := _make_styled_material(baseline, subtype, profile)
 		mesh_instance.set_surface_override_material(
 			surface_index,
-			_make_styled_material(baseline, subtype, profile)
+			ModelSurfaceMaterialScript.create(
+				response,
+				texture_pack,
+				profile.get("board", Color("d6d1c4")),
+				condition,
+				0.0
+			)
 		)
 	return true
+
+## Named condition update seam for callers that do not otherwise reapply style.
+static func update_condition(
+	mesh_instance: MeshInstance3D,
+	profile: Dictionary,
+	snapshot: Dictionary,
+	condition: Dictionary
+) -> bool:
+	return apply_style(mesh_instance, profile, snapshot, condition)
 
 static func classify_surface(mesh_instance: MeshInstance3D, source: Material = null) -> String:
 	var hint := mesh_instance.name.to_lower()

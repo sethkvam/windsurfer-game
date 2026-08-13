@@ -51,6 +51,50 @@ BOARD_DETAIL_FEATURES = [
     "carry-handle recess, pressure vent, and deck graphics",
 ]
 
+TEXTURE_MANIFEST_PATH = "godot/assets/textures/models/model_texture_manifest.json"
+
+
+def texture_atlas_for_object(name: str) -> str:
+    if name.startswith("Board"):
+        return "hero_board"
+    if name.startswith(("Sail", "Boom", "Mast")):
+        return "hero_sail"
+    if name.startswith("Rider"):
+        return "hero_rider"
+    raise ValueError(f"No model texture atlas assigned for hero mesh {name}")
+
+
+def assign_uv_map(obj: bpy.types.Object) -> None:
+    """Assign deterministic, finite UV0 coordinates with non-zero face area.
+
+    Each polygon uses the planar projection aligned with its dominant normal.
+    This intentionally permits seams and repetition: runtime style packs need a
+    dependable tangent basis more than a fragile hand-packed UV island layout.
+    """
+    mesh = obj.data
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    layer = mesh.uv_layers.new(name="UVMap")
+    minimum = [min(vertex.co[axis] for vertex in mesh.vertices) for axis in range(3)]
+    maximum = [max(vertex.co[axis] for vertex in mesh.vertices) for axis in range(3)]
+    spans = [max(maximum[axis] - minimum[axis], 1.0e-9) for axis in range(3)]
+    digest = hashlib.sha256(obj.name.encode("utf-8")).digest()
+    offset_u = 0.015 + (digest[0] / 255.0) * 0.17
+    offset_v = 0.015 + (digest[1] / 255.0) * 0.17
+
+    for polygon in mesh.polygons:
+        dominant_axis = max(range(3), key=lambda axis: abs(polygon.normal[axis]))
+        axis_u, axis_v = ((1, 2), (0, 2), (0, 1))[dominant_axis]
+        flip_u = polygon.normal[dominant_axis] < 0.0
+        for loop_index in polygon.loop_indices:
+            coordinate = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            u = (coordinate[axis_u] - minimum[axis_u]) / spans[axis_u]
+            v = (coordinate[axis_v] - minimum[axis_v]) / spans[axis_v]
+            if flip_u:
+                u = 1.0 - u
+            layer.data[loop_index].uv = (offset_u + u * 0.78, offset_v + v * 0.78)
+    obj["windfall_texture_atlas"] = texture_atlas_for_object(obj.name)
+
 
 def reset_scene() -> None:
     bpy.ops.object.select_all(action="SELECT")
@@ -120,6 +164,7 @@ def finish_mesh(
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    assign_uv_map(obj)
     obj.select_set(False)
     return obj
 
@@ -234,6 +279,7 @@ def curved_tube(
     obj = bpy.context.object
     for polygon in obj.data.polygons:
         polygon.use_smooth = True
+    assign_uv_map(obj)
     obj.select_set(False)
     return obj
 
@@ -262,6 +308,7 @@ def custom_mesh(
     if smooth:
         for polygon in mesh.polygons:
             polygon.use_smooth = True
+    assign_uv_map(obj)
     return obj
 
 
@@ -928,6 +975,49 @@ def mesh_bounds(object_names: set[str]) -> dict[str, list[float]]:
     }
 
 
+def uv_coverage() -> dict[str, object]:
+    meshes = sorted(
+        (obj for obj in bpy.context.scene.objects if obj.type == "MESH"),
+        key=lambda obj: obj.name,
+    )
+    with_uv = 0
+    finite = 0
+    nonzero_area = 0
+    total_area = 0.0
+    atlas_counts: dict[str, int] = {}
+    for obj in meshes:
+        atlas = str(obj.get("windfall_texture_atlas", ""))
+        atlas_counts[atlas] = atlas_counts.get(atlas, 0) + 1
+        layer = obj.data.uv_layers.get("UVMap")
+        if layer is None or len(layer.data) != len(obj.data.loops):
+            continue
+        with_uv += 1
+        coordinates = [tuple(layer.data[index].uv) for index in range(len(layer.data))]
+        if all(math.isfinite(value) for uv in coordinates for value in uv):
+            finite += 1
+        area = 0.0
+        for polygon in obj.data.polygons:
+            loops = list(polygon.loop_indices)
+            for index in range(1, len(loops) - 1):
+                a = layer.data[loops[0]].uv
+                b = layer.data[loops[index]].uv
+                c = layer.data[loops[index + 1]].uv
+                area += abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * 0.5
+        total_area += area
+        if area > 1.0e-10:
+            nonzero_area += 1
+    return {
+        "mesh_count": len(meshes),
+        "meshes_with_uv0": with_uv,
+        "meshes_with_finite_uv0": finite,
+        "meshes_with_nonzero_uv_area": nonzero_area,
+        "total_uv_area": round(total_area, 6),
+        "uv_layer": "UVMap",
+        "atlas_mesh_counts": dict(sorted(atlas_counts.items())),
+        "tangent_basis": "MikkTSpace-compatible UV0",
+    }
+
+
 def build_manifest(triangle_count: int, board_triangle_count: int) -> dict[str, object]:
     mesh_objects = sorted(obj.name for obj in bpy.context.scene.objects if obj.type == "MESH")
     board_mesh_objects = sorted(
@@ -955,6 +1045,9 @@ def build_manifest(triangle_count: int, board_triangle_count: int) -> dict[str, 
             if key in ("min", "max")
         },
         "materials": materials,
+        "texture_manifest": TEXTURE_MANIFEST_PATH,
+        "texture_manifest_schema": 1,
+        "uv_coverage": uv_coverage(),
         "triangle_count": triangle_count,
         "triangle_budget": 20000,
         "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

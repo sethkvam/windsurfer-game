@@ -2,16 +2,29 @@
 
 Blender 5.2 LTS authors the Godot GLB assets; Blender is not a game runtime dependency.
 
-## Rebuild game art
+## Rebuild model textures and game art
 
-From the repository root, run each checked-in generator with Blender's Python runtime:
+From the repository root, first rebuild the original analytic model textures with stock Python, then rebuild both UV-authored GLB sets with Blender:
 
 ```bash
+python3 tools/blender/build_model_textures.py
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/build_windsurfer_hero.py
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/build_course_kit.py
 ```
 
-Run the generators serially. Concurrent headless Blender 5.2 launches can contend during macOS GPU initialization and exit before either Python script starts.
+Run the generators serially. Concurrent headless Blender 5.2 launches can contend during macOS GPU initialization and exit before either Python script starts. The texture generator uses only Python's standard library and has no source-image, font, random, timestamp, or network inputs. It writes PNGs with fixed filters, chunk order, and compression plus a manifest containing dimensions, byte counts, and SHA-256 hashes.
+
+The texture matrix contains three styles (`coastal_ink`, `natural_realism`, `stormglass`), five atlases (`hero_board`, `hero_sail`, `hero_rider`, `course_trim`, `reef`), and five RGBA8 maps, for 75 PNGs total:
+
+| Map | Color space and channel contract |
+| --- | --- |
+| `basecolor` | sRGB; RGB surface color, A opacity (currently opaque) |
+| `normal` | Linear; RGB OpenGL tangent-space +X/+Y/+Z, A unused |
+| `orm` | Linear; R ambient occlusion, G roughness, B metallic, A unused |
+| `customization` | Linear; R primary, G secondary, B accent tint weight, A unused |
+| `condition` | Linear; R wetness, G salt/dirt, B abrasion susceptibility, A unused |
+
+The integrated-GPU shipping tier uses 1024×1024 maps for the three hero atlases and 512×512 for course trim and reef. A future High tier is already reserved by the runtime contract at 2048×2048 and 1024×1024 respectively, so higher-resolution packs will not require a material API change. Shipping imports use VRAM compression and mipmaps; absent or partially imported packs fall back to authored materials.
 
 The scripts write reproducible `.blend` sources to `tools/blender/source/` and runtime `.glb` files to `godot/assets/models/`. Blender sources intentionally stay outside `godot/`; otherwise Godot redundantly launches Blender during its own import scan.
 

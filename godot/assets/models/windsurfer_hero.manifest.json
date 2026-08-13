@@ -85,8 +85,8 @@
     ]
   },
   "board_triangle_count": 10334,
-  "generator_sha256": "152ee003eb3526ec8aa6dcb058eb6e7a45ff2358f7a43c471eafc17f396a1b82",
-  "glb_sha256": "6edfa8f01495e9b0244c9913b4b1b63a9a9f26438b1f8091f9522c913648dcbe",
+  "generator_sha256": "df16e331a22a5b845559487297c9bede068d5b3d1c912c466952c6ec4e9f1471",
+  "glb_sha256": "910d5ead0e2fba4f82738c2ace49cab7326b09714f97c5a427aa128cdeea3203",
   "godot_forward_axis": "-Z",
   "godot_up_axis": "+Y",
   "materials": [
@@ -186,7 +186,23 @@
     "SailLuffSleeve"
   ],
   "origin": "board center at waterline",
+  "texture_manifest": "godot/assets/textures/models/model_texture_manifest.json",
+  "texture_manifest_schema": 1,
   "triangle_budget": 20000,
   "triangle_count": 11907,
-  "units": "meters"
+  "units": "meters",
+  "uv_coverage": {
+    "atlas_mesh_counts": {
+      "hero_board": 44,
+      "hero_rider": 14,
+      "hero_sail": 11
+    },
+    "mesh_count": 69,
+    "meshes_with_finite_uv0": 69,
+    "meshes_with_nonzero_uv_area": 69,
+    "meshes_with_uv0": 69,
+    "tangent_basis": "MikkTSpace-compatible UV0",
+    "total_uv_area": 132.359145,
+    "uv_layer": "UVMap"
+  }
 }

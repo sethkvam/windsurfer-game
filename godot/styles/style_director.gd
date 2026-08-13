@@ -9,10 +9,21 @@ const GameSettingsData := preload("res://core/game_settings.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
 const RiderCustomizationScript := preload("res://player/rider_customization.gd")
+const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
+const WeatherContractScript := preload("res://world/weather_contract.gd")
 
 var _world_root: Node
 var _additional_roots: Array[Node] = []
 var _outline_shader: Shader
+var _weather_director: Node
+var _weather_presentation: Node
+var _weather_snapshot: Dictionary = WeatherContractScript.default_weather()
+var _condition_snapshot: Dictionary = WeatherContractScript.new_condition()
+var _applied_condition_snapshot: Dictionary = WeatherContractScript.new_condition()
+var _environment_node: WorldEnvironment
+var _directional_lights: Array[DirectionalLight3D] = []
+
+const CONDITION_VISUAL_STEP := 0.01
 
 func _ready() -> void:
 	var settings := _settings()
@@ -23,8 +34,28 @@ func apply_current_style(world_root: Node) -> void:
 	if not is_instance_valid(world_root):
 		return
 	_world_root = world_root
+	_environment_node = null
+	_directional_lights.clear()
 	var settings := _settings()
 	if settings != null:
+		_apply_snapshot(settings.snapshot())
+
+func configure_weather(weather_director: Node, weather_presentation: Node = null) -> void:
+	var callback := Callable(self, "_on_weather_updated")
+	if is_instance_valid(_weather_director) and _weather_director.has_signal("weather_updated"):
+		if _weather_director.weather_updated.is_connected(callback):
+			_weather_director.weather_updated.disconnect(callback)
+	_weather_director = weather_director
+	_weather_presentation = weather_presentation
+	if is_instance_valid(_weather_director):
+		if _weather_director.has_method("weather_snapshot"):
+			_weather_snapshot = WeatherContractScript.sanitize_weather(_weather_director.call("weather_snapshot"))
+		if _weather_director.has_method("condition_snapshot"):
+			_condition_snapshot = WeatherContractScript.sanitize_condition(_weather_director.call("condition_snapshot"))
+		if _weather_director.has_signal("weather_updated") and not _weather_director.weather_updated.is_connected(callback):
+			_weather_director.weather_updated.connect(callback)
+	var settings := _settings()
+	if is_instance_valid(_world_root) and settings != null:
 		_apply_snapshot(settings.snapshot())
 
 func register_presentation_root(presentation_root: Node) -> void:
@@ -40,8 +71,8 @@ func register_presentation_root(presentation_root: Node) -> void:
 			VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
 			snapshot
 		)
-		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
-		RiderCustomizationScript.apply_to_root(presentation_root, snapshot)
+		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
+		RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 
 func get_current_profile() -> Dictionary:
 	var settings := _settings()
@@ -57,20 +88,27 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	if is_instance_valid(_world_root):
 		_apply_snapshot(snapshot)
 
+func _on_weather_updated(weather: Dictionary, condition: Dictionary) -> void:
+	_weather_snapshot = WeatherContractScript.sanitize_weather(weather)
+	_condition_snapshot = WeatherContractScript.sanitize_condition(condition)
+	var settings := _settings()
+	if is_instance_valid(_world_root) and settings != null:
+		_apply_weather_update(settings.snapshot())
+
 func _apply_snapshot(snapshot: Dictionary) -> void:
 	var profile := RiderCustomizationScript.customize_profile(
 		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
 		snapshot
 	)
 	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
-	_apply_environment(profile)
-	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)))
-	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
-	RiderCustomizationScript.apply_to_root(_world_root, snapshot)
+	_apply_environment(profile, _weather_snapshot)
+	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
+	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
+	RiderCustomizationScript.apply_to_root(_world_root, snapshot, _condition_snapshot)
 	for presentation_root in _additional_roots:
 		if is_instance_valid(presentation_root):
-			_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
-			RiderCustomizationScript.apply_to_root(presentation_root, snapshot)
+			_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
+			RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
 	if settings != null:
@@ -79,9 +117,59 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	for presentation_root in _additional_roots:
 		if is_instance_valid(presentation_root):
 			_apply_graphics_budget(presentation_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
+	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
+	_apply_weather_presentation(profile, snapshot)
 	var events := _events()
 	if events != null:
 		events.style_applied.emit(snapshot)
+
+func _apply_weather_update(snapshot: Dictionary) -> void:
+	var profile := RiderCustomizationScript.customize_profile(
+		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
+		snapshot
+	)
+	_apply_environment(profile, _weather_snapshot)
+	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
+	_apply_weather_presentation(profile, snapshot)
+	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
+		return
+	_apply_equipment_condition(_world_root, profile, snapshot)
+	for presentation_root in _additional_roots:
+		if is_instance_valid(presentation_root):
+			_apply_equipment_condition(presentation_root, profile, snapshot)
+	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
+
+func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> void:
+	if not is_instance_valid(_weather_presentation) or not _weather_presentation.has_method("apply_weather"):
+		return
+	_weather_presentation.call(
+		"apply_weather",
+		_weather_snapshot,
+		profile,
+		int(snapshot.get("graphics_quality", 1)),
+		bool(snapshot.get("reduced_motion", false))
+	)
+
+func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
+	var reduced_motion := bool(snapshot.get("reduced_motion", false))
+	var art_style := int(snapshot.get("art_style", 0))
+	for node in _walk(root):
+		if not node is MeshInstance3D:
+			continue
+		var mesh_instance := node as MeshInstance3D
+		var role := _presentation_role(mesh_instance)
+		if role == "board":
+			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, snapshot, _condition_snapshot)
+		elif role == "sail":
+			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, _condition_snapshot):
+				_apply_textured_geometry(mesh_instance, role, profile, art_style, _condition_snapshot)
+	RiderCustomizationScript.apply_to_root(root, snapshot, _condition_snapshot)
+
+func _condition_distance(left: Dictionary, right: Dictionary) -> float:
+	var distance := 0.0
+	for key in ["wetness", "salt", "sun_fade", "abrasion"]:
+		distance = maxf(distance, absf(float(left.get(key, 0.0)) - float(right.get(key, 0.0))))
+	return distance
 
 func _apply_viewport_quality(quality: int) -> void:
 	# Compatibility rendering cannot use temporal AA, so use bounded multisample
@@ -92,56 +180,78 @@ func _apply_viewport_quality(quality: int) -> void:
 	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(quality, 0, 2)]
 	viewport.use_debanding = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
 
-func _apply_environment(profile: Dictionary) -> void:
+func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	var world_environment := _find_world_environment()
 	if world_environment == null:
 		world_environment = WorldEnvironment.new()
 		world_environment.name = "PresentationEnvironment"
 		_world_root.add_child(world_environment)
+		_environment_node = world_environment
 	var environment := world_environment.environment
 	if environment == null:
 		environment = Environment.new()
 		world_environment.environment = environment
+	var precipitation := clampf(float(weather.get("precipitation", 0.0)), 0.0, 1.0)
+	var humidity := clampf(float(weather.get("humidity", 0.52)), 0.0, 1.0)
+	var sunlight := clampf(float(weather.get("sunlight", 0.78)), 0.0, 1.0)
+	var cloud_dim := clampf(precipitation * 0.58 + (1.0 - sunlight) * 0.34, 0.0, 0.72)
 	if environment.sky != null and environment.sky.sky_material is ProceduralSkyMaterial:
 		var sky_material := environment.sky.sky_material as ProceduralSkyMaterial
-		sky_material.sky_top_color = profile.sky.darkened(0.18)
-		sky_material.sky_horizon_color = profile.sky.lightened(0.22)
+		sky_material.sky_top_color = profile.sky.darkened(0.18 + cloud_dim * 0.46)
+		sky_material.sky_horizon_color = profile.sky.lightened(0.22).darkened(cloud_dim * 0.34)
 		sky_material.ground_bottom_color = profile.water.darkened(0.36)
-		sky_material.ground_horizon_color = profile.fog
+		sky_material.ground_horizon_color = profile.fog.darkened(cloud_dim * 0.20)
 		environment.background_mode = Environment.BG_SKY
 		environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	else:
 		environment.background_mode = Environment.BG_COLOR
-		environment.background_color = profile.sky
+		environment.background_color = profile.sky.darkened(cloud_dim * 0.38)
 		environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.background_energy_multiplier = 0.8
-	environment.ambient_light_color = profile.ambient
-	environment.ambient_light_energy = 0.72
+	environment.background_energy_multiplier = lerpf(0.52, 0.92, sunlight) * (1.0 - precipitation * 0.16)
+	environment.ambient_light_color = profile.ambient.lerp(profile.fog, precipitation * 0.28)
+	environment.ambient_light_energy = lerpf(0.48, 0.82, sunlight) * (1.0 - precipitation * 0.12)
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.fog_enabled = true
-	environment.fog_light_color = profile.fog
-	environment.fog_density = float(profile.fog_density)
-	environment.fog_sky_affect = 0.7
+	environment.fog_light_color = profile.fog.darkened(cloud_dim * 0.16)
+	environment.fog_density = clampf(float(profile.fog_density) + precipitation * 0.009 + maxf(0.0, humidity - 0.65) * 0.006, 0.0, 0.045)
+	environment.fog_sky_affect = lerpf(0.64, 0.88, precipitation)
 
 func _find_world_environment() -> WorldEnvironment:
+	if is_instance_valid(_environment_node):
+		return _environment_node
 	if _world_root is WorldEnvironment:
-		return _world_root as WorldEnvironment
+		_environment_node = _world_root as WorldEnvironment
+		return _environment_node
 	var matches := _world_root.find_children("*", "WorldEnvironment", true, false)
 	if matches.is_empty():
 		return null
-	return matches[0] as WorldEnvironment
+	_environment_node = matches[0] as WorldEnvironment
+	return _environment_node
 
-func _apply_lights(root: Node, profile: Dictionary, quality: int) -> void:
-	for node in _walk(root):
-		if node is DirectionalLight3D:
-			var light := node as DirectionalLight3D
-			light.light_color = profile.sun
-			light.light_energy = float(profile.sun_energy)
-			light.shadow_enabled = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
-			light.directional_shadow_max_distance = 105.0 if quality == GameSettingsData.GraphicsQuality.HIGH else 72.0
+func _apply_lights(root: Node, profile: Dictionary, quality: int, weather: Dictionary) -> void:
+	var precipitation := clampf(float(weather.get("precipitation", 0.0)), 0.0, 1.0)
+	var sunlight := clampf(float(weather.get("sunlight", 0.78)), 0.0, 1.0)
+	if _directional_lights.is_empty():
+		for node in _walk(root):
+			if node is DirectionalLight3D:
+				_directional_lights.append(node as DirectionalLight3D)
+	for light in _directional_lights:
+		if not is_instance_valid(light):
+			continue
+		light.light_color = profile.sun.lerp(profile.fog, precipitation * 0.24)
+		light.light_energy = float(profile.sun_energy) * lerpf(0.46, 1.04, sunlight) * (1.0 - precipitation * 0.24)
+		light.shadow_enabled = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
+		light.directional_shadow_max_distance = 105.0 if quality == GameSettingsData.GraphicsQuality.HIGH else 72.0
 
-func _apply_meshes(root: Node, profile: Dictionary, reduced_motion: bool, art_style: int) -> void:
+func _apply_meshes(
+	root: Node,
+	profile: Dictionary,
+	reduced_motion: bool,
+	art_style: int,
+	snapshot: Dictionary,
+	condition: Dictionary
+) -> void:
 	for node in _walk(root):
 		if not node is GeometryInstance3D:
 			continue
@@ -151,10 +261,12 @@ func _apply_meshes(root: Node, profile: Dictionary, reduced_motion: bool, art_st
 			continue
 		if role == "water" and geometry is MeshInstance3D and _style_water_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style):
 			continue
-		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion):
+		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, condition):
 			continue
 		if role == "board" and geometry is MeshInstance3D:
-			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile)
+			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)
+		elif _apply_textured_geometry(geometry, role, profile, art_style, condition):
+			pass
 		else:
 			geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
 		if geometry is MeshInstance3D:
@@ -188,7 +300,13 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 		mesh_instance.material_override = null
 	return true
 
-func _style_sail_shader(mesh_instance: MeshInstance3D, profile: Dictionary, reduced_motion: bool) -> bool:
+func _style_sail_shader(
+	mesh_instance: MeshInstance3D,
+	profile: Dictionary,
+	reduced_motion: bool,
+	art_style: int,
+	condition: Dictionary
+) -> bool:
 	if not mesh_instance.has_meta("wind_deformed_sail"):
 		return false
 	var material := mesh_instance.material_override as ShaderMaterial
@@ -200,9 +318,58 @@ func _style_sail_shader(mesh_instance: MeshInstance3D, profile: Dictionary, redu
 		float(profile.roughness),
 		float(profile.metallic)
 	)
+	SailSurfaceMaterialScript.apply_style_texture_pack(material, art_style)
+	SailSurfaceMaterialScript.apply_equipment_condition(material, condition)
 	SailSurfaceMaterialScript.apply_reduced_motion(material, reduced_motion)
 	mesh_instance.material_overlay = _make_outline_material(profile) if bool(profile.outline) else null
 	return true
+
+func _apply_textured_geometry(
+	geometry: GeometryInstance3D,
+	role: String,
+	profile: Dictionary,
+	art_style: int,
+	condition: Dictionary
+) -> bool:
+	var hint := geometry.name.to_lower()
+	if geometry.has_meta("source_category"):
+		hint += " " + str(geometry.get_meta("source_category")).to_lower()
+	var atlas := ""
+	var tint: Color = profile.get(role, Color.WHITE)
+	if role == "sail":
+		atlas = "hero_sail"
+	elif role == "landmark":
+		atlas = "course_trim"
+	elif role == "land" and ("rock" in hint or "reef" in hint):
+		atlas = "reef"
+	if atlas.is_empty():
+		return false
+	if geometry is MeshInstance3D:
+		var mesh_instance := geometry as MeshInstance3D
+		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
+			return false
+		mesh_instance.material_override = null
+		if mesh_instance.mesh.get_surface_count() == 1:
+			var source := mesh_instance.mesh.surface_get_material(0)
+			mesh_instance.material_override = ModelSurfaceMaterialScript.create_for_style(
+				source, art_style, atlas, tint, condition, 0.54
+			)
+			return true
+		for surface_index in mesh_instance.mesh.get_surface_count():
+			var source := mesh_instance.mesh.surface_get_material(surface_index)
+			mesh_instance.set_surface_override_material(
+				surface_index,
+				ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54)
+			)
+		return true
+	if geometry is MultiMeshInstance3D:
+		var batch := geometry as MultiMeshInstance3D
+		if batch.multimesh == null or batch.multimesh.mesh == null or batch.multimesh.mesh.get_surface_count() == 0:
+			return false
+		var source := batch.multimesh.mesh.surface_get_material(0)
+		batch.material_override = ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54)
+		return true
+	return false
 
 func _presentation_role(node: Node) -> String:
 	if node.has_meta("presentation_effect"):

@@ -2,6 +2,9 @@ extends SceneTree
 
 const CourseDirectorScript := preload("res://gameplay/course_director.gd")
 const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
+const WeatherDirectorScript := preload("res://world/weather_director.gd")
+const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
+const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
 
 var _telemetry_packets := 0
 var _last_telemetry: Dictionary = {}
@@ -34,6 +37,16 @@ func _run() -> void:
 	if not _require(game.get_node_or_null("CourseDirector") != null and game.get_node("CourseDirector").get_script() == CourseDirectorScript, "ordered time-trial course is composed"):
 		return
 	if not _require(game.get_node_or_null("StyleDirector") is StyleDirector, "style director is composed"):
+		return
+	var weather_director := game.get_node_or_null("WeatherDirector")
+	if not _require(weather_director != null and weather_director.get_script() == WeatherDirectorScript, "presentation WeatherDirector is composed"):
+		return
+	var weather_presentation := game.get_node_or_null("WindSurfer/WeatherPresentation")
+	if not _require(weather_presentation != null and weather_presentation.get_script() == WeatherPresentationScript, "player-local WeatherPresentation is composed"):
+		return
+	if not _require(weather_director.weather_snapshot() is Dictionary and weather_director.condition_snapshot() is Dictionary, "weather composition exposes bounded public snapshots"):
+		return
+	if not _require(weather_presentation.get_state() is Dictionary and game.find_child("WeatherRain", true, false) is GPUParticles3D, "weather composition exposes live rain presentation state"):
 		return
 	if not _require(game.get_node_or_null("GameHUD") is GameHUD, "HUD is composed"):
 		return
@@ -90,11 +103,43 @@ func _run() -> void:
 
 	var settings := root.get_node("GameSettings")
 	var original_realism: int = int(settings.sailing_realism)
+	settings.set_art_style(0)
+	await process_frame
+	var board_shell := player.find_child("Board", true, false) as MeshInstance3D
+	var rider_torso := player.find_child("RiderTorso", true, false) as MeshInstance3D
+	var coastal_board_material := _surface_material(board_shell)
+	var coastal_rider_material := _surface_material(rider_torso)
+	var coastal_sail_material := player.get_sail_surface_material()
+	if not _require(_standard_pack_is_complete(coastal_board_material, "coastal_ink", "hero_board"), "live board owns the complete Coastal Ink texture pack"):
+		return
+	if not _require(_standard_pack_is_complete(coastal_rider_material, "coastal_ink", "hero_rider"), "live rider owns the complete Coastal Ink texture pack"):
+		return
+	if not _require(_sail_pack_is_complete(coastal_sail_material, "coastal_ink"), "reactive sail owns the complete Coastal Ink texture pack"):
+		return
+	var coastal_board_texture := coastal_board_material.albedo_texture
+	var coastal_rider_texture := coastal_rider_material.albedo_texture
+	var coastal_sail_texture := coastal_sail_material.get_shader_parameter("basecolor_texture") as Texture2D
 	settings.set_art_style(int(settings.art_style) + 1)
 	settings.set_graphics_quality(int(settings.graphics_quality) + 1)
+	await process_frame
 	if not _require(int(settings.sailing_realism) == original_realism, "visual settings stay independent of physics realism"):
 		return
-	var rider_torso := player.find_child("RiderTorso", true, false) as MeshInstance3D
+	var natural_board_material := _surface_material(board_shell)
+	var natural_rider_material := _surface_material(rider_torso)
+	var natural_sail_material := player.get_sail_surface_material()
+	if not _require(_standard_pack_is_complete(natural_board_material, "natural_realism", "hero_board"), "style switching installs the complete Natural Realism board pack"):
+		return
+	if not _require(_standard_pack_is_complete(natural_rider_material, "natural_realism", "hero_rider"), "style switching installs the complete Natural Realism rider pack"):
+		return
+	if not _require(_sail_pack_is_complete(natural_sail_material, "natural_realism"), "style switching installs the complete Natural Realism sail pack"):
+		return
+	if not _require(
+		coastal_board_texture != natural_board_material.albedo_texture
+		and coastal_rider_texture != natural_rider_material.albedo_texture
+		and coastal_sail_texture != natural_sail_material.get_shader_parameter("basecolor_texture"),
+		"style switching replaces board, rider, and sail texture resource identity"
+	):
+		return
 	var rider_helmet := player.find_child("RiderHelmet", true, false) as MeshInstance3D
 	settings.set_outfit_style(3)
 	settings.set_helmet_style(1)
@@ -114,6 +159,51 @@ func _run() -> void:
 	if not _require(rider_helmet.visible, "cycling helmet choices restores authored helmet visibility"):
 		return
 
+	# Use the real deterministic provider through WeatherDirector's public seam.
+	# Persistence is disabled so this smoke remains isolated from user equipment.
+	weather_director.configure(17411, "", false)
+	weather_director.reset_new_equipment()
+	await process_frame
+	var clear_rain: Dictionary = weather_presentation.get_state()
+	var clear_condition: Dictionary = weather_director.condition_snapshot()
+	var clear_board_material := _surface_material(board_shell)
+	var clear_rider_material := _surface_material(rider_torso)
+	var clear_board_color := clear_board_material.albedo_color
+	var clear_board_roughness := clear_board_material.roughness
+	var clear_rider_color := clear_rider_material.albedo_color
+	var clear_sail_condition: Vector4 = player.get_sail_surface_material().get_shader_parameter("equipment_condition")
+	var rainy_provider := SimulatedWeatherProviderScript.new()
+	rainy_provider.configure(17411, 320.0)
+	weather_director.set_provider(rainy_provider)
+	await create_timer(0.75).timeout
+	await process_frame
+	var rainy_weather: Dictionary = weather_director.weather_snapshot()
+	var rainy_condition: Dictionary = weather_director.condition_snapshot()
+	var rainy_rain: Dictionary = weather_presentation.get_state()
+	var rainy_board_material := _surface_material(board_shell)
+	var rainy_rider_material := _surface_material(rider_torso)
+	var rainy_sail_condition: Vector4 = player.get_sail_surface_material().get_shader_parameter("equipment_condition")
+	if not _require(
+		float(rainy_weather.precipitation) > 0.7
+		and float(rainy_rain.precipitation) > float(clear_rain.precipitation)
+		and bool(rainy_rain.emitting)
+		and int(rainy_rain.amount) > int(clear_rain.amount),
+		"live rainy weather increases and emits quality-aware player-local rain"
+	):
+		return
+	if not _require(float(rainy_condition.wetness) > float(clear_condition.wetness), "live weather advances persistent equipment wetness"):
+		return
+	if not _require(
+		not rainy_board_material.albedo_color.is_equal_approx(clear_board_color)
+		and not is_equal_approx(rainy_board_material.roughness, clear_board_roughness)
+		and not rainy_rider_material.albedo_color.is_equal_approx(clear_rider_color)
+		and rainy_sail_condition.x > clear_sail_condition.x,
+		"condition updates reach live board, rider equipment, and reactive sail materials"
+	):
+		return
+	if not _require(int(settings.sailing_realism) == original_realism, "presentation weather and equipment condition never change sailing realism"):
+		return
+
 	print("PASS integration_smoke_test: %d telemetry packets" % _telemetry_packets)
 	game.queue_free()
 	await process_frame
@@ -122,6 +212,54 @@ func _run() -> void:
 func _on_telemetry(data: Dictionary) -> void:
 	_telemetry_packets += 1
 	_last_telemetry = data
+
+func _surface_material(mesh_instance: MeshInstance3D) -> StandardMaterial3D:
+	if mesh_instance == null or mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
+		return null
+	var material := mesh_instance.get_surface_override_material(0)
+	if material == null:
+		material = mesh_instance.material_override
+	return material as StandardMaterial3D
+
+func _standard_pack_is_complete(material: StandardMaterial3D, style_slug: String, atlas: String) -> bool:
+	if material == null or str(material.get_meta("model_texture_availability", "none")) != "complete":
+		return false
+	var orm := material.ao_texture
+	var maps := {
+		"basecolor": material.albedo_texture,
+		"normal": material.normal_texture,
+		"orm": orm,
+		"customization": material.detail_mask,
+		"condition": material.get_meta("model_condition_texture", null),
+	}
+	if not material.normal_enabled or not material.ao_enabled or not material.detail_enabled:
+		return false
+	if orm == null or material.roughness_texture != orm or material.metallic_texture != orm:
+		return false
+	if material.ao_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_RED:
+		return false
+	if material.roughness_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_GREEN:
+		return false
+	if material.metallic_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_BLUE:
+		return false
+	for map_name in maps:
+		var texture := maps[map_name] as Texture2D
+		var expected_path := "res://assets/textures/models/%s/%s_%s.png" % [style_slug, atlas, map_name]
+		if texture == null or texture.resource_path != expected_path:
+			return false
+	return true
+
+func _sail_pack_is_complete(material: ShaderMaterial, style_slug: String) -> bool:
+	if material == null:
+		return false
+	for map_name in ["basecolor", "normal", "orm", "customization", "condition"]:
+		if not bool(material.get_shader_parameter("has_%s_texture" % map_name)):
+			return false
+		var texture := material.get_shader_parameter("%s_texture" % map_name) as Texture2D
+		var expected_path := "res://assets/textures/models/%s/hero_sail_%s.png" % [style_slug, map_name]
+		if texture == null or texture.resource_path != expected_path:
+			return false
+	return true
 
 func _require(condition: bool, message: String) -> bool:
 	if condition:

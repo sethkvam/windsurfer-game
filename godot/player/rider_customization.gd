@@ -4,6 +4,9 @@ extends RefCounted
 ## Presentation-only rider cosmetics. Board and sail colours are derived here,
 ## then applied by StyleDirector through their dedicated PBR/shader systems.
 
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
+const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
+
 const OUTFIT_NAMES := ["Ocean Pro", "Sunset Heat", "Storm Tech", "Retro Wave"]
 const HELMET_NAMES := ["Solar", "Aqua", "Carbon", "No helmet"]
 const SKIN_TONE_NAMES := ["Deep", "Warm", "Tan", "Light"]
@@ -30,7 +33,22 @@ static func customize_profile(base_profile: Dictionary, snapshot: Dictionary) ->
 	)
 	return customized
 
-static func apply_to_root(root: Node, snapshot: Dictionary) -> Dictionary:
+## Compatible entry point. The optional provider-neutral condition affects only
+## rider materials; art_style selects the hero_rider texture pack.
+static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionary = {}) -> Dictionary:
+	var art_style := int(snapshot.get("art_style", 0))
+	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_rider")
+	return apply_texture_pack_to_root(root, snapshot, texture_pack, condition)
+
+## Explicit pack seam for tests and future graphics-quality texture tiers.
+## Classification remains rider-only and this function never mutates transforms,
+## collision nodes, groups, imported resources, or non-rider materials.
+static func apply_texture_pack_to_root(
+	root: Node,
+	snapshot: Dictionary,
+	texture_pack: Dictionary,
+	condition: Dictionary = {}
+) -> Dictionary:
 	_prune_baseline_cache()
 	var outfit_index := _selection(snapshot, "outfit_style", OUTFIT_NAMES.size())
 	var helmet_index := _selection(snapshot, "helmet_style", HELMET_NAMES.size())
@@ -54,11 +72,11 @@ static func apply_to_root(root: Node, snapshot: Dictionary) -> Dictionary:
 				helmet_meshes += 1
 				# Cycling back from No helmet is explicit and reliable.
 				mesh_instance.visible = helmet_index != 3
-				_apply_role_materials(mesh_instance, role, helmet_color, helmet_index)
+				_apply_role_materials(mesh_instance, role, helmet_color, helmet_index, texture_pack, condition)
 			elif role == "skin":
-				_apply_role_materials(mesh_instance, role, skin_color, helmet_index)
+				_apply_role_materials(mesh_instance, role, skin_color, helmet_index, texture_pack, condition)
 			else:
-				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index)
+				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, texture_pack, condition)
 			rider_meshes_styled += 1
 	return {
 		"outfit_name": _display_name(snapshot, "outfit_name", OUTFIT_NAMES[outfit_index]),
@@ -68,6 +86,7 @@ static func apply_to_root(root: Node, snapshot: Dictionary) -> Dictionary:
 		"sail_livery_name": _display_name(snapshot, "sail_livery_name", SAIL_LIVERY_NAMES[_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())]),
 		"rider_meshes_styled": rider_meshes_styled,
 		"helmet_meshes": helmet_meshes,
+		"texture_availability": str(texture_pack.get("availability", "none")),
 		"colors": {
 			"wetsuit_primary": outfit.wetsuit_primary,
 			"wetsuit_secondary": outfit.wetsuit_secondary,
@@ -111,7 +130,14 @@ static func classify_rider_mesh(mesh_instance: MeshInstance3D) -> String:
 		return "wetsuit_secondary"
 	return ""
 
-static func _apply_role_materials(mesh_instance: MeshInstance3D, role: String, color: Color, helmet_index: int) -> void:
+static func _apply_role_materials(
+	mesh_instance: MeshInstance3D,
+	role: String,
+	color: Color,
+	helmet_index: int,
+	texture_pack: Dictionary,
+	condition: Dictionary
+) -> void:
 	if mesh_instance.mesh == null:
 		return
 	var surface_count := mesh_instance.mesh.get_surface_count()
@@ -123,9 +149,13 @@ static func _apply_role_materials(mesh_instance: MeshInstance3D, role: String, c
 	mesh_instance.material_override = null
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
+		var response := _make_role_material(baseline, role, color, helmet_index)
+		# Weathering represents equipment wear; selected skin tones remain skin
+		# tones while the packed condition mask still stays available on gear.
+		var role_condition := {} if role == "skin" else condition
 		mesh_instance.set_surface_override_material(
 			surface_index,
-			_make_role_material(baseline, role, color, helmet_index)
+			ModelSurfaceMaterialScript.create(response, texture_pack, color, role_condition, 0.0)
 		)
 
 static func _baseline_materials(mesh_instance: MeshInstance3D, surface_count: int) -> Array:

@@ -4,10 +4,17 @@ extends RefCounted
 ## Presentation-only sail camber and flutter. Runtime force calculations remain
 ## authoritative; this shader only visualizes already-computed wind state.
 
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
+const WeatherContractScript := preload("res://world/weather_contract.gd")
+
 const NORMAL_MOTION_SCALE := 1.0
 const REDUCED_MOTION_SCALE := 0.24
 
-static func create(reduced_motion := false) -> ShaderMaterial:
+static func create(
+	reduced_motion := false,
+	texture_pack: Dictionary = {},
+	condition: Dictionary = {}
+) -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = _shader_code()
 	var material := ShaderMaterial.new()
@@ -20,6 +27,15 @@ static func create(reduced_motion := false) -> ShaderMaterial:
 	material.set_shader_parameter("motion_scale", REDUCED_MOTION_SCALE if reduced_motion else NORMAL_MOTION_SCALE)
 	material.set_shader_parameter("surface_roughness", 0.46)
 	material.set_shader_parameter("surface_metallic", 0.02)
+	material.set_shader_parameter("surface_alpha", 0.93)
+	material.set_shader_parameter("has_basecolor_texture", false)
+	material.set_shader_parameter("has_normal_texture", false)
+	material.set_shader_parameter("has_orm_texture", false)
+	material.set_shader_parameter("has_customization_texture", false)
+	material.set_shader_parameter("has_condition_texture", false)
+	material.set_shader_parameter("equipment_condition", Vector4.ZERO)
+	apply_texture_pack(material, texture_pack)
+	apply_equipment_condition(material, condition)
 	return material
 
 static func update_state(
@@ -48,19 +64,70 @@ static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool)
 	if material != null:
 		material.set_shader_parameter("motion_scale", REDUCED_MOTION_SCALE if reduced_motion else NORMAL_MOTION_SCALE)
 
+## Applies a nullable hero_sail pack after material creation. Missing maps turn
+## off only their own shader branch, retaining the procedural sail fallback.
+static func apply_texture_pack(material: ShaderMaterial, texture_pack: Dictionary) -> void:
+	if material == null:
+		return
+	var textures: Dictionary = texture_pack.get("textures", {})
+	_set_texture_role(material, "basecolor_texture", "has_basecolor_texture", textures.get("basecolor") as Texture2D)
+	_set_texture_role(material, "normal_texture", "has_normal_texture", textures.get("normal") as Texture2D)
+	_set_texture_role(material, "orm_texture", "has_orm_texture", textures.get("orm") as Texture2D)
+	_set_texture_role(material, "customization_texture", "has_customization_texture", textures.get("customization") as Texture2D)
+	_set_texture_role(material, "condition_texture", "has_condition_texture", textures.get("condition") as Texture2D)
+
+## Convenience seam used by a presentation director selecting an art style.
+static func apply_style_texture_pack(material: ShaderMaterial, art_style: int) -> Dictionary:
+	var pack := ModelTextureLibraryScript.get_pack(art_style, "hero_sail")
+	apply_texture_pack(material, pack)
+	return pack
+
+## Provider-neutral pristine-to-weathered update. This is presentation-only and
+## intentionally has no WeatherDirector or scene-tree dependency.
+static func apply_equipment_condition(material: ShaderMaterial, condition: Dictionary) -> void:
+	if material == null:
+		return
+	var state := WeatherContractScript.sanitize_condition(condition)
+	material.set_shader_parameter(
+		"equipment_condition",
+		Vector4(state.wetness, state.salt, state.sun_fade, state.abrasion)
+	)
+
+static func _set_texture_role(
+	material: ShaderMaterial,
+	texture_parameter: String,
+	presence_parameter: String,
+	texture: Texture2D
+) -> void:
+	material.set_shader_parameter(presence_parameter, texture != null)
+	if texture != null:
+		material.set_shader_parameter(texture_parameter, texture)
+
 static func _shader_code() -> String:
 	return """
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 sail_color : source_color = vec4(0.95, 0.27, 0.16, 1.0);
 uniform vec4 accent_color : source_color = vec4(1.0, 0.72, 0.30, 1.0);
+uniform sampler2D basecolor_texture : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D orm_texture : filter_linear_mipmap_anisotropic;
+uniform sampler2D customization_texture : filter_linear_mipmap_anisotropic;
+uniform sampler2D condition_texture : filter_linear_mipmap_anisotropic;
+uniform bool has_basecolor_texture = false;
+uniform bool has_normal_texture = false;
+uniform bool has_orm_texture = false;
+uniform bool has_customization_texture = false;
+uniform bool has_condition_texture = false;
 uniform float wind_pressure : hint_range(0.0, 1.0) = 0.25;
 uniform float gust_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float sheet_tension : hint_range(0.0, 1.0) = 0.55;
 uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
 uniform float surface_roughness : hint_range(0.0, 1.0) = 0.46;
 uniform float surface_metallic : hint_range(0.0, 1.0) = 0.02;
+uniform float surface_alpha : hint_range(0.0, 1.0) = 0.93;
+uniform vec4 equipment_condition = vec4(0.0);
 
 varying float visual_strain;
 
@@ -78,11 +145,49 @@ void vertex() {
 }
 
 void fragment() {
+	vec4 base_sample = vec4(1.0);
+	vec3 surface_color = sail_color.rgb;
+	if (has_basecolor_texture) {
+		base_sample = texture(basecolor_texture, UV);
+		// Preserve each style's authored palette while allowing livery masks to
+		// recolour designated regions below.
+		surface_color = base_sample.rgb;
+	}
+	if (has_customization_texture) {
+		vec4 customization = texture(customization_texture, UV);
+		surface_color = mix(surface_color, sail_color.rgb, customization.r * 0.84);
+		surface_color = mix(surface_color, accent_color.rgb, customization.g * 0.72);
+	}
+	vec3 orm = vec3(1.0, surface_roughness, surface_metallic);
+	if (has_orm_texture) {
+		orm = texture(orm_texture, UV).rgb;
+	}
+	vec4 coverage = vec4(1.0);
+	if (has_condition_texture) {
+		coverage = texture(condition_texture, UV);
+	}
+	float wetness = clamp(equipment_condition.x * coverage.r, 0.0, 1.0);
+	float salt = clamp(equipment_condition.y * coverage.g, 0.0, 1.0);
+	// The authored condition contract is R wetness, G salt/dirt, B abrasion.
+	// Sun fade is a slow whole-equipment exposure and therefore stays global.
+	float sun_fade = clamp(equipment_condition.z, 0.0, 1.0);
+	float abrasion = clamp(equipment_condition.w * coverage.b, 0.0, 1.0);
+	surface_color *= mix(1.0, 0.82, wetness);
+	surface_color = mix(surface_color, vec3(0.91, 0.93, 0.88), salt * 0.16);
+	float luminance = dot(surface_color, vec3(0.2126, 0.7152, 0.0722));
+	surface_color = mix(surface_color, vec3(luminance), sun_fade * 0.30);
+	surface_color = mix(surface_color, vec3(1.0), sun_fade * 0.12);
 	float seam = smoothstep(0.72, 1.0, visual_strain);
-	ALBEDO = mix(sail_color.rgb, accent_color.rgb, seam * 0.24);
-	ROUGHNESS = surface_roughness;
-	METALLIC = surface_metallic;
+	ALBEDO = mix(surface_color, accent_color.rgb, seam * 0.24);
+	ROUGHNESS = clamp(mix(surface_roughness, orm.g, float(has_orm_texture)) - wetness * 0.16 + salt * 0.15 + abrasion * 0.10, 0.08, 0.96);
+	METALLIC = clamp(mix(surface_metallic, orm.b, float(has_orm_texture)), 0.0, 0.85);
+	AO = mix(1.0, orm.r, float(has_orm_texture));
+	if (has_normal_texture) {
+		NORMAL_MAP = texture(normal_texture, UV).rgb;
+		NORMAL_MAP_DEPTH = 1.0;
+	}
 	SPECULAR = 0.42;
 	EMISSION = accent_color.rgb * seam * 0.035;
+	ALPHA = clamp(surface_alpha * base_sample.a, 0.0, 1.0);
 }
 """

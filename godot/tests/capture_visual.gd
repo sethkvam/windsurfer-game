@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|shore|course|catapult|treading|climbing|board|trick|rail|custom]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|shore|course|catapult|treading|climbing|board|trick|rail|custom] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -11,6 +11,7 @@ func _capture() -> void:
 	var output_path := arguments[0] if not arguments.is_empty() else "/tmp/windfall-capture.png"
 	var art_style := int(arguments[1]) if arguments.size() > 1 else 0
 	var capture_mode := arguments[2] if arguments.size() > 2 else "ride"
+	var condition_mode := arguments[3] if arguments.size() > 3 else "clean"
 	var settings := root.get_node_or_null("GameSettings")
 	if settings != null:
 		settings.set_art_style(art_style)
@@ -27,6 +28,9 @@ func _capture() -> void:
 	for _frame in 12:
 		await physics_frame
 		await process_frame
+	# Apply the deterministic comparison state after the live scene has finished
+	# its initial provider/style setup so capture-only weather is not overwritten.
+	_apply_capture_condition(game, condition_mode)
 
 	var player := game.get_node("WindSurfer") as WindSurfer
 	if capture_mode in ["catapult", "treading", "climbing"]:
@@ -71,6 +75,39 @@ func _capture() -> void:
 	for _frame in 4:
 		await process_frame
 	quit(0)
+
+func _apply_capture_condition(game: Node, condition_mode: String) -> void:
+	var style_director := game.get_node_or_null("StyleDirector")
+	if style_director == null or condition_mode == "clean":
+		return
+	var weather := {
+		"source": "capture",
+		"condition_name": "clear",
+		"precipitation": 0.0,
+		"humidity": 0.62,
+		"sunlight": 0.84,
+		"uv_index": 5.0,
+		"salt_air": 0.52,
+		"temperature_c": 21.0,
+		"wind_mps": 9.0,
+	}
+	var condition := {
+		"wetness": 0.0,
+		"salt": 0.0,
+		"sun_fade": 0.0,
+		"abrasion": 0.0,
+	}
+	if condition_mode == "wet":
+		weather.merge({
+			"condition_name": "squall",
+			"precipitation": 0.88,
+			"humidity": 0.96,
+			"sunlight": 0.16,
+		}, true)
+		condition.merge({"wetness": 0.94, "salt": 0.18, "abrasion": 0.10}, true)
+	elif condition_mode == "weathered":
+		condition.merge({"wetness": 0.06, "salt": 0.72, "sun_fade": 0.58, "abrasion": 0.66}, true)
+	style_director.call("_on_weather_updated", weather, condition)
 
 func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void:
 	# Advance the real deterministic recovery controller instead of setting a

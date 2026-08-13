@@ -66,6 +66,14 @@ The settings keep three concerns independent:
 
 Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spray activity, animated wind density, camera FOV change, banking, and impact impulses. Camera impact feedback can also be disabled independently, and master volume is adjustable from the pause menu. High readability enlarges interface text and strengthens information backing. The ocean uses multi-scale directional displacement, reconstructed normals, Fresnel response, crest foam, scene-depth shoreline foam, and sun glint while retaining each profile's palette.
 
+## Model textures and local weather
+
+Each art direction has an original analytic texture pack for five atlases: `hero_board`, `hero_sail`, `hero_rider`, `course_trim`, and `reef`. Every atlas has `basecolor`, OpenGL tangent-space `normal`, packed `orm` (R ambient occlusion, G roughness, B metallic), `customization` (RGB primary/secondary/accent tint weights), and `condition` (RGB wetness/salt-and-dirt/abrasion susceptibility) maps. The shipping integrated-GPU pack uses 1024px hero atlases and 512px course/reef atlases; the same runtime contract reserves a future High tier at 2048px and 1024px. Missing maps retain the authored material fallback. See `tools/blender/README.md` for the deterministic rebuild commands and complete channel contract.
+
+Presentation weather is offline and deterministic by default, cycling through clear, overcast, rain, and squall snapshots from an explicit seed and supplied game time. New equipment starts exactly pristine; wetness, salt, sun fade, and abrasion then respond gradually to bounded weather and activity. Only those four condition values are saved locally in `user://equipment_condition.json`. The save never contains location, weather-source, or provider-specific data.
+
+`WeatherProvider` is deliberately limited to a bounded snapshot and change signal. A future real-world provider must be an explicit opt-in replacement through that interface; it cannot make location or network access part of the default provider contract. Simulated or live presentation weather never feeds `WindField`, sailing forces, collision, handling, or scoring.
+
 ## Validate it
 
 ```bash

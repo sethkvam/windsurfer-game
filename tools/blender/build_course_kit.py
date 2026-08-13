@@ -35,6 +35,37 @@ ASSETS = {
     "CourseBuoy": MODEL_DIR / "course_buoy.glb",
     "ReefRock": MODEL_DIR / "reef_rock.glb",
 }
+TEXTURE_MANIFEST_PATH = "godot/assets/textures/models/model_texture_manifest.json"
+
+
+def _texture_atlas_for_object(name: str) -> str:
+    return "reef" if name.startswith("Rock") else "course_trim"
+
+
+def _assign_uv_map(obj: bpy.types.Object) -> None:
+    """Create stable UV0 using a dominant-axis projection per polygon."""
+    mesh = obj.data
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    layer = mesh.uv_layers.new(name="UVMap")
+    minimum = [min(vertex.co[axis] for vertex in mesh.vertices) for axis in range(3)]
+    maximum = [max(vertex.co[axis] for vertex in mesh.vertices) for axis in range(3)]
+    spans = [max(maximum[axis] - minimum[axis], 1.0e-9) for axis in range(3)]
+    digest = hashlib.sha256(obj.name.encode("utf-8")).digest()
+    offset_u = 0.015 + (digest[0] / 255.0) * 0.17
+    offset_v = 0.015 + (digest[1] / 255.0) * 0.17
+    for polygon in mesh.polygons:
+        dominant_axis = max(range(3), key=lambda axis: abs(polygon.normal[axis]))
+        axis_u, axis_v = ((1, 2), (0, 2), (0, 1))[dominant_axis]
+        flip_u = polygon.normal[dominant_axis] < 0.0
+        for loop_index in polygon.loop_indices:
+            coordinate = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            u = (coordinate[axis_u] - minimum[axis_u]) / spans[axis_u]
+            v = (coordinate[axis_v] - minimum[axis_v]) / spans[axis_v]
+            if flip_u:
+                u = 1.0 - u
+            layer.data[loop_index].uv = (offset_u + u * 0.78, offset_v + v * 0.78)
+    obj["windfall_texture_atlas"] = _texture_atlas_for_object(obj.name)
 
 
 def _clean_scene() -> None:
@@ -129,6 +160,7 @@ def _finish(
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=apply_scale)
+    _assign_uv_map(obj)
     obj.select_set(False)
     return obj
 
@@ -253,6 +285,7 @@ def _wedge(
     collection.objects.link(obj)
     obj.parent = root
     obj.data.materials.append(material)
+    _assign_uv_map(obj)
     return obj
 
 
@@ -605,6 +638,47 @@ def _asset_metadata(root_name: str) -> dict[str, object]:
         ),
         "bounds_blender_xyz_m": _bounds(objects),
         "triangles": _triangle_count(objects),
+        "uv_coverage": _uv_coverage(mesh_objects),
+    }
+
+
+def _uv_coverage(mesh_objects: Iterable[bpy.types.Object]) -> dict[str, object]:
+    meshes = sorted(mesh_objects, key=lambda obj: obj.name)
+    with_uv = 0
+    finite = 0
+    nonzero_area = 0
+    total_area = 0.0
+    atlas_counts: dict[str, int] = {}
+    for obj in meshes:
+        atlas = str(obj.get("windfall_texture_atlas", ""))
+        atlas_counts[atlas] = atlas_counts.get(atlas, 0) + 1
+        layer = obj.data.uv_layers.get("UVMap")
+        if layer is None or len(layer.data) != len(obj.data.loops):
+            continue
+        with_uv += 1
+        coordinates = [tuple(layer.data[index].uv) for index in range(len(layer.data))]
+        if all(math.isfinite(value) for uv in coordinates for value in uv):
+            finite += 1
+        area = 0.0
+        for polygon in obj.data.polygons:
+            loops = list(polygon.loop_indices)
+            for index in range(1, len(loops) - 1):
+                a = layer.data[loops[0]].uv
+                b = layer.data[loops[index]].uv
+                c = layer.data[loops[index + 1]].uv
+                area += abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * 0.5
+        total_area += area
+        if area > 1.0e-10:
+            nonzero_area += 1
+    return {
+        "mesh_count": len(meshes),
+        "meshes_with_uv0": with_uv,
+        "meshes_with_finite_uv0": finite,
+        "meshes_with_nonzero_uv_area": nonzero_area,
+        "total_uv_area": round(total_area, 6),
+        "uv_layer": "UVMap",
+        "atlas_mesh_counts": dict(sorted(atlas_counts.items())),
+        "tangent_basis": "MikkTSpace-compatible UV0",
     }
 
 
@@ -640,6 +714,8 @@ def _write_manifest(asset_metadata: dict[str, dict[str, object]]) -> None:
         "units": "meters",
         "up_axis_in_blender": "+Z",
         "godot_import_up_axis": "+Y",
+        "texture_manifest": TEXTURE_MANIFEST_PATH,
+        "texture_manifest_schema": 1,
         "asset_count": len(asset_metadata),
         "combined_triangles": sum(int(entry["triangles"]) for entry in asset_metadata.values()),
         "assets": asset_metadata,
@@ -695,6 +771,7 @@ def inspect_exports() -> None:
             ),
             "bounds_imported_blender_xyz_m": _bounds(mesh_objects),
             "triangles": _triangle_count(mesh_objects),
+            "uv_coverage": _uv_coverage(mesh_objects),
             "bytes": path.stat().st_size,
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }

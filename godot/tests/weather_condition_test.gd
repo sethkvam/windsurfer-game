@@ -1,0 +1,307 @@
+extends SceneTree
+
+const WeatherContractScript := preload("res://world/weather_contract.gd")
+const WeatherProviderScript := preload("res://world/weather_provider.gd")
+const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
+const EquipmentConditionScript := preload("res://world/equipment_condition.gd")
+const WeatherDirectorScript := preload("res://world/weather_director.gd")
+
+
+class StubWeatherProvider:
+	extends Node
+
+	signal weather_changed(snapshot: Dictionary)
+
+	var _snapshot: Dictionary
+
+	func _init(snapshot: Dictionary) -> void:
+		_snapshot = snapshot.duplicate(true)
+
+	func get_snapshot() -> Dictionary:
+		return _snapshot.duplicate(true)
+
+	func publish(snapshot: Dictionary) -> void:
+		_snapshot = snapshot.duplicate(true)
+		weather_changed.emit(get_snapshot())
+
+
+class MalformedWeatherProvider:
+	extends Node
+
+	signal weather_changed(snapshot: Dictionary)
+
+	func get_snapshot() -> Variant:
+		return "provider unavailable"
+
+
+var _failures: Array[String] = []
+var _updates: Array[Dictionary] = []
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_test_provider_contract_and_deterministic_simulation()
+	_test_equipment_condition_behavior()
+	_test_persistence_recovery()
+	await _test_director_substitution_and_coalescing()
+
+	if _failures.is_empty():
+		print("PASS weather_condition_test: deterministic offline weather, recoverable equipment condition and provider substitution")
+		quit(0)
+	else:
+		for failure in _failures:
+			push_error(failure)
+		quit(1)
+
+
+func _test_provider_contract_and_deterministic_simulation() -> void:
+	var provider_contract := WeatherProviderScript.new()
+	_expect(provider_contract.has_signal("weather_changed"), "weather provider exposes the substitution signal")
+	_expect(provider_contract.get_snapshot() is Dictionary, "weather provider exposes a snapshot")
+
+	var first := SimulatedWeatherProviderScript.new()
+	var second := SimulatedWeatherProviderScript.new()
+	first.configure(9127, 0.0)
+	second.configure(9127, 0.0)
+	for delta in [12.5, 47.0, 91.25, 180.0, 333.0]:
+		var first_snapshot: Dictionary = first.advance(delta)
+		var second_snapshot: Dictionary = second.advance(delta)
+		_expect(first_snapshot == second_snapshot, "same seed and supplied deltas produce identical weather")
+		_expect(_weather_is_bounded(first_snapshot), "simulated weather stays inside WeatherContract bounds")
+		_expect(str(first_snapshot.get("source", "")) == "simulated", "simulated snapshots identify their source")
+
+	first.configure(9127, 0.0)
+	var phase_names: Array[String] = [str(first.get_snapshot().condition_name)]
+	for delta in [181.0, 121.0, 141.0]:
+		first.advance(delta)
+		phase_names.append(str(first.get_snapshot().condition_name))
+	_expect(phase_names == ["clear", "overcast", "rain", "squall"], "the deterministic cycle has readable clear, overcast, rain and squall phases")
+
+	var other_seed := SimulatedWeatherProviderScript.new()
+	other_seed.configure(44, 0.0)
+	first.reset(0.0)
+	_expect(other_seed.get_snapshot() != first.get_snapshot(), "the explicit seed participates in the generated presentation weather")
+	var seeded_initial := first.get_snapshot()
+	first.advance(250.0)
+	first.reset(0.0)
+	_expect(first.get_snapshot() == seeded_initial, "reset returns the configured seed to a reproducible supplied time")
+	provider_contract.free()
+	first.free()
+	second.free()
+	other_seed.free()
+
+
+func _test_equipment_condition_behavior() -> void:
+	var equipment := EquipmentConditionScript.new()
+	_expect(equipment.get_snapshot() == WeatherContractScript.new_condition(), "new equipment starts exactly pristine")
+
+	var rain := {
+		"precipitation": 1.0,
+		"humidity": 1.0,
+		"sunlight": 0.05,
+		"uv_index": 0.0,
+		"salt_air": 0.8,
+	}
+	equipment.update(rain, 0.7, 20.0)
+	var wet: Dictionary = equipment.get_snapshot()
+	_expect(float(wet.wetness) > 0.65, "steady rain wets equipment quickly")
+
+	var clear := {
+		"precipitation": 0.0,
+		"humidity": 0.25,
+		"sunlight": 1.0,
+		"uv_index": 12.0,
+		"salt_air": 1.0,
+	}
+	equipment.update(clear, 1.0, 900.0)
+	var seasoned: Dictionary = equipment.get_snapshot()
+	_expect(float(seasoned.wetness) < float(wet.wetness), "dry sunny weather reduces wetness")
+	_expect(float(seasoned.salt) > 0.05, "salt air and activity visibly accumulate salt over an accelerated session")
+	_expect(float(seasoned.sun_fade) > 0.0, "sun and UV slowly accumulate fading")
+	_expect(float(seasoned.abrasion) > 0.0, "bounded activity slowly accumulates abrasion")
+
+	var pre_wash_salt := float(seasoned.salt)
+	var pre_dark_fade := float(seasoned.sun_fade)
+	var pre_rest_abrasion := float(seasoned.abrasion)
+	equipment.update(rain, 0.0, 600.0)
+	var washed: Dictionary = equipment.get_snapshot()
+	_expect(float(washed.salt) < pre_wash_salt, "rain washes accumulated salt")
+	_expect(float(washed.sun_fade) >= pre_dark_fade, "sun fading never reverses")
+	_expect(float(washed.abrasion) >= pre_rest_abrasion, "abrasion never reverses")
+	_expect(_condition_is_bounded(washed), "equipment condition remains bounded")
+
+	var bounded := EquipmentConditionScript.new()
+	var excessive := EquipmentConditionScript.new()
+	bounded.update(clear, 1.0, 900.0)
+	excessive.update(clear, 1000.0, 900.0)
+	_expect(_conditions_are_approx_equal(bounded.get_snapshot(), excessive.get_snapshot()), "activity is bounded before it affects wear")
+
+
+func _test_persistence_recovery() -> void:
+	var save_path := "/tmp/windfall-weather-condition-%d.json" % OS.get_process_id()
+	_cleanup_save_files(save_path)
+	var equipment := EquipmentConditionScript.new()
+	equipment.update({
+		"precipitation": 0.0,
+		"humidity": 0.2,
+		"sunlight": 1.0,
+		"uv_index": 10.0,
+		"salt_air": 0.9,
+	}, 0.8, 1200.0)
+	_expect(equipment.save(save_path), "condition save succeeds through the injectable path")
+	equipment.update({"precipitation": 1.0, "humidity": 1.0}, 0.2, 30.0)
+	_expect(equipment.save(save_path), "an existing save is safely replaced through the recovery path")
+
+	var persisted_text := _read_text(save_path)
+	_expect(not persisted_text.is_empty(), "condition save writes a JSON payload")
+	_expect("location" not in persisted_text.to_lower(), "condition persistence never stores location data")
+	_expect("source" not in persisted_text.to_lower(), "condition persistence never stores provider-specific weather data")
+
+	var loaded := EquipmentConditionScript.new()
+	_expect(loaded.load(save_path), "schema-1 condition loads successfully")
+	_expect(_conditions_are_approx_equal(loaded.get_snapshot(), equipment.get_snapshot()), "condition round-trips without losing bounded values")
+
+	_write_text(save_path, "{ definitely not json")
+	loaded.update({"sunlight": 1.0, "uv_index": 16.0}, 1.0, 3000.0)
+	_expect(not loaded.load(save_path), "corrupt condition JSON is rejected without crashing")
+	_expect(loaded.get_snapshot() == WeatherContractScript.new_condition(), "corrupt condition JSON recovers to pristine")
+
+	_write_text(save_path, JSON.stringify({
+		"schema_version": 2,
+		"condition": {"wetness": 1.0, "salt": 1.0, "sun_fade": 1.0, "abrasion": 1.0},
+	}))
+	loaded.update({"sunlight": 1.0, "uv_index": 16.0}, 1.0, 3000.0)
+	_expect(not loaded.load(save_path), "future condition schemas are rejected without crashing")
+	_expect(loaded.get_snapshot() == WeatherContractScript.new_condition(), "future condition schemas recover to pristine")
+
+	_cleanup_save_files(save_path)
+	var missing := EquipmentConditionScript.new()
+	missing.update({"precipitation": 1.0}, 0.0, 20.0)
+	_expect(not missing.load(save_path), "a missing save is handled without crashing")
+	_expect(missing.get_snapshot() == WeatherContractScript.new_condition(), "a missing save recovers to pristine")
+
+
+func _test_director_substitution_and_coalescing() -> void:
+	var test_path := "/tmp/windfall-weather-director-%d.json" % OS.get_process_id()
+	_cleanup_save_files(test_path)
+	var director := WeatherDirectorScript.new()
+	director.configure(31415, test_path, false)
+	director.weather_updated.connect(_on_weather_updated)
+	root.add_child(director)
+	await process_frame
+	director.set_process(false)
+	_updates.clear()
+
+	_expect(director.is_in_group("weather_director"), "weather director exposes its composition group")
+	_expect(str(director.weather_snapshot().source) == "simulated", "weather director defaults to the offline simulated provider")
+	_expect(director.condition_snapshot() == WeatherContractScript.new_condition(), "disabled test persistence cannot import user condition")
+
+	var stub := StubWeatherProvider.new({
+		"source": "test-provider",
+		"condition_name": "overcast",
+		"precipitation": 0.2,
+		"humidity": 0.8,
+		"sunlight": 0.3,
+		"uv_index": 1.0,
+		"salt_air": 0.5,
+		"temperature_c": 16.0,
+		"wind_mps": 500.0,
+	})
+	director.set_provider(stub)
+	_expect(str(director.weather_snapshot().source) == "test-provider", "provider substitution uses the same snapshot API")
+	_expect(is_equal_approx(float(director.weather_snapshot().wind_mps), 45.0), "director sanitizes replacement-provider snapshots")
+
+	for precipitation in [0.3, 0.5, 0.9]:
+		var next_snapshot: Dictionary = stub.get_snapshot()
+		next_snapshot.precipitation = precipitation
+		stub.publish(next_snapshot)
+	director._process(0.10)
+	_expect(_updates.is_empty(), "rapid provider changes are held inside the bounded update interval")
+	director._process(0.16)
+	_expect(_updates.size() == 1, "rapid provider changes coalesce into one director update")
+	if not _updates.is_empty():
+		_expect(is_equal_approx(float(_updates[0].weather.precipitation), 0.9), "the coalesced update carries the newest weather")
+
+	director.set_provider(null)
+	_expect(str(director.weather_snapshot().source) == "simulated", "the same substitution API falls back to a fresh simulated provider")
+	var malformed := MalformedWeatherProvider.new()
+	director.set_provider(malformed)
+	_expect(str(director.weather_snapshot().source) == "simulated", "an unavailable provider snapshot falls back through the same API")
+	director.reset_new_equipment()
+	_expect(director.condition_snapshot() == WeatherContractScript.new_condition(), "director can restore a pristine equipment state")
+
+	# This module runs in a plain SceneTree with no sailing world. Guard the
+	# architectural boundary as source text too so it cannot quietly gain a
+	# physical-wind dependency later.
+	var provider_source := _read_text("res://world/simulated_weather_provider.gd").to_lower()
+	var director_source := _read_text("res://world/weather_director.gd").to_lower()
+	_expect("windfield" not in provider_source and "wind_field" not in provider_source, "simulated presentation weather has no WindField dependency")
+	_expect("_physics_process" not in director_source, "weather director never enters the sailing physics loop")
+
+	director.queue_free()
+	await process_frame
+	_cleanup_save_files(test_path)
+
+
+func _weather_is_bounded(snapshot: Dictionary) -> bool:
+	return (
+		float(snapshot.precipitation) >= 0.0 and float(snapshot.precipitation) <= 1.0
+		and float(snapshot.humidity) >= 0.0 and float(snapshot.humidity) <= 1.0
+		and float(snapshot.sunlight) >= 0.0 and float(snapshot.sunlight) <= 1.0
+		and float(snapshot.uv_index) >= 0.0 and float(snapshot.uv_index) <= 16.0
+		and float(snapshot.salt_air) >= 0.0 and float(snapshot.salt_air) <= 1.0
+		and float(snapshot.temperature_c) >= -30.0 and float(snapshot.temperature_c) <= 55.0
+		and float(snapshot.wind_mps) >= 0.0 and float(snapshot.wind_mps) <= 45.0
+	)
+
+
+func _condition_is_bounded(snapshot: Dictionary) -> bool:
+	for key in ["wetness", "salt", "sun_fade", "abrasion"]:
+		if float(snapshot[key]) < 0.0 or float(snapshot[key]) > 1.0:
+			return false
+	return true
+
+
+func _conditions_are_approx_equal(first: Dictionary, second: Dictionary) -> bool:
+	if int(first.get("schema_version", -1)) != int(second.get("schema_version", -2)):
+		return false
+	for key in ["wetness", "salt", "sun_fade", "abrasion"]:
+		if not is_equal_approx(float(first.get(key, -1.0)), float(second.get(key, -2.0))):
+			return false
+	return true
+
+
+func _on_weather_updated(weather: Dictionary, condition: Dictionary) -> void:
+	_updates.append({"weather": weather.duplicate(true), "condition": condition.duplicate(true)})
+
+
+func _read_text(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+	return file.get_as_text()
+
+
+func _write_text(path: String, contents: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_failures.append("FAIL weather_condition_test: could not write test fixture %s" % path)
+		return
+	file.store_string(contents)
+	file.close()
+
+
+func _cleanup_save_files(path: String) -> void:
+	for candidate in [path, path + ".tmp", path + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
+
+
+func _expect(condition: bool, message: String) -> void:
+	if condition:
+		print("  ok: ", message)
+	else:
+		_failures.append("FAIL weather_condition_test: " + message)

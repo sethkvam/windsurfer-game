@@ -19,7 +19,7 @@
           1.18
         ]
       },
-      "bytes": 30212,
+      "bytes": 31084,
       "file": "godot/assets/models/course_buoy.glb",
       "materials": [
         "CourseCoral",
@@ -44,8 +44,20 @@
         "BuoyUpperRing"
       ],
       "root": "CourseBuoy",
-      "sha256": "138951e7b306281386415c0eb8637355eb189ee1a7c53d25ecac42a27d06a549",
-      "triangles": 384
+      "sha256": "98c40f31df869014190991f18775e8ab75b517be5d51f946846bde1716e89957",
+      "triangles": 384,
+      "uv_coverage": {
+        "atlas_mesh_counts": {
+          "course_trim": 6
+        },
+        "mesh_count": 6,
+        "meshes_with_finite_uv0": 6,
+        "meshes_with_nonzero_uv_area": 6,
+        "meshes_with_uv0": 6,
+        "tangent_basis": "MikkTSpace-compatible UV0",
+        "total_uv_area": 13.953322,
+        "uv_layer": "UVMap"
+      }
     },
     "CourseGate": {
       "bounds_blender_xyz_m": {
@@ -65,7 +77,7 @@
           5.42
         ]
       },
-      "bytes": 54452,
+      "bytes": 55728,
       "file": "godot/assets/models/course_gate.glb",
       "materials": [
         "CourseCoral",
@@ -106,8 +118,20 @@
         "GateStarboardShoulderRing"
       ],
       "root": "CourseGate",
-      "sha256": "9215adbc98e3206dbf69f9a5e5afb02713980da1b788a1f11af9832fc2d12d9c",
-      "triangles": 736
+      "sha256": "2ded0555c2fb44392f7819c26b11d8f19f18a60716017e190ab803c33a48d882",
+      "triangles": 736,
+      "uv_coverage": {
+        "atlas_mesh_counts": {
+          "course_trim": 14
+        },
+        "mesh_count": 14,
+        "meshes_with_finite_uv0": 14,
+        "meshes_with_nonzero_uv_area": 14,
+        "meshes_with_uv0": 14,
+        "tangent_basis": "MikkTSpace-compatible UV0",
+        "total_uv_area": 37.594101,
+        "uv_layer": "UVMap"
+      }
     },
     "ReefRock": {
       "bounds_blender_xyz_m": {
@@ -127,7 +151,7 @@
           2.1011
         ]
       },
-      "bytes": 9420,
+      "bytes": 9548,
       "file": "godot/assets/models/reef_rock.glb",
       "materials": [
         "RockBasalt",
@@ -145,8 +169,20 @@
         "RockShoulder"
       ],
       "root": "ReefRock",
-      "sha256": "8dac509a4a7e52808809f6fca505a3634c2224deda5bd61c3880090eed2da9d8",
-      "triangles": 60
+      "sha256": "08745cf0a7c854e403d26397e5e0a13d04451f2549997b5ea161f7cd6c5c1fc4",
+      "triangles": 60,
+      "uv_coverage": {
+        "atlas_mesh_counts": {
+          "reef": 3
+        },
+        "mesh_count": 3,
+        "meshes_with_finite_uv0": 3,
+        "meshes_with_nonzero_uv_area": 3,
+        "meshes_with_uv0": 3,
+        "tangent_basis": "MikkTSpace-compatible UV0",
+        "total_uv_area": 4.5148,
+        "uv_layer": "UVMap"
+      }
     },
     "WindwardBeacon": {
       "bounds_blender_xyz_m": {
@@ -166,7 +202,7 @@
           14.72
         ]
       },
-      "bytes": 109424,
+      "bytes": 110972,
       "file": "godot/assets/models/windward_beacon.glb",
       "materials": [
         "BeaconIvory",
@@ -243,8 +279,20 @@
         "BeaconTowerBand05"
       ],
       "root": "WindwardBeacon",
-      "sha256": "03d9fe14a594531846bdb848c1ffa2d128126f5393c7f473a833d0a2a98f6fbf",
-      "triangles": 1496
+      "sha256": "651870f19245c86e98ad43dc26190ed698dbb1dd9ea969108ec3a8e05e148840",
+      "triangles": 1496,
+      "uv_coverage": {
+        "atlas_mesh_counts": {
+          "course_trim": 31
+        },
+        "mesh_count": 31,
+        "meshes_with_finite_uv0": 31,
+        "meshes_with_nonzero_uv_area": 31,
+        "meshes_with_uv0": 31,
+        "tangent_basis": "MikkTSpace-compatible UV0",
+        "total_uv_area": 77.263336,
+        "uv_layer": "UVMap"
+      }
     }
   },
   "combined_triangles": 2676,
@@ -252,6 +300,8 @@
   "godot_import_up_axis": "+Y",
   "schema": 1,
   "source_blend": "tools/blender/source/course_kit.blend",
+  "texture_manifest": "godot/assets/textures/models/model_texture_manifest.json",
+  "texture_manifest_schema": 1,
   "units": "meters",
   "up_axis_in_blender": "+Z"
 }
