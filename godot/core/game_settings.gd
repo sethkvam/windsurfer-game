@@ -26,6 +26,11 @@ enum SailingRealism {
 const ART_STYLE_NAMES := ["Coastal Ink", "Natural Realism", "Stormglass"]
 const GRAPHICS_NAMES := ["Performance", "Balanced", "High"]
 const REALISM_NAMES := ["Accessible", "Balanced", "Simulation"]
+const OUTFIT_NAMES := ["Ocean Pro", "Sunset Heat", "Storm Tech", "Retro Wave"]
+const HELMET_NAMES := ["Solar", "Aqua", "Carbon", "No helmet"]
+const SKIN_TONE_NAMES := ["Deep", "Warm", "Tan", "Light"]
+const BOARD_LIVERY_NAMES := ["Pearl Current", "Coral Flash", "Aqua Circuit", "Night Voltage"]
+const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultraviolet"]
 
 var art_style: ArtStyle = ArtStyle.COASTAL_INK
 var graphics_quality: GraphicsQuality = GraphicsQuality.BALANCED
@@ -33,6 +38,11 @@ var sailing_realism: SailingRealism = SailingRealism.BALANCED
 var reduced_motion := false
 var camera_shake := true
 var master_volume := 0.8
+var outfit_style := 0
+var helmet_style := 0
+var skin_tone := 1
+var board_livery := 0
+var sail_livery := 0
 
 func snapshot() -> Dictionary:
 	return {
@@ -45,6 +55,16 @@ func snapshot() -> Dictionary:
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
 		"master_volume": master_volume,
+		"outfit_style": outfit_style,
+		"outfit_name": OUTFIT_NAMES[outfit_style],
+		"helmet_style": helmet_style,
+		"helmet_name": HELMET_NAMES[helmet_style],
+		"skin_tone": skin_tone,
+		"skin_tone_name": SKIN_TONE_NAMES[skin_tone],
+		"board_livery": board_livery,
+		"board_livery_name": BOARD_LIVERY_NAMES[board_livery],
+		"sail_livery": sail_livery,
+		"sail_livery_name": SAIL_LIVERY_NAMES[sail_livery],
 	}
 
 func set_art_style(value: int) -> void:
@@ -69,6 +89,26 @@ func set_camera_shake(value: bool) -> void:
 
 func set_master_volume(value: float) -> void:
 	master_volume = clampf(value, 0.0, 1.0)
+	_emit_change()
+
+func set_outfit_style(value: int) -> void:
+	outfit_style = wrapi(value, 0, OUTFIT_NAMES.size())
+	_emit_change()
+
+func set_helmet_style(value: int) -> void:
+	helmet_style = wrapi(value, 0, HELMET_NAMES.size())
+	_emit_change()
+
+func set_skin_tone(value: int) -> void:
+	skin_tone = wrapi(value, 0, SKIN_TONE_NAMES.size())
+	_emit_change()
+
+func set_board_livery(value: int) -> void:
+	board_livery = wrapi(value, 0, BOARD_LIVERY_NAMES.size())
+	_emit_change()
+
+func set_sail_livery(value: int) -> void:
+	sail_livery = wrapi(value, 0, SAIL_LIVERY_NAMES.size())
 	_emit_change()
 
 func get_sailing_tuning() -> Dictionary:

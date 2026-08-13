@@ -21,13 +21,16 @@ validation_log="${TMPDIR:-/tmp}/windfall-godot-validation.log"
 tests=(
   test_wind_physics.gd
   test_wind_surfer.gd
+  trick_system_test.gd
   course_director_test.gd
+  grind_rail_course_test.gd
   camera_polish_test.gd
   recovery_feedback_test.gd
   world_structure_test.gd
   asset_import_test.gd
   board_asset_quality_test.gd
   board_surface_material_test.gd
+  rider_customization_test.gd
   graphics_fx_test.gd
   presentation_test.gd
   integration_smoke_test.gd

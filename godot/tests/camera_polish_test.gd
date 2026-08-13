@@ -57,10 +57,15 @@ func _run() -> void:
 	events.landing_scored.emit("test", 900)
 	_check(is_zero_approx(camera_rig.current_impulse_magnitude), "camera shake setting suppresses new impact impulses")
 	settings.set_camera_shake(true)
+	events.trick_landed.emit("test combo", 1600, 4, 1600)
+	_check(camera_rig.current_impulse_magnitude >= 0.4 and camera_rig.current_impulse_magnitude <= 0.5, "large clean tricks produce restrained bounded emphasis")
+	camera_rig.current_impulse_magnitude = 0.0
+	events.grind_started.emit("test rail")
+	_check(camera_rig.current_impulse_magnitude > 0.0 and camera_rig.current_impulse_magnitude < 0.2, "rail lock uses subtle tactile feedback")
 	settings.set_reduced_motion(true)
 	target.velocity = Vector3(0.0, 0.0, -GameConfig.MAX_SAFE_SPEED_MPS)
 	camera_rig._process(1.0)
-	events.lap_completed.emit(1, 60.0, 60.0, true)
+	events.signature_trick_started.emit("test signature")
 	_check(camera_rig.target_fov <= 69.0, "reduced motion sharply caps dynamic FOV")
 	_check(is_zero_approx(camera_rig.current_impulse_magnitude), "reduced motion suppresses impulses")
 

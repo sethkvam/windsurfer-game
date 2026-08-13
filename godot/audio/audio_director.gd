@@ -38,6 +38,16 @@ func _ready() -> void:
 		events.gate_cleared.connect(_on_gate_cleared)
 	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
 		events.lap_completed.connect(_on_lap_completed)
+	if events != null and not events.trick_landed.is_connected(_on_trick_landed):
+		events.trick_landed.connect(_on_trick_landed)
+	if events != null and not events.trick_bailed.is_connected(_on_trick_bailed):
+		events.trick_bailed.connect(_on_trick_bailed)
+	if events != null and not events.grind_started.is_connected(_on_grind_started):
+		events.grind_started.connect(_on_grind_started)
+	if events != null and not events.grind_ended.is_connected(_on_grind_ended):
+		events.grind_ended.connect(_on_grind_ended)
+	if events != null and not events.signature_trick_started.is_connected(_on_signature_trick_started):
+		events.signature_trick_started.connect(_on_signature_trick_started)
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
@@ -107,6 +117,26 @@ func _on_gate_cleared(_gate_index: int, gate_count: int, _split_seconds: float) 
 func _on_lap_completed(_lap_number: int, _lap_seconds: float, _best_seconds: float, is_personal_best: bool) -> void:
 	_play_named_one_shot("lap_complete", _master_volume * (0.62 if is_personal_best else 0.50), 1.0)
 
+func _on_trick_landed(_label: String, score: int, combo_count: int, _total_score: int) -> void:
+	var emphasis := clampf(float(score) / 2600.0 + float(combo_count - 1) * 0.08, 0.0, 1.0)
+	_play_named_one_shot("trick_land", _master_volume * lerpf(0.34, 0.62, emphasis), lerpf(0.96, 1.16, emphasis))
+
+func _on_trick_bailed(_reason: String, lost_score: int) -> void:
+	var emphasis := clampf(float(lost_score) / 2200.0, 0.0, 1.0)
+	_play_named_one_shot("trick_bail", _master_volume * lerpf(0.30, 0.56, emphasis), lerpf(1.04, 0.84, emphasis))
+
+func _on_grind_started(_label: String) -> void:
+	_play_named_one_shot("grind_lock", _master_volume * 0.38, 1.0)
+
+func _on_grind_ended(_label: String, score: int) -> void:
+	if score <= 0:
+		return
+	var emphasis := clampf(float(score) / 1400.0, 0.0, 1.0)
+	_play_named_one_shot("grind_end", _master_volume * lerpf(0.26, 0.45, emphasis), lerpf(0.96, 1.10, emphasis))
+
+func _on_signature_trick_started(_label: String) -> void:
+	_play_named_one_shot("signature", _master_volume * 0.58, 1.0)
+
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	_master_volume = clampf(float(snapshot.get("master_volume", 0.8)), 0.0, 1.0)
 	if is_instance_valid(_wind_player):
@@ -138,6 +168,11 @@ func _build_one_shot_streams() -> void:
 		"reboard": _synthesize_chirp(0.20, 126.0, 228.0),
 		"gate_clear": _synthesize_chirp(0.18, 520.0, 760.0),
 		"lap_complete": _synthesize_chirp(0.46, 360.0, 940.0),
+		"trick_land": _synthesize_chirp(0.24, 310.0, 620.0),
+		"trick_bail": _synthesize_noise_burst(0.38, 0.16, 0.74),
+		"grind_lock": _synthesize_chirp(0.16, 690.0, 410.0),
+		"grind_end": _synthesize_chirp(0.20, 420.0, 710.0),
+		"signature": _synthesize_chirp(0.42, 250.0, 980.0),
 	}
 
 func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:

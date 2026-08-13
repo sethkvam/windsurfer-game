@@ -46,6 +46,8 @@ func _run() -> void:
 		return
 	if not _require(world.get_tree().get_nodes_in_group("course_ramp").size() == 2, "two collidable launch ramps exist"):
 		return
+	if not _require(world.get_tree().get_nodes_in_group("grind_rail").size() == 7, "seven visual-only grind segments form four freestyle lines"):
+		return
 	if not _require(world.get_tree().get_nodes_in_group("boundary_reef").size() == 1, "boundary reef exists"):
 		return
 	if not _require(world.get_tree().get_nodes_in_group("world_collision").size() >= 40, "arena has extensive collision coverage"):

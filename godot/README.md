@@ -14,16 +14,19 @@ The project was validated with Godot 4.7.1. From the repository root:
 
 Or import `godot/project.godot` in the Godot project manager and press **F6**/**Run Project**.
 
-The main objective is the **Windward Circuit**. Follow the cyan beacon through all seven gates in order. Gate 1 starts the clock, gate 7 completes the lap, and the HUD keeps the best time for the current play session. Pressing R cancels an active attempt while preserving that session best.
+The main objective is the **Windward Circuit**. Follow the cyan beacon through all seven gates in order. Gate 1 starts the clock, gate 7 completes the lap, and the HUD keeps the best time for the current play session. Pressing R cancels an active attempt while preserving that session best. A parallel freestyle layer rewards using ramps and rails without replacing the sailing line: attempted trick score stays pending until a clean water landing, while a bail loses the unbanked points.
 
 Controls:
 
 | Input | Action |
 | --- | --- |
-| A / D or left / right | Apply rail/weight pressure to carve; turn through the wind to tack or through dead downwind to gybe |
-| W / S or up / down | Sheet the sail in / ease it out; ease during the hand-over, then sheet in on the new tack |
-| Space | Jump |
+| A / D or left / right | Apply rail/weight pressure to carve; in the air, spin; while grinding, correct balance |
+| W / S or up / down | Sheet the sail in / ease it out; in the air, flip |
+| Q / E | Hold a left- or right-side grab while airborne |
+| F | Perform the original full-flow signature move when the Flow meter is ready |
+| Space | Jump; press again while grinding to pop off the rail |
 | Shift | Boost while charge remains |
+| C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
 | Escape | Pause and open settings |
 | 1 | Cycle art direction |
@@ -32,7 +35,9 @@ Controls:
 
 There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
 
-The HUD leads with the current gate, distance, lap time, progress, session best, and event confirmations, then retains the deeper sailing telemetry: board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy visualizes live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics. Wipeouts add dedicated water-entry, treading, and reboard effects plus synthesized audio; the chase camera widens with speed, anticipates lateral travel, and provides bounded impact feedback.
+For freestyle play, approach a ramp or raised rail with speed. Spins, flips, Sail Grab (Q), Fin Reach (E), and Rig Transfer (Q+E) can be combined in one air. Repeating the exact same named trick earns progressively less, encouraging varied lines. The Flow meter grows through clean landings and rail control; full Flow unlocks the original Storm Orbit signature and a bounded boost reward. Rail balance is readable in the HUD and corrected with A/D. Space deliberately exits a rail, making transfers and clean landings player-controlled. Four routes provide a difficulty ramp: Harbor Primer, the two-piece West Launch Relay, the rising Crosswind Kink, and the expert Stormhook Traverse. Customization in the Rider Lab is presentation-only: it updates the real rider/equipment materials live while leaving wind, collision, balance, speed, and scoring unchanged.
+
+The HUD leads with the current gate, distance, lap time, progress, session best, and event confirmations, then retains the deeper sailing telemetry: board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. A dedicated freestyle card distinguishes pending score from banked total, exposes combo and Flow, and adds a balance meter only while grinding. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy visualizes live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics. Wipeouts add dedicated water-entry, treading, and reboard effects plus synthesized audio; tricks, rail locks, and clean freestyle landings have cached procedural cues and bounded chase-camera emphasis.
 
 ## Wind and sailing model
 
@@ -67,14 +72,14 @@ Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spr
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic force and recovery tests, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 
 - `core/` — shared units, settings, and event seams.
 - `physics/` — deterministic wind and sail/board force models.
 - `assets/models/` — runtime Blender GLBs plus deterministic manifests/import settings.
-- `player/` — windsurfer controller, authored/procedural visual fallback, reactive sail, wake/spray, and spring camera.
+- `player/` — windsurfer and freestyle controllers, rider customization, authored/procedural visual fallback, reactive sail, wake/spray, and spring camera.
 - `gameplay/` — deterministic Windward Circuit order, timing, active-gate guidance, and session best.
 - `world/` — deterministic arena/collisions, spatial MultiMesh prop batching/LOD, animated ocean, and wind visualization.
 - `styles/` — three art profiles and quality application.

@@ -44,6 +44,8 @@ func _run() -> void:
 		return
 	if not _require(game.find_child("ActiveGateBeacon", true, false) is Node3D, "active-gate world guidance is composed"):
 		return
+	if not _require(game.get_tree().get_nodes_in_group("grind_rail").size() == 7, "four authored freestyle lines expose seven grind segments"):
+		return
 	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 70, "authored hero and batched environment art are composed"):
 		return
 	if not _require(game.find_child("BoardSpray", true, false) is GPUParticles3D, "board wake and spray VFX are composed"):
@@ -63,6 +65,10 @@ func _run() -> void:
 	var hud := game.get_node("GameHUD") as GameHUD
 	if not _require(hud.find_child("CoursePanel", true, false) is PanelContainer, "goal-first course HUD is composed"):
 		return
+	if not _require(hud.find_child("TrickPanel", true, false) is PanelContainer and hud.find_child("RiderLab", true, false) is PanelContainer, "freestyle HUD and Rider Lab are composed"):
+		return
+	if not _require(player.trick_controller != null, "deterministic trick and grind controller is composed"):
+		return
 	var simulation_time_before_settings := player.simulation_time
 	hud.call("_set_settings_visible", true)
 	if not _require(paused, "opening settings pauses the scene tree"):
@@ -75,12 +81,37 @@ func _run() -> void:
 	hud.call("_set_settings_visible", false)
 	if not _require(not paused, "closing settings resumes the scene tree"):
 		return
+	hud.call("_set_customization_visible", true)
+	if not _require(paused and hud.find_child("RiderLab", true, false).visible, "Rider Lab pauses sailing while the live loadout is edited"):
+		return
+	hud.call("_set_customization_visible", false)
+	if not _require(not paused, "closing Rider Lab resumes sailing"):
+		return
 
 	var settings := root.get_node("GameSettings")
 	var original_realism: int = int(settings.sailing_realism)
 	settings.set_art_style(int(settings.art_style) + 1)
 	settings.set_graphics_quality(int(settings.graphics_quality) + 1)
 	if not _require(int(settings.sailing_realism) == original_realism, "visual settings stay independent of physics realism"):
+		return
+	var rider_torso := player.find_child("RiderTorso", true, false) as MeshInstance3D
+	var rider_helmet := player.find_child("RiderHelmet", true, false) as MeshInstance3D
+	settings.set_outfit_style(3)
+	settings.set_helmet_style(1)
+	await process_frame
+	var torso_material := rider_torso.get_surface_override_material(0) as StandardMaterial3D if rider_torso != null else null
+	var helmet_material := rider_helmet.get_surface_override_material(0) as StandardMaterial3D if rider_helmet != null else null
+	if not _require(torso_material != null and helmet_material != null and rider_helmet.visible, "Rider Lab styles the authored clothing and visible helmet"):
+		return
+	if not _require(helmet_material.albedo_color.g > helmet_material.albedo_color.r, "Aqua helmet selection reaches the authored hero"):
+		return
+	settings.set_helmet_style(3)
+	await process_frame
+	if not _require(not rider_helmet.visible, "No helmet hides the authored helmet only"):
+		return
+	settings.set_helmet_style(1)
+	await process_frame
+	if not _require(rider_helmet.visible, "cycling helmet choices restores authored helmet visibility"):
 		return
 
 	print("PASS integration_smoke_test: %d telemetry packets" % _telemetry_packets)

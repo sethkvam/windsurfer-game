@@ -144,6 +144,11 @@ func _connect_runtime_services() -> void:
 func _connect_event_signals() -> void:
 	_connect_event("wipeout_started", _on_wipeout_started)
 	_connect_event("landing_scored", _on_landing_scored)
+	_connect_event("trick_landed", _on_trick_landed)
+	_connect_event("trick_bailed", _on_trick_bailed)
+	_connect_event("grind_started", _on_grind_started)
+	_connect_event("grind_ended", _on_grind_ended)
+	_connect_event("signature_trick_started", _on_signature_trick_started)
 	_connect_event("gate_cleared", _on_gate_cleared)
 	_connect_event("lap_completed", _on_lap_completed)
 	_connect_event("run_reset", _on_run_reset)
@@ -151,6 +156,11 @@ func _connect_event_signals() -> void:
 func _disconnect_event_signals() -> void:
 	_disconnect_event("wipeout_started", _on_wipeout_started)
 	_disconnect_event("landing_scored", _on_landing_scored)
+	_disconnect_event("trick_landed", _on_trick_landed)
+	_disconnect_event("trick_bailed", _on_trick_bailed)
+	_disconnect_event("grind_started", _on_grind_started)
+	_disconnect_event("grind_ended", _on_grind_ended)
+	_disconnect_event("signature_trick_started", _on_signature_trick_started)
 	_disconnect_event("gate_cleared", _on_gate_cleared)
 	_disconnect_event("lap_completed", _on_lap_completed)
 	_disconnect_event("run_reset", _on_run_reset)
@@ -175,6 +185,23 @@ func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
 
 func _on_landing_scored(_label: String, score: int) -> void:
 	_trigger_impulse(clampf(0.14 + float(score) / 1600.0, 0.16, 0.42))
+
+func _on_trick_landed(_label: String, score: int, combo_count: int, _total_score: int) -> void:
+	_trigger_impulse(clampf(0.16 + float(score) / 4800.0 + float(combo_count - 1) * 0.035, 0.18, 0.48))
+
+func _on_trick_bailed(_reason: String, lost_score: int) -> void:
+	_trigger_impulse(clampf(0.38 + float(lost_score) / 4200.0, 0.38, 0.76))
+
+func _on_grind_started(_label: String) -> void:
+	_trigger_impulse(0.12)
+
+func _on_grind_ended(_label: String, score: int) -> void:
+	if score <= 0:
+		return
+	_trigger_impulse(clampf(0.10 + float(score) / 4800.0, 0.10, 0.28))
+
+func _on_signature_trick_started(_label: String) -> void:
+	_trigger_impulse(0.30)
 
 func _on_gate_cleared(_gate_index: int, _gate_count: int, _split_seconds: float) -> void:
 	_trigger_impulse(0.16)

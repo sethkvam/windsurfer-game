@@ -8,6 +8,7 @@ const VisualProfileData := preload("res://styles/visual_profiles.gd")
 const GameSettingsData := preload("res://core/game_settings.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
+const RiderCustomizationScript := preload("res://player/rider_customization.gd")
 
 var _world_root: Node
 var _additional_roots: Array[Node] = []
@@ -35,26 +36,41 @@ func register_presentation_root(presentation_root: Node) -> void:
 	var settings := _settings()
 	if settings != null:
 		var snapshot: Dictionary = settings.snapshot()
-		var profile := VisualProfileData.get_profile(int(snapshot.get("art_style", 0)))
+		var profile := RiderCustomizationScript.customize_profile(
+			VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
+			snapshot
+		)
 		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
+		RiderCustomizationScript.apply_to_root(presentation_root, snapshot)
 
 func get_current_profile() -> Dictionary:
 	var settings := _settings()
-	return VisualProfileData.get_profile(int(settings.art_style) if settings != null else 0)
+	if settings == null:
+		return VisualProfileData.get_profile(0)
+	var snapshot: Dictionary = settings.snapshot()
+	return RiderCustomizationScript.customize_profile(
+		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
+		snapshot
+	)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	if is_instance_valid(_world_root):
 		_apply_snapshot(snapshot)
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
-	var profile := VisualProfileData.get_profile(int(snapshot.get("art_style", 0)))
+	var profile := RiderCustomizationScript.customize_profile(
+		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
+		snapshot
+	)
 	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
 	_apply_environment(profile)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)))
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
+	RiderCustomizationScript.apply_to_root(_world_root, snapshot)
 	for presentation_root in _additional_roots:
 		if is_instance_valid(presentation_root):
 			_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)))
+			RiderCustomizationScript.apply_to_root(presentation_root, snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
 	if settings != null:

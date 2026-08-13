@@ -1,0 +1,278 @@
+extends SceneTree
+
+const TrickControllerScript := preload("res://player/trick_controller.gd")
+
+var failures: Array[String] = []
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	_test_airborne_scoring()
+	_test_signature_gate_and_reward()
+	_test_rail_acquisition_and_resolution()
+	await _test_wind_surfer_integration()
+
+	if failures.is_empty():
+		print("PASS trick_system_test: aerial scoring, signature flow, and deterministic rails")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error(failure)
+		quit(1)
+
+func _test_airborne_scoring() -> void:
+	var tricks = TrickControllerScript.new()
+	tricks.begin_airborne()
+	tricks.update_airborne(1.0, 1.0, 0.0, true, false, false)
+	tricks.update_airborne(0.01, 0.0, 0.0, false, false, false)
+	var result: Dictionary = tricks.resolve_landing()
+	_expect(bool(result.get("landed", false)), "a complete spin and held grab must land cleanly")
+	_expect("360°" in String(result.get("label", "")), "a complete spin must quantize to 360 degrees")
+	_expect("Sail Grab" in String(result.get("label", "")), "the left aerial input must name a Sail Grab")
+	_expect(int(result.get("score", 0)) > 0, "a clean named trick must bank score")
+	var first_score := int(result.get("score", 0))
+	tricks.begin_airborne()
+	tricks.update_airborne(1.0, 1.0, 0.0, true, false, false)
+	tricks.update_airborne(0.01, 0.0, 0.0, false, false, false)
+	var repeat: Dictionary = tricks.resolve_landing()
+	_expect(int(repeat.get("score", 0)) < first_score, "exact repetition must decay despite the combo multiplier")
+	_expect(tricks.total_score == first_score + int(repeat.get("score", 0)), "clean tricks must bank into total score")
+	tricks.begin_airborne()
+	tricks.update_airborne(0.5, 1.0, 0.0, false, false, false)
+	var pending_before_bail: int = tricks.pending_score
+	var total_before_bail: int = tricks.total_score
+	var bail: Dictionary = tricks.bail("Test splash")
+	_expect(int(bail.get("lost_score", -1)) == pending_before_bail, "a bail must report all lost pending score")
+	_expect(tricks.total_score == total_before_bail, "a bail must not erase previously banked score")
+	_expect(tricks.combo_count == 0, "a bail must break the session combo")
+	var right_grab = TrickControllerScript.new()
+	right_grab.begin_airborne()
+	right_grab.update_airborne(0.30, 0.0, 0.0, false, true, false)
+	var right_result: Dictionary = right_grab.resolve_landing()
+	_expect("Fin Reach" in String(right_result.get("label", "")), "the right aerial input must name a distinct Fin Reach")
+	var transfer = TrickControllerScript.new()
+	transfer.begin_airborne()
+	transfer.update_airborne(0.30, 0.0, 0.0, true, true, false)
+	var transfer_result: Dictionary = transfer.resolve_landing()
+	_expect("Rig Transfer" in String(transfer_result.get("label", "")), "both grab inputs must name the higher-value Rig Transfer")
+	_expect(int(transfer_result.get("score", 0)) > int(right_result.get("score", 0)), "Rig Transfer must be worth more than a single grab")
+	var under_rotated = TrickControllerScript.new()
+	under_rotated.begin_airborne()
+	under_rotated.update_airborne(0.80, 0.0, 1.0, false, false, false)
+	var unsafe: Dictionary = under_rotated.resolve_landing()
+	_expect(bool(unsafe.get("bailed", false)) and "Under-rotated" in String(unsafe.get("reason", "")), "an unfinished flip must bail instead of banking")
+	var spam_guard = TrickControllerScript.new()
+	spam_guard.begin_airborne()
+	for _frame in 10:
+		spam_guard.update_airborne(0.05, 0.0, 0.0, true, false, false)
+	var held_result: Dictionary = spam_guard.resolve_landing()
+	var single_hold = TrickControllerScript.new()
+	single_hold.begin_airborne()
+	single_hold.update_airborne(0.50, 0.0, 0.0, true, false, false)
+	var single_result: Dictionary = single_hold.resolve_landing()
+	_expect(int(held_result.get("score", 0)) == int(single_result.get("score", 0)), "held grabs must score once by duration, not once per frame")
+	tricks.reset()
+	_expect(tricks.total_score == 0 and tricks.flow == 0.0 and tricks.last_result == "reset", "run reset must clear score, flow, and active state")
+
+func _test_signature_gate_and_reward() -> void:
+	var tricks = TrickControllerScript.new()
+	var signature_starts := [0]
+	tricks.signature_started.connect(func(_label: String) -> void: signature_starts[0] += 1)
+	tricks.begin_airborne()
+	tricks.update_airborne(0.25, 0.0, 0.0, false, false, true)
+	_expect(not tricks.signature_active, "signature input must be gated below full flow")
+	tricks.clear_active_state()
+	tricks.flow = 1.0
+	tricks.begin_airborne()
+	tricks.update_airborne(0.25, 0.0, 0.0, false, false, false)
+	tricks.update_airborne(0.01, 0.0, 0.0, false, false, true)
+	_expect(tricks.signature_active, "full flow plus airborne commitment must start the signature")
+	_expect(signature_starts[0] == 1, "signature start must emit exactly once")
+	tricks.update_airborne(0.90, 0.0, 0.0, false, false, false)
+	var result: Dictionary = tricks.resolve_landing()
+	_expect(bool(result.get("landed", false)), "a completed signature must land cleanly")
+	_expect(String(result.get("label", "")) == "Storm Orbit", "the signature must use the original Storm Orbit name")
+	_expect(float(result.get("boost_reward", 0.0)) <= 0.32, "signature boost reward must remain bounded")
+	_expect(tricks.flow < 1.0, "starting a signature must consume full flow")
+	var unfinished = TrickControllerScript.new()
+	unfinished.flow = 1.0
+	unfinished.begin_airborne()
+	unfinished.update_airborne(0.25, 0.0, 0.0, false, false, true)
+	var unfinished_result: Dictionary = unfinished.resolve_landing()
+	_expect(bool(unfinished_result.get("bailed", false)) and "Unfinished Storm Orbit" == String(unfinished_result.get("reason", "")), "landing before signature commitment completes must bail")
+
+func _test_rail_acquisition_and_resolution() -> void:
+	var rail := _make_rail("Harbor Spine", Vector3.ZERO, Vector3(20.0, 0.0, 0.0), 1.25, 1.5)
+	rail.position = Vector3(10.0, 2.0, -4.0)
+	var tricks = TrickControllerScript.new()
+	var grind_starts: Array[String] = []
+	var grind_ends: Array[String] = []
+	tricks.grind_started.connect(func(label: String) -> void: grind_starts.append(label))
+	tricks.grind_ended.connect(func(label: String, _score: int) -> void: grind_ends.append(label))
+	var rail_position := Vector3(11.0, 2.55, -3.8)
+	var ineligible: Dictionary = tricks.try_begin_grind(rail_position, Vector3(8.0, 0.0, 0.0), [rail], false)
+	_expect(not bool(ineligible.get("acquired", false)), "a rail must not acquire an ineligible rider")
+	var misaligned: Dictionary = tricks.try_begin_grind(rail_position, Vector3(0.0, 0.0, 8.0), [rail], true)
+	_expect(not bool(misaligned.get("acquired", false)), "rail acquisition must reject implausible velocity alignment")
+	var distant: Dictionary = tricks.try_begin_grind(Vector3(11.0, 6.0, -4.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	_expect(not bool(distant.get("acquired", false)), "rail acquisition must respect authored snap radius")
+	var acquired: Dictionary = tricks.try_begin_grind(rail_position, Vector3(8.0, -1.0, 0.0), [rail], true)
+	_expect(bool(acquired.get("acquired", false)), "an aligned rider inside the snap radius must acquire the rail")
+	_expect(tricks.grinding, "rail acquisition must enter grinding state")
+	_expect(grind_starts == ["Harbor Spine"], "rail start must emit once only at the successful transition")
+	_expect(is_equal_approx(Vector3(acquired.get("position", Vector3.ZERO)).y, 2.56), "rail ride height must be applied in world up")
+	var riding: Dictionary = tricks.update_grind(0.50, 0.0, false)
+	_expect(bool(riding.get("active", false)), "a rider before the endpoint must stay on the rail")
+	_expect(tricks.pending_score > 0, "grind time, speed, balance, and multiplier must accumulate pending score")
+	var pop: Dictionary = tricks.update_grind(0.01, 0.0, true)
+	_expect(bool(pop.get("ended", false)) and String(pop.get("exit_reason", "")) == "pop", "Space must pop cleanly off a rail")
+	_expect(not tricks.grinding and int(pop.get("score", 0)) > 0, "a rail pop must bank earned grind score")
+	_expect(Vector3(pop.get("velocity", Vector3.ZERO)).y > 0.0, "a rail pop must return an upward impulse")
+	_expect(grind_ends == ["Harbor Spine"], "rail end must emit exactly once")
+
+	var endpoint_tricks = TrickControllerScript.new()
+	var short_rail := _make_rail("Jetty Line", Vector3.ZERO, Vector3(3.0, 0.0, 0.0), 1.25, 1.0)
+	endpoint_tricks.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(6.0, 0.0, 0.0), [short_rail], true)
+	var endpoint: Dictionary = endpoint_tricks.update_grind(1.0, 0.0, false)
+	_expect(bool(endpoint.get("ended", false)) and String(endpoint.get("exit_reason", "")) == "endpoint", "reaching a rail endpoint must exit cleanly")
+	_expect(int(endpoint.get("score", 0)) > 0, "an endpoint exit must bank grind score")
+
+	var balance_tricks = TrickControllerScript.new()
+	var long_rail := _make_rail("Breakwater", Vector3.ZERO, Vector3(100.0, 0.0, 0.0), 1.25, 1.0)
+	balance_tricks.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [long_rail], true)
+	for _step in 15:
+		if not balance_tricks.grinding:
+			break
+		balance_tricks.update_grind(0.10, 1.0, false)
+	_expect(not balance_tricks.grinding, "leaving the balance envelope must throw the rider off the rail")
+	_expect("bailed" in balance_tricks.last_result, "a balance loss must resolve as a bail")
+	_expect(balance_tricks.pending_score == 0, "a balance bail must lose unbanked grind score")
+	var interrupted_grind = TrickControllerScript.new()
+	interrupted_grind.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [long_rail], true)
+	interrupted_grind.update_grind(0.25, 0.0, false)
+	interrupted_grind.bail("Wipeout")
+	_expect(not interrupted_grind.grinding and interrupted_grind.pending_score == 0, "wipeout bail must clear the rail and lose its pending score")
+
+func _make_rail(label: String, start: Vector3, finish: Vector3, snap_radius: float, multiplier: float) -> Node3D:
+	var rail := Node3D.new()
+	rail.name = label.replace(" ", "")
+	rail.set_meta("rail_label", label)
+	rail.set_meta("rail_start", start)
+	rail.set_meta("rail_end", finish)
+	rail.set_meta("snap_radius", snap_radius)
+	rail.set_meta("ride_height", 0.56)
+	rail.set_meta("score_multiplier", multiplier)
+	root.add_child(rail)
+	rail.add_to_group("grind_rail")
+	return rail
+
+func _test_wind_surfer_integration() -> void:
+	var events := root.get_node_or_null("GameEvents")
+	var field := WindField.new()
+	field.name = "TrickTestWindField"
+	root.add_child(field)
+	var surfer := WindSurfer.new()
+	surfer.name = "TrickTestWindSurfer"
+	surfer.configure(field)
+	surfer.position = Vector3(40.0, GameConfig.WATER_LEVEL + WindSurfer.WATER_RIDE_HEIGHT, 20.0)
+	root.add_child(surfer)
+	await process_frame
+	await physics_frame
+	_expect(surfer.trick_controller != null, "WindSurfer must compose the deterministic TrickController")
+	var body_basis := surfer.global_transform.basis
+	var body_velocity := surfer.velocity
+	surfer._apply_trick_visual_pose(0.10)
+	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "idle trick presentation must not rotate the CharacterBody collision basis")
+	_expect(surfer.velocity.is_equal_approx(body_velocity), "idle trick presentation must not change physical velocity")
+
+	var visual := surfer.find_child("VisualRig", true, false) as Node3D
+	var rider_rig := surfer.find_child("RiderRig", true, false) as Node3D
+	var left_arm_parts: Array = surfer._rider_pose_parts.get(&"left_arm", [])
+	var arm_base_vector := Vector3.ZERO
+	if left_arm_parts.size() >= 2 and rider_rig != null:
+		arm_base_vector = (
+			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
+			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
+		)
+	surfer.trick_controller.begin_airborne()
+	surfer.trick_controller.update_airborne(0.50, 1.0, 0.5, true, false, false)
+	surfer._apply_trick_visual_pose(0.10)
+	surfer._update_trick_rider_pose(0.10)
+	_expect(visual != null and (absf(visual.rotation.x) > 0.1 or absf(visual.rotation.y) > 0.1), "aerial rotation must be visible on VisualRig")
+	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "aerial presentation must leave the CharacterBody basis authoritative")
+	if left_arm_parts.size() >= 2 and rider_rig != null:
+		var arm_pose_vector := (
+			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
+			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
+		)
+		_expect(not arm_pose_vector.normalized().is_equal_approx(arm_base_vector.normalized()), "a grab must rotate the whole authored arm chain around its shoulder")
+		_expect(is_equal_approx(arm_pose_vector.length(), arm_base_vector.length()), "shared shoulder rotation must preserve connected arm segment spacing")
+	surfer.reset_to_spawn()
+	_expect(visual != null and absf(visual.rotation.x) < 0.001 and absf(visual.rotation.y) < 0.001, "reset must restore VisualRig rotation")
+	_expect(not surfer.trick_controller.opportunity_active and not surfer.trick_controller.grinding, "reset must clear aerial and grind state")
+	if left_arm_parts.size() >= 2 and rider_rig != null:
+		var restored_arm_vector := (
+			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
+			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
+		)
+		_expect(restored_arm_vector.is_equal_approx(arm_base_vector), "reset must restore the authored arm chain exactly")
+	var adapter_rail := _make_rail(
+		"Adapter Rail",
+		surfer.global_position + Vector3(-1.0, -WindSurfer.WATER_RIDE_HEIGHT, 0.0),
+		surfer.global_position + Vector3(8.0, -WindSurfer.WATER_RIDE_HEIGHT, 0.0),
+		1.25,
+		1.0
+	)
+	surfer.velocity = Vector3(8.0, -1.0, 0.0)
+	surfer.is_airborne = true
+	surfer.trick_controller.begin_airborne()
+	_expect(surfer._try_attach_to_grind_rail(false), "WindSurfer must acquire a valid authored rail through the metadata adapter")
+	_expect(surfer.trick_controller.grinding and not surfer.is_airborne, "the physical player must enter rail-riding state after acquisition")
+	var rail_sample := field.sample_at(surfer.global_position, 0.0)
+	surfer._update_grinding_state(0.20, 0.0, true, rail_sample, rail_sample.velocity - surfer.velocity)
+	_expect(not surfer.trick_controller.grinding and surfer.is_airborne and surfer.velocity.y > 0.0, "the physical rail adapter must pop back into airborne motion")
+	adapter_rail.queue_free()
+	surfer.reset_to_spawn()
+
+	var telemetry_packets: Array[Dictionary] = []
+	var clean_landing_events := [0]
+	var trick_bail_events := [0]
+	if events != null:
+		events.telemetry_updated.connect(func(data: Dictionary) -> void: telemetry_packets.append(data))
+		events.landing_scored.connect(func(_label: String, _score: int) -> void: clean_landing_events[0] += 1)
+		events.trick_bailed.connect(func(_reason: String, _lost_score: int) -> void: trick_bail_events[0] += 1)
+	var sample := field.sample_at(surfer.global_position, 0.0)
+	surfer._emit_telemetry(sample, sample.velocity - surfer.velocity)
+	_expect(not telemetry_packets.is_empty(), "WindSurfer must continue publishing telemetry")
+	if not telemetry_packets.is_empty():
+		var packet := telemetry_packets[-1]
+		for key in ["trick_score", "trick_pending", "trick_combo", "trick_flow", "trick_label", "grinding", "grind_balance"]:
+			_expect(packet.has(key), "trick telemetry must include " + key)
+
+	surfer.boost_charge = 0.92
+	surfer.trick_controller.flow = 1.0
+	surfer.trick_controller.begin_airborne()
+	surfer.trick_controller.update_airborne(0.25, 0.0, 0.0, false, false, true)
+	surfer.trick_controller.update_airborne(0.90, 0.0, 0.0, false, false, false)
+	surfer.trick_controller.resolve_landing()
+	_expect(surfer.boost_charge > 0.92 and surfer.boost_charge <= 1.0, "clean signature reward must replenish boost without exceeding its cap")
+
+	surfer.trick_controller.begin_airborne()
+	surfer.trick_controller.update_airborne(0.3, 1.0, 0.0, false, false, false)
+	surfer.is_airborne = true
+	surfer._landing_air_time = 0.5
+	surfer.velocity = Vector3(8.0, 0.0, 0.0)
+	surfer._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true)
+	_expect(not surfer.trick_controller.opportunity_active, "wipeout recovery must clear active trick state")
+	_expect(trick_bail_events[0] == 1, "an unsafe trick landing must publish one bail")
+	_expect(clean_landing_events[0] == 0, "an unsafe trick landing must not publish conflicting clean-landing feedback")
+	surfer._finish_recovery()
+	_expect(visual != null and absf(visual.rotation.x) < 0.001 and absf(visual.rotation.y) < 0.001, "recovery must restore VisualRig trick offsets")
+	surfer.queue_free()
+	field.queue_free()
+	await process_frame
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)

@@ -33,6 +33,19 @@ var _course_progress: ProgressBar
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_remaining := 0.0
+var _trick_panel: PanelContainer
+var _trick_label: Label
+var _trick_score: Label
+var _trick_combo: Label
+var _flow_label: Label
+var _flow_progress: ProgressBar
+var _grind_balance: ProgressBar
+var _customization_panel: PanelContainer
+var _outfit_button: Button
+var _helmet_button: Button
+var _skin_button: Button
+var _board_livery_button: Button
+var _sail_livery_button: Button
 var _onboarding: PanelContainer
 var _sailing_time := 0.0
 var _course_started := false
@@ -56,6 +69,18 @@ func _ready() -> void:
 		events.gate_cleared.connect(_on_gate_cleared)
 	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
 		events.lap_completed.connect(_on_lap_completed)
+	if events != null and not events.trick_state_updated.is_connected(_on_trick_state_updated):
+		events.trick_state_updated.connect(_on_trick_state_updated)
+	if events != null and not events.trick_landed.is_connected(_on_trick_landed):
+		events.trick_landed.connect(_on_trick_landed)
+	if events != null and not events.trick_bailed.is_connected(_on_trick_bailed):
+		events.trick_bailed.connect(_on_trick_bailed)
+	if events != null and not events.grind_started.is_connected(_on_grind_started):
+		events.grind_started.connect(_on_grind_started)
+	if events != null and not events.grind_ended.is_connected(_on_grind_ended):
+		events.grind_ended.connect(_on_grind_ended)
+	if events != null and not events.signature_trick_started.is_connected(_on_signature_trick_started):
+		events.signature_trick_started.connect(_on_signature_trick_started)
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
@@ -75,7 +100,13 @@ func configure(player: Node, world: Node, style_director: Node) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_settings"):
-		_set_settings_visible(not _settings_panel.visible)
+		if _customization_panel.visible:
+			_set_customization_visible(false)
+		else:
+			_set_settings_visible(not _settings_panel.visible)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_customization"):
+		_set_customization_visible(not _customization_panel.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("cycle_art_style"):
 		_cycle_art()
@@ -151,12 +182,13 @@ func _build_interface() -> void:
 	safe_area.add_child(_style_chip)
 
 	_build_course_panel(safe_area)
+	_build_trick_panel(safe_area)
 
 	_onboarding = _make_panel()
 	_onboarding.name = "Onboarding"
 	_onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_onboarding.position = Vector2(20.0, -132.0)
-	_onboarding.custom_minimum_size = Vector2(700.0, 112.0)
+	_onboarding.position = Vector2(20.0, -156.0)
+	_onboarding.custom_minimum_size = Vector2(900.0, 136.0)
 	safe_area.add_child(_onboarding)
 	var onboarding_box := VBoxContainer.new()
 	_onboarding.add_child(onboarding_box)
@@ -168,11 +200,12 @@ func _build_interface() -> void:
 	option_line.add_theme_color_override("font_color", Color("#93dce8"))
 	onboarding_box.add_child(option_line)
 	var settings_line := Label.new()
-	settings_line.text = "1  art style     2  graphics     3  sailing realism     ESC  settings"
+	settings_line.text = "AIR: A/D spin   W/S flip   Q/E grabs   F signature   •   C Rider Lab   ESC settings"
 	settings_line.add_theme_color_override("font_color", Color("#93dce8"))
 	onboarding_box.add_child(settings_line)
 
 	_build_settings_panel(safe_area)
+	_build_customization_panel(safe_area)
 
 func _build_course_panel(parent: Control) -> void:
 	_course_panel = _make_panel()
@@ -238,6 +271,62 @@ func _build_course_panel(parent: Control) -> void:
 	_toast_label.add_theme_font_size_override("font_size", 20)
 	_toast_panel.add_child(_toast_label)
 
+func _build_trick_panel(parent: Control) -> void:
+	_trick_panel = _make_panel()
+	_trick_panel.name = "TrickPanel"
+	_trick_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_trick_panel.position = Vector2(-360.0, -190.0)
+	_trick_panel.custom_minimum_size = Vector2(340.0, 170.0)
+	parent.add_child(_trick_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	_trick_panel.add_child(column)
+	var title := Label.new()
+	title.text = "FLOW  /  FREESTYLE"
+	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_color_override("font_color", Color("#88ecff"))
+	column.add_child(title)
+	_trick_label = Label.new()
+	_trick_label.name = "TrickLabel"
+	_trick_label.text = "READY"
+	_trick_label.add_theme_font_size_override("font_size", 20)
+	column.add_child(_trick_label)
+	var score_row := HBoxContainer.new()
+	column.add_child(score_row)
+	_trick_score = Label.new()
+	_trick_score.name = "TrickScore"
+	_trick_score.text = "SCORE  000000"
+	_trick_score.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_row.add_child(_trick_score)
+	_trick_combo = Label.new()
+	_trick_combo.name = "TrickCombo"
+	_trick_combo.text = "COMBO  x0"
+	_trick_combo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	score_row.add_child(_trick_combo)
+	_flow_label = Label.new()
+	_flow_label.name = "FlowStatus"
+	_flow_label.text = "FLOW  0 %"
+	_flow_label.add_theme_font_size_override("font_size", 12)
+	_flow_label.add_theme_color_override("font_color", Color("#a8bdc7"))
+	column.add_child(_flow_label)
+	_flow_progress = ProgressBar.new()
+	_flow_progress.name = "FlowMeter"
+	_flow_progress.min_value = 0.0
+	_flow_progress.max_value = 100.0
+	_flow_progress.value = 0.0
+	_flow_progress.show_percentage = false
+	_flow_progress.custom_minimum_size.y = 10.0
+	column.add_child(_flow_progress)
+	_grind_balance = ProgressBar.new()
+	_grind_balance.name = "GrindBalance"
+	_grind_balance.min_value = -100.0
+	_grind_balance.max_value = 100.0
+	_grind_balance.value = 0.0
+	_grind_balance.show_percentage = false
+	_grind_balance.custom_minimum_size.y = 8.0
+	_grind_balance.visible = false
+	column.add_child(_grind_balance)
+
 func _build_settings_panel(parent: Control) -> void:
 	_settings_panel = _make_panel()
 	_settings_panel.name = "SettingsPanel"
@@ -276,9 +365,47 @@ func _build_settings_panel(parent: Control) -> void:
 	_readability_button = _option_button(column, "High readability", _toggle_readability)
 	var readability_help := _help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone.")
 	column.add_child(readability_help)
+	var rider_lab := Button.new()
+	rider_lab.text = "Open Rider Lab                                      [C]"
+	rider_lab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rider_lab.pressed.connect(func() -> void: _set_customization_visible(true))
+	column.add_child(rider_lab)
 	var close := Button.new()
 	close.text = "Resume sailing"
 	close.pressed.connect(func() -> void: _set_settings_visible(false))
+	column.add_child(close)
+
+func _build_customization_panel(parent: Control) -> void:
+	_customization_panel = _make_panel()
+	_customization_panel.name = "RiderLab"
+	_customization_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_customization_panel.position = Vector2(-310.0, -300.0)
+	_customization_panel.custom_minimum_size = Vector2(620.0, 600.0)
+	_customization_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_customization_panel.visible = false
+	parent.add_child(_customization_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	_customization_panel.add_child(column)
+	var title := Label.new()
+	title.text = "RIDER LAB  /  LIVE LOADOUT"
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#8eeaff"))
+	column.add_child(title)
+	column.add_child(_help_label("Build a distinct rider without changing speed, wind, balance, scoring, or collision. Every choice updates the real character and equipment behind this panel."))
+	column.add_child(HSeparator.new())
+	_outfit_button = _option_button(column, "Outfit", _cycle_outfit)
+	column.add_child(_help_label("Changes wetsuit panels and impact-vest colors while retaining authored fabric finishes."))
+	_helmet_button = _option_button(column, "Helmet", _cycle_helmet)
+	column.add_child(_help_label("Choose a colorway or ride without the helmet visual; this is cosmetic only."))
+	_skin_button = _option_button(column, "Skin tone", _cycle_skin_tone)
+	_board_livery_button = _option_button(column, "Board livery", _cycle_board_livery)
+	column.add_child(_help_label("Retints the composite shell and graphics without flattening EVA, carbon, or hardware."))
+	_sail_livery_button = _option_button(column, "Sail livery", _cycle_sail_livery)
+	column.add_child(_help_label("Changes the reactive sail palette; pressure, camber, gust response, and trim remain live."))
+	var close := Button.new()
+	close.text = "Apply loadout and return to sailing"
+	close.pressed.connect(func() -> void: _set_customization_visible(false))
 	column.add_child(close)
 
 func _build_volume_control(parent: VBoxContainer) -> void:
@@ -434,6 +561,43 @@ func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: floa
 		Color("#ffe985") if is_personal_best else Color("#d9f6ff")
 	)
 
+func _on_trick_state_updated(data: Dictionary) -> void:
+	if _trick_panel == null:
+		return
+	var total := maxi(0, int(data.get("total_score", data.get("score", 0))))
+	var pending := maxi(0, int(data.get("pending_score", data.get("pending", 0))))
+	var combo := maxi(0, int(data.get("combo_count", data.get("combo", 0))))
+	var flow := clampf(float(data.get("flow", 0.0)), 0.0, 1.0)
+	var label := str(data.get("current_label", data.get("label", "READY"))).to_upper()
+	if label.strip_edges().is_empty():
+		label = "READY"
+	var grinding := bool(data.get("grinding", false))
+	_trick_label.text = label if pending <= 0 else "%s  +%d" % [label, pending]
+	_trick_score.text = "SCORE  %06d" % total
+	_trick_combo.text = "COMBO  x%d" % combo
+	_flow_label.text = "FULL FLOW  •  F SIGNATURE" if flow >= 0.999 else "FLOW  %d %%" % roundi(flow * 100.0)
+	_flow_label.add_theme_color_override("font_color", Color("#ff9bef") if flow >= 0.999 else Color("#a8bdc7"))
+	_flow_progress.value = flow * 100.0
+	_grind_balance.visible = grinding
+	_grind_balance.value = clampf(float(data.get("grind_balance", 0.0)), -1.0, 1.0) * 100.0
+
+func _on_trick_landed(label: String, score: int, combo_count: int, _total_score: int) -> void:
+	_show_toast("%s   •   +%d   •   COMBO x%d" % [label.to_upper(), score, combo_count], 2.0, Color("#a7f4ff"))
+
+func _on_trick_bailed(reason: String, lost_score: int) -> void:
+	_show_toast("BAIL   •   %s   •   -%d" % [reason.to_upper(), lost_score], 1.8, Color("#ff9c8f"))
+
+func _on_grind_started(label: String) -> void:
+	_show_toast("RAIL LOCK   •   %s" % label.to_upper(), 1.0, Color("#b8f7ff"))
+
+func _on_grind_ended(label: String, score: int) -> void:
+	if score <= 0:
+		return
+	_show_toast("%s CLEARED   •   +%d" % [label.to_upper(), score], 1.4, Color("#ffe985"))
+
+func _on_signature_trick_started(label: String) -> void:
+	_show_toast("FULL FLOW   •   %s" % label.to_upper(), 2.2, Color("#ff8df2"))
+
 func _show_toast(message: String, duration: float, color: Color) -> void:
 	if _toast_panel == null or _toast_label == null:
 		return
@@ -536,6 +700,12 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_volume_slider.set_value_no_signal(volume_percent)
 	_volume_value.text = "%d %%" % volume_percent
 	_style_chip.text = "%s  •  %s  •  %s sailing" % [snapshot.art_style_name, snapshot.graphics_quality_name, snapshot.sailing_realism_name]
+	if _outfit_button != null:
+		_outfit_button.text = "Outfit                                      %s" % str(snapshot.get("outfit_name", "Ocean Pro"))
+		_helmet_button.text = "Helmet                                     %s" % str(snapshot.get("helmet_name", "Solar"))
+		_skin_button.text = "Skin tone                                  %s" % str(snapshot.get("skin_tone_name", "Warm"))
+		_board_livery_button.text = "Board livery                               %s" % str(snapshot.get("board_livery_name", "Pearl Current"))
+		_sail_livery_button.text = "Sail livery                                %s" % str(snapshot.get("sail_livery_name", "Signal Coral"))
 	var explanations := [
 		"Accessible: strong auto-trim and stability help, softer no-go response, gentler gusts.",
 		"Balanced: moderate trim and stability help with credible apparent-wind handling.",
@@ -586,7 +756,34 @@ func _toggle_readability() -> void:
 	if settings != null:
 		_on_settings_changed(settings.snapshot())
 
+func _cycle_outfit() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_outfit_style(int(settings.outfit_style) + 1)
+
+func _cycle_helmet() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_helmet_style(int(settings.helmet_style) + 1)
+
+func _cycle_skin_tone() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_skin_tone(int(settings.skin_tone) + 1)
+
+func _cycle_board_livery() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_board_livery(int(settings.board_livery) + 1)
+
+func _cycle_sail_livery() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_sail_livery(int(settings.sail_livery) + 1)
+
 func _set_settings_visible(enabled: bool) -> void:
+	if enabled and _customization_panel != null:
+		_customization_panel.visible = false
 	_settings_panel.visible = enabled
 	_settings_owns_pause = enabled
 	get_tree().paused = enabled
@@ -594,6 +791,17 @@ func _set_settings_visible(enabled: bool) -> void:
 		_art_button.grab_focus()
 	else:
 		_art_button.release_focus()
+
+func _set_customization_visible(enabled: bool) -> void:
+	if enabled and _settings_panel != null:
+		_settings_panel.visible = false
+	_customization_panel.visible = enabled
+	_settings_owns_pause = enabled
+	get_tree().paused = enabled
+	if enabled:
+		_outfit_button.grab_focus()
+	else:
+		_outfit_button.release_focus()
 
 func _exit_tree() -> void:
 	if _settings_owns_pause and get_tree() != null:

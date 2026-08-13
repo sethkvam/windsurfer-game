@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const BoardVFXScript := preload("res://player/board_vfx.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
+const TrickControllerScript := preload("res://player/trick_controller.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 
 ## Complete windsurfer controller: SI-unit force integration, authored hero
@@ -32,6 +33,7 @@ var is_wiped_out := false
 var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
 var recovery_phase: int = RecoveryPhase.NONE
+var trick_controller: TrickController
 
 var _spawn_transform := Transform3D.IDENTITY
 var _visual_root: Node3D
@@ -60,6 +62,11 @@ var _rider_base_position := Vector3.ZERO
 var _rider_base_rotation := Vector3.ZERO
 var _rider_pose_parts: Dictionary = {}
 var _rider_part_base_transforms: Dictionary = {}
+var _rider_part_base_rig_transforms: Dictionary = {}
+var _rider_role_anchors: Dictionary = {}
+var _visual_snap_offset := Vector3.ZERO
+var _visual_snap_yaw_offset := 0.0
+var _grind_reacquire_cooldown := 0.0
 
 const WATER_RIDE_HEIGHT := 0.52
 const MAX_HEEL_RAD := deg_to_rad(31.0)
@@ -81,6 +88,14 @@ func configure(source_wind_field: WindField) -> void:
 
 func _ready() -> void:
 	_spawn_transform = global_transform
+	trick_controller = TrickControllerScript.new()
+	trick_controller.state_updated.connect(_on_trick_state_updated)
+	trick_controller.landed.connect(_on_trick_landed)
+	trick_controller.bailed.connect(_on_trick_bailed)
+	trick_controller.grind_started.connect(_on_grind_started)
+	trick_controller.grind_ended.connect(_on_grind_ended)
+	trick_controller.signature_started.connect(_on_signature_started)
+	trick_controller.boost_reward_requested.connect(_on_trick_boost_reward)
 	if wind_field == null:
 		wind_field = WindField.new()
 		wind_field.name = "FallbackWindField"
@@ -108,6 +123,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	simulation_time += delta
+	_grind_reacquire_cooldown = maxf(0.0, _grind_reacquire_cooldown - maxf(delta, 0.0))
 	if Input.is_action_just_pressed("reset_board"):
 		reset_to_spawn()
 		return
@@ -126,12 +142,19 @@ func _physics_process(delta: float) -> void:
 	if is_wiped_out:
 		_update_wipeout(delta, wind_sample, apparent)
 		return
-	_update_maneuver_state(steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
+	if trick_controller != null and trick_controller.grinding:
+		_update_grinding_state(delta, steering, Input.is_action_just_pressed("jump"), wind_sample, apparent)
+		return
+	# Air controls rotate the presentation rig for tricks. They never rotate the
+	# CharacterBody basis or change sail trim while the board is off the water.
+	var physical_steering := 0.0 if is_airborne else steering
+	var physical_sheet_input := 0.0 if is_airborne else sheet_input
+	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
 	var turn_authority := _turn_authority(horizontal_speed, on_water)
-	rotate_y(-steering * GameConfig.BOARD_TURN_RATE * turn_authority * delta)
+	rotate_y(-physical_steering * GameConfig.BOARD_TURN_RATE * turn_authority * delta)
 	board_forward = -global_transform.basis.z.normalized()
 	board_right = global_transform.basis.x.normalized()
-	_update_sail_trim(sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
+	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
 	var sail_chord := board_forward.rotated(Vector3.UP, sail_rotation_angle)
 	_last_aero = SailingPhysics.aerodynamic_forces(
@@ -150,7 +173,7 @@ func _physics_process(delta: float) -> void:
 		lerpf(1.0, 1.45, float(tuning.stability_assist))
 	)
 	_update_bad_turn_risk(
-		steering,
+		physical_steering,
 		effective_wind,
 		apparent,
 		board_forward,
@@ -182,8 +205,19 @@ func _physics_process(delta: float) -> void:
 	velocity.z += net_force.z / GameConfig.TOTAL_MASS_KG * delta
 	_limit_horizontal_speed()
 	_integrate_vertical(delta, on_water)
-	_update_heel(delta, board_right, float(tuning.stability_assist), on_water, steering, horizontal_speed)
+	if is_airborne and trick_controller != null:
+		trick_controller.update_airborne(
+			delta,
+			steering,
+			sheet_input,
+			Input.is_action_pressed("trick_grab_left"),
+			Input.is_action_pressed("trick_grab_right"),
+			Input.is_action_just_pressed("trick_signature")
+		)
+	_update_heel(delta, board_right, float(tuning.stability_assist), on_water, physical_steering, horizontal_speed)
 	move_and_slide()
+	if is_airborne:
+		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
 	_update_presentation(delta, apparent, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(
@@ -279,6 +313,9 @@ func _update_bad_turn_risk(
 func _begin_wipeout(apparent: Vector3, sail_force_n: float) -> void:
 	if is_wiped_out:
 		return
+	if trick_controller != null:
+		trick_controller.bail("Wipeout")
+	_restore_trick_presentation()
 	var push_world := Vector3(_last_aero.get("force", Vector3.ZERO))
 	push_world.y = 0.0
 	if push_world.length_squared() < 0.1:
@@ -380,6 +417,9 @@ func _finish_recovery() -> void:
 		_rider_rig.position = _rider_base_position
 		_rider_rig.rotation = _rider_base_rotation
 	_restore_rider_part_transforms()
+	if trick_controller != null:
+		trick_controller.clear_active_state()
+	_restore_trick_presentation()
 	if _sail_pivot != null:
 		_sail_pivot.rotation.y = sail_rotation_angle
 		_sail_pivot.rotation.z = 0.0
@@ -527,19 +567,100 @@ func _integrate_vertical(delta: float, on_water: bool) -> void:
 		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * float(_last_hydro.get("planing_factor", 0.0)))
 		is_airborne = true
 		_landing_air_time = 0.0
+		if trick_controller != null:
+			trick_controller.begin_airborne()
 		_emit_event("jump_started")
 	elif on_water and velocity.y <= 0.2:
 		if is_airborne and _landing_air_time > 0.16:
 			var score := int(round(_landing_air_time * 180.0 + velocity.length() * 7.0))
-			_emit_event("landing_scored", ["Clean landing", score])
+			var trick_bailed := false
+			if trick_controller != null:
+				var trick_result := trick_controller.resolve_landing()
+				if bool(trick_result.get("bailed", false)):
+					trick_bailed = true
+					_begin_wipeout(Vector3(velocity.x, 0.0, velocity.z), 320.0)
+			if not trick_bailed:
+				_emit_event("landing_scored", ["Clean landing", score])
+			_restore_trick_presentation()
 		is_airborne = false
 		var height_error := GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT - global_position.y
 		velocity.y += height_error * 22.0 * delta
 		velocity.y *= exp(-8.5 * delta)
 	else:
+		if not is_airborne and trick_controller != null:
+			trick_controller.begin_airborne()
 		is_airborne = true
 		_landing_air_time += delta
 		velocity.y -= GameConfig.GRAVITY * delta
+
+func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
+	if trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
+		return false
+	var eligible := is_airborne and (velocity.y <= 1.0 or jump_pressed)
+	if not eligible:
+		return false
+	var rails := get_tree().get_nodes_in_group("grind_rail")
+	if rails.is_empty():
+		return false
+	var previous_position := global_position
+	var previous_yaw := rotation.y
+	var result := trick_controller.try_begin_grind(global_position, velocity, rails, true)
+	if not bool(result.get("acquired", false)):
+		return false
+	global_position = Vector3(result.position)
+	velocity = Vector3(result.velocity)
+	_align_body_to_grind(Vector3(result.direction))
+	if _visual_root != null:
+		_visual_snap_offset = global_transform.basis.inverse() * (previous_position - global_position)
+		_visual_root.position = _visual_snap_offset
+		_visual_snap_yaw_offset = angle_difference(rotation.y, previous_yaw)
+	is_airborne = false
+	_landing_air_time = 0.0
+	_restore_rider_part_transforms()
+	return true
+
+func _update_grinding_state(
+	delta: float,
+	steering: float,
+	pop_pressed: bool,
+	wind_sample: WindSample,
+	apparent: Vector3
+) -> void:
+	var result := trick_controller.update_grind(delta, steering, pop_pressed)
+	if bool(result.get("active", false)):
+		global_position = Vector3(result.position)
+		velocity = Vector3(result.velocity)
+		_align_body_to_grind(Vector3(result.direction))
+		is_airborne = false
+	elif bool(result.get("ended", false)):
+		global_position = Vector3(result.position)
+		velocity = Vector3(result.velocity)
+		_align_body_to_grind(Vector3(result.direction))
+		is_airborne = true
+		_grind_reacquire_cooldown = 0.18
+		_landing_air_time = 0.0
+		_restore_trick_presentation()
+		if bool(result.get("clean", false)):
+			trick_controller.begin_airborne(true)
+		move_and_slide()
+	_update_presentation(delta, apparent, wind_sample.gust_factor)
+	if _board_vfx != null:
+		_board_vfx.update_from_state(
+			Vector2(velocity.x, velocity.z).length(),
+			0.0,
+			false,
+			is_airborne,
+			delta
+		)
+	_emit_wind_events(wind_sample)
+	_emit_telemetry(wind_sample, apparent)
+
+func _align_body_to_grind(direction: Vector3) -> void:
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.001:
+		return
+	flat = flat.normalized()
+	rotation.y = atan2(-flat.x, -flat.z)
 
 func _update_heel(
 	delta: float,
@@ -570,7 +691,7 @@ func _limit_horizontal_speed() -> void:
 func _update_presentation(delta: float, apparent: Vector3, gust_factor: float) -> void:
 	if _visual_root == null:
 		return
-	_visual_root.rotation.z = lerpf(_visual_root.rotation.z, heel_angle, 1.0 - exp(-8.0 * delta))
+	_apply_trick_visual_pose(delta)
 	if _sail_pivot != null:
 		if is_wiped_out:
 			var slam_side := signf(_wipeout_push_local.x)
@@ -616,6 +737,10 @@ func _update_rider_pose(delta: float, apparent: Vector3) -> void:
 	if is_wiped_out:
 		_update_wipeout_rider_pose(delta)
 		return
+	if trick_controller != null and (trick_controller.opportunity_active or trick_controller.grinding):
+		_update_trick_rider_pose(delta)
+		return
+	_restore_rider_part_transforms()
 	var wind_load := clampf(Vector2(apparent.x, apparent.z).length() / 16.0, 0.25, 1.0)
 	var rider_side := _stable_wind_side
 	var transfer_pose := 0.0
@@ -634,6 +759,100 @@ func _update_rider_pose(delta: float, apparent: Vector3) -> void:
 	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
+
+func _apply_trick_visual_pose(delta: float) -> void:
+	if _visual_root == null:
+		return
+	var active := trick_controller != null and (trick_controller.opportunity_active or trick_controller.grinding)
+	var trick_rotation := trick_controller.get_presentation_rotation() if active else Vector3.ZERO
+	var target_x := trick_rotation.x
+	var target_y := trick_rotation.y + _visual_snap_yaw_offset
+	var target_z := heel_angle + trick_rotation.z
+	if trick_controller != null and trick_controller.grinding:
+		target_z += trick_controller.grind_balance * deg_to_rad(12.0)
+	var response := 15.0 if active else 10.0
+	var weight := 1.0 - exp(-response * maxf(delta, 0.0))
+	if active:
+		# Assign unwrapped accumulated angles so a 360/720 continues through the
+		# whole revolution instead of lerp_angle choosing the zero-angle shortcut.
+		_visual_root.rotation.x = target_x
+		_visual_root.rotation.y = target_y
+	else:
+		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, target_x, weight)
+		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, target_y, weight)
+	_visual_root.rotation.z = lerp_angle(_visual_root.rotation.z, target_z, weight)
+	_visual_root.position = _visual_root.position.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * maxf(delta, 0.0)))
+	_visual_snap_yaw_offset = lerp_angle(_visual_snap_yaw_offset, 0.0, 1.0 - exp(-18.0 * maxf(delta, 0.0)))
+
+func _update_trick_rider_pose(delta: float) -> void:
+	var target_position := _rider_base_position
+	var target_rotation := _rider_base_rotation
+	var left_arm := Vector3.ZERO
+	var right_arm := Vector3.ZERO
+	var left_leg := Vector3.ZERO
+	var right_leg := Vector3.ZERO
+	if trick_controller.grinding:
+		var balance := trick_controller.grind_balance
+		target_position.y -= 0.10
+		target_position.x += balance * 0.10
+		target_rotation.x += deg_to_rad(10.0)
+		target_rotation.z -= balance * deg_to_rad(11.0)
+		left_arm = Vector3(deg_to_rad(-22.0), 0.0, deg_to_rad(-34.0 - balance * 18.0))
+		right_arm = Vector3(deg_to_rad(-22.0), 0.0, deg_to_rad(34.0 - balance * 18.0))
+		left_leg = Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(-8.0))
+		right_leg = Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(8.0))
+	elif trick_controller.signature_active:
+		target_position.y += 0.10
+		target_rotation.x -= deg_to_rad(8.0)
+		left_arm = Vector3(deg_to_rad(-68.0), 0.0, deg_to_rad(-38.0))
+		right_arm = Vector3(deg_to_rad(-68.0), 0.0, deg_to_rad(38.0))
+		left_leg = Vector3(deg_to_rad(28.0), 0.0, deg_to_rad(-15.0))
+		right_leg = Vector3(deg_to_rad(-18.0), 0.0, deg_to_rad(15.0))
+	else:
+		var grab := trick_controller.current_grab
+		if grab.is_empty():
+			if "Rig Transfer" in trick_controller.current_label:
+				grab = "Rig Transfer"
+			elif "Fin Reach" in trick_controller.current_label:
+				grab = "Fin Reach"
+			elif "Sail Grab" in trick_controller.current_label:
+				grab = "Sail Grab"
+		match grab:
+			"Sail Grab":
+				target_position.x -= 0.08
+				left_arm = Vector3(deg_to_rad(-58.0), deg_to_rad(-8.0), deg_to_rad(-22.0))
+				right_arm = Vector3(deg_to_rad(10.0), 0.0, deg_to_rad(8.0))
+			"Fin Reach":
+				target_position.z += 0.10
+				left_arm = Vector3(deg_to_rad(8.0), 0.0, deg_to_rad(-8.0))
+				right_arm = Vector3(deg_to_rad(72.0), deg_to_rad(12.0), deg_to_rad(24.0))
+				right_leg = Vector3(deg_to_rad(20.0), 0.0, deg_to_rad(12.0))
+			"Rig Transfer":
+				target_position.y -= 0.08
+				target_rotation.x += deg_to_rad(14.0)
+				left_arm = Vector3(deg_to_rad(48.0), deg_to_rad(-12.0), deg_to_rad(-28.0))
+				right_arm = Vector3(deg_to_rad(48.0), deg_to_rad(12.0), deg_to_rad(28.0))
+				left_leg = Vector3(deg_to_rad(-18.0), 0.0, deg_to_rad(-12.0))
+				right_leg = Vector3(deg_to_rad(24.0), 0.0, deg_to_rad(12.0))
+	var weight := 1.0 - exp(-12.0 * maxf(delta, 0.0))
+	_rider_rig.position = _rider_rig.position.lerp(target_position, weight)
+	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, weight)
+	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, weight)
+	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, weight)
+	_apply_rider_limb_pose(left_arm, right_arm, left_leg, right_leg)
+
+func _restore_trick_presentation() -> void:
+	_visual_snap_offset = Vector3.ZERO
+	_visual_snap_yaw_offset = 0.0
+	if _visual_root != null:
+		_visual_root.position = Vector3.ZERO
+		_visual_root.rotation.x = 0.0
+		_visual_root.rotation.y = 0.0
+		_visual_root.rotation.z = heel_angle
+	if _rider_rig != null:
+		_rider_rig.position = _rider_base_position
+		_rider_rig.rotation = _rider_base_rotation
+	_restore_rider_part_transforms()
 
 func _update_wipeout_rider_pose(delta: float) -> void:
 	match recovery_phase:
@@ -737,6 +956,8 @@ func _board_edge_offset(direction: Vector3) -> Vector3:
 func _cache_rider_part_transforms() -> void:
 	_rider_pose_parts.clear()
 	_rider_part_base_transforms.clear()
+	_rider_part_base_rig_transforms.clear()
+	_rider_role_anchors.clear()
 	_cache_rider_pose_part(&"left_arm", [
 		"RiderLeftUpperArm",
 		"RiderLeftForearm",
@@ -768,7 +989,10 @@ func _cache_rider_pose_part(role: StringName, candidate_names: Array) -> void:
 			continue
 		parts.append(part)
 		_rider_part_base_transforms[part] = part.transform
+		_rider_part_base_rig_transforms[part] = _rider_rig.global_transform.affine_inverse() * part.global_transform
 	_rider_pose_parts[role] = parts
+	if not parts.is_empty():
+		_rider_role_anchors[role] = _role_proximal_anchor(parts)
 
 func _restore_rider_part_transforms() -> void:
 	for part_variant in _rider_part_base_transforms.keys():
@@ -789,15 +1013,67 @@ func _apply_rider_limb_pose(
 
 func _apply_rider_part_rotation(role: StringName, rotation_offset: Vector3) -> void:
 	var parts: Array = _rider_pose_parts.get(role, [])
+	if parts.is_empty():
+		return
+	var rotation_basis := Basis.from_euler(rotation_offset)
+	var anchor: Vector3 = _rider_role_anchors.get(role, Vector3.ZERO)
 	for part_variant in parts:
 		var part := part_variant as Node3D
 		if part == null or not is_instance_valid(part):
 			continue
-		var base_transform: Transform3D = _rider_part_base_transforms.get(part, part.transform)
-		part.transform = Transform3D(
-			base_transform.basis * Basis.from_euler(rotation_offset),
-			base_transform.origin
+		var base_rig_transform: Transform3D = _rider_part_base_rig_transforms.get(part, Transform3D.IDENTITY)
+		var posed_rig_transform := Transform3D(
+			rotation_basis * base_rig_transform.basis,
+			anchor + rotation_basis * (base_rig_transform.origin - anchor)
 		)
+		var parent_3d := part.get_parent() as Node3D
+		if parent_3d != null:
+			part.global_transform = _rider_rig.global_transform * posed_rig_transform
+		else:
+			part.transform = posed_rig_transform
+
+func _role_proximal_anchor(parts: Array[Node3D]) -> Vector3:
+	var first := parts[0]
+	var first_transform: Transform3D = _rider_part_base_rig_transforms.get(first, Transform3D.IDENTITY)
+	var first_center := _part_center_in_rider_space(first, first_transform)
+	if parts.size() >= 2:
+		var second := parts[1]
+		var second_transform: Transform3D = _rider_part_base_rig_transforms.get(second, Transform3D.IDENTITY)
+		var second_center := _part_center_in_rider_space(second, second_transform)
+		var chain_direction := second_center - first_center
+		if chain_direction.length_squared() > 0.0001:
+			return first_center - chain_direction * 0.5
+	var torso_center := _torso_center_in_rider_space()
+	if first is MeshInstance3D and (first as MeshInstance3D).mesh != null:
+		var bounds := (first as MeshInstance3D).get_aabb()
+		var local_center := bounds.get_center()
+		var size := bounds.size
+		var axis := Vector3.RIGHT
+		var half_length := size.x * 0.5
+		if size.y >= size.x and size.y >= size.z:
+			axis = Vector3.UP
+			half_length = size.y * 0.5
+		elif size.z >= size.x and size.z >= size.y:
+			axis = Vector3.BACK
+			half_length = size.z * 0.5
+		var first_endpoint := first_transform * (local_center - axis * half_length)
+		var second_endpoint := first_transform * (local_center + axis * half_length)
+		return first_endpoint if first_endpoint.distance_squared_to(torso_center) <= second_endpoint.distance_squared_to(torso_center) else second_endpoint
+	return first_center.lerp(torso_center, 0.5)
+
+func _part_center_in_rider_space(part: Node3D, base_rig_transform: Transform3D) -> Vector3:
+	if part is MeshInstance3D and (part as MeshInstance3D).mesh != null:
+		return base_rig_transform * (part as MeshInstance3D).get_aabb().get_center()
+	return base_rig_transform.origin
+
+func _torso_center_in_rider_space() -> Vector3:
+	for candidate in ["RiderTorso", "Torso", "RiderChest", "Chest"]:
+		var torso := _rider_rig.find_child(candidate, true, false) as Node3D
+		if torso == null:
+			continue
+		var torso_transform := _rider_rig.global_transform.affine_inverse() * torso.global_transform
+		return _part_center_in_rider_space(torso, torso_transform)
+	return Vector3(0.0, 1.2, 0.2)
 
 func _emit_wind_events(sample: WindSample) -> void:
 	if sample.gust_factor > 0.72 and _last_gust_factor <= 0.72:
@@ -806,6 +1082,7 @@ func _emit_wind_events(sample: WindSample) -> void:
 
 func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 	var speed_mps := Vector2(velocity.x, velocity.z).length()
+	var trick_state := trick_controller.get_state() if trick_controller != null else {}
 	var data := sample.as_telemetry()
 	data.merge({
 		"speed_mps": speed_mps,
@@ -834,8 +1111,36 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"wiped_out": is_wiped_out,
 		"recovery_phase": _recovery_phase_name(),
 		"wipeout_sail_force_n": _wipeout_sail_force_n,
+		"trick_score": int(trick_state.get("total_score", 0)),
+		"trick_pending": int(trick_state.get("pending_score", 0)),
+		"trick_combo": int(trick_state.get("combo_count", 0)),
+		"trick_flow": float(trick_state.get("flow", 0.0)),
+		"trick_label": String(trick_state.get("current_label", "")),
+		"grinding": bool(trick_state.get("grinding", false)),
+		"grind_balance": float(trick_state.get("grind_balance", 0.0)),
 	})
 	_emit_event("telemetry_updated", [data])
+
+func _on_trick_state_updated(data: Dictionary) -> void:
+	_emit_event("trick_state_updated", [data])
+
+func _on_trick_landed(label: String, score: int, active_combo_count: int, active_total_score: int) -> void:
+	_emit_event("trick_landed", [label, score, active_combo_count, active_total_score])
+
+func _on_trick_bailed(reason: String, lost_score: int) -> void:
+	_emit_event("trick_bailed", [reason, lost_score])
+
+func _on_grind_started(label: String) -> void:
+	_emit_event("grind_started", [label])
+
+func _on_grind_ended(label: String, score: int) -> void:
+	_emit_event("grind_ended", [label, score])
+
+func _on_signature_started(label: String) -> void:
+	_emit_event("signature_trick_started", [label])
+
+func _on_trick_boost_reward(amount: float) -> void:
+	boost_charge = clampf(boost_charge + clampf(amount, 0.0, 0.32), 0.0, 1.0)
 
 func reset_to_spawn() -> void:
 	global_transform = _spawn_transform
@@ -855,6 +1160,10 @@ func reset_to_spawn() -> void:
 	_bad_turn_risk = 0.0
 	_wipeout_elapsed = 0.0
 	_wipeout_sail_force_n = 0.0
+	_grind_reacquire_cooldown = 0.0
+	if trick_controller != null:
+		trick_controller.reset()
+	_restore_trick_presentation()
 	if _rider_rig != null:
 		_rider_rig.position = _rider_base_position
 		_rider_rig.rotation = _rider_base_rotation

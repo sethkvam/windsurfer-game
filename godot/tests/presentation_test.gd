@@ -68,6 +68,19 @@ func _run() -> void:
 	board_deck_mesh.material = authored_deck
 	board_deck.mesh = board_deck_mesh
 	world.add_child(board_deck)
+	var rider := Node3D.new()
+	rider.name = "Rider"
+	world.add_child(rider)
+	var rider_torso := MeshInstance3D.new()
+	rider_torso.name = "RiderTorso"
+	var rider_torso_mesh := BoxMesh.new()
+	var rider_torso_material := StandardMaterial3D.new()
+	rider_torso_material.resource_name = "RiderWetsuit"
+	rider_torso_material.albedo_color = Color("253b50")
+	rider_torso_material.roughness = 0.57
+	rider_torso_mesh.material = rider_torso_material
+	rider_torso.mesh = rider_torso_mesh
+	rider.add_child(rider_torso)
 	var reactive_sail := MeshInstance3D.new()
 	reactive_sail.name = "ReactiveSailCanopy"
 	reactive_sail.mesh = PlaneMesh.new()
@@ -167,7 +180,14 @@ func _run() -> void:
 	var course_objective := hud.find_child("CourseObjective", true, false) as Label
 	var course_timer := hud.find_child("CourseTimer", true, false) as Label
 	var master_volume := hud.find_child("MasterVolume", true, false) as HSlider
+	var trick_panel := hud.find_child("TrickPanel", true, false) as PanelContainer
+	var trick_label := hud.find_child("TrickLabel", true, false) as Label
+	var flow_status := hud.find_child("FlowStatus", true, false) as Label
+	var flow_meter := hud.find_child("FlowMeter", true, false) as ProgressBar
+	var rider_lab := hud.find_child("RiderLab", true, false) as PanelContainer
 	_check(course_panel != null and course_objective != null and course_timer != null, "HUD exposes a goal-first course readout")
+	_check(trick_panel != null and trick_label != null and flow_status != null and flow_meter != null, "HUD exposes freestyle score, combo, and flow feedback")
+	_check(rider_lab != null and not rider_lab.visible, "Rider Lab is available without obstructing sailing")
 	_check(not telemetry_panel.get_global_rect().intersects(course_panel.get_global_rect()), "expanded recovery telemetry does not cover the course objective")
 	events.course_updated.emit({
 		"gate_count": 7,
@@ -187,13 +207,38 @@ func _run() -> void:
 	await process_frame
 	var toast := hud.find_child("EventToastLabel", true, false) as Label
 	_check(toast != null and "GATE 3 / 7" in toast.text, "gate clear produces a redundant text confirmation")
+	events.trick_state_updated.emit({
+		"current_label": "rail transfer",
+		"pending_score": 840,
+		"total_score": 12000,
+		"combo_count": 3,
+		"flow": 0.72,
+		"grinding": true,
+		"grind_balance": -0.25,
+	})
+	await process_frame
+	_check("RAIL TRANSFER" in trick_label.text and is_equal_approx(flow_meter.value, 72.0), "freestyle telemetry clearly distinguishes pending score and flow")
+	_check((hud.find_child("GrindBalance", true, false) as ProgressBar).visible, "grind balance appears only while locked to a rail")
+	events.trick_landed.emit("rail transfer", 840, 3, 12840)
+	await process_frame
+	_check("COMBO x3" in toast.text and "+840" in toast.text, "clean trick landings receive redundant score confirmation")
+	events.trick_state_updated.emit({"flow": 1.0, "combo_count": 3, "total_score": 12840})
+	await process_frame
+	_check("F SIGNATURE" in flow_status.text, "full Flow gives a redundant actionable signature prompt")
 	_check(master_volume != null, "settings expose a master-volume control")
 	settings.set_camera_shake(false)
 	settings.set_master_volume(0.55)
+	settings.set_outfit_style(2)
+	settings.set_board_livery(3)
 	await process_frame
 	var camera_button := hud._camera_shake_button
 	_check(camera_button != null and "OFF" in camera_button.text, "settings expose live camera-impact control")
 	_check(master_volume != null and is_equal_approx(master_volume.value, 55.0), "master-volume setting is reflected without a signal loop")
+	_check("Storm Tech" in hud._outfit_button.text and "Night Voltage" in hud._board_livery_button.text, "Rider Lab reflects live clothing and equipment choices")
+	var customized_torso := rider_torso.get_surface_override_material(0) as StandardMaterial3D
+	_check(customized_torso != null and not customized_torso.albedo_color.is_equal_approx(rider_torso_material.albedo_color), "StyleDirector applies Rider Lab clothing to rider meshes")
+	var customized_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
+	_check(customized_board != null and not customized_board.albedo_color.is_equal_approx(natural_board_color), "board livery remains integrated with per-surface PBR styling")
 	var compass := hud.find_child("WindCompass", true, false) as WindCompass
 	var wind_state_label := hud.find_child("WindStateLabel", true, false) as Label
 	_check(compass != null and compass.true_wind.length() > 1.0, "wind compass preserves speed magnitude for animated scaling")
@@ -219,6 +264,7 @@ func _run() -> void:
 	_check(relative_north.is_equal_approx(Vector2.RIGHT), "compass cardinals rotate relative to player POV")
 	player_up_probe.queue_free()
 	_check(audio.get_node("WindBed") != null, "audio director builds procedural loop")
+	_check(audio.get_one_shot_stream("trick_land") != null and audio.get_one_shot_stream("grind_lock") != null and audio.get_one_shot_stream("signature") != null, "freestyle events use cached synthesized cues")
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))
@@ -226,10 +272,16 @@ func _run() -> void:
 	settings.set_reduced_motion(bool(original.reduced_motion))
 	settings.set_camera_shake(bool(original.camera_shake))
 	settings.set_master_volume(float(original.master_volume))
+	settings.set_outfit_style(int(original.outfit_style))
+	settings.set_helmet_style(int(original.helmet_style))
+	settings.set_skin_tone(int(original.skin_tone))
+	settings.set_board_livery(int(original.board_livery))
+	settings.set_sail_livery(int(original.sail_livery))
 	# Clear instance overrides before freeing the synthetic mesh resources. The
 	# dummy renderer otherwise reports null-material teardown noise in headless CI.
 	board_shell.set_surface_override_material(0, null)
 	board_deck.set_surface_override_material(0, null)
+	rider_torso.set_surface_override_material(0, null)
 	audio.queue_free()
 	hud.queue_free()
 	director.queue_free()

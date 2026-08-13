@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|shore|course|catapult|treading|climbing|board]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|shore|course|catapult|treading|climbing|board|trick|rail|custom]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -15,6 +15,12 @@ func _capture() -> void:
 	if settings != null:
 		settings.set_art_style(art_style)
 		settings.set_graphics_quality(2)
+		if capture_mode == "custom":
+			settings.set_outfit_style(3)
+			settings.set_helmet_style(1)
+			settings.set_skin_tone(2)
+			settings.set_board_livery(3)
+			settings.set_sail_livery(3)
 
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -29,6 +35,12 @@ func _capture() -> void:
 		_prepare_course_capture(game, player)
 	elif capture_mode == "board":
 		_prepare_board_capture(player)
+	elif capture_mode == "rail":
+		_prepare_rail_capture(game, player)
+	elif capture_mode == "trick":
+		_prepare_trick_capture(player)
+	elif capture_mode == "custom":
+		_prepare_custom_capture(player)
 	elif capture_mode == "shore":
 		player.global_position = Vector3(-34.0, GameConfig.WATER_LEVEL + 0.52, -20.0)
 		player.rotation.y = PI * 0.5
@@ -117,4 +129,87 @@ func _prepare_board_capture(player: WindSurfer) -> void:
 	camera_rig.global_position = player.global_position + right * 3.05 + forward * 3.25 + Vector3.UP * 2.35
 	camera_rig.look_at(player.global_position + forward * 0.12 - Vector3.UP * 0.12, Vector3.UP)
 	camera.fov = 46.0
+	camera.current = true
+
+func _prepare_rail_capture(game: Node, player: WindSurfer) -> void:
+	var rails := game.get_tree().get_nodes_in_group("grind_rail")
+	var rail: Node3D
+	for candidate in rails:
+		if candidate is Node3D and String(candidate.get_meta("rail_label", "")) == "Crosswind Kink Entry":
+			rail = candidate as Node3D
+			break
+	if rail == null:
+		return
+	var start := rail.to_global(rail.get_meta("rail_start", Vector3.ZERO) as Vector3)
+	var finish := rail.to_global(rail.get_meta("rail_end", Vector3.ZERO) as Vector3)
+	var direction := (finish - start).normalized()
+	var side := direction.cross(Vector3.UP).normalized()
+	var midpoint := start.lerp(finish, 0.5)
+	var hud := game.get_node_or_null("GameHUD") as CanvasLayer
+	if hud != null:
+		hud.visible = false
+	player.set_physics_process(false)
+	player.global_position = start - direction * 2.6 + Vector3.UP * 0.48
+	player.velocity = direction * 9.0
+	player.look_at(player.global_position + direction, Vector3.UP)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if camera_rig == null:
+		return
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	camera_rig.global_position = midpoint - direction * 10.0 + side * 8.0 + Vector3.UP * 6.2
+	camera_rig.look_at(midpoint + direction * 1.5 + Vector3.UP * 0.35, Vector3.UP)
+	camera.fov = 52.0
+	camera.current = true
+
+func _prepare_trick_capture(player: WindSurfer) -> void:
+	var game := player.get_parent()
+	var hud := game.get_node_or_null("GameHUD") as CanvasLayer
+	if hud != null:
+		hud.visible = false
+	player.set_physics_process(false)
+	player.global_position += Vector3.UP * 2.8
+	player.velocity = -player.global_transform.basis.z * 8.0 + Vector3.UP * 1.6
+	player.is_airborne = true
+	player.trick_controller.begin_airborne()
+	player.trick_controller.update_airborne(0.50, 1.0, 0.0, true, true, false)
+	player._apply_trick_visual_pose(1.0)
+	player._update_trick_rider_pose(1.0)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if camera_rig == null:
+		return
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	var forward := -player.global_transform.basis.z.normalized()
+	var right := player.global_transform.basis.x.normalized()
+	camera_rig.set_process(false)
+	camera_rig.global_position = player.global_position + right * 4.5 + forward * 4.8 + Vector3.UP * 1.8
+	camera_rig.look_at(player.global_position + Vector3.UP * 0.5, Vector3.UP)
+	camera.fov = 48.0
+	camera.current = true
+
+func _prepare_custom_capture(player: WindSurfer) -> void:
+	var game := player.get_parent()
+	var hud := game.get_node_or_null("GameHUD") as CanvasLayer
+	if hud != null:
+		hud.visible = false
+	player.set_physics_process(false)
+	player.velocity = Vector3.ZERO
+	player.global_position += Vector3.UP * 0.66
+	player.rotation.y = deg_to_rad(24.0)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if camera_rig == null:
+		return
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	var forward := -player.global_transform.basis.z.normalized()
+	var right := player.global_transform.basis.x.normalized()
+	camera_rig.set_process(false)
+	camera_rig.global_position = player.global_position + right * 3.6 + forward * 3.4 + Vector3.UP * 2.85
+	camera_rig.look_at(player.global_position + Vector3.UP * 1.28, Vector3.UP)
+	camera.fov = 42.0
 	camera.current = true

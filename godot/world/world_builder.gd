@@ -3,6 +3,7 @@ extends Node3D
 
 const OceanSurfaceMaterialScript := preload("res://world/ocean_surface_material.gd")
 const PropBatcherScript := preload("res://world/prop_batcher.gd")
+const GrindRailScript := preload("res://world/grind_rail.gd")
 const BEACON_ASSET_PATH := "res://assets/models/windward_beacon.glb"
 const GATE_ASSET_PATH := "res://assets/models/course_gate.glb"
 const BUOY_ASSET_PATH := "res://assets/models/course_buoy.glb"
@@ -230,6 +231,7 @@ func _build_course_loop() -> void:
 	# Two broad launch ramps are placed on long downwind reaches.
 	_create_ramp(course_root, "WestLaunchRamp", Vector3(-100.0, 0.55, 45.0), deg_to_rad(28.0))
 	_create_ramp(course_root, "SouthLaunchRamp", Vector3(12.0, 0.55, 105.0), deg_to_rad(-82.0))
+	_build_trick_lines(course_root)
 
 	# Shallow stone arcs guide the eye between gates without fencing the rider in.
 	for index in 20:
@@ -237,6 +239,110 @@ func _build_course_loop() -> void:
 		var radius := COURSE_RADIUS + (4.0 if index % 2 == 0 else -4.0)
 		var position := Vector3(cos(angle) * radius, -0.55, sin(angle) * radius)
 		_create_course_buoy(course_root, "LoopBuoy%02d" % index, position, index)
+
+
+func _build_trick_lines(course_root: Node3D) -> void:
+	var trick_root := Node3D.new()
+	trick_root.name = "TrickLines"
+	trick_root.add_to_group("course_guidance")
+	course_root.add_child(trick_root)
+
+	# A forgiving, low rail sits off the direct spawn lane so first-time riders
+	# can approach it from open water without being fenced into a route.
+	_create_grind_rail(
+		trick_root,
+		"Harbor Primer Glide",
+		Vector3(-15.0, 0.82, 23.0),
+		Vector3(-7.0, 0.82, 23.0),
+		"Harbor Primer",
+		"beginner",
+		1.0,
+		Color("4ee6dc")
+	)
+
+	# The west ramp resolves into a connected two-rail crest line. Both pieces
+	# remain well inside the gate-four/three trigger centerlines.
+	_create_grind_rail(
+		trick_root,
+		"West Launch Follow-Through",
+		Vector3(-92.0, 0.86, 58.0),
+		Vector3(-80.0, 1.15, 65.0),
+		"West Launch Relay",
+		"intermediate",
+		1.20,
+		Color("ffd25a")
+	)
+	_create_grind_rail(
+		trick_root,
+		"West Launch Crest",
+		Vector3(-80.0, 1.15, 65.0),
+		Vector3(-66.0, 1.32, 71.0),
+		"West Launch Relay",
+		"intermediate",
+		1.30,
+		Color("ffd25a")
+	)
+
+	# A rising kink gives the long southern return two linked transfer choices
+	# while staying north of the gate-six to gate-seven race line.
+	_create_grind_rail(
+		trick_root,
+		"Crosswind Kink Entry",
+		Vector3(-1.0, 0.95, -73.0),
+		Vector3(12.0, 1.40, -67.0),
+		"Crosswind Kink",
+		"intermediate",
+		1.35,
+		Color("ff755f")
+	)
+	_create_grind_rail(
+		trick_root,
+		"Crosswind Kink Exit",
+		Vector3(12.0, 1.40, -67.0),
+		Vector3(27.0, 1.05, -72.0),
+		"Crosswind Kink",
+		"intermediate",
+		1.45,
+		Color("ff755f")
+	)
+
+	# The expert route traces open water around North Islet rather than crossing
+	# its collision footprint, climbing to the circuit's highest ride surface.
+	_create_grind_rail(
+		trick_root,
+		"Stormhook Rise",
+		Vector3(26.0, 1.40, -100.0),
+		Vector3(32.0, 1.75, -111.0),
+		"Stormhook Traverse",
+		"expert",
+		1.65,
+		Color("bd75ff")
+	)
+	_create_grind_rail(
+		trick_root,
+		"Stormhook Crown",
+		Vector3(32.0, 1.75, -111.0),
+		Vector3(42.0, 2.08, -119.0),
+		"Stormhook Traverse",
+		"expert",
+		1.85,
+		Color("bd75ff")
+	)
+
+
+func _create_grind_rail(
+	parent: Node3D,
+	label: String,
+	start: Vector3,
+	end: Vector3,
+	line_name: String,
+	difficulty: String,
+	multiplier: float,
+	accent: Color
+) -> void:
+	var rail := GrindRailScript.new()
+	rail.configure(label, start, end, line_name, difficulty, multiplier, accent)
+	parent.add_child(rail)
 
 
 func _create_gate(parent: Node3D, label: String, position: Vector3, tangent: Vector3, index: int) -> void:
