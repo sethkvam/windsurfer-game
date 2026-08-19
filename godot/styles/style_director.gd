@@ -15,7 +15,6 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 var _world_root: Node
 var _additional_roots: Array[Node] = []
 var _outline_shader: Shader
-var _weather_director: Node
 var _weather_presentation: Node
 var _weather_snapshot: Dictionary = WeatherContractScript.default_weather()
 var _condition_snapshot: Dictionary = WeatherContractScript.new_condition()
@@ -40,23 +39,8 @@ func apply_current_style(world_root: Node) -> void:
 	if settings != null:
 		_apply_snapshot(settings.snapshot())
 
-func configure_weather(weather_director: Node, weather_presentation: Node = null) -> void:
-	var callback := Callable(self, "_on_weather_updated")
-	if is_instance_valid(_weather_director) and _weather_director.has_signal("weather_updated"):
-		if _weather_director.weather_updated.is_connected(callback):
-			_weather_director.weather_updated.disconnect(callback)
-	_weather_director = weather_director
+func configure_weather(weather_presentation: Node = null) -> void:
 	_weather_presentation = weather_presentation
-	if is_instance_valid(_weather_director):
-		if _weather_director.has_method("weather_snapshot"):
-			_weather_snapshot = WeatherContractScript.sanitize_weather(_weather_director.call("weather_snapshot"))
-		if _weather_director.has_method("condition_snapshot"):
-			_condition_snapshot = WeatherContractScript.sanitize_condition(_weather_director.call("condition_snapshot"))
-		if _weather_director.has_signal("weather_updated") and not _weather_director.weather_updated.is_connected(callback):
-			_weather_director.weather_updated.connect(callback)
-	var settings := _settings()
-	if is_instance_valid(_world_root) and settings != null:
-		_apply_snapshot(settings.snapshot())
 
 func register_presentation_root(presentation_root: Node) -> void:
 	if not is_instance_valid(presentation_root) or _additional_roots.has(presentation_root):
@@ -88,9 +72,9 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	if is_instance_valid(_world_root):
 		_apply_snapshot(snapshot)
 
-func _on_weather_updated(weather: Dictionary, condition: Dictionary) -> void:
-	_weather_snapshot = WeatherContractScript.sanitize_weather(weather)
-	_condition_snapshot = WeatherContractScript.sanitize_condition(condition)
+func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
+	_weather_snapshot = weather.duplicate(true)
+	_condition_snapshot = condition.duplicate(true)
 	var settings := _settings()
 	if is_instance_valid(_world_root) and settings != null:
 		_apply_weather_update(settings.snapshot())

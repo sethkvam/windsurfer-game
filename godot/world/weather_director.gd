@@ -20,6 +20,8 @@ const AUTOSAVE_INTERVAL_SECONDS := 30.0
 var _provider: Node
 var _equipment := EquipmentConditionScript.new()
 var _weather := WeatherContractScript.default_weather()
+var _wind_field: WindField
+var _presentation_observer := Callable()
 var _seed := DEFAULT_SEED
 var _save_path := DEFAULT_SAVE_PATH
 var _persistence_enabled := true
@@ -57,6 +59,15 @@ func weather_snapshot() -> Dictionary:
 
 func condition_snapshot() -> Dictionary:
 	return _equipment.get_snapshot()
+
+
+## Binds the physical and visual consumers at the authoritative weather seam.
+## The current canonical snapshots are replayed immediately; later publications
+## always reach physical wind, presentation, then passive signal observers.
+func bind_runtime(target_wind_field: WindField, presentation_observer: Callable = Callable()) -> void:
+	_wind_field = target_wind_field
+	_presentation_observer = presentation_observer
+	_emit_update(true)
 
 
 func set_provider(provider: Node = null) -> void:
@@ -195,6 +206,12 @@ func _load_persisted_condition() -> void:
 func _emit_update(force: bool = false) -> void:
 	if not force and not _update_pending:
 		return
-	weather_updated.emit(weather_snapshot(), condition_snapshot())
+	var weather := weather_snapshot()
+	var condition := condition_snapshot()
+	if is_instance_valid(_wind_field):
+		_wind_field.set_weather(weather)
+	if _presentation_observer.is_valid():
+		_presentation_observer.call(weather.duplicate(true), condition.duplicate(true))
+	weather_updated.emit(weather.duplicate(true), condition.duplicate(true))
 	_update_pending = false
 	_update_elapsed = 0.0

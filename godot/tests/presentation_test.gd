@@ -130,13 +130,13 @@ func _run() -> void:
 	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	var water_material_before_weather := water.material_override
 	var board_material_before_weather := board_shell.get_surface_override_material(0)
-	director.call("_on_weather_updated", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
+	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
 	_check(
 		water.material_override == water_material_before_weather
 		and board_shell.get_surface_override_material(0) == board_material_before_weather,
 		"sub-threshold weather ticks reuse existing materials for integrated-GPU stability"
 	)
-	director.call("_on_weather_updated", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
+	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
 	var visibly_wet_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
 	_check(
 		visibly_wet_board != board_material_before_weather

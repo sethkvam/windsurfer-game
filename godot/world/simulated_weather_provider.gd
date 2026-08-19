@@ -1,8 +1,10 @@
 class_name SimulatedWeatherProvider
-extends WeatherProvider
+extends Node
 
 ## Deterministic offline weather. It consumes only an explicit seed and
 ## caller-supplied time; the wind volume owns all local physical variation.
+
+signal weather_changed(snapshot: Dictionary)
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 

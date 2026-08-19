@@ -107,7 +107,7 @@ func _apply_capture_condition(game: Node, condition_mode: String) -> void:
 		condition.merge({"wetness": 0.94, "salt": 0.18, "abrasion": 0.10}, true)
 	elif condition_mode == "weathered":
 		condition.merge({"wetness": 0.06, "salt": 0.72, "sun_fade": 0.58, "abrasion": 0.66}, true)
-	style_director.call("_on_weather_updated", weather, condition)
+	style_director.call("apply_weather", weather, condition)
 
 func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void:
 	# Advance the real deterministic recovery controller instead of setting a
