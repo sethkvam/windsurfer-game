@@ -113,7 +113,6 @@ func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void
 	# Advance the real deterministic recovery controller instead of setting a
 	# presentation-only pose, so these frames also exercise phase integration.
 	player.set_physics_process(false)
-	player._last_aero = {"force": Vector3(720.0, 0.0, 210.0)}
 	player._begin_wipeout(Vector3(12.0, 0.0, 2.0), 750.0)
 	var target_seconds := 0.58
 	if capture_mode == "treading":

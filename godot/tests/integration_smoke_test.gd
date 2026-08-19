@@ -65,9 +65,15 @@ func _run() -> void:
 		return
 	if not _require(_telemetry_packets > 0, "player publishes live telemetry"):
 		return
-	if not _require(float(_last_telemetry.get("wind_speed_mps", 0.0)) > 0.0, "telemetry includes sampled wind"):
+	if not _require(float(_last_telemetry.get("true_wind_mps", 0.0)) > 0.0, "telemetry includes sampled wind"):
 		return
-
+	if not _require(
+		is_equal_approx(float(_last_telemetry.get("speed_knots", 0.0)), float(_last_telemetry.get("speed_mps", 0.0)) * 1.943844)
+		and is_equal_approx(float(_last_telemetry.get("true_wind_knots", 0.0)), float(_last_telemetry.get("true_wind_mps", 0.0)) * 1.943844)
+		and is_equal_approx(float(_last_telemetry.get("apparent_wind_knots", 0.0)), float(_last_telemetry.get("apparent_wind_mps", 0.0)) * 1.943844),
+		"live telemetry carries GameEvents-derived canonical units"
+	):
+		return
 	var player := game.get_node("WindSurfer") as WindSurfer
 	var world := game.get_node("World") as WorldBuilder
 	var batch_stats: Dictionary = world.get_prop_batch_stats()
@@ -163,10 +169,22 @@ func _run() -> void:
 	# Persistence is disabled so this smoke remains isolated from user equipment.
 	weather_director.configure(17411, "", false)
 	weather_director.reset_new_equipment()
+	var live_telemetry := _last_telemetry.duplicate(true)
+	events.publish_telemetry({"speed_mps": 0.0})
+	weather_director._physics_process(60.0)
+	var idle_condition: Dictionary = weather_director.condition_snapshot()
+	weather_director.reset_new_equipment()
+	events.publish_telemetry({"speed_mps": 0.0, "grinding": true})
+	weather_director._physics_process(60.0)
+	var active_condition: Dictionary = weather_director.condition_snapshot()
+	if not _require(float(active_condition.abrasion) > float(idle_condition.abrasion), "canonical weather activity changes public equipment condition through the composed runtime"):
+		return
+	events.publish_telemetry(live_telemetry)
+	weather_director.reset_new_equipment()
 	await process_frame
 	var clear_rain: Dictionary = weather_presentation.get_state()
 	var clear_condition: Dictionary = weather_director.condition_snapshot()
-	var clear_wind_speed := float(_last_telemetry.get("base_wind_speed_mps", 0.0))
+	var clear_wind_speed := float(_last_telemetry.get("base_wind_mps", 0.0))
 	var clear_board_material := _surface_material(board_shell)
 	var clear_rider_material := _surface_material(rider_torso)
 	var clear_board_color := clear_board_material.albedo_color
@@ -184,7 +202,7 @@ func _run() -> void:
 	var rainy_board_material := _surface_material(board_shell)
 	var rainy_rider_material := _surface_material(rider_torso)
 	var rainy_sail_condition: Vector4 = player.get_sail_surface_material().get_shader_parameter("equipment_condition")
-	var rainy_wind_speed := float(_last_telemetry.get("base_wind_speed_mps", 0.0))
+	var rainy_wind_speed := float(_last_telemetry.get("base_wind_mps", 0.0))
 	if not _require(
 		float(rainy_weather.precipitation) > 0.7
 		and float(rainy_rain.precipitation) > float(clear_rain.precipitation)

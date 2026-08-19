@@ -79,8 +79,8 @@ func _make_loop_player(player_name: String, stream: AudioStreamWAV) -> AudioStre
 	return audio_player
 
 func _on_telemetry(data: Dictionary) -> void:
-	_last_speed_mps = _read_number(data, ["speed_mps", "board_speed_mps", "speed"])
-	_last_wind_mps = _read_number(data, ["true_wind_mps", "wind_speed_mps", "wind_speed"])
+	_last_speed_mps = float(data.get("speed_mps", 0.0))
+	_last_wind_mps = float(data.get("true_wind_mps", 0.0))
 	var wind_mix := clampf((_last_wind_mps - 2.0) / 18.0, 0.0, 1.0)
 	var water_mix := clampf(_last_speed_mps / 15.0, 0.0, 1.0)
 	_wind_player.volume_db = _to_db(_master_volume * lerpf(0.08, 0.42, wind_mix))
@@ -242,12 +242,6 @@ func _wav_from_samples(samples: PackedFloat32Array, looped: bool) -> AudioStream
 		stream.loop_begin = 0
 		stream.loop_end = samples.size()
 	return stream
-
-func _read_number(data: Dictionary, keys: Array[String]) -> float:
-	for key in keys:
-		if data.has(key) and (data[key] is float or data[key] is int):
-			return float(data[key])
-	return 0.0
 
 func _to_db(value: float) -> float:
 	return linear_to_db(maxf(value, 0.0001))

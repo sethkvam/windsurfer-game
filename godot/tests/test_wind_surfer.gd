@@ -1,5 +1,7 @@
 extends SceneTree
 
+const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
+
 var failures: Array[String] = []
 var telemetry_count := 0
 var maneuver_starts: Array[String] = []
@@ -85,7 +87,11 @@ func _run() -> void:
 
 func _on_telemetry(data: Dictionary) -> void:
 	telemetry_count += 1
+	_expect(data.get("schema_version") == 1, "telemetry must use the canonical schema")
+	_expect(data.has("speed_mps"), "telemetry must include canonical board speed")
 	_expect(data.has("speed_knots"), "telemetry must include board speed")
+	_expect(data.has("true_wind_mps"), "telemetry must include canonical true wind")
+	_expect(data.has("base_wind_mps"), "telemetry must include canonical base wind")
 	_expect(data.has("apparent_wind_mps"), "telemetry must include apparent wind")
 	_expect(data.has("planing_factor"), "telemetry must include planing state")
 	_expect(data.has("heel_degrees"), "telemetry must include heel")
@@ -180,7 +186,6 @@ func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	var incoming := Vector3.FORWARD
 	var forward := incoming
-	var right := forward.cross(Vector3.UP).normalized()
 	var wind_flow := -incoming * 12.0
 	var rider := surfer.find_child("RiderRig", true, false) as Node3D
 	var rider_start := Transform3D(
@@ -193,48 +198,24 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	surfer._maneuver_crossed = true
 	surfer.sail_sheet_angle = deg_to_rad(12.0)
 	surfer.sail_rotation_angle = deg_to_rad(31.0)
-	surfer._last_aero = {"force": Vector3(640.0, 0.0, 180.0)}
-	for _frame in 45:
-		surfer._update_bad_turn_risk(
-			1.0,
-			wind_flow,
-			wind_flow,
-			forward,
-			right,
-			6.5,
-			true,
-			0.0,
-			1.0 / 60.0
-		)
-	_expect(not surfer.is_wiped_out, "a tack with enough momentum must not wipe out")
-	surfer.sail_sheet_angle = deg_to_rad(62.0)
-	for _frame in 45:
-		surfer._update_bad_turn_risk(
-			1.0,
-			wind_flow,
-			wind_flow,
-			forward,
-			right,
-			1.8,
-			true,
-			0.0,
-			1.0 / 60.0
-		)
-	_expect(not surfer.is_wiped_out, "easing the sail must depower a low-speed tack")
-	surfer.sail_sheet_angle = deg_to_rad(12.0)
-	for _frame in 45:
-		surfer._update_bad_turn_risk(
-			1.0,
-			wind_flow,
-			wind_flow,
-			forward,
-			right,
-			1.8,
-			true,
-			0.0,
-			1.0 / 60.0
-		)
-	_expect(surfer.is_wiped_out, "a stalled, loaded tack must catapult the rider")
+	var fast_result := _simulate_failed_tack_risk(forward, wind_flow, 6.5, deg_to_rad(12.0))
+	_expect(not fast_result.wipeout_requested, "a tack with enough momentum must not wipe out")
+	var eased_result := _simulate_failed_tack_risk(forward, wind_flow, 1.8, deg_to_rad(62.0))
+	_expect(not eased_result.wipeout_requested, "easing the sail must depower a low-speed tack")
+	var failed_result := _simulate_failed_tack_risk(forward, wind_flow, 1.8, deg_to_rad(12.0))
+	_expect(failed_result.wipeout_requested, "a stalled, loaded tack must catapult the rider")
+	surfer.velocity.x = failed_result.horizontal_velocity.x
+	surfer.velocity.z = failed_result.horizontal_velocity.z
+	surfer.heel_angle = failed_result.heel_angle_rad
+	surfer._roll_rate_rps = failed_result.roll_rate_rps
+	surfer._yaw_rate_rps = failed_result.yaw_rate_rps
+	surfer._begin_wipeout(
+		failed_result.apparent_wind,
+		failed_result.wipeout_sail_force_n,
+		true,
+		failed_result.wipeout_push_world
+	)
+	_expect(surfer.is_wiped_out, "the physical wipeout request must start the player recovery lifecycle")
 	_expect(wipeout_count == 1, "the failed tack must publish one wipeout event")
 	_expect(surfer.recovery_phase == WindSurfer.RecoveryPhase.CATAPULT, "a failed tack must begin with the catapult phase")
 	_expect(surfer._recovery_phase_name() == "catapult", "catapult must have a player-facing phase name")
@@ -292,6 +273,32 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	_expect(surfer.velocity.length() < 0.25, "completed recovery must leave velocity safe and near zero")
 	_expect(not _rider_pose_changed(rider, rider_start), "completed recovery must restore the authored rider pose")
 	_expect(last_telemetry.get("recovery_phase", "") == "riding", "completed recovery telemetry must return to riding")
+
+func _simulate_failed_tack_risk(
+	forward: Vector3,
+	true_wind: Vector3,
+	speed_mps: float,
+	sheet_angle_rad: float
+) -> SailingDynamics.StepOutput:
+	var input := SailingDynamicsScript.StepInput.new()
+	var output := SailingDynamicsScript.StepOutput.new()
+	input.delta_seconds = 1.0 / GameConfig.PHYSICS_HZ
+	input.board_forward = forward
+	input.sail_chord = forward.rotated(Vector3.UP, deg_to_rad(31.0))
+	input.sail_sheet_angle_rad = sheet_angle_rad
+	input.sail_rotation_angle_rad = deg_to_rad(31.0)
+	input.on_water = true
+	input.steering = 1.0
+	input.tack_in_progress = true
+	input.maneuver_crossed = true
+	input.effective_true_wind = true_wind
+	for _frame in 45:
+		input.horizontal_velocity = forward * speed_mps
+		SailingDynamicsScript.step(input, output)
+		input.bad_turn_risk = output.bad_turn_risk
+		if output.wipeout_requested:
+			break
+	return output
 
 func _advance_wipeout(surfer: WindSurfer, field: WindField, duration: float) -> void:
 	var steps := int(ceil(duration * 60.0))

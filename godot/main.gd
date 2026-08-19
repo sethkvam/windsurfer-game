@@ -88,12 +88,7 @@ func _ready() -> void:
 func _on_player_telemetry(data: Dictionary) -> void:
 	if not is_instance_valid(weather_director):
 		return
-	var activity := clampf(float(data.get("speed_mps", 0.0)) / 20.0, 0.0, 1.0)
-	if bool(data.get("airborne", false)):
-		activity = maxf(activity, 0.72)
-	if bool(data.get("grinding", false)):
-		activity = maxf(activity, 0.82)
-	weather_director.call("set_activity", activity)
+	weather_director.call("set_activity", clampf(float(data.get("weather_activity", 0.0)), 0.0, 1.0))
 
 func _on_weather_updated(weather: Dictionary, _condition: Dictionary) -> void:
 	if is_instance_valid(wind_field):
