@@ -1,137 +1,513 @@
 class_name SailingDynamics
 extends RefCounted
 
-## Pure sail -> board/fin -> rider load model. The caller owns integration;
-## this module only evaluates one immutable state snapshot.
+## Complete deterministic horizontal sailing and attitude step. WindSurfer owns
+## input, maneuver/recovery policy, vertical motion, collisions, and presentation.
 
-const SAIL_CENTER_OF_EFFORT_HEIGHT_M := 2.05
-const SAIL_YAW_ARM_M := 0.18
-const RIDER_RIGHTING_ARM_M := 0.72
-const BOARD_ROLL_STIFFNESS_NM_PER_RAD := 620.0
-const BOARD_ROLL_DAMPING_NMS_PER_RAD := 185.0
-const ROLL_INERTIA_KGM2 := 148.0
-const YAW_INERTIA_KGM2 := 112.0
+const _STALL_ANGLE_RAD := deg_to_rad(19.0)
+const _DEEP_STALL_ANGLE_RAD := deg_to_rad(68.0)
+const _NO_GO_ANGLE_RAD := deg_to_rad(39.0)
+const _MAX_LIFT_COEFFICIENT := 1.28
+
+const _SAIL_CENTER_OF_EFFORT_HEIGHT_M := 2.05
+const _SAIL_YAW_ARM_M := 0.18
+const _RIDER_RIGHTING_ARM_M := 0.72
+const _BOARD_ROLL_STIFFNESS_NM_PER_RAD := 620.0
+const _BOARD_ROLL_DAMPING_NMS_PER_RAD := 185.0
+const _ROLL_INERTIA_KGM2 := 148.0
+const _YAW_INERTIA_KGM2 := 112.0
+const _MAX_ROLL_RATE_RPS := 1.45
+const _MAX_HEEL_RAD := deg_to_rad(31.0)
+const _BOOST_NO_GO_EFFICIENCY := 0.28
+const _MIN_SHEET_RAD := deg_to_rad(9.0)
+const _MAX_SHEET_RAD := deg_to_rad(76.0)
+const _FAILED_TACK_MAX_SPEED_MPS := 3.4
+const _BAD_TURN_EASE_THRESHOLD := 0.52
 
 
-static func evaluate(state: Dictionary, controls: Dictionary, wind: WindSample, tuning: Dictionary) -> Dictionary:
-	var velocity := _horizontal(Vector3(state.get("velocity", Vector3.ZERO)))
-	var board_forward := _horizontal(Vector3(state.get("board_forward", Vector3.FORWARD))).normalized()
+class StepInput:
+	extends RefCounted
+
+	var delta_seconds := 1.0 / GameConfig.PHYSICS_HZ
+	var horizontal_velocity := Vector3.ZERO
+	var board_forward := Vector3.FORWARD
+	var sail_chord := Vector3.FORWARD
+	var sail_sheet_angle_rad := 0.66
+	var sail_rotation_angle_rad := 0.66
+	var heel_angle_rad := 0.0
+	var roll_rate_rps := 0.0
+	var yaw_rate_rps := 0.0
+	var on_water := true
+	var steering := 0.0
+	var air_balance := 0.0
+	var tack_in_progress := false
+	var maneuver_crossed := false
+	var bad_turn_risk := 0.0
+	var boost_requested := false
+	var boost_charge := 1.0
+	var effective_true_wind := Vector3.ZERO
+	var stability_assist := 0.0
+	var no_go_softening := 0.0
+	var drag_scale := 1.0
+
+
+class StepOutput:
+	extends RefCounted
+
+	# Complete next horizontal and attitude state.
+	var horizontal_velocity := Vector3.ZERO
+	var heel_angle_rad := 0.0
+	var roll_rate_rps := 0.0
+	var yaw_rate_rps := 0.0
+	var yaw_delta_rad := 0.0
+	var boost_charge := 1.0
+	var boost_active := false
+	var bad_turn_risk := 0.0
+	var wipeout_requested := false
+	var wipeout_push_world := Vector3.ZERO
+	var wipeout_sail_force_n := 0.0
+
+	# The retained diagnostics are the facts used by gameplay and telemetry.
+	var effective_true_wind := Vector3.ZERO
+	var apparent_wind := Vector3.ZERO
+	var sail_force := Vector3.ZERO
+	var sail_force_n := 0.0
+	var lateral_sail_force_n := 0.0
+	var sail_heel_moment_nm := 0.0
+	var rider_righting_moment_nm := 0.0
+	var board_restoring_moment_nm := 0.0
+	var yaw_moment_nm := 0.0
+	var fin_load_n := 0.0
+	var rider_lean_ratio := 0.0
+	var overload_ratio := 0.0
+	var angle_of_attack_rad := 0.0
+	var lift_coefficient := 0.0
+	var drag_coefficient := 0.0
+	var no_go_efficiency := 0.0
+	var stalled := false
+	var planing_factor := 0.0
+	var leeway_angle_rad := 0.0
+
+
+static func resolve_true_wind(sample: WindSample, gust_response: float) -> Vector3:
+	assert(sample != null, "SailingDynamics requires a WindSample")
+	return sample.base_velocity + (
+		sample.gust_velocity + sample.turbulence_velocity
+	) * clampf(gust_response, 0.0, 1.25)
+
+
+static func step(input: StepInput, output: StepOutput) -> void:
+	assert(input != null, "SailingDynamics requires StepInput")
+	assert(output != null, "SailingDynamics requires StepOutput")
+	assert(input.delta_seconds >= 0.0, "SailingDynamics delta must be non-negative")
+
+	var delta := input.delta_seconds
+	var velocity := _horizontal(input.horizontal_velocity)
+	var board_forward := _horizontal(input.board_forward).normalized()
 	if board_forward.length_squared() < 0.5:
 		board_forward = Vector3.FORWARD
 	var board_right := board_forward.cross(Vector3.UP).normalized()
-	var sail_chord := _horizontal(Vector3(state.get("sail_chord", board_forward))).normalized()
+	var sail_chord := _horizontal(input.sail_chord).normalized()
 	if sail_chord.length_squared() < 0.5:
 		sail_chord = board_forward
+	var steering := clampf(input.steering, -1.0, 1.0)
+	var air_balance := clampf(input.air_balance, -1.0, 1.0)
+	var stability_assist := clampf(input.stability_assist, 0.0, 1.0)
+	var no_go_softening := clampf(input.no_go_softening, 0.0, 1.0)
+	var drag_scale := maxf(input.drag_scale, 0.0)
+	var boost_charge := clampf(input.boost_charge, 0.0, 1.0)
 
-	var on_water := bool(state.get("on_water", true))
-	var heel_angle := float(state.get("heel_angle", state.get("heel_angle_rad", 0.0)))
-	var roll_rate_rps := float(state.get("roll_rate_rps", 0.0))
-	var yaw_rate_rps := float(state.get("yaw_rate_rps", 0.0))
-	var steering := clampf(float(controls.get("steering", 0.0)), -1.0, 1.0)
-	var stability_assist := clampf(float(tuning.get("stability_assist", 0.0)), 0.0, 1.0)
-	var gust_response := clampf(float(tuning.get("gust_response", 1.0)), 0.0, 1.25)
-
-	var effective_true_wind := wind.base_velocity + (wind.gust_velocity + wind.turbulence_velocity) * gust_response
-	var apparent_wind := effective_true_wind - velocity
-	var aerodynamic := SailingPhysics.aerodynamic_forces(
-		apparent_wind,
-		effective_true_wind,
+	_reset_output(output)
+	output.effective_true_wind = input.effective_true_wind
+	output.apparent_wind = input.effective_true_wind - velocity
+	_calculate_aerodynamics(
+		output.apparent_wind,
+		input.effective_true_wind,
 		board_forward,
 		sail_chord,
-		maxf(float(tuning.get("sail_area_m2", GameConfig.SAIL_AREA_M2)), 0.0),
-		clampf(float(tuning.get("no_go_softening", 0.0)), 0.0, 1.0)
+		no_go_softening,
+		output
 	)
-	var lateral_resistance_scale := float(tuning.get(
-		"lateral_resistance_scale",
-		lerpf(1.0, 1.45, stability_assist)
-	))
-	var hydrodynamic := SailingPhysics.hydrodynamic_forces(
+	var hydrodynamic_force := _calculate_hydrodynamics(
 		velocity,
 		board_forward,
-		GameConfig.PLANING_THRESHOLD_MPS,
-		maxf(float(tuning.get("drag_scale", 1.0)), 0.0),
-		maxf(lateral_resistance_scale, 0.0)
-	) if on_water else _empty_hydrodynamic()
+		input.on_water,
+		drag_scale,
+		lerpf(1.0, 1.45, stability_assist),
+		output
+	)
 
-	var sail_force := Vector3(aerodynamic.force)
-	var lateral_sail_force_n := sail_force.dot(board_right)
-	var forward_drive_n := sail_force.dot(board_forward)
-	var sail_force_n := sail_force.length()
-	var sail_heel_moment_nm := lateral_sail_force_n * SAIL_CENTER_OF_EFFORT_HEIGHT_M
+	var lateral_sail_force_n := output.sail_force.dot(board_right)
+	output.sail_force_n = output.sail_force.length()
+	output.lateral_sail_force_n = lateral_sail_force_n
+	output.sail_heel_moment_nm = lateral_sail_force_n * _SAIL_CENTER_OF_EFFORT_HEIGHT_M
 
-	var rider_mass_kg := maxf(float(tuning.get("rider_mass_kg", GameConfig.RIDER_MASS_KG)), 0.0)
-	var maximum_righting_moment := rider_mass_kg * GameConfig.GRAVITY * RIDER_RIGHTING_ARM_M
-	var rider_lean_ratio: float
-	if controls.has("rider_lean"):
-		rider_lean_ratio = clampf(float(controls.rider_lean), -1.0, 1.0)
-	else:
-		# The existing steering input represents foot pressure and body placement.
-		# Assistance changes how completely the stance follows rig load; it never
-		# alters the weather or creates forward force.
-		var counterbalance := -sail_heel_moment_nm / maxf(maximum_righting_moment, 1.0)
-		var response := lerpf(0.72, 0.98, stability_assist)
-		rider_lean_ratio = clampf(counterbalance * response - steering * 0.08, -1.0, 1.0)
-	var rider_righting_moment_nm := rider_lean_ratio * maximum_righting_moment
+	var maximum_righting_moment := GameConfig.RIDER_MASS_KG * GameConfig.GRAVITY * _RIDER_RIGHTING_ARM_M
+	var counterbalance := -output.sail_heel_moment_nm / maxf(maximum_righting_moment, 1.0)
+	var response := lerpf(0.72, 0.98, stability_assist)
+	output.rider_lean_ratio = clampf(counterbalance * response - steering * 0.08, -1.0, 1.0)
+	output.rider_righting_moment_nm = output.rider_lean_ratio * maximum_righting_moment
 
-	var planing_factor := float(hydrodynamic.get("planing_factor", 0.0))
-	var restoring_stiffness := BOARD_ROLL_STIFFNESS_NM_PER_RAD * lerpf(0.72, 1.32, planing_factor)
-	var damping := BOARD_ROLL_DAMPING_NMS_PER_RAD * lerpf(1.0, 1.45, stability_assist)
-	var board_restoring_moment_nm := (-heel_angle * restoring_stiffness - roll_rate_rps * damping) if on_water else 0.0
-	var roll_moment_nm := sail_heel_moment_nm + rider_righting_moment_nm + board_restoring_moment_nm
-	var roll_acceleration_rps2 := roll_moment_nm / ROLL_INERTIA_KGM2
+	var restoring_stiffness := _BOARD_ROLL_STIFFNESS_NM_PER_RAD * lerpf(0.72, 1.32, output.planing_factor)
+	var damping := _BOARD_ROLL_DAMPING_NMS_PER_RAD * lerpf(1.0, 1.45, stability_assist)
+	if input.on_water:
+		output.board_restoring_moment_nm = -input.heel_angle_rad * restoring_stiffness - input.roll_rate_rps * damping
+	var roll_moment_nm := (
+		output.sail_heel_moment_nm
+		+ output.rider_righting_moment_nm
+		+ output.board_restoring_moment_nm
+	)
+	var roll_acceleration_rps2 := roll_moment_nm / _ROLL_INERTIA_KGM2
 
-	var sail_yaw_moment_nm := -lateral_sail_force_n * SAIL_YAW_ARM_M
+	var sail_yaw_moment_nm := -lateral_sail_force_n * _SAIL_YAW_ARM_M
 	var speed_mps := velocity.length()
-	var fin_load_n := absf(Vector3(hydrodynamic.force).dot(board_right))
+	output.fin_load_n = absf(hydrodynamic_force.dot(board_right))
 	var fin_yaw_damping := 75.0 + speed_mps * 35.0
 	var physical_lateral_speed := velocity.dot(board_right)
 	var leeway_yaw_moment := -physical_lateral_speed * speed_mps * 18.0
-	var fin_yaw_moment_nm := (-yaw_rate_rps * fin_yaw_damping + leeway_yaw_moment) if on_water else 0.0
-	var turn_authority := clampf(0.12 + speed_mps / 7.2, 0.12, 1.0) if on_water else 0.04
+	var fin_yaw_moment_nm := 0.0
+	if input.on_water:
+		fin_yaw_moment_nm = -input.yaw_rate_rps * fin_yaw_damping + leeway_yaw_moment
+	var turn_authority := clampf(0.12 + speed_mps / 7.2, 0.12, 1.0) if input.on_water else 0.04
 	var steering_yaw_moment_nm := -steering * GameConfig.BOARD_TURN_RATE * turn_authority * fin_yaw_damping
-	var yaw_moment_nm := sail_yaw_moment_nm + fin_yaw_moment_nm + steering_yaw_moment_nm
-	var yaw_acceleration_rps2 := yaw_moment_nm / YAW_INERTIA_KGM2
+	output.yaw_moment_nm = (
+		sail_yaw_moment_nm
+		+ fin_yaw_moment_nm
+		+ steering_yaw_moment_nm
+	)
+	var yaw_acceleration_rps2 := output.yaw_moment_nm / _YAW_INERTIA_KGM2
 
-	# Overload compares sail leverage with the combined capacity of the rider
-	# and board. It is diagnostic; the controller decides whether sustained bad
-	# handling becomes a wipeout.
-	var passive_capacity := maximum_righting_moment + BOARD_ROLL_STIFFNESS_NM_PER_RAD * deg_to_rad(18.0)
-	var overload_ratio := absf(sail_heel_moment_nm) / maxf(passive_capacity, 1.0)
-	return {
-		"aerodynamic": aerodynamic,
-		"hydrodynamic": hydrodynamic,
-		"effective_true_wind": effective_true_wind,
-		"apparent_wind": apparent_wind,
-		"net_force": sail_force + Vector3(hydrodynamic.force),
-		"sail_force_n": sail_force_n,
-		"forward_drive_n": forward_drive_n,
-		"lateral_sail_force_n": lateral_sail_force_n,
-		"sail_heel_moment_nm": sail_heel_moment_nm,
-		"rider_righting_moment_nm": rider_righting_moment_nm,
-		"board_restoring_moment_nm": board_restoring_moment_nm,
-		"roll_moment_nm": roll_moment_nm,
-		"roll_acceleration_rps2": roll_acceleration_rps2,
-		"sail_yaw_moment_nm": sail_yaw_moment_nm,
-		"fin_yaw_moment_nm": fin_yaw_moment_nm,
-		"steering_yaw_moment_nm": steering_yaw_moment_nm,
-		"yaw_moment_nm": yaw_moment_nm,
-		"yaw_acceleration_rps2": yaw_acceleration_rps2,
-		"fin_load_n": fin_load_n,
-		"rider_lean_ratio": rider_lean_ratio,
-		"overload_ratio": overload_ratio,
-	}
+	var passive_capacity := maximum_righting_moment + _BOARD_ROLL_STIFFNESS_NM_PER_RAD * deg_to_rad(18.0)
+	output.overload_ratio = absf(output.sail_heel_moment_nm) / maxf(passive_capacity, 1.0)
+	var inside_failed_tack_sector := _inside_failed_tack_sector(input.effective_true_wind, board_forward)
+	_update_bad_turn_risk(input, output, velocity, board_right, inside_failed_tack_sector)
+
+	var integration_velocity := velocity
+	var integration_heel := input.heel_angle_rad
+	if output.wipeout_requested:
+		output.wipeout_push_world = _wipeout_direction(output.sail_force, output.apparent_wind, board_right)
+		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
+		var shove_mps := clampf(
+			output.wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22,
+			1.2,
+			4.2
+		)
+		integration_velocity += output.wipeout_push_world * shove_mps
+		integration_heel += clampf(
+			output.wipeout_push_world.dot(board_right),
+			-1.0,
+			1.0
+		) * deg_to_rad(13.0)
+
+	output.boost_active = (
+		input.boost_requested
+		and boost_charge > 0.0
+		and input.on_water
+		and not input.tack_in_progress
+		and not output.wipeout_requested
+		and output.no_go_efficiency > _BOOST_NO_GO_EFFICIENCY
+	)
+	var net_force := output.sail_force + hydrodynamic_force
+	if output.boost_active:
+		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
+		boost_charge = maxf(0.0, boost_charge - delta * 0.24)
+	else:
+		boost_charge = minf(1.0, boost_charge + delta * 0.085)
+	output.boost_charge = boost_charge
+
+	var next_velocity := integration_velocity + net_force / GameConfig.TOTAL_MASS_KG * delta
+	var horizontal_speed := next_velocity.length()
+	if horizontal_speed > GameConfig.MAX_SAFE_SPEED_MPS:
+		next_velocity = next_velocity / horizontal_speed * GameConfig.MAX_SAFE_SPEED_MPS
+	output.horizontal_velocity = next_velocity
+
+	if input.on_water:
+		output.roll_rate_rps = clampf(
+			input.roll_rate_rps + roll_acceleration_rps2 * delta,
+			-_MAX_ROLL_RATE_RPS,
+			_MAX_ROLL_RATE_RPS
+		)
+		output.heel_angle_rad = clampf(
+			integration_heel + output.roll_rate_rps * delta,
+			-_MAX_HEEL_RAD,
+			_MAX_HEEL_RAD
+		)
+		output.yaw_rate_rps = clampf(
+			input.yaw_rate_rps + yaw_acceleration_rps2 * delta,
+			-GameConfig.BOARD_TURN_RATE * 1.35,
+			GameConfig.BOARD_TURN_RATE * 1.35
+		)
+		output.yaw_delta_rad = output.yaw_rate_rps * delta
+		return
+
+	output.roll_rate_rps = input.roll_rate_rps * exp(-2.2 * delta)
+	output.yaw_rate_rps = input.yaw_rate_rps * exp(-1.4 * delta)
+	var air_target := air_balance * deg_to_rad(9.0)
+	output.heel_angle_rad = lerpf(integration_heel, air_target, 1.0 - exp(-3.0 * delta))
+
+
+static func apply_external_wipeout(
+	input: StepInput,
+	output: StepOutput,
+	apparent_wind: Vector3,
+	sail_force_n: float
+) -> void:
+	## Adds a real lifecycle-triggered impulse after the normal force/boost step.
+	## This preserves landing-bail ordering without exposing force integration.
+	assert(input != null, "SailingDynamics requires StepInput")
+	assert(output != null, "SailingDynamics requires StepOutput")
+	var board_forward := _horizontal(input.board_forward).normalized()
+	if board_forward.length_squared() < 0.5:
+		board_forward = Vector3.FORWARD
+	var board_right := board_forward.cross(Vector3.UP).normalized()
+	var push := _wipeout_direction(output.sail_force, apparent_wind, board_right)
+	var bounded_force := maxf(sail_force_n, 1.0)
+	var shove_mps := clampf(bounded_force / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
+	output.horizontal_velocity += push * shove_mps
+	var heel_impulse := clampf(push.dot(board_right), -1.0, 1.0) * deg_to_rad(13.0)
+	if input.on_water:
+		output.heel_angle_rad = clampf(
+			input.heel_angle_rad + heel_impulse + output.roll_rate_rps * input.delta_seconds,
+			-_MAX_HEEL_RAD,
+			_MAX_HEEL_RAD
+		)
+	else:
+		var air_target := clampf(input.air_balance, -1.0, 1.0) * deg_to_rad(9.0)
+		output.heel_angle_rad = lerpf(
+			input.heel_angle_rad + heel_impulse,
+			air_target,
+			1.0 - exp(-3.0 * input.delta_seconds)
+		)
+	output.wipeout_requested = true
+	output.wipeout_push_world = push
+	output.wipeout_sail_force_n = bounded_force
+
+
+static func _update_bad_turn_risk(
+	input: StepInput,
+	output: StepOutput,
+	velocity: Vector3,
+	board_right: Vector3,
+	inside_failed_tack_sector: bool
+) -> void:
+	var risk := maxf(input.bad_turn_risk, 0.0)
+	var incoming_true_wind := -_horizontal(input.effective_true_wind)
+	if incoming_true_wind.length_squared() < 0.1:
+		output.bad_turn_risk = maxf(0.0, risk - input.delta_seconds * 2.0)
+		return
+
+	var apparent_incoming := -_horizontal(output.apparent_wind)
+	var tack_sign := -signf(apparent_incoming.dot(board_right))
+	if is_zero_approx(tack_sign):
+		tack_sign = 1.0
+	var expected_rotation := input.sail_sheet_angle_rad * tack_sign
+	var sail_is_backwinded := (
+		input.maneuver_crossed
+		and absf(input.sail_rotation_angle_rad) > deg_to_rad(8.0)
+		and signf(input.sail_rotation_angle_rad) != signf(expected_rotation)
+	)
+	var stalled_in_irons := (
+		inside_failed_tack_sector
+		and velocity.length() < _FAILED_TACK_MAX_SPEED_MPS
+	)
+	var loaded_backwind := sail_is_backwinded and output.sail_force_n > 260.0
+	var sustained_overload := output.overload_ratio > 1.55 and output.sail_force_n > 620.0
+	var ease_ratio := inverse_lerp(_MIN_SHEET_RAD, _MAX_SHEET_RAD, input.sail_sheet_angle_rad)
+	var dangerous := (
+		input.on_water
+		and output.apparent_wind.length() > 5.0
+		and ease_ratio < _BAD_TURN_EASE_THRESHOLD
+		and (
+			(
+				input.tack_in_progress
+				and absf(input.steering) > 0.35
+				and (stalled_in_irons or loaded_backwind)
+			)
+			or sustained_overload
+		)
+	)
+	if not dangerous:
+		output.bad_turn_risk = maxf(0.0, risk - input.delta_seconds * 2.0)
+		return
+
+	var poor_ease := clampf(
+		(_BAD_TURN_EASE_THRESHOLD - ease_ratio) / _BAD_TURN_EASE_THRESHOLD,
+		0.2,
+		1.0
+	)
+	var wind_load := clampf(output.apparent_wind.length() / 12.0, 0.55, 1.5)
+	risk += input.delta_seconds * poor_ease * wind_load
+	var tolerance_seconds := lerpf(0.22, 0.58, clampf(input.stability_assist, 0.0, 1.0))
+	output.wipeout_requested = risk >= tolerance_seconds
+	output.bad_turn_risk = 0.0 if output.wipeout_requested else risk
+
+
+static func _wipeout_direction(sail_force: Vector3, apparent_wind: Vector3, board_right: Vector3) -> Vector3:
+	var push := _horizontal(sail_force)
+	if push.length_squared() < 0.1:
+		push = _horizontal(apparent_wind)
+	if push.length_squared() < 0.1:
+		push = board_right
+	return push.normalized()
+
+
+static func _calculate_aerodynamics(
+	apparent_wind: Vector3,
+	true_wind: Vector3,
+	board_forward: Vector3,
+	sail_chord: Vector3,
+	no_go_softening: float,
+	output: StepOutput
+) -> void:
+	var apparent := _horizontal(apparent_wind)
+	if apparent.length_squared() < 0.01:
+		return
+	var flow := apparent.normalized()
+	var incoming := -flow
+	var signed_alpha := sail_chord.signed_angle_to(incoming, Vector3.UP)
+	var wrapped_alpha := absf(wrapf(signed_alpha, -PI, PI))
+	var alpha := clampf(minf(wrapped_alpha, PI - wrapped_alpha), 0.0, PI * 0.5)
+	var lift_coefficient := _lift_coefficient(alpha)
+	var drag_coefficient := _drag_coefficient(alpha, lift_coefficient)
+	var projected_area := GameConfig.SAIL_AREA_M2 * (0.24 + 0.76 * absf(sin(alpha)))
+	var dynamic_pressure := 0.5 * GameConfig.AIR_DENSITY * apparent.length_squared()
+	var lift_direction := Vector3.UP.cross(flow).normalized()
+	if lift_direction.dot(sail_chord) < 0.0:
+		lift_direction = -lift_direction
+	var no_go_efficiency := _no_go_efficiency(true_wind, board_forward, no_go_softening)
+	var lift_force := lift_direction * dynamic_pressure * projected_area * lift_coefficient * no_go_efficiency
+	var drag_force := flow * dynamic_pressure * projected_area * drag_coefficient
+	output.sail_force = lift_force + drag_force
+	output.angle_of_attack_rad = alpha
+	output.lift_coefficient = lift_coefficient
+	output.drag_coefficient = drag_coefficient
+	output.no_go_efficiency = no_go_efficiency
+	output.stalled = alpha > _STALL_ANGLE_RAD
+
+
+static func _calculate_hydrodynamics(
+	velocity: Vector3,
+	board_forward: Vector3,
+	on_water: bool,
+	drag_scale: float,
+	lateral_resistance_scale: float,
+	output: StepOutput
+) -> Vector3:
+	if not on_water:
+		return Vector3.ZERO
+	# Preserve the board/fin convention used by the original force model.
+	var hydrodynamic_right := Vector3.UP.cross(board_forward).normalized()
+	var forward_speed := velocity.dot(board_forward)
+	var lateral_speed := velocity.dot(hydrodynamic_right)
+	var speed := velocity.length()
+	var planing := smoothstep(
+		GameConfig.PLANING_THRESHOLD_MPS - 1.1,
+		GameConfig.PLANING_THRESHOLD_MPS + 2.0,
+		speed
+	)
+	var wetted_area := GameConfig.BOARD_PLANFORM_M2 * lerpf(0.52, 0.17, planing)
+	var longitudinal_drag_n := (
+		0.5
+		* GameConfig.WATER_DENSITY
+		* wetted_area
+		* GameConfig.HYDRO_DRAG_COEFFICIENT
+		* forward_speed
+		* absf(forward_speed)
+	)
+	longitudinal_drag_n += 0.31 * speed * speed * signf(forward_speed)
+	var lateral_force_n := (
+		lateral_speed
+		* GameConfig.TOTAL_MASS_KG
+		* GameConfig.LATERAL_RESISTANCE
+		* maxf(lateral_resistance_scale, 0.0)
+	)
+	var hydrodynamic_force := (
+		-board_forward * longitudinal_drag_n * drag_scale
+		- hydrodynamic_right * lateral_force_n
+	)
+	output.planing_factor = planing
+	output.leeway_angle_rad = atan2(lateral_speed, maxf(absf(forward_speed), 0.1))
+	return hydrodynamic_force
+
+
+static func _lift_coefficient(angle_of_attack_rad: float) -> float:
+	var alpha := clampf(absf(angle_of_attack_rad), 0.0, PI * 0.5)
+	if alpha <= _STALL_ANGLE_RAD:
+		return _MAX_LIFT_COEFFICIENT * sin(alpha / _STALL_ANGLE_RAD * PI * 0.5)
+	var stall_progress := clampf(
+		(alpha - _STALL_ANGLE_RAD) / (_DEEP_STALL_ANGLE_RAD - _STALL_ANGLE_RAD),
+		0.0,
+		1.0
+	)
+	var lift := lerpf(_MAX_LIFT_COEFFICIENT, 0.34, smoothstep(0.0, 1.0, stall_progress))
+	if alpha > _DEEP_STALL_ANGLE_RAD:
+		lift = lerpf(
+			0.34,
+			0.06,
+			(alpha - _DEEP_STALL_ANGLE_RAD) / (PI * 0.5 - _DEEP_STALL_ANGLE_RAD)
+		)
+	return lift
+
+
+static func _drag_coefficient(angle_of_attack_rad: float, lift_coefficient: float) -> float:
+	var separation := clampf(
+		(angle_of_attack_rad - _STALL_ANGLE_RAD) / (PI * 0.5 - _STALL_ANGLE_RAD),
+		0.0,
+		1.0
+	)
+	return 0.055 + 0.075 * lift_coefficient * lift_coefficient + 1.05 * pow(separation, 1.45)
+
+
+static func _no_go_efficiency(true_wind: Vector3, board_forward: Vector3, softening: float) -> float:
+	var wind_horizontal := _horizontal(true_wind)
+	if wind_horizontal.length_squared() < 0.01:
+		return 0.0
+	var direction_to_wind := -wind_horizontal.normalized()
+	var upwind_angle := acos(clampf(board_forward.dot(direction_to_wind), -1.0, 1.0))
+	var physical := smoothstep(_NO_GO_ANGLE_RAD, _NO_GO_ANGLE_RAD + deg_to_rad(17.0), upwind_angle)
+	var assisted_floor := clampf(softening, 0.0, 1.0) * 0.34
+	return lerpf(assisted_floor, 1.0, physical)
+
+
+static func _inside_failed_tack_sector(true_wind: Vector3, board_forward: Vector3) -> bool:
+	var wind_horizontal := _horizontal(true_wind)
+	if wind_horizontal.length_squared() < 0.01:
+		return false
+	return board_forward.angle_to(-wind_horizontal.normalized()) < _NO_GO_ANGLE_RAD + deg_to_rad(5.0)
+
+
+static func _reset_output(output: StepOutput) -> void:
+	output.horizontal_velocity = Vector3.ZERO
+	output.heel_angle_rad = 0.0
+	output.roll_rate_rps = 0.0
+	output.yaw_rate_rps = 0.0
+	output.yaw_delta_rad = 0.0
+	output.boost_charge = 0.0
+	output.boost_active = false
+	output.bad_turn_risk = 0.0
+	output.wipeout_requested = false
+	output.wipeout_push_world = Vector3.ZERO
+	output.wipeout_sail_force_n = 0.0
+	output.effective_true_wind = Vector3.ZERO
+	output.apparent_wind = Vector3.ZERO
+	output.sail_force = Vector3.ZERO
+	output.sail_force_n = 0.0
+	output.lateral_sail_force_n = 0.0
+	output.sail_heel_moment_nm = 0.0
+	output.rider_righting_moment_nm = 0.0
+	output.board_restoring_moment_nm = 0.0
+	output.yaw_moment_nm = 0.0
+	output.fin_load_n = 0.0
+	output.rider_lean_ratio = 0.0
+	output.overload_ratio = 0.0
+	output.angle_of_attack_rad = 0.0
+	output.lift_coefficient = 0.0
+	output.drag_coefficient = 0.0
+	output.no_go_efficiency = 0.0
+	output.stalled = false
+	output.planing_factor = 0.0
+	output.leeway_angle_rad = 0.0
 
 
 static func _horizontal(vector: Vector3) -> Vector3:
 	return Vector3(vector.x, 0.0, vector.z)
-
-
-static func _empty_hydrodynamic() -> Dictionary:
-	return {
-		"force": Vector3.ZERO,
-		"planing_factor": 0.0,
-		"forward_speed_mps": 0.0,
-		"lateral_speed_mps": 0.0,
-		"leeway_angle_rad": 0.0,
-		"wetted_area_m2": 0.0,
-	}

@@ -492,40 +492,30 @@ func _help_label(value: String) -> Label:
 
 func _on_telemetry(data: Dictionary) -> void:
 	_latest_telemetry = data
-	var speed := _number(data, ["speed_mps", "board_speed_mps", "speed"])
-	var wind := _number(data, ["true_wind_mps", "wind_speed_mps", "wind_speed"])
-	var apparent := _number(data, ["apparent_wind_mps", "apparent_wind_speed_mps", "apparent_wind_speed"])
-	var trim := _number(data, ["sail_trim", "trim", "trim_ratio"])
-	var trim_degrees := _number(data, ["sail_trim_degrees"])
-	var drive := _number(data, ["drive_force_n", "sail_drive_n", "drive"])
-	var heel := _number(data, ["heel_degrees", "heel_deg", "heel"])
-	var flow := _number(data, ["flow", "planing_factor", "planing_ratio", "flow_ratio"])
-	var gust := _number(data, ["gust_factor", "gust", "gust_strength"])
-	_set_telemetry("speed", "%.1f kn" % (speed * 1.94384))
-	_set_telemetry("wind", "calm" if wind < WindCompass.CALM_THRESHOLD_MPS else "%.1f kn" % (wind * 1.94384))
-	_set_telemetry("apparent", "%.1f kn" % (apparent * 1.94384))
-	if data.has("sail_trim_degrees"):
-		_set_telemetry("trim", "%.0f deg" % trim_degrees)
-	else:
-		_set_telemetry("trim", "%d %%" % roundi(clampf(trim, 0.0, 1.0) * 100.0))
+	var speed := float(data.get("speed_mps", 0.0))
+	var speed_knots := float(data.get("speed_knots", 0.0))
+	var wind := float(data.get("true_wind_mps", 0.0))
+	var wind_knots := float(data.get("true_wind_knots", 0.0))
+	var apparent_knots := float(data.get("apparent_wind_knots", 0.0))
+	var trim_degrees := float(data.get("sail_trim_degrees", 0.0))
+	var drive := float(data.get("drive_force_n", 0.0))
+	var heel := float(data.get("heel_degrees", 0.0))
+	var flow := float(data.get("planing_factor", 0.0))
+	var gust := float(data.get("gust_factor", 0.0))
+	var true_vector: Vector3 = data.get("true_wind_vector", Vector3.ZERO)
+	var apparent_vector: Vector3 = data.get("apparent_wind_vector", Vector3.ZERO)
+	var heading := float(data.get("heading_radians", 0.0))
+	_set_telemetry("speed", "%.1f kn" % speed_knots)
+	_set_telemetry("wind", "calm" if wind < WindCompass.CALM_THRESHOLD_MPS else "%.1f kn" % wind_knots)
+	_set_telemetry("apparent", "%.1f kn" % apparent_knots)
+	_set_telemetry("trim", "%.0f deg" % trim_degrees)
 	_set_telemetry("drive", "%d N" % roundi(drive))
 	_set_telemetry("heel", "%.1f deg" % heel)
 	var flow_text := "planing  %d %%" % roundi(clampf(flow, 0.0, 1.0) * 100.0) if flow >= 0.5 else "displacement"
 	_set_telemetry("flow", flow_text)
-	_set_telemetry("maneuver", str(data.get("maneuver", data.get("tack", "—"))))
-	var point_of_sail := str(_first(data, ["point_of_sail", "sailing_point", "point"], ""))
-	var true_vector: Variant = _first(data, ["true_wind_vector", "wind_vector", "wind_velocity"], Vector3.ZERO)
-	var apparent_vector: Variant = _first(data, ["apparent_wind_vector", "apparent_wind_velocity"], Vector3.ZERO)
-	var heading := _number(data, ["heading_radians", "heading", "yaw"])
-	if data.has("heading_degrees"):
-		heading = deg_to_rad(float(data.heading_degrees))
-	var board_forward := Vector3(-sin(heading), 0.0, -cos(heading))
-	if apparent_vector is Vector3 and (apparent_vector as Vector3).length_squared() < 0.001 and true_vector is Vector3:
-		apparent_vector = (true_vector as Vector3) - board_forward * speed
-	if point_of_sail.is_empty() and true_vector is Vector3:
-		point_of_sail = _derive_point_of_sail(board_forward, true_vector as Vector3)
-	_set_telemetry("point", point_of_sail if not point_of_sail.is_empty() else "—")
-	_update_wind_state(wind, true_vector, gust)
+	_set_telemetry("maneuver", str(data.get("maneuver", "—")))
+	_set_telemetry("point", str(data.get("point_of_sail", "—")))
+	_update_wind_state(wind, wind_knots, true_vector, gust)
 	_compass.set_wind(true_vector, apparent_vector, heading, gust)
 
 func _on_course_updated(data: Dictionary) -> void:
@@ -618,7 +608,7 @@ func _update_toast(delta: float) -> void:
 func _update_onboarding(delta: float) -> void:
 	if _onboarding == null or get_tree().paused:
 		return
-	var speed := _number(_latest_telemetry, ["speed_mps", "board_speed_mps", "speed"])
+	var speed := float(_latest_telemetry.get("speed_mps", 0.0))
 	if speed > 2.5 and not bool(_latest_telemetry.get("wiped_out", false)):
 		_sailing_time += delta
 	var target_alpha := 0.0 if _course_started or _sailing_time >= 10.0 else 1.0
@@ -630,7 +620,7 @@ func _format_course_time(seconds: float) -> String:
 	var remainder := fmod(safe_seconds, 60.0)
 	return "%02d:%05.2f" % [minutes, remainder]
 
-func _update_wind_state(speed_mps: float, wind_vector: Variant, gust: float) -> void:
+func _update_wind_state(speed_mps: float, speed_knots: float, wind_vector: Vector3, gust: float) -> void:
 	if _compass_label == null:
 		return
 	if speed_mps < WindCompass.CALM_THRESHOLD_MPS:
@@ -640,48 +630,18 @@ func _update_wind_state(speed_mps: float, wind_vector: Variant, gust: float) -> 
 	var state := "GUST" if gust >= 0.65 else "WIND"
 	_compass_label.text = "%s  %.1f kn  •  FROM %s" % [
 		state,
-		speed_mps * 1.94384,
+		speed_knots,
 		_wind_from_cardinal(wind_vector),
 	]
 	_compass_label.add_theme_color_override("font_color", Color("#a7f4ff") if state == "GUST" else Color("#d5f8ff"))
 
-func _wind_from_cardinal(wind_vector: Variant) -> String:
-	if not (wind_vector is Vector3):
-		return "—"
-	var velocity := wind_vector as Vector3
-	var source := -Vector2(velocity.x, velocity.z)
+func _wind_from_cardinal(wind_vector: Vector3) -> String:
+	var source := -Vector2(wind_vector.x, wind_vector.z)
 	if source.length_squared() < 0.001:
 		return "—"
 	var angle := wrapf(atan2(source.x, -source.y), 0.0, TAU)
 	var names: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	return names[wrapi(roundi(angle / (TAU / 8.0)), 0, names.size())]
-
-func _derive_point_of_sail(board_forward: Vector3, wind_velocity: Vector3) -> String:
-	if wind_velocity.length_squared() < 0.001:
-		return "—"
-	var incoming := -wind_velocity.normalized()
-	var angle := rad_to_deg(absf(board_forward.signed_angle_to(incoming, Vector3.UP)))
-	if angle < 35.0:
-		return "no-go / luffing"
-	if angle < 60.0:
-		return "close-hauled"
-	if angle < 112.0:
-		return "beam reach"
-	if angle < 155.0:
-		return "broad reach"
-	return "running"
-
-func _number(data: Dictionary, keys: Array[String]) -> float:
-	var value: Variant = _first(data, keys, 0.0)
-	if value is float or value is int:
-		return float(value)
-	return 0.0
-
-func _first(data: Dictionary, keys: Array[String], fallback: Variant) -> Variant:
-	for key in keys:
-		if data.has(key):
-			return data[key]
-	return fallback
 
 func _set_telemetry(key: String, value: String) -> void:
 	if _telemetry_labels.has(key):

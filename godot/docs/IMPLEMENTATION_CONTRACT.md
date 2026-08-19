@@ -15,7 +15,11 @@ The Godot port is additive under `godot/`; the TypeScript browser implementation
 ## Cross-module interfaces
 
 - `WindField.sample_at(world_position, simulation_time) -> WindSample` is the only wind lookup used by physics and presentation.
-- The player accepts a `WindField` through `configure(wind_field)` and emits telemetry through `GameEvents.telemetry_updated`.
+- `SailingDynamics.resolve_true_wind(sample, gust_response)` resolves effective true wind, then `SailingDynamics.step(input: StepInput, output: StepOutput)` advances reusable typed state in deterministic force, boost, horizontal-velocity, and attitude order.
+- `SailingDynamics.apply_external_wipeout(input, output, apparent_wind, sail_force_n)` is the one lifecycle-triggered physical exception: a trick-landing bail adds its real shove and heel impulse through the same attitude implementation while `WindSurfer` retains recovery state and feedback.
+- `SailingDynamics` is an in-process module whose implementation hides force equations, coefficient curves, no-go and failed-tack thresholds, maximum-speed enforcement, and heel/roll/yaw clamps. `WindSurfer` owns Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation, and telemetry publication; it applies only the returned horizontal, boost, attitude, and diagnostic facts.
+- The player accepts a `WindField` through `configure(wind_field)` and publishes telemetry facts through `GameEvents.publish_telemetry(facts)`. `GameEvents` owns schema-v1 names, units, safe defaults, compatibility normalization, point-of-sail derivation, and weather activity; consumers observe only canonical detached snapshots through `telemetry_updated`.
+- `WeatherDirector.bind_runtime(wind_field, presentation_observer)` owns canonical weather/condition replay and coalesced physical wind -> presentation -> passive observer order. Provider adapters satisfy the structural `get_snapshot()` plus `weather_changed` seam; `WindField` retains all spatial variation and `StyleDirector` only observes presentation snapshots.
 - `WorldBuilder.configure(wind_field)` builds a complete procedural scene and exposes `get_spawn_transform()`.
 - `StyleDirector.apply_current_style(world_root)` applies `GameSettings` without changing sailing realism.
 - Authored board surfaces retain immutable per-instance PBR baselines; art-profile tinting must preserve shell, EVA, carbon, strap, hardware, and decal material distinctions rather than applying one broad override.

@@ -130,13 +130,13 @@ func _run() -> void:
 	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	var water_material_before_weather := water.material_override
 	var board_material_before_weather := board_shell.get_surface_override_material(0)
-	director.call("_on_weather_updated", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
+	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
 	_check(
 		water.material_override == water_material_before_weather
 		and board_shell.get_surface_override_material(0) == board_material_before_weather,
 		"sub-threshold weather ticks reuse existing materials for integrated-GPU stability"
 	)
-	director.call("_on_weather_updated", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
+	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
 	var visibly_wet_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
 	_check(
 		visibly_wet_board != board_material_before_weather
@@ -174,10 +174,13 @@ func _run() -> void:
 	await process_frame
 	hud.configure(null, world, director)
 	audio.configure(null, world)
-	events.telemetry_updated.emit({
+	events.publish_telemetry({
 		"speed_mps": 9.0,
+		"speed_knots": 1.0,
 		"true_wind_mps": 12.0,
+		"true_wind_knots": 2.0,
 		"apparent_wind_mps": 15.0,
+		"apparent_wind_knots": 3.0,
 		"sail_trim": 0.64,
 		"drive_force_n": 790.0,
 		"heel_degrees": 14.0,
@@ -190,6 +193,19 @@ func _run() -> void:
 	})
 	await process_frame
 	_check(hud.get_node("SafeArea/TelemetryPanel") != null, "HUD builds responsive telemetry")
+	_check(
+		(hud._telemetry_labels["speed"] as Label).text == "17.5 kn"
+		and (hud._telemetry_labels["wind"] as Label).text == "23.3 kn"
+		and (hud._telemetry_labels["apparent"] as Label).text == "29.2 kn",
+		"HUD consumes GameEvents-derived canonical knot values"
+	)
+	var wind_bed := audio.get_node("WindBed") as AudioStreamPlayer
+	var water_bed := audio.get_node("WaterBed") as AudioStreamPlayer
+	_check(
+		wind_bed.pitch_scale > 1.0 and water_bed.pitch_scale > 1.0
+		and wind_bed.volume_db > -30.0 and water_bed.volume_db > -30.0,
+		"canonical SI telemetry drives observable wind and water audio"
+	)
 	var telemetry_panel := hud.get_node("SafeArea/TelemetryPanel") as PanelContainer
 	var course_panel := hud.find_child("CoursePanel", true, false) as PanelContainer
 	var course_objective := hud.find_child("CourseObjective", true, false) as Label
@@ -258,7 +274,7 @@ func _run() -> void:
 	var wind_state_label := hud.find_child("WindStateLabel", true, false) as Label
 	_check(compass != null and compass.true_wind.length() > 1.0, "wind compass preserves speed magnitude for animated scaling")
 	_check(wind_state_label != null and "GUST" in wind_state_label.text and "FROM" in wind_state_label.text, "wind compass headline exposes gust, speed and source direction")
-	events.telemetry_updated.emit({
+	events.publish_telemetry({
 		"speed_mps": 0.0,
 		"true_wind_mps": 0.0,
 		"apparent_wind_mps": 0.0,

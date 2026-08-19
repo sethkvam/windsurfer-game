@@ -1,7 +1,6 @@
 extends SceneTree
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
-const WeatherProviderScript := preload("res://world/weather_provider.gd")
 const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
 const EquipmentConditionScript := preload("res://world/equipment_condition.gd")
 const WeatherDirectorScript := preload("res://world/weather_director.gd")
@@ -34,8 +33,41 @@ class MalformedWeatherProvider:
 		return "provider unavailable"
 
 
+class RecordingWindField:
+	extends WindField
+
+	var publication_order: Array[String]
+	var snapshots: Array[Dictionary] = []
+
+	func _init(shared_order: Array[String]) -> void:
+		publication_order = shared_order
+
+	func set_weather(snapshot: Dictionary) -> void:
+		publication_order.append("wind")
+		snapshots.append(snapshot.duplicate(true))
+		super.set_weather(snapshot)
+
+
+class RecordingPresentation:
+	extends RefCounted
+
+	var publication_order: Array[String]
+	var snapshots: Array[Dictionary] = []
+
+	func _init(shared_order: Array[String]) -> void:
+		publication_order = shared_order
+
+	func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
+		publication_order.append("presentation")
+		snapshots.append({
+			"weather": weather.duplicate(true),
+			"condition": condition.duplicate(true),
+		})
+
+
 var _failures: Array[String] = []
 var _updates: Array[Dictionary] = []
+var _publication_order: Array[String] = []
 
 
 func _initialize() -> void:
@@ -58,9 +90,6 @@ func _run() -> void:
 
 
 func _test_provider_contract_and_deterministic_simulation() -> void:
-	var provider_contract := WeatherProviderScript.new()
-	_expect(provider_contract.has_signal("weather_changed"), "weather provider exposes the substitution signal")
-	_expect(provider_contract.get_snapshot() is Dictionary, "weather provider exposes a snapshot")
 	var default_weather := WeatherContractScript.default_weather()
 	_expect(int(default_weather.schema_version) == 2, "weather uses the shared schema-v2 physics contract")
 	for key in ["wind_mps", "wind_from_degrees", "gust_delta_mps", "gust_period_seconds", "direction_variation_degrees", "turbulence_mps"]:
@@ -114,7 +143,6 @@ func _test_provider_contract_and_deterministic_simulation() -> void:
 	first.advance(250.0)
 	first.reset(0.0)
 	_expect(first.get_snapshot() == seeded_initial, "reset returns the configured seed to a reproducible supplied time")
-	provider_contract.free()
 	first.free()
 	second.free()
 	other_seed.free()
@@ -215,15 +243,36 @@ func _test_director_substitution_and_coalescing() -> void:
 	_cleanup_save_files(test_path)
 	var director := WeatherDirectorScript.new()
 	director.configure(31415, test_path, false)
+	director.set_physics_process(false)
 	director.weather_updated.connect(_on_weather_updated)
 	root.add_child(director)
 	await process_frame
-	director.set_physics_process(false)
 	_updates.clear()
+	_publication_order.clear()
 
 	_expect(director.is_in_group("weather_director"), "weather director exposes its composition group")
-	_expect(str(director.weather_snapshot().source) == "simulated", "weather director defaults to the offline simulated provider")
 	_expect(director.condition_snapshot() == WeatherContractScript.new_condition(), "disabled test persistence cannot import user condition")
+
+	var wind_field := RecordingWindField.new(_publication_order)
+	wind_field.name = "RecordingWindField"
+	root.add_child(wind_field)
+	var presentation := RecordingPresentation.new(_publication_order)
+	director.bind_runtime(wind_field, Callable(presentation, "apply_weather"))
+	_expect(
+		_publication_order == ["wind", "presentation", "signal"],
+		"binding immediately replays physical wind, presentation, then passive signal observers"
+	)
+	_expect(wind_field.snapshots.size() == 1, "immediate replay gives WindField the canonical weather")
+	_expect(presentation.snapshots.size() == 1, "immediate replay gives presentation the canonical pair")
+	_expect(_updates.size() == 1, "immediate signal observation sees the same canonical pair")
+	if not _updates.is_empty():
+		_expect(_weather_is_bounded(_updates[0].weather), "director replay weather is canonical and bounded")
+		_expect(_condition_is_bounded(_updates[0].condition), "director replay condition is canonical and bounded")
+
+	_updates.clear()
+	_publication_order.clear()
+	wind_field.snapshots.clear()
+	presentation.snapshots.clear()
 
 	var stub := StubWeatherProvider.new({
 		"source": "test-provider",
@@ -235,10 +284,14 @@ func _test_director_substitution_and_coalescing() -> void:
 		"salt_air": 0.5,
 		"temperature_c": 16.0,
 		"wind_mps": 500.0,
+		"wind_from_degrees": -65.0,
+		"gust_delta_mps": 80.0,
 	})
 	director.set_provider(stub)
-	_expect(str(director.weather_snapshot().source) == "test-provider", "provider substitution uses the same snapshot API")
-	_expect(is_equal_approx(float(director.weather_snapshot().wind_mps), 45.0), "director sanitizes replacement-provider snapshots")
+	_expect(stub is Node, "a plain Node test adapter substitutes at the structural provider seam")
+	_expect(is_equal_approx(float(director.weather_snapshot().wind_mps), 45.0), "director bounds replacement-adapter sustained wind")
+	_expect(is_equal_approx(float(director.weather_snapshot().wind_from_degrees), 295.0), "director canonicalizes replacement-adapter wind direction")
+	_expect(is_equal_approx(float(director.weather_snapshot().gust_delta_mps), 20.0), "director bounds replacement-adapter gust strength")
 
 	for precipitation in [0.3, 0.5, 0.9]:
 		var next_snapshot: Dictionary = stub.get_snapshot()
@@ -247,26 +300,41 @@ func _test_director_substitution_and_coalescing() -> void:
 	director._physics_process(0.10)
 	_expect(_updates.is_empty(), "rapid provider changes are held inside the bounded update interval")
 	director._physics_process(0.16)
+	_expect(
+		_publication_order == ["wind", "presentation", "signal"],
+		"one coalesced update reaches WindField and presentation before signal observation"
+	)
 	_expect(_updates.size() == 1, "rapid provider changes coalesce into one director update")
 	if not _updates.is_empty():
 		_expect(is_equal_approx(float(_updates[0].weather.precipitation), 0.9), "the coalesced update carries the newest weather")
+		_expect(
+			wind_field.snapshots[-1] == _updates[0].weather
+			and presentation.snapshots[-1].weather == _updates[0].weather
+			and presentation.snapshots[-1].condition == _updates[0].condition,
+			"physical and presentation consumers receive the signal-observed canonical pair"
+		)
+		_expect(
+			_weather_is_bounded(_updates[0].weather) and _condition_is_bounded(_updates[0].condition),
+			"the coalesced canonical pair remains bounded"
+		)
 
-	director.set_provider(null)
-	_expect(str(director.weather_snapshot().source) == "simulated", "the same substitution API falls back to a fresh simulated provider")
+	_updates.clear()
+	_publication_order.clear()
+	var simulated := SimulatedWeatherProviderScript.new()
+	simulated.configure(31415, 180.0)
+	director.set_provider(simulated)
+	_expect(str(director.weather_snapshot().source) == "simulated", "the structural provider seam accepts the offline simulated adapter")
+	director._physics_process(0.26)
+	_expect(_updates.size() == 1, "the simulated adapter publishes through the same deep module interface")
+
 	var malformed := MalformedWeatherProvider.new()
 	director.set_provider(malformed)
 	_expect(str(director.weather_snapshot().source) == "simulated", "an unavailable provider snapshot falls back through the same API")
 	director.reset_new_equipment()
 	_expect(director.condition_snapshot() == WeatherContractScript.new_condition(), "director can restore a pristine equipment state")
 
-	# This module runs in a plain SceneTree with no sailing world. Guard the
-	# provider boundary and deterministic clock ownership as source text.
-	var provider_source := _read_text("res://world/simulated_weather_provider.gd").to_lower()
-	var director_source := _read_text("res://world/weather_director.gd").to_lower()
-	_expect("windfield" not in provider_source and "wind_field" not in provider_source, "simulated weather provider has no WindField dependency")
-	_expect("func _physics_process" in director_source, "weather director owns fixed-tick authoritative weather advancement")
-
 	director.queue_free()
+	wind_field.queue_free()
 	await process_frame
 	_cleanup_save_files(test_path)
 
@@ -305,6 +373,7 @@ func _conditions_are_approx_equal(first: Dictionary, second: Dictionary) -> bool
 
 
 func _on_weather_updated(weather: Dictionary, condition: Dictionary) -> void:
+	_publication_order.append("signal")
 	_updates.append({"weather": weather.duplicate(true), "condition": condition.duplicate(true)})
 
 

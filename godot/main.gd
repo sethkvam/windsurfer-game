@@ -57,8 +57,6 @@ func _ready() -> void:
 	weather_director.name = "WeatherDirector"
 	weather_director.configure()
 	add_child(weather_director)
-	wind_field.set_weather(weather_director.call("weather_snapshot"))
-	weather_director.weather_updated.connect(_on_weather_updated)
 
 	weather_presentation = WeatherPresentationScript.new()
 	weather_presentation.name = "WeatherPresentation"
@@ -67,7 +65,8 @@ func _ready() -> void:
 	style_director = StyleDirector.new()
 	style_director.name = "StyleDirector"
 	add_child(style_director)
-	style_director.configure_weather(weather_director, weather_presentation)
+	style_director.configure_weather(weather_presentation)
+	weather_director.bind_runtime(wind_field, Callable(style_director, "apply_weather"))
 	# Applying to the composition root styles both the environment and rider.
 	style_director.apply_current_style(self)
 
@@ -88,13 +87,4 @@ func _ready() -> void:
 func _on_player_telemetry(data: Dictionary) -> void:
 	if not is_instance_valid(weather_director):
 		return
-	var activity := clampf(float(data.get("speed_mps", 0.0)) / 20.0, 0.0, 1.0)
-	if bool(data.get("airborne", false)):
-		activity = maxf(activity, 0.72)
-	if bool(data.get("grinding", false)):
-		activity = maxf(activity, 0.82)
-	weather_director.call("set_activity", activity)
-
-func _on_weather_updated(weather: Dictionary, _condition: Dictionary) -> void:
-	if is_instance_valid(wind_field):
-		wind_field.set_weather(weather)
+	weather_director.call("set_activity", clampf(float(data.get("weather_activity", 0.0)), 0.0, 1.0))

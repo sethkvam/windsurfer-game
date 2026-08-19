@@ -22,11 +22,10 @@ func apparent_for(ground_velocity: Vector3) -> Vector3:
 
 func as_telemetry() -> Dictionary:
 	return {
-		"wind_velocity": velocity,
-		"wind_speed_mps": speed(),
-		"wind_speed_knots": speed() * 1.943844,
-		"base_wind_velocity": base_velocity,
-		"base_wind_speed_mps": base_velocity.length(),
+		"true_wind_vector": velocity,
+		"true_wind_mps": speed(),
+		"base_wind_vector": base_velocity,
+		"base_wind_mps": base_velocity.length(),
 		"gust_velocity": gust_velocity,
 		"turbulence_velocity": turbulence_velocity,
 		"gust_factor": gust_factor,
