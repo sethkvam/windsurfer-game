@@ -1,0 +1,436 @@
+class_name NetworkGameplayBridge
+extends Node
+
+## Lead-owned integration seam between explicit transport, host authority, the
+## existing local WindSurfer, presentation-only remote riders, and multiplayer
+## UI. Offline mode is inert and preserves the original local playground.
+
+const Contract := preload("res://network/network_contract.gd")
+const SessionScript := preload("res://network/multiplayer_session.gd")
+const InputSourceScript := preload("res://network/local_input_source.gd")
+const RemoteRiderScript := preload("res://network/remote_rider.gd")
+const NativeGameServerScript := preload("res://gameplay/native_game_server.gd")
+
+const SNAPSHOT_PERIOD := 1.0 / float(Contract.SNAPSHOT_HZ)
+
+var session: MultiplayerSession
+var input_source: LocalInputSource
+
+var _server: NativeGameServer
+var _player: WindSurfer
+var _hud: MultiplayerHUD
+var _remote_root: Node3D
+var _effects_root: Node3D
+var _storm_marker: MeshInstance3D
+var _remote_riders: Dictionary = {}
+var _projectile_nodes: Dictionary = {}
+var _pickup_nodes: Dictionary = {}
+var _spawn_origin := Vector3.ZERO
+var _gale_route: Array[Dictionary] = []
+var _snapshot_elapsed := 0.0
+var _last_local_eliminated := false
+
+
+func configure(
+	player: WindSurfer,
+	hud: MultiplayerHUD,
+	remote_parent: Node3D,
+	spawn_origin: Vector3,
+	gale_route: Array[Dictionary]
+) -> void:
+	_player = player
+	_hud = hud
+	_remote_root = remote_parent
+	_spawn_origin = spawn_origin
+	_gale_route = gale_route.duplicate(true)
+	_ensure_children()
+	_connect_hud()
+	_connect_session()
+	_hud.set_network_status(session.get_status(), session.get_status_detail())
+
+
+func _physics_process(delta: float) -> void:
+	if session == null or not session.is_authority() or _server == null:
+		return
+	var now_ms := Time.get_ticks_msec()
+	var local_id := str(session.get_local_peer_id())
+	if not local_id.is_empty() and _player != null and is_instance_valid(_player) and _server.players.has(local_id):
+		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
+	var events := _server.step(now_ms, delta)
+	for event_value in events:
+		var event := event_value as Dictionary
+		if not event.is_empty():
+			session.broadcast_event(event)
+	_snapshot_elapsed += maxf(delta, 0.0)
+	if _snapshot_elapsed >= SNAPSHOT_PERIOD:
+		_snapshot_elapsed = fmod(_snapshot_elapsed, SNAPSHOT_PERIOD)
+		session.broadcast_snapshot(_server.snapshot(now_ms))
+
+
+func go_offline() -> void:
+	if session != null:
+		session.go_offline()
+	_server = null
+	_snapshot_elapsed = 0.0
+	_last_local_eliminated = false
+	if input_source != null:
+		input_source.set_active(false)
+	if _player != null and is_instance_valid(_player):
+		_player.set_physics_process(true)
+	_clear_network_presentation()
+	if _hud != null:
+		_hud.set_network_status("offline", "Solo sailing — press F2 for multiplayer")
+
+
+func get_server_for_testing() -> Variant:
+	return _server
+
+
+func _ensure_children() -> void:
+	if session == null:
+		session = SessionScript.new()
+		session.name = "MultiplayerSession"
+		add_child(session)
+	if input_source == null:
+		input_source = InputSourceScript.new()
+		input_source.name = "LocalInputSource"
+		input_source.configure(_player)
+		input_source.command_ready.connect(_on_local_command)
+		add_child(input_source)
+	if _effects_root == null:
+		_effects_root = Node3D.new()
+		_effects_root.name = "NetworkGameplayPresentation"
+		_remote_root.add_child(_effects_root)
+		_build_storm_marker()
+
+
+func _connect_hud() -> void:
+	if not _hud.host_requested.is_connected(_on_host_requested):
+		_hud.host_requested.connect(_on_host_requested)
+	if not _hud.join_requested.is_connected(_on_join_requested):
+		_hud.join_requested.connect(_on_join_requested)
+	if not _hud.offline_requested.is_connected(go_offline):
+		_hud.offline_requested.connect(go_offline)
+	if not _hud.command_requested.is_connected(_on_local_command):
+		_hud.command_requested.connect(_on_local_command)
+
+
+func _connect_session() -> void:
+	if not session.status_changed.is_connected(_on_status_changed):
+		session.status_changed.connect(_on_status_changed)
+	if not session.hello_received.is_connected(_on_hello_received):
+		session.hello_received.connect(_on_hello_received)
+	if not session.command_received.is_connected(_on_command_received):
+		session.command_received.connect(_on_command_received)
+	if not session.peer_joined.is_connected(_on_peer_joined):
+		session.peer_joined.connect(_on_peer_joined)
+	if not session.peer_left.is_connected(_on_peer_left):
+		session.peer_left.connect(_on_peer_left)
+	if not session.snapshot_received.is_connected(_on_snapshot_received):
+		session.snapshot_received.connect(_on_snapshot_received)
+	if not session.event_received.is_connected(_on_event_received):
+		session.event_received.connect(_on_event_received)
+	if not session.protocol_error.is_connected(_on_protocol_error):
+		session.protocol_error.connect(_on_protocol_error)
+
+
+func _on_host_requested(options: Dictionary) -> void:
+	var mode_options := {"gale_run": {"route": _gale_route.duplicate(true)}}
+	_server = NativeGameServerScript.new({
+		"room_id": str(options.get("room_id", Contract.DEFAULT_ROOM_ID)),
+		"spawn_origin": _spawn_origin,
+		"modes": mode_options,
+	})
+	var error := session.host(
+		int(options.get("port", 8910)),
+		str(options.get("name", "Rider")),
+		str(options.get("color", Contract.COLORS[0])),
+		str(options.get("room_id", Contract.DEFAULT_ROOM_ID))
+	)
+	if error != OK:
+		_server = null
+
+
+func _on_join_requested(options: Dictionary) -> void:
+	_server = null
+	var error := session.join(
+		str(options.get("address", "127.0.0.1")),
+		int(options.get("port", 8910)),
+		str(options.get("name", "Rider")),
+		str(options.get("color", Contract.COLORS[0])),
+		str(options.get("room_id", Contract.DEFAULT_ROOM_ID))
+	)
+	if error != OK:
+		input_source.set_active(false)
+
+
+func _on_status_changed(status: String, detail: String) -> void:
+	_hud.set_network_status(status, detail)
+	if status == session.STATUS_OFFLINE:
+		input_source.set_active(false)
+	elif status in [session.STATUS_HOSTING, session.STATUS_CONNECTED]:
+		input_source.set_active(true)
+
+
+func _on_hello_received(peer_id: int, hello: Dictionary) -> void:
+	if not session.is_authority() or _server == null:
+		return
+	var result := _server.join_peer(peer_id, hello, Time.get_ticks_msec())
+	if not bool(result.get("ok", false)):
+		var error := result.get("error", {}) as Dictionary
+		session.send_protocol_error(peer_id, str(error.get("code", "join-failed")), str(error.get("message", "The room rejected this rider.")))
+		return
+	if peer_id == session.get_local_peer_id():
+		_hud.set_local_player_id(str(peer_id))
+	_server.reconcile_solo_bot(Time.get_ticks_msec())
+	session.broadcast_snapshot(_server.snapshot(Time.get_ticks_msec()))
+
+
+func _on_peer_joined(peer_id: int) -> void:
+	if not session.is_authority() and peer_id == session.get_local_peer_id():
+		_hud.set_local_player_id(str(peer_id))
+		input_source.set_active(true)
+
+
+func _on_peer_left(peer_id: int) -> void:
+	if session.is_authority() and _server != null:
+		_server.disconnect_peer(peer_id)
+		_server.reconcile_solo_bot(Time.get_ticks_msec())
+		return
+	if peer_id == session.get_local_peer_id():
+		input_source.set_active(false)
+	_remove_remote(str(peer_id))
+
+
+func _on_command_received(peer_id: int, command: Dictionary) -> void:
+	if not session.is_authority() or _server == null:
+		return
+	var result := _server.handle_command(peer_id, command, Time.get_ticks_msec())
+	if result.has("error"):
+		var error := result.error as Dictionary
+		session.send_protocol_error(peer_id, str(error.get("code", "command-rejected")), str(error.get("message", "Command was rejected.")))
+	for event_value in result.get("events", []):
+		var event := event_value as Dictionary
+		if not event.is_empty():
+			session.broadcast_event(event)
+
+
+func _on_local_command(command: Dictionary) -> void:
+	if session != null and session.is_online():
+		session.submit_command(command)
+
+
+func _on_snapshot_received(snapshot: Dictionary) -> void:
+	var local_id := str(session.get_local_peer_id())
+	if local_id == "0":
+		return
+	_hud.set_local_player_id(local_id)
+	_hud.apply_snapshot(snapshot)
+	input_source.apply_snapshot(snapshot, local_id)
+	_reconcile_local(snapshot, local_id)
+	_sync_remote_riders(snapshot, local_id)
+	_sync_projectiles(snapshot)
+	_sync_pickups(snapshot)
+	_sync_storm_marker(snapshot)
+
+
+func _on_event_received(event: Dictionary) -> void:
+	# Events are immediate feedback; canonical state still arrives in snapshots.
+	# Keep the event available for diagnostics without letting presentation mutate
+	# authority or duplicate score/damage logic.
+	set_meta("last_network_event", event.duplicate(true))
+
+
+func _on_protocol_error(peer_id: int, code: String, message: String) -> void:
+	set_meta("last_protocol_error_peer", peer_id)
+	_hud.show_protocol_error(code, message)
+
+
+func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
+	var players := snapshot.players as Dictionary
+	var local_state := players.get(local_id, {}) as Dictionary
+	if local_state.is_empty() or _player == null or not is_instance_valid(_player):
+		return
+	var health := local_state.health as Dictionary
+	var eliminated := bool(health.get("eliminated", false))
+	var match_state := snapshot.match as Dictionary
+	var board_locked := str(match_state.get("mode", "")) == "warboard" and str(match_state.get("phase", "")) in ["countdown", "active"]
+	_player.set_physics_process(not eliminated and not board_locked)
+	var transform_state := local_state.transform as Dictionary
+	var target_position := transform_state.position as Vector3
+	var target_yaw := float(transform_state.yaw)
+	if not session.is_authority():
+		var distance := _player.global_position.distance_to(target_position)
+		_player.global_position = target_position if distance > 15.0 else _player.global_position.lerp(target_position, 0.18)
+		var rotation := _player.global_rotation
+		rotation.y = lerp_angle(rotation.y, target_yaw, 0.18)
+		_player.global_rotation = rotation
+		_player.velocity = (_player.velocity as Vector3).lerp(transform_state.velocity as Vector3, 0.16)
+	if _last_local_eliminated and not eliminated:
+		_player.reset_to_spawn()
+		_player.global_position = target_position
+	_last_local_eliminated = eliminated
+
+
+func _sync_remote_riders(snapshot: Dictionary, local_id: String) -> void:
+	var players := snapshot.players as Dictionary
+	var present: Dictionary = {}
+	for player_id_value in players.keys():
+		var player_id := str(player_id_value)
+		if player_id == local_id:
+			continue
+		present[player_id] = true
+		var rider := _remote_riders.get(player_id, null) as RemoteRider
+		if rider == null or not is_instance_valid(rider):
+			rider = RemoteRiderScript.new()
+			rider.name = "RemoteRider_%s" % player_id.validate_node_name()
+			_remote_parent().add_child(rider)
+			_remote_riders[player_id] = rider
+		rider.apply_player_snapshot(players[player_id] as Dictionary)
+	for player_id_value in _remote_riders.keys():
+		var player_id := str(player_id_value)
+		if not present.has(player_id):
+			_remove_remote(player_id)
+
+
+func _sync_projectiles(snapshot: Dictionary) -> void:
+	var present: Dictionary = {}
+	for projectile_value in snapshot.get("projectiles", []):
+		var projectile := projectile_value as Dictionary
+		var projectile_id := str(projectile.get("id", ""))
+		if projectile_id.is_empty():
+			continue
+		present[projectile_id] = true
+		var node := _projectile_nodes.get(projectile_id, null) as MeshInstance3D
+		if node == null or not is_instance_valid(node):
+			node = _make_orb(str(projectile.get("weapon", "gale-orb")))
+			node.name = "Projectile_%s" % projectile_id.validate_node_name()
+			_effects_root.add_child(node)
+			_projectile_nodes[projectile_id] = node
+		node.global_position = projectile.get("position", Vector3.ZERO) as Vector3
+	for projectile_id_value in _projectile_nodes.keys():
+		var projectile_id := str(projectile_id_value)
+		if not present.has(projectile_id):
+			_free_presentation_node(_projectile_nodes, projectile_id)
+
+
+func _sync_pickups(snapshot: Dictionary) -> void:
+	var present: Dictionary = {}
+	for pickup_value in snapshot.get("pickups", []):
+		var pickup := pickup_value as Dictionary
+		var pickup_id := str(pickup.get("id", ""))
+		if pickup_id.is_empty():
+			continue
+		present[pickup_id] = true
+		var node := _pickup_nodes.get(pickup_id, null) as MeshInstance3D
+		if node == null or not is_instance_valid(node):
+			node = _make_pickup(str(pickup.get("kind", "ammo")))
+			node.name = "Pickup_%s" % pickup_id.validate_node_name()
+			_effects_root.add_child(node)
+			_pickup_nodes[pickup_id] = node
+		node.global_position = pickup.get("position", Vector3.ZERO) as Vector3
+		node.visible = bool(pickup.get("active", false))
+	for pickup_id_value in _pickup_nodes.keys():
+		var pickup_id := str(pickup_id_value)
+		if not present.has(pickup_id):
+			_free_presentation_node(_pickup_nodes, pickup_id)
+
+
+func _build_storm_marker() -> void:
+	_storm_marker = MeshInstance3D.new()
+	_storm_marker.name = "StormCrownZone"
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 32.8
+	mesh.outer_radius = 34.0
+	mesh.rings = 12
+	mesh.ring_segments = 64
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.55, 0.28, 0.95, 0.58)
+	material.emission_enabled = true
+	material.emission = Color(0.38, 0.16, 0.92)
+	material.emission_energy_multiplier = 1.8
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = material
+	_storm_marker.mesh = mesh
+	_storm_marker.visible = false
+	_effects_root.add_child(_storm_marker)
+
+
+func _sync_storm_marker(snapshot: Dictionary) -> void:
+	var match_state := snapshot.match as Dictionary
+	var active := str(match_state.get("mode", "")) == "storm-crown" and str(match_state.get("phase", "")) in ["countdown", "active"]
+	_storm_marker.visible = active
+	if not active:
+		return
+	var started_at := int(match_state.get("started_at_ms", snapshot.server_time_ms))
+	var elapsed := float(int(snapshot.server_time_ms) - started_at)
+	var phase := elapsed / 13000.0 * TAU
+	_storm_marker.global_position = Vector3(
+		114.0 + sin(phase) * 24.0,
+		0.62,
+		86.0 + sin(phase * 0.7 + 0.8) * 18.0
+	)
+
+
+func _make_orb(weapon: String) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.7 if weapon == "gale-orb" else 0.25
+	mesh.height = mesh.radius * 2.0
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.45, 0.9, 1.0)
+	material.emission_enabled = true
+	material.emission = Color(0.25, 0.75, 1.0)
+	material.emission_energy_multiplier = 2.4
+	mesh.material = material
+	node.mesh = mesh
+	return node
+
+
+func _make_pickup(kind: String) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.7
+	mesh.bottom_radius = 0.9
+	mesh.height = 1.1
+	var material := StandardMaterial3D.new()
+	material.albedo_color = {
+		"health": Color(0.35, 0.95, 0.55),
+		"tailwind": Color(0.45, 0.85, 1.0),
+		"weapon": Color(0.95, 0.65, 0.25),
+	}.get(kind, Color(0.85, 0.78, 0.42)) as Color
+	material.emission_enabled = true
+	material.emission = material.albedo_color * 0.55
+	mesh.material = material
+	node.mesh = mesh
+	return node
+
+
+func _remote_parent() -> Node3D:
+	return _remote_root if _remote_root != null else _effects_root
+
+
+func _remove_remote(player_id: String) -> void:
+	var rider := _remote_riders.get(player_id, null) as RemoteRider
+	_remote_riders.erase(player_id)
+	if rider != null and is_instance_valid(rider):
+		rider.queue_free()
+
+
+func _free_presentation_node(registry: Dictionary, item_id: String) -> void:
+	var node := registry.get(item_id, null) as Node
+	registry.erase(item_id)
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+
+
+func _clear_network_presentation() -> void:
+	for player_id_value in _remote_riders.keys():
+		_remove_remote(str(player_id_value))
+	for item_id_value in _projectile_nodes.keys():
+		_free_presentation_node(_projectile_nodes, str(item_id_value))
+	for item_id_value in _pickup_nodes.keys():
+		_free_presentation_node(_pickup_nodes, str(item_id_value))
+	if _storm_marker != null:
+		_storm_marker.visible = false

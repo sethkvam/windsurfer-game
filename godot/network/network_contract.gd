@@ -1,0 +1,262 @@
+class_name NetworkContract
+extends RefCounted
+
+## Variant-safe native multiplayer contract. Peer 1 owns every authoritative
+## mutation; clients submit only bounded intent and render detached snapshots.
+
+const PROTOCOL_VERSION := 1
+const SNAPSHOT_SCHEMA_VERSION := 1
+const MAX_PLAYERS := 8
+const MAX_NAME_LENGTH := 18
+const DEFAULT_ROOM_ID := "windfall"
+const AUTHORITY_TICK_HZ := 30
+const SNAPSHOT_HZ := 20
+
+const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
+const MATCH_PHASES: Array[String] = ["idle", "lobby", "countdown", "active", "results"]
+const WEAPONS: Array[String] = ["zephyr-rifle", "coral-scatter", "gale-orb"]
+const COLORS: Array[String] = ["coral", "ocean", "violet", "gold", "ink", "ivory"]
+
+
+static func default_match(mode: String = "open-world") -> Dictionary:
+	var safe_mode := mode if mode in MODES else "open-world"
+	return {
+		"mode": safe_mode,
+		"phase": "idle" if safe_mode == "open-world" else "lobby",
+		"started_at_ms": -1,
+		"ends_at_ms": -1,
+		"scores": {},
+		"winner_id": "",
+	}
+
+
+static func default_weapon_state(weapon_id: String) -> Dictionary:
+	match weapon_id:
+		"zephyr-rifle":
+			return {"id": weapon_id, "ammo": 8, "reserve": 16, "reload_ends_at_ms": -1}
+		"coral-scatter":
+			return {"id": weapon_id, "ammo": 0, "reserve": 0, "reload_ends_at_ms": -1}
+		"gale-orb":
+			return {"id": weapon_id, "ammo": 0, "reserve": 0, "reload_ends_at_ms": -1}
+	return {}
+
+
+static func make_player(
+	player_id: String,
+	display_name: String,
+	color: String,
+	is_bot: bool = false,
+	spawn_position: Vector3 = Vector3.ZERO
+) -> Dictionary:
+	var weapons := {}
+	for weapon_id in WEAPONS:
+		weapons[weapon_id] = default_weapon_state(weapon_id)
+	return {
+		"identity": {
+			"id": player_id,
+			"name": _bounded_name(display_name),
+			"color": color if color in COLORS else COLORS[0],
+			"is_bot": is_bot,
+		},
+		"transform": {
+			"position": spawn_position,
+			"yaw": 0.0,
+			"velocity": Vector3.ZERO,
+		},
+		"movement_mode": "mounted",
+		"health": {"current": 100, "max": 100, "eliminated": false, "respawn_at_ms": -1},
+		"inventory": {"selected": WEAPONS[0], "weapons": weapons, "tailwind_until_ms": -1},
+		"score": 0,
+		"last_processed_input": -1,
+	}
+
+
+static func make_snapshot(
+	tick: int,
+	server_time_ms: int,
+	room_id: String,
+	players: Dictionary,
+	projectiles: Array,
+	pickups: Array,
+	match_state: Dictionary,
+	warboard_state: Dictionary = {}
+) -> Dictionary:
+	return {
+		"schema_version": SNAPSHOT_SCHEMA_VERSION,
+		"tick": maxi(tick, 0),
+		"server_time_ms": maxi(server_time_ms, 0),
+		"room_id": _bounded_room_id(room_id),
+		"players": players.duplicate(true),
+		"projectiles": projectiles.duplicate(true),
+		"pickups": pickups.duplicate(true),
+		"match": match_state.duplicate(true),
+		"warboard": warboard_state.duplicate(true),
+	}
+
+
+static func sanitize_hello(payload: Variant) -> Dictionary:
+	if not payload is Dictionary:
+		return _denied("invalid-hello", "Hello payload must be a dictionary.")
+	var data := payload as Dictionary
+	if int(data.get("protocol", -1)) != PROTOCOL_VERSION:
+		return _denied("protocol-mismatch", "Client and host protocol versions differ.")
+	var display_name := _bounded_name(str(data.get("name", "")))
+	if display_name.is_empty():
+		return _denied("invalid-name", "Rider name must contain at least one visible character.")
+	var color := str(data.get("color", COLORS[0]))
+	if color not in COLORS:
+		return _denied("invalid-color", "Rider color is not supported.")
+	return _accepted({
+		"protocol": PROTOCOL_VERSION,
+		"name": display_name,
+		"color": color,
+		"room_id": _bounded_room_id(str(data.get("room_id", DEFAULT_ROOM_ID))),
+	})
+
+
+static func sanitize_command(payload: Variant) -> Dictionary:
+	if not payload is Dictionary:
+		return _denied("invalid-command", "Command must be a dictionary.")
+	var command := payload as Dictionary
+	var kind := str(command.get("type", ""))
+	match kind:
+		"input":
+			return _sanitize_input(command)
+		"fire":
+			return _sanitize_fire(command)
+		"reload", "rematch":
+			return _accepted({"type": kind})
+		"select-weapon":
+			var weapon := str(command.get("weapon", ""))
+			return _accepted({"type": kind, "weapon": weapon}) if weapon in WEAPONS else _denied("invalid-weapon", "Unknown weapon.")
+		"join-mode":
+			var mode := str(command.get("mode", ""))
+			return _accepted({"type": kind, "mode": mode}) if mode in MODES else _denied("invalid-mode", "Unknown game mode.")
+		"warboard-move":
+			return _sanitize_warboard_move(command)
+		"warboard-duel-input":
+			return _sanitize_warboard_duel_input(command)
+	return _denied("invalid-command", "Unsupported command type.")
+
+
+static func snapshot_is_valid(snapshot: Variant) -> bool:
+	if not snapshot is Dictionary:
+		return false
+	var data := snapshot as Dictionary
+	if int(data.get("schema_version", -1)) != SNAPSHOT_SCHEMA_VERSION:
+		return false
+	if int(data.get("tick", -1)) < 0 or int(data.get("server_time_ms", -1)) < 0:
+		return false
+	if not data.get("players", null) is Dictionary or not data.get("match", null) is Dictionary:
+		return false
+	var match_state := data.match as Dictionary
+	return str(match_state.get("mode", "")) in MODES and str(match_state.get("phase", "")) in MATCH_PHASES
+
+
+static func _sanitize_input(command: Dictionary) -> Dictionary:
+	var sequence := int(command.get("sequence", -1))
+	var delta := float(command.get("delta", -1.0))
+	var steer := float(command.get("steer", INF))
+	var sail := float(command.get("sail", INF))
+	var aim_yaw := float(command.get("aim_yaw", INF))
+	var aim_pitch := float(command.get("aim_pitch", INF))
+	if sequence < 0 or not _finite_in_range(delta, 0.0, 0.1):
+		return _denied("invalid-input", "Input sequence or delta is outside the accepted range.")
+	if not _finite_in_range(steer, -1.0, 1.0) or not _finite_in_range(sail, -1.0, 1.0):
+		return _denied("invalid-input", "Sailing axes must stay in [-1, 1].")
+	if not _finite(aim_yaw) or not _finite_in_range(aim_pitch, -1.5, 1.5):
+		return _denied("invalid-input", "Aim values are outside the accepted range.")
+	return _accepted({
+		"type": "input",
+		"sequence": sequence,
+		"delta": delta,
+		"steer": steer,
+		"sail": sail,
+		"aim_yaw": aim_yaw,
+		"aim_pitch": aim_pitch,
+		"jump": bool(command.get("jump", false)),
+		"boost": bool(command.get("boost", false)),
+		"interact": bool(command.get("interact", false)),
+	})
+
+
+static func _sanitize_fire(command: Dictionary) -> Dictionary:
+	var sequence := int(command.get("sequence", -1))
+	var weapon := str(command.get("weapon", ""))
+	var origin: Variant = command.get("origin", null)
+	var direction: Variant = command.get("direction", null)
+	var client_time_ms := int(command.get("client_time_ms", -1))
+	if sequence < 0 or weapon not in WEAPONS or client_time_ms < 0:
+		return _denied("invalid-fire", "Shot sequence, weapon, or timestamp is invalid.")
+	if not origin is Vector3 or not direction is Vector3:
+		return _denied("invalid-fire", "Shot origin and direction must be Vector3 values.")
+	if not _finite_vector(origin as Vector3) or not _finite_vector(direction as Vector3) or (direction as Vector3).is_zero_approx():
+		return _denied("invalid-fire", "Shot vectors must be finite and direction must be non-zero.")
+	return _accepted({
+		"type": "fire",
+		"sequence": sequence,
+		"weapon": weapon,
+		"origin": origin,
+		"direction": (direction as Vector3).normalized(),
+		"client_time_ms": client_time_ms,
+	})
+
+
+static func _sanitize_warboard_move(command: Dictionary) -> Dictionary:
+	var piece_id := str(command.get("piece_id", ""))
+	var target: Variant = command.get("to", null)
+	if piece_id.is_empty() or piece_id.length() > 32 or not target is Vector2i:
+		return _denied("invalid-warboard-move", "Warboard move payload is malformed.")
+	var square := target as Vector2i
+	if square.x < 0 or square.x >= 5 or square.y < 0 or square.y >= 5:
+		return _denied("invalid-warboard-move", "Warboard target must be on the 5x5 board.")
+	return _accepted({"type": "warboard-move", "piece_id": piece_id, "to": square})
+
+
+static func _sanitize_warboard_duel_input(command: Dictionary) -> Dictionary:
+	var sequence := int(command.get("sequence", -1))
+	var delta := float(command.get("delta", -1.0))
+	var move: Variant = command.get("move", null)
+	var aim_yaw := float(command.get("aim_yaw", INF))
+	if sequence < 0 or not move is Vector2 or not _finite_in_range(delta, 0.0, 0.1) or not _finite(aim_yaw):
+		return _denied("invalid-duel-input", "Warboard duel input is malformed.")
+	var move_axis := move as Vector2
+	if not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
+		return _denied("invalid-duel-input", "Warboard duel movement is outside the unit circle.")
+	return _accepted({
+		"type": "warboard-duel-input",
+		"sequence": sequence,
+		"delta": delta,
+		"move": move_axis,
+		"fire": bool(command.get("fire", false)),
+		"aim_yaw": aim_yaw,
+	})
+
+
+static func _bounded_name(value: String) -> String:
+	return value.strip_edges().substr(0, MAX_NAME_LENGTH)
+
+
+static func _bounded_room_id(value: String) -> String:
+	var safe := value.strip_edges().substr(0, 24)
+	return DEFAULT_ROOM_ID if safe.is_empty() else safe
+
+
+static func _finite(value: float) -> bool:
+	return not is_nan(value) and not is_inf(value)
+
+
+static func _finite_in_range(value: float, minimum: float, maximum: float) -> bool:
+	return _finite(value) and value >= minimum and value <= maximum
+
+
+static func _finite_vector(value: Vector3) -> bool:
+	return _finite(value.x) and _finite(value.y) and _finite(value.z)
+
+
+static func _accepted(value: Dictionary) -> Dictionary:
+	return {"ok": true, "value": value.duplicate(true)}
+
+
+static func _denied(code: String, message: String) -> Dictionary:
+	return {"ok": false, "error": {"code": code, "message": message}}

@@ -7,6 +7,8 @@ const CourseDirectorScript := preload("res://gameplay/course_director.gd")
 const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
 const WeatherDirectorScript := preload("res://world/weather_director.gd")
 const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
+const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
+const NetworkGameplayBridgeScript := preload("res://network/network_gameplay_bridge.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
@@ -17,6 +19,9 @@ var weather_director: Node
 var weather_presentation: Node3D
 var style_director: StyleDirector
 var hud: GameHUD
+var multiplayer_hud: MultiplayerHUD
+var network_bridge: Node
+var network_riders: Node3D
 var audio_director: AudioDirector
 
 func _ready() -> void:
@@ -74,6 +79,25 @@ func _ready() -> void:
 	hud.name = "GameHUD"
 	add_child(hud)
 	hud.configure(player, world, style_director)
+
+	network_riders = Node3D.new()
+	network_riders.name = "NetworkRiders"
+	add_child(network_riders)
+
+	multiplayer_hud = MultiplayerHUDScript.new()
+	multiplayer_hud.name = "MultiplayerHUD"
+	add_child(multiplayer_hud)
+
+	network_bridge = NetworkGameplayBridgeScript.new()
+	network_bridge.name = "NetworkGameplayBridge"
+	add_child(network_bridge)
+	network_bridge.configure(
+		player,
+		multiplayer_hud,
+		network_riders,
+		world.get_spawn_transform().origin,
+		course_director.get_checkpoint_route()
+	)
 
 	audio_director = AudioDirector.new()
 	audio_director.name = "AudioDirector"

@@ -1,0 +1,386 @@
+class_name MultiplayerHUD
+extends CanvasLayer
+
+## Native multiplayer shell. This node emits intent only; transport and game
+## authority live below it and are wired by the composition root.
+
+signal host_requested(options: Dictionary)
+signal join_requested(options: Dictionary)
+signal offline_requested()
+signal command_requested(command: Dictionary)
+
+const Contract := preload("res://network/network_contract.gd")
+
+var _lobby_panel: PanelContainer
+var _name_edit: LineEdit
+var _address_edit: LineEdit
+var _port_box: SpinBox
+var _room_edit: LineEdit
+var _color_button: OptionButton
+var _status_label: Label
+var _roster_label: Label
+var _combat_panel: PanelContainer
+var _health_label: Label
+var _weapon_label: Label
+var _mode_label: Label
+var _score_label: Label
+var _warboard_panel: PanelContainer
+var _warboard_grid: GridContainer
+var _warboard_status: Label
+var _warboard_buttons: Array[Button] = []
+var _warboard_piece_by_square: Dictionary = {}
+var _selected_piece_id := ""
+var _local_player_id := ""
+var _network_status := "offline"
+var _latest_snapshot: Dictionary = {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 24
+	_build_interface()
+	set_network_status("offline", "Solo sailing — press F2 for multiplayer")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
+		_lobby_panel.visible = not _lobby_panel.visible
+		get_viewport().set_input_as_handled()
+
+
+func set_local_player_id(player_id: String) -> void:
+	_local_player_id = player_id
+	_apply_snapshot_to_hud()
+
+
+func set_network_status(status: String, message: String = "") -> void:
+	_network_status = status
+	if _status_label == null:
+		return
+	var suffix := "" if message.is_empty() else " · " + message
+	_status_label.text = "%s%s" % [status.capitalize(), suffix]
+	_combat_panel.visible = status in ["hosting", "connected"]
+	if status in ["hosting", "connected"]:
+		_lobby_panel.visible = false
+	elif status == "offline":
+		_local_player_id = ""
+		_latest_snapshot.clear()
+		_selected_piece_id = ""
+		_warboard_panel.visible = false
+
+
+func apply_snapshot(snapshot: Dictionary) -> void:
+	if not Contract.snapshot_is_valid(snapshot):
+		return
+	_latest_snapshot = snapshot.duplicate(true)
+	_apply_snapshot_to_hud()
+
+
+func show_protocol_error(code: String, message: String) -> void:
+	set_network_status(_network_status, "%s: %s" % [code, message])
+
+
+func _build_interface() -> void:
+	var safe_area := Control.new()
+	safe_area.name = "MultiplayerSafeArea"
+	safe_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	safe_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(safe_area)
+
+	_lobby_panel = _make_panel()
+	_lobby_panel.name = "MultiplayerLobby"
+	_lobby_panel.position = Vector2(22.0, 86.0)
+	_lobby_panel.custom_minimum_size = Vector2(390.0, 0.0)
+	_lobby_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	safe_area.add_child(_lobby_panel)
+	var lobby := VBoxContainer.new()
+	lobby.add_theme_constant_override("separation", 8)
+	_lobby_panel.add_child(lobby)
+	var title := Label.new()
+	title.text = "WIND CIRCLE"
+	title.add_theme_font_size_override("font_size", 20)
+	lobby.add_child(title)
+	var help := Label.new()
+	help.text = "Host or join a native Godot session. The host owns movement, combat, scores, and match results."
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.modulate = Color(0.76, 0.84, 0.88)
+	lobby.add_child(help)
+
+	_name_edit = _line_edit("Rider", "Rider name")
+	lobby.add_child(_labeled_control("Name", _name_edit))
+	_address_edit = _line_edit("127.0.0.1", "Host address")
+	lobby.add_child(_labeled_control("Address", _address_edit))
+	_port_box = SpinBox.new()
+	_port_box.min_value = 1024
+	_port_box.max_value = 65535
+	_port_box.value = 8910
+	_port_box.allow_greater = false
+	_port_box.allow_lesser = false
+	lobby.add_child(_labeled_control("Port", _port_box))
+	_room_edit = _line_edit(Contract.DEFAULT_ROOM_ID, "Room")
+	lobby.add_child(_labeled_control("Room", _room_edit))
+	_color_button = OptionButton.new()
+	for color in Contract.COLORS:
+		_color_button.add_item(color.capitalize())
+	lobby.add_child(_labeled_control("Color", _color_button))
+
+	var connection_row := HBoxContainer.new()
+	connection_row.add_theme_constant_override("separation", 8)
+	lobby.add_child(connection_row)
+	var host_button := Button.new()
+	host_button.text = "Host"
+	host_button.pressed.connect(_request_host)
+	connection_row.add_child(host_button)
+	var join_button := Button.new()
+	join_button.text = "Join"
+	join_button.pressed.connect(_request_join)
+	connection_row.add_child(join_button)
+	var offline_button := Button.new()
+	offline_button.text = "Go offline"
+	offline_button.pressed.connect(func() -> void: offline_requested.emit())
+	connection_row.add_child(offline_button)
+
+	_status_label = Label.new()
+	_status_label.name = "NetworkStatus"
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lobby.add_child(_status_label)
+	_roster_label = Label.new()
+	_roster_label.name = "NetworkRoster"
+	_roster_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lobby.add_child(_roster_label)
+
+	var mode_label := Label.new()
+	mode_label.text = "Host-authoritative modes"
+	mode_label.add_theme_font_size_override("font_size", 14)
+	lobby.add_child(mode_label)
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 5)
+	lobby.add_child(mode_row)
+	for mode in Contract.MODES:
+		var button := Button.new()
+		button.text = _mode_title(mode)
+		button.pressed.connect(_request_mode.bind(mode))
+		mode_row.add_child(button)
+	var rematch := Button.new()
+	rematch.text = "Rematch"
+	rematch.pressed.connect(func() -> void: command_requested.emit({"type": "rematch"}))
+	lobby.add_child(rematch)
+
+	_combat_panel = _make_panel()
+	_combat_panel.name = "CombatHUD"
+	_combat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_combat_panel.position = Vector2(-300.0, 20.0)
+	_combat_panel.custom_minimum_size = Vector2(280.0, 0.0)
+	safe_area.add_child(_combat_panel)
+	var combat := VBoxContainer.new()
+	_combat_panel.add_child(combat)
+	_health_label = Label.new()
+	_weapon_label = Label.new()
+	_mode_label = Label.new()
+	_score_label = Label.new()
+	for label in [_health_label, _weapon_label, _mode_label, _score_label]:
+		combat.add_child(label)
+
+	var crosshair := Label.new()
+	crosshair.name = "CombatCrosshair"
+	crosshair.text = "+"
+	crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair.position = Vector2(-7.0, -16.0)
+	crosshair.add_theme_font_size_override("font_size", 24)
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_area.add_child(crosshair)
+
+	_build_warboard(safe_area)
+	_lobby_panel.visible = false
+	_combat_panel.visible = false
+
+
+func _build_warboard(parent: Control) -> void:
+	_warboard_panel = _make_panel()
+	_warboard_panel.name = "WarboardPanel"
+	_warboard_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_warboard_panel.position = Vector2(20.0, -190.0)
+	_warboard_panel.custom_minimum_size = Vector2(340.0, 380.0)
+	_warboard_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(_warboard_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	_warboard_panel.add_child(column)
+	var title := Label.new()
+	title.text = "WARBOARD · 5×5 TACTICAL DUELS"
+	title.add_theme_font_size_override("font_size", 16)
+	column.add_child(title)
+	_warboard_status = Label.new()
+	_warboard_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_warboard_status)
+	_warboard_grid = GridContainer.new()
+	_warboard_grid.columns = 5
+	_warboard_grid.add_theme_constant_override("h_separation", 3)
+	_warboard_grid.add_theme_constant_override("v_separation", 3)
+	column.add_child(_warboard_grid)
+	for y in 5:
+		for x in 5:
+			var button := Button.new()
+			button.custom_minimum_size = Vector2(58.0, 48.0)
+			button.pressed.connect(_on_warboard_square.bind(Vector2i(x, y)))
+			_warboard_buttons.append(button)
+			_warboard_grid.add_child(button)
+	var instructions := Label.new()
+	instructions.text = "Select one of your pieces, then a destination. Captures launch a live action duel; steer and fire normally."
+	instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	instructions.modulate = Color(0.76, 0.84, 0.88)
+	column.add_child(instructions)
+	_warboard_panel.visible = false
+
+
+func _apply_snapshot_to_hud() -> void:
+	if _latest_snapshot.is_empty():
+		return
+	var players := _latest_snapshot.get("players", {}) as Dictionary
+	var local_player := players.get(_local_player_id, {}) as Dictionary
+	var player_names: Array[String] = []
+	for player_value in players.values():
+		var player_state := player_value as Dictionary
+		var identity := player_state.get("identity", {}) as Dictionary
+		player_names.append(str(identity.get("name", "Rider")))
+	_roster_label.text = "%d/%d riders · %s" % [players.size(), Contract.MAX_PLAYERS, ", ".join(player_names)]
+
+	var health := local_player.get("health", {}) as Dictionary
+	_health_label.text = "HEALTH  %d / %d" % [int(health.get("current", 0)), int(health.get("max", 100))]
+	var inventory := local_player.get("inventory", {}) as Dictionary
+	var selected := str(inventory.get("selected", Contract.WEAPONS[0]))
+	var weapons := inventory.get("weapons", {}) as Dictionary
+	var weapon := weapons.get(selected, {}) as Dictionary
+	_weapon_label.text = "%s  %d / %d" % [selected.replace("-", " ").to_upper(), int(weapon.get("ammo", 0)), int(weapon.get("reserve", 0))]
+	var match_state := _latest_snapshot.get("match", {}) as Dictionary
+	_mode_label.text = "%s · %s" % [_mode_title(str(match_state.get("mode", "open-world"))), str(match_state.get("phase", "idle")).capitalize()]
+	var scores := match_state.get("scores", {}) as Dictionary
+	_score_label.text = "SCORE  %s" % str(scores.get(_local_player_id, local_player.get("score", 0)))
+	_apply_warboard(match_state, _latest_snapshot.get("warboard", {}) as Dictionary)
+
+
+func _apply_warboard(match_state: Dictionary, state: Dictionary) -> void:
+	var active := str(match_state.get("mode", "")) == "warboard" and not state.is_empty()
+	_warboard_panel.visible = active
+	if not active:
+		_selected_piece_id = ""
+		return
+	_warboard_piece_by_square.clear()
+	for piece_value in state.get("pieces", []):
+		var piece := piece_value as Dictionary
+		if not bool(piece.get("alive", true)):
+			continue
+		var square := _piece_square(piece.get("square", Vector2i(-1, -1)))
+		if square.x >= 0:
+			_warboard_piece_by_square[square] = piece
+	for y in 5:
+		for x in 5:
+			var square := Vector2i(x, y)
+			var button := _warboard_buttons[y * 5 + x]
+			var piece := _warboard_piece_by_square.get(square, {}) as Dictionary
+			button.text = _piece_label(piece)
+			button.disabled = str(state.get("winner", "")).length() > 0
+	var duel := state.get("duel", {}) as Dictionary
+	var winner := str(state.get("winner", ""))
+	if not winner.is_empty():
+		_warboard_status.text = "%s wins the Warboard" % winner.capitalize()
+	elif not duel.is_empty():
+		_warboard_status.text = "Action duel active · steer, aim, and fire"
+	else:
+		_warboard_status.text = "%s turn%s" % [str(state.get("turn", "sun")).capitalize(), " · selected " + _selected_piece_id if not _selected_piece_id.is_empty() else ""]
+
+
+func _on_warboard_square(square: Vector2i) -> void:
+	var piece := _warboard_piece_by_square.get(square, {}) as Dictionary
+	if _selected_piece_id.is_empty():
+		if piece.is_empty():
+			return
+		_selected_piece_id = str(piece.get("id", ""))
+		_apply_snapshot_to_hud()
+		return
+	command_requested.emit({"type": "warboard-move", "piece_id": _selected_piece_id, "to": square})
+	_selected_piece_id = ""
+
+
+func _request_host() -> void:
+	host_requested.emit(_connection_options())
+
+
+func _request_join() -> void:
+	var options := _connection_options()
+	options["address"] = _address_edit.text.strip_edges()
+	join_requested.emit(options)
+
+
+func _request_mode(mode: String) -> void:
+	command_requested.emit({"type": "join-mode", "mode": mode})
+
+
+func _connection_options() -> Dictionary:
+	return {
+		"name": _name_edit.text,
+		"color": Contract.COLORS[_color_button.selected],
+		"port": int(_port_box.value),
+		"room_id": _room_edit.text,
+	}
+
+
+func _piece_square(value: Variant) -> Vector2i:
+	if value is Vector2i:
+		return value as Vector2i
+	if value is Dictionary:
+		var data := value as Dictionary
+		return Vector2i(int(data.get("x", -1)), int(data.get("y", -1)))
+	return Vector2i(-1, -1)
+
+
+func _piece_label(piece: Dictionary) -> String:
+	if piece.is_empty():
+		return "·"
+	var team := "S" if str(piece.get("team", "sun")) == "sun" else "T"
+	var kind := str(piece.get("kind", "?"))
+	var glyph: String = str({"crown": "C", "rider": "R", "gust": "G", "reef": "#"}.get(kind, "?"))
+	return team + glyph
+
+
+func _mode_title(mode: String) -> String:
+	return str({
+		"open-world": "Open World",
+		"gale-run": "Gale Run",
+		"storm-crown": "Storm Crown",
+		"warboard": "Warboard",
+	}.get(mode, mode.capitalize()))
+
+
+func _line_edit(text: String, placeholder: String) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = text
+	edit.placeholder_text = placeholder
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return edit
+
+
+func _labeled_control(caption: String, control: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = caption
+	label.custom_minimum_size.x = 76.0
+	row.add_child(label)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(control)
+	return row
+
+
+func _make_panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.035, 0.065, 0.095, 0.94)
+	style.border_color = Color(0.35, 0.78, 0.82, 0.52)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 12.0
+	panel.add_theme_stylebox_override("panel", style)
+	return panel

@@ -5,6 +5,8 @@ const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
 const WeatherDirectorScript := preload("res://world/weather_director.gd")
 const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
 const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
+const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
+const NetworkGameplayBridgeScript := preload("res://network/network_gameplay_bridge.gd")
 
 var _telemetry_packets := 0
 var _last_telemetry: Dictionary = {}
@@ -49,6 +51,17 @@ func _run() -> void:
 	if not _require(weather_presentation.get_state() is Dictionary and game.find_child("WeatherRain", true, false) is GPUParticles3D, "weather composition exposes live rain presentation state"):
 		return
 	if not _require(game.get_node_or_null("GameHUD") is GameHUD, "HUD is composed"):
+		return
+	var multiplayer_hud := game.get_node_or_null("MultiplayerHUD")
+	if not _require(multiplayer_hud != null and multiplayer_hud.get_script() == MultiplayerHUDScript, "explicit native multiplayer HUD is composed"):
+		return
+	var network_bridge := game.get_node_or_null("NetworkGameplayBridge")
+	if not _require(network_bridge != null and network_bridge.get_script() == NetworkGameplayBridgeScript, "authoritative native networking bridge is composed"):
+		return
+	var multiplayer_session := network_bridge.get_node_or_null("MultiplayerSession")
+	if not _require(multiplayer_session != null and str(multiplayer_session.call("get_status")) == "offline" and not bool(multiplayer_session.call("is_online")), "native multiplayer starts offline without opening a listener"):
+		return
+	if not _require(game.get_node_or_null("NetworkRiders") is Node3D, "remote-rider presentation root is composed"):
 		return
 	if not _require(game.get_node_or_null("AudioDirector") is AudioDirector, "audio director is composed"):
 		return

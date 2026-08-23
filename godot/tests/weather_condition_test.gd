@@ -243,9 +243,11 @@ func _test_director_substitution_and_coalescing() -> void:
 	_cleanup_save_files(test_path)
 	var director := WeatherDirectorScript.new()
 	director.configure(31415, test_path, false)
-	director.set_physics_process(false)
 	director.weather_updated.connect(_on_weather_updated)
 	root.add_child(director)
+	# Godot enables a script's declared _physics_process() when it enters the
+	# tree, so disable it after add_child to keep this substitution test fixed.
+	director.set_physics_process(false)
 	await process_frame
 	_updates.clear()
 	_publication_order.clear()

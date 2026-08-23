@@ -2,10 +2,10 @@
 
 Windfall is an original wind-powered board-sports game explored through two parallel, runnable implementations:
 
-- **Godot** is the native single-player sailing playground, with deterministic wind, physically grounded windsurfing including tacks and gybes, a timed seven-gate circuit, automatic water recovery, a dynamic action camera, reactive ocean/sail/contact effects, and three selectable art directions.
+- **Godot** is the native sailing and multiplayer playground, with deterministic wind, physically grounded windsurfing, explicit direct host/join networking, authoritative combat and bots, Gale Run, Storm Crown, complete Warboard matches, automatic water recovery, and three selectable art directions.
 - **Web** is the browser multiplayer vertical slice, with shared client/server movement, combat, bots, open-world activities, and the Gale Run, Storm Crown, and Warboard modes.
 
-The implementations share the same premise, but they are independent runtimes. Godot currently provides the deeper sailing simulation and native presentation; the web build remains the multiplayer and game-mode reference.
+The implementations share the same premise, but they remain independent runtimes and wire protocols. Godot provides the deeper sailing simulation plus a native port of the browser trust model, combat, and modes; the web build remains the browser-specific implementation and design reference.
 
 ## Run the Godot version
 

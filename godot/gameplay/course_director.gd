@@ -185,6 +185,24 @@ func _course_snapshot() -> Dictionary:
 	}
 
 
+## Exposes the authored native gate order to the host-owned Gale Run authority.
+## The returned route is detached and contains no mutable Node references.
+func get_checkpoint_route() -> Array[Dictionary]:
+	var route: Array[Dictionary] = []
+	for index in _gates.size():
+		var gate := _gates[index]
+		if gate == null or not is_instance_valid(gate):
+			continue
+		route.append({
+			"id": str(gate.name).to_snake_case(),
+			"label": str(gate.name).replace("_", " ").capitalize(),
+			"position": gate.global_position,
+			"radius": GATE_HALF_WIDTH,
+			"order": index,
+		})
+	return route
+
+
 func _objective_text() -> String:
 	if gate_count <= 0:
 		return "Course unavailable"

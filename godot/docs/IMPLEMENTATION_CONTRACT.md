@@ -11,6 +11,9 @@ The Godot port is additive under `godot/`; the TypeScript browser implementation
 - `styles/` owns visual profiles and application of art/quality settings.
 - `ui/` and `audio/` own the HUD, settings, onboarding, accessibility feedback, and synthesized sound.
 - `tests/` contains headless deterministic tests and integration smoke checks.
+- `network/` owns the native peer transport, protocol validation, host/client lifecycle, detached snapshots, and remote-rider presentation. Peer 1 is always the authority.
+- `gameplay/combat/` owns weapon validation, ammunition, cooldowns, projectiles, damage, elimination, and respawn state.
+- `gameplay/modes/` owns Gale Run, Storm Crown, and Warboard rules and state transitions. It never reads local `Input` or trusts a client-authored result.
 
 ## Cross-module interfaces
 
@@ -25,6 +28,10 @@ The Godot port is additive under `godot/`; the TypeScript browser implementation
 - Authored board surfaces retain immutable per-instance PBR baselines; art-profile tinting must preserve shell, EVA, carbon, strap, hardware, and decal material distinctions rather than applying one broad override.
 - `GameSettings` owns separate art style, graphics quality, and sailing realism values.
 - Gameplay runs at 60 physics ticks per second. Calculations use meters, seconds, kilograms, Newtons, and pascals where practical.
+- `NetworkContract` is the only native wire/state schema. Clients send bounded intent dictionaries; the host advances authority at 30 Hz and emits schema-v1 snapshots at 20 Hz for up to eight riders.
+- Hosting and joining are explicit runtime choices. Offline solo remains the startup default and never opens a listener.
+- The host owns transforms, combat, damage, pickups, scores, respawns, Gale Run checkpoint order and penalties, Storm Crown scoring and hazards, and every Warboard move, duel, and outcome. Clients may predict only their local presentation and must reconcile to host snapshots.
+- Native multiplayer is Godot-to-Godot. It ports the browser behavior and trust model; it does not make the existing TypeScript WebSocket protocol wire-compatible.
 
 ## Acceptance gates
 

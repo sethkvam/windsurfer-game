@@ -24,6 +24,14 @@ tests=(
   sailing_dynamics_test.gd
   weather_sailing_integration_test.gd
   telemetry_observation_test.gd
+  network_contract_test.gd
+  multiplayer_session_test.gd
+  combat_authority_test.gd
+  mode_authority_test.gd
+  warboard_authority_test.gd
+  native_game_server_test.gd
+  local_input_source_test.gd
+  multiplayer_hud_test.gd
   test_wind_surfer.gd
   trick_system_test.gd
   course_director_test.gd

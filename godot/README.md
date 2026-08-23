@@ -1,8 +1,8 @@
 # Windfall — Godot vertical slice
 
-This is an additive, single-player Godot interpretation of Windfall. It lives beside the browser multiplayer version and focuses on the part that benefits most from a native physics loop: readable, physically grounded windsurfing with runtime-selectable art and realism.
+This is the native Godot interpretation of Windfall. It combines the deeper 60 Hz sailing playground with an explicit host-authoritative multiplayer layer, combat, bots, Gale Run, Storm Crown, and Warboard while retaining runtime-selectable art and realism.
 
-Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. The freeride board uses a sculpted rocker and rails, segmented EVA traction, padded straps, mast-track hardware, swept carbon fin, rail paint, deck graphics, and physically differentiated PBR finishes without changing the authoritative collision. No accounts or network services are required.
+Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. The freeride board uses a sculpted rocker and rails, segmented EVA traction, padded straps, mast-track hardware, swept carbon fin, rail paint, deck graphics, and physically differentiated PBR finishes without changing the authoritative collision. Solo play requires no account or network service; native multiplayer is an explicit direct host/join action.
 
 ## Run it
 
@@ -32,8 +32,32 @@ Controls:
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
+| F2 | Open or close the native multiplayer lobby |
+| Left mouse | Fire the selected weapon outside the sanctuary; fire during a Warboard action duel |
+| Tab | Cycle weapon |
+| X | Reload |
 
 There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
+
+## Native multiplayer, combat, and modes
+
+The project still starts completely offline. Press **F2** and choose one of these explicit paths:
+
+1. On the host, enter a rider name, color, room, and port (default `8910`), then choose **Host**.
+2. On another running Godot copy, enter the host address, the same port and room, then choose **Join**. Use `127.0.0.1` for a second copy on the same Mac or the host's LAN/VPN address from another device.
+3. Use **Go offline** to close the owned listener/connection and return to the unchanged solo playground.
+
+The host is peer 1 and owns the room at 30 simulation ticks per second. Clients send bounded input and actions; the host owns remote transforms, weapon validation, ammunition, cooldowns, projectiles, damage, pickups, elimination, three-second respawns, scores, race progress, Storm Crown hazards, and every Warboard move and duel. Schema-v1 snapshots replicate at 20 Hz. Remote riders interpolate authored presentation without creating cameras, audio players, or authoritative collision. A Squall bot keeps a one-human host playable and yields its room slot when another human joins; Warboard also seats a deterministic bot when only one human is available.
+
+Combat is quiet inside the 52-meter sanctuary. Sail outside it before using the Zephyr Rifle; weapon pickups in the world unlock Coral Scatter and Gale Orb ammunition. Health, ammunition, selected weapon, mode phase, and the authoritative score appear in the multiplayer HUD.
+
+Mode buttons live in the F2 panel:
+
+- **Gale Run** uses the native seven-gate route with a shared countdown, ordered checkpoint enforcement, missed-gate penalties, session bests, and host-owned finish results.
+- **Storm Crown** scores riders in a moving 34-meter zone for 45 seconds and applies deterministic warned gust/wave impacts from the host.
+- **Warboard** is a complete 5×5 tactical match. Select a piece and destination in the board panel; legal captures enter a replicated action duel using A/D and W/S to move and left mouse to fire. Crown elimination ends the match.
+
+This is direct Godot-to-Godot WebSocket multiplayer, not wire compatibility with the TypeScript browser protocol. There is no matchmaking, relay, NAT traversal, account service, or automatic TLS certificate provisioning. Internet play therefore requires a deliberately configured reachable host, such as an approved VPN or port-forwarding setup; do not expose an untrusted listener casually.
 
 For freestyle play, approach a ramp or raised rail with speed. Spins, flips, Sail Grab (Q), Fin Reach (E), and Rig Transfer (Q+E) can be combined in one air. Repeating the exact same named trick earns progressively less, encouraging varied lines. The Flow meter grows through clean landings and rail control; full Flow unlocks the original Storm Orbit signature and a bounded boost reward. Rail balance is readable in the HUD and corrected with A/D. Space deliberately exits a rail, making transfers and clean landings player-controlled. Four routes provide a difficulty ramp: Harbor Primer, the two-piece West Launch Relay, the rising Crosswind Kink, and the expert Stormhook Traverse. Customization in the Rider Lab is presentation-only: it updates the real rider/equipment materials live while leaving wind, collision, balance, speed, and scoring unchanged.
 
@@ -87,7 +111,7 @@ Local weather is offline and deterministic by default, cycling through clear, ov
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, native protocol/transport trust checks, authoritative combat, Gale Run, Storm Crown, complete Warboard rules and duels, room integration, multiplayer UI/input seams, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 
@@ -95,7 +119,8 @@ The validation script runs deterministic wind-regime transitions, sail/board/rid
 - `physics/` — deterministic wind and sail/board force models.
 - `assets/models/` — runtime Blender GLBs plus deterministic manifests/import settings.
 - `player/` — windsurfer and freestyle controllers, rider customization, authored/procedural visual fallback, reactive sail, wake/spray, and spring camera.
-- `gameplay/` — deterministic Windward Circuit order, timing, active-gate guidance, and session best.
+- `gameplay/` — local course/freestyle systems plus host-owned room, combat, Gale Run, Storm Crown, and Warboard authority.
+- `network/` — bounded protocol, explicit native host/client lifecycle, local input intent, reconciliation, and remote-rider presentation.
 - `world/` — deterministic arena/collisions, spatial MultiMesh prop batching/LOD, animated ocean, and wind visualization.
 - `styles/` — three art profiles and quality application.
 - `ui/` and `audio/` — telemetry/settings and synthesized sound.
@@ -105,4 +130,4 @@ Blender generator scripts, audited MCP setup, and editable `.blend` sources live
 
 ## Current boundary
 
-The Godot slice is a complete local sailing playground, not yet a port of the browser version's WebSocket multiplayer, combat, Gale Run, Storm Crown, or Warboard. The browser implementation remains the feature-complete multiplayer reference; this directory establishes the native physics, world, and presentation foundation those systems can be ported onto later.
+The Godot port now covers the browser reference's multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, and complete Warboard match. Its wire protocol and movement implementation are native rather than browser-compatible: the host uses the real Godot rider as local authority and a bounded deterministic solver for remote riders, while clients predict with the deeper sailing controller and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, gamepad/mobile controls, and release certification remain outside this local vertical slice.
