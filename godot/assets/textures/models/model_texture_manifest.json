@@ -1,5 +1,8 @@
 {
-  "analytic_sample_scale": 2,
+  "analytic_sample_scales": {
+    "high": 2,
+    "standard": 2
+  },
   "art_provenance": "Original analytic Windfall artwork generated from this checked-in script; no external image, font, brand, or random inputs.",
   "atlas_list": [
     "hero_board",
@@ -43,15 +46,8 @@
     "normal": "linear",
     "orm": "linear"
   },
-  "future_resolution_targets": {
-    "course_trim": 1024,
-    "hero_board": 2048,
-    "hero_rider": 2048,
-    "hero_sail": 2048,
-    "reef": 1024
-  },
   "generator": "tools/blender/build_model_textures.py",
-  "generator_sha256": "3230749fe02fdfb2634f9a58647dfe7f5e7258dff8f4401699113fdcfc76e60e",
+  "generator_sha256": "6a90540eb697f5eadbcebbd6ea5eeae8440ffa8707c465fa3c3c3a5c4280b0da",
   "map_list": [
     "basecolor",
     "normal",
@@ -59,14 +55,7 @@
     "customization",
     "condition"
   ],
-  "schema": 1,
-  "shipping_resolutions": {
-    "course_trim": 512,
-    "hero_board": 1024,
-    "hero_rider": 1024,
-    "hero_sail": 1024,
-    "reef": 512
-  },
+  "schema": 2,
   "style_list": [
     "coastal_ink",
     "natural_realism",
@@ -77,7 +66,11 @@
     "natural_realism": "Pristine marine composite, neoprene, carbon twill, sail film, anodized hardware, painted course trim, and mineral reef strata.",
     "stormglass": "Wet dark technical surfaces with restrained cyan-violet prism lines, rain rings, sealed seams, and low-gloss instrument grids."
   },
-  "texture_count": 75,
+  "texture_count": 150,
+  "texture_count_by_tier": {
+    "high": 75,
+    "standard": 75
+  },
   "texture_root": "godot/assets/textures/models",
   "textures": [
     {
@@ -90,6 +83,7 @@
       "map": "basecolor",
       "sha256": "e9b3fcc5087a111db35e868953354ae4e46364cee39c8bd05aac3394a270725e",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -102,6 +96,7 @@
       "map": "normal",
       "sha256": "3ebd022d1f2615ea66f975d2fc5ae5496072add02735794dbdaf19dcfc4935b5",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -114,6 +109,7 @@
       "map": "orm",
       "sha256": "54d86481b4d108ff85c96d7d46bd2a524482ad4847751afd41ed694ddbaf743a",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -126,6 +122,7 @@
       "map": "customization",
       "sha256": "362047f01fad9605c48a567f5a5ca7581ed91173055729f9a444196f0e91cba1",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -138,6 +135,7 @@
       "map": "condition",
       "sha256": "fa169e82f9f7d772f60e1a5f2e97b420ce03b8e2c4327992ca86729ef8635805",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -150,6 +148,7 @@
       "map": "basecolor",
       "sha256": "e7d21a0251bbd161f7ffe52d9883501430e0f5e5194c4bf5cdf38cfaa0ec6cdf",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -162,6 +161,7 @@
       "map": "normal",
       "sha256": "41c0150d22e403b857d8e564d24c2cc8ebf5c95ae78ec7b0885cd3a187f462fd",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -174,6 +174,7 @@
       "map": "orm",
       "sha256": "878c24d0b748d6b4037a5ecc3e32f8d94c62b1b3d399f1770e9206d81ac6bc0f",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -186,6 +187,7 @@
       "map": "customization",
       "sha256": "aebecd107b20e21f45520ccd24666e4a6410c2d3b07754a586d5d6388e82588d",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -198,6 +200,7 @@
       "map": "condition",
       "sha256": "08eb88fd361fc46c10edf5f373e4ead3abdcd8d54f3f61b2e8b7b03c088a9ee4",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -210,6 +213,7 @@
       "map": "basecolor",
       "sha256": "587cce777bb18729ce8cc9a3dfb5ba6619cd23cb2fead25ce932e8f1882b688d",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -222,6 +226,7 @@
       "map": "normal",
       "sha256": "ee3d0490c9dfe643b7afef54cde723e13c365d4796d0549dec657ac95d390d53",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -234,6 +239,7 @@
       "map": "orm",
       "sha256": "28c928a76c440f442190001d4574e01489628ee1e0148ac97a8fce75a2a4223b",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -246,6 +252,7 @@
       "map": "customization",
       "sha256": "3b697ec818e1b149ab91b245a0585ababb4c1cac48460900bf16d0dca905e787",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -258,6 +265,7 @@
       "map": "condition",
       "sha256": "a7f4d07603ae0f0ed72fec4bd24b5f1104df0965dbe59f24ddf2a7e8a062be97",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -270,6 +278,7 @@
       "map": "basecolor",
       "sha256": "2a0ed9f0a08e7970f2e80551c4e0d83264b47e38c6d581dcbbf2eb278d8f2c6a",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -282,6 +291,7 @@
       "map": "normal",
       "sha256": "e73394f5a5e87a7c263cbd88504c7e5569bba3c2fedec46583987eca6fca5380",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -294,6 +304,7 @@
       "map": "orm",
       "sha256": "8cae1fdbc778a11ae765a57799423e863931857fbc7b97cd448946905ec47949",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -306,6 +317,7 @@
       "map": "customization",
       "sha256": "d223c6d9975852f245f5205ae363063ee7e1e9bace4add8a24002399463005dd",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -318,6 +330,7 @@
       "map": "condition",
       "sha256": "b14bfabc9277d3332645ce54ff0c21d05e6c5bbfc2a3883b0400e8b95c29ac22",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -330,6 +343,7 @@
       "map": "basecolor",
       "sha256": "d03b6d66aeedf4312d9b9a5f489c26f82aa02e952d1c13e62d2d0868d5c4dfbb",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -342,6 +356,7 @@
       "map": "normal",
       "sha256": "e856a9189e9583c14ce33deec5fd35472f979e924e4617bb0080560b8353f78b",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -354,6 +369,7 @@
       "map": "orm",
       "sha256": "fde6dcf43b8bb807cc08441d04838b84b5383e777e93f5ef629e30e7aec5c942",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -366,6 +382,7 @@
       "map": "customization",
       "sha256": "a52e2c1ccbb75cdd9fde700814a33f943f899622543e1946a7475ee3c38c7325",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -378,6 +395,7 @@
       "map": "condition",
       "sha256": "16ca6c0a13a538f5d9ad347be45df395619c9401d64ddec3d74cfec32b6e19d9",
       "style": "coastal_ink",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -390,6 +408,7 @@
       "map": "basecolor",
       "sha256": "0b0e83f9e0bb5fdc735ca31f673dc8f948c5e8410c7545069145260bf3d12968",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -402,6 +421,7 @@
       "map": "normal",
       "sha256": "c1092580d866fe5189b7c623925f2cfdb563b1c051252119890035de8c1ef702",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -414,6 +434,7 @@
       "map": "orm",
       "sha256": "4b873a9b3879b7b7c1c77088bb64b2d0362fcef1eb1639258b32dda69d7960f7",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -426,6 +447,7 @@
       "map": "customization",
       "sha256": "2e1a1a8709d2eed7afde314a169b854c9bca7a157fe7d1b11c4b25e6c8bd41a4",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -438,6 +460,7 @@
       "map": "condition",
       "sha256": "7738c261ba3d490bb763c82b86e3ea3932cfe0c487cb924d8129caa2bf7555e7",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -450,6 +473,7 @@
       "map": "basecolor",
       "sha256": "43d123b9a15b277e3110a4424110a4a0b023e3b9d8400117856f14c9665e1b90",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -462,6 +486,7 @@
       "map": "normal",
       "sha256": "054e5d1bb7b1bf5ac4fab60631e8023d66255ff8085f7b459bc8d4b808449302",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -474,6 +499,7 @@
       "map": "orm",
       "sha256": "3b3dd80b74e3bdb7365aae66ff68896aa52ff144096fbcbb5c8b1fe12cfa1189",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -486,6 +512,7 @@
       "map": "customization",
       "sha256": "fbc4d7ac05f63442b8807997abdb0e2241c808fe705dd54291592ac04fb0c4b0",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -498,6 +525,7 @@
       "map": "condition",
       "sha256": "43d72cfae683f2513c781f9ac085cd85c36c489ff9fab714e524535eef625008",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -510,6 +538,7 @@
       "map": "basecolor",
       "sha256": "b6dba7cbc163c7ec9fdb98bd69ce9fe40d8cc729fd4d5b045dfe398dacaa9c16",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -522,6 +551,7 @@
       "map": "normal",
       "sha256": "d46bb8923161c4c5a1227830b0ca03a463d22fe758231b9e27e07d8dea375c79",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -534,6 +564,7 @@
       "map": "orm",
       "sha256": "9aeaecb4fa98951a88a2a54b115cc0d5445f5a0c5bfccd0a5522cdef77423859",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -546,6 +577,7 @@
       "map": "customization",
       "sha256": "eb7d8385ec7310933eb55a40b1b772af342f374ad6e634fb169a71039b0e1ea7",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -558,6 +590,7 @@
       "map": "condition",
       "sha256": "c23b7cfe28789230cffad765dcba09f46d58e6dfe605d105a065ec4a4525eda5",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -570,6 +603,7 @@
       "map": "basecolor",
       "sha256": "70c718452ff26ff770c3dedc49659938c803a1344d5265a4ba3fc220da10fad1",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -582,6 +616,7 @@
       "map": "normal",
       "sha256": "6d64f277e98ff12f06ce795ca5a667046ae9b62587322bede2ef16483b05d493",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -594,6 +629,7 @@
       "map": "orm",
       "sha256": "3608bcb77f18b5906629597f72075c9f03cc3e55a57a7493a642dbef7b7ba5a7",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -606,6 +642,7 @@
       "map": "customization",
       "sha256": "db607ec64c067f88840b7d66b7f9a19b3268e4fb0decd19fdf6fef754a995c57",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -618,6 +655,7 @@
       "map": "condition",
       "sha256": "06ac97bee4ed7626f2dd7edbc02f0342fe42b10cb0fa79071c030157cd8da009",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -630,6 +668,7 @@
       "map": "basecolor",
       "sha256": "46725d98bfd87c8ed98b23f6baaaa55dd0162952bd33b725727da0724f2244ee",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -642,6 +681,7 @@
       "map": "normal",
       "sha256": "f7cade2987050d07658f2f50adce6a8eda7473d5afb8456aba1f28609eba9437",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -654,6 +694,7 @@
       "map": "orm",
       "sha256": "167d33e078ed8fa998eb64f1fc1c95f2721c4c1fe43c0daa70a3bdf7cac19d13",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -666,6 +707,7 @@
       "map": "customization",
       "sha256": "9304e2dda769af3fab33987d805423e8c81db99f60182978d0b1ff54d1cc5545",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -678,6 +720,7 @@
       "map": "condition",
       "sha256": "634a4f24ab6f36b5ab7b5e3ddceafad87645dab20682d3ef76c117adb714c8c2",
       "style": "natural_realism",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -690,6 +733,7 @@
       "map": "basecolor",
       "sha256": "babede97e0e86197402a2524df2648279e6a3c32131c66b81831accb91af83a7",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -702,6 +746,7 @@
       "map": "normal",
       "sha256": "0774f36d70fa01875ccda50b6e8ff0e06a54ae02eb5742bf6eb1fb04f80e92e6",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -714,6 +759,7 @@
       "map": "orm",
       "sha256": "237f3ace6a110a0e7c79db4cc21e608ca295021e4cd7c58e56ddf2a27863b83f",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -726,6 +772,7 @@
       "map": "customization",
       "sha256": "fab2b6742b019c29e42a681f19a677ebf0f94ce4a6d00ba513ffe239e32cc8fc",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -738,6 +785,7 @@
       "map": "condition",
       "sha256": "bac224a6c1c54135077a26a74815bb4a10b974f6842091bcef517cd60bf51a14",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -750,6 +798,7 @@
       "map": "basecolor",
       "sha256": "36bc2a6078aae3e4978326c40b9a3d47a433e87e39f1856a5b6a808676eadc4b",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -762,6 +811,7 @@
       "map": "normal",
       "sha256": "9ad4c924590178376242c5d9d7ddfbc46f3ec2f43ae8ff953eb2a220229f97b7",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -774,6 +824,7 @@
       "map": "orm",
       "sha256": "493c30187dcd20c46fa011a085cba771582e6eb69364df93a8fa32a569c284eb",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -786,6 +837,7 @@
       "map": "customization",
       "sha256": "3eebc772321c8845ec88582fb67a3cbcc75714bfdfab3746df58959980274881",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -798,6 +850,7 @@
       "map": "condition",
       "sha256": "48aa4d975cae7073a7d9fc54ed31a690c9ba9f6c868d5b7221f47dfe04b6670b",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -810,6 +863,7 @@
       "map": "basecolor",
       "sha256": "d755ad8cff184b18f04dd045838b8d46d063522f8d68b5b48e71c0a00ae7282d",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -822,6 +876,7 @@
       "map": "normal",
       "sha256": "a53fd5e94311ea6eeae51bd4757d1d146fdd2bd887f45152fcb6704dcc3ea729",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -834,6 +889,7 @@
       "map": "orm",
       "sha256": "18f2b049f4537d3de73f186a6c7816ea8a66285652a34bfa16f01cc2dc55c58d",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -846,6 +902,7 @@
       "map": "customization",
       "sha256": "80b9f41facc021b5c967843f27b2d8070ec4b974259ea55f96b1dd5e53aebbea",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -858,6 +915,7 @@
       "map": "condition",
       "sha256": "bfdd9e469c413f7f18b501edf763a4f84f5deb08b6e0fb991e3b4174a8c5b787",
       "style": "stormglass",
+      "tier": "standard",
       "width": 1024
     },
     {
@@ -870,6 +928,7 @@
       "map": "basecolor",
       "sha256": "e74e1d1d9979b7d8f72b9349d2d2c6b441b8491d842b613e8dddfb8846cb6d28",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -882,6 +941,7 @@
       "map": "normal",
       "sha256": "6d5c867d29e1db26ff80fb57d714e149bf0b6a29ee5d61460a6f9b73274106b8",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -894,6 +954,7 @@
       "map": "orm",
       "sha256": "ef699b06992ad2b44cceb85bfb7d5aee33eff9ff02840df3076c7133a72af556",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -906,6 +967,7 @@
       "map": "customization",
       "sha256": "5bbf76af14d94229a82f0bf170ba43fe0527bc535e3f4a34b55ef3a6f906d9b4",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -918,6 +980,7 @@
       "map": "condition",
       "sha256": "c725708fac4536e7dd2b55261c0a33644977d359331b5af9a892d1df75b7cabf",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -930,6 +993,7 @@
       "map": "basecolor",
       "sha256": "44bb6e1eae05e88813d7435b7deda1fc396cf0171f58c4a393a65c5c7aad2a1b",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -942,6 +1006,7 @@
       "map": "normal",
       "sha256": "a095c4d8272805a532c0e1cd0785bf03cdea76a8e9602538e5950b36423f9023",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -954,6 +1019,7 @@
       "map": "orm",
       "sha256": "d527ea1e97c8fb3be55ea858a6683060b11d964166015765ca1f46743fe7662a",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -966,6 +1032,7 @@
       "map": "customization",
       "sha256": "85573f87c15c60c794bd863ec238c949ae25775f96b6de483b4db495b0fc45b1",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
     },
     {
@@ -978,8 +1045,1008 @@
       "map": "condition",
       "sha256": "3560c481eb6fa72adbd2ce7ce08d49ce2a34128a8a1f27f0b3b86977312819c5",
       "style": "stormglass",
+      "tier": "standard",
       "width": 512
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 770686,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_board_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "45e8dfd90a4156bc825975669faec5e364cca7364b85dde7b4ffedfe4cf6d45a",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 757039,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_board_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "7e9abdcd3f6cfdbae91e5aebddf4d046b94ac90e6dc4ffa2eae9cf485341887f",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 221806,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_board_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "3b5ff81cc9253d388c24c42379ee636f79dfce8d01dcef6c8a760c91d7056ad7",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 402007,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_board_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "b7f6109be2f7d3b13b720a388ddb4868941d1b0fb7f7ef0f21917fd8493ebad7",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 344278,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_board_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "e9ce9926cc854c67ad462f41c2f809ee674a1e4934a829ea1b78bea072f6d94d",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 758735,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_sail_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "85afb91700b1da875b8251f2c9a4260fec9daca2835b67836f745d10c9da1fd6",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 767272,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_sail_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "d36ff5e4c07d69239ff8509eca3d07cf64c946e0324d1cc42acb44462c5098bb",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 226883,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_sail_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "0811553dd9e8dfa4c9b2549b701ac245e5d377d6322e1f8cf8af21c4af1e7db0",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 392981,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_sail_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "2d149bf041ecde1c34d423a8b6895be10a28a055e01e60e54cdea880cee938e2",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 350076,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_sail_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "6203f0f9afee2419d444afabce2229a917bc0ad5b3cfa14c077e57212ee334e2",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 744924,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_rider_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "41995300acb42aebb4ff1d3db445c537fce779903d59088190835d718f983e12",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 782661,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_rider_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "7aa8c7d4bb098dac677b52b3a4cdeda766ffdb0fcfd7a50255e6545b6e3d571a",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 232335,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_rider_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "57ddde7a01e8215e74e38a1169eadec58f2aac3340bf7cb4e00d15f91dc6f2c0",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 401489,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_rider_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "9057a11341907a6a74e6b51453f48e0bef50dbed509adcebc81042e2d839c8e1",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 354260,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/hero_rider_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "585c76b4a8d47eca036e85ac8bbc12b08ab7e35dda9b320f6e4ac24f3beb7398",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 233717,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/coastal_ink/course_trim_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "72efe1b36cb90322334957a6b332caa1fb30d0626b26e0210f9c989cff85a147",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 404857,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/course_trim_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "b68c68697d4d62b43b03dfa047e83d82318ece9425b51aafded787b174a7add7",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 81903,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/course_trim_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "6db3c22212a21f3eba7471729f7db2e9ddcab6fd1d5682e990586c1288178406",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 112255,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/course_trim_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "ff9d95e39e82363a343d1f6bf650c167686a4da17c5bfd7b4f3ae28c89ae0866",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 135571,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/course_trim_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "7687590166eca76cee1e848293ff97799134c84210f7e21070a65e5dce0d7b06",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 204186,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/coastal_ink/reef_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "0ff95fc2e809fed1d504f5f0b5a185ee2eddcff797456f43ac0ad268f442d001",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 420435,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/reef_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "23704cc491358ed17eea5d96b2f704fbf4853a7c9d94a91f0a7cfd0c8a5a3ac7",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 87183,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/reef_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "192d74bf075732f0219ef01e5dd52f4ae9f8ff798c167c6acaef718b5b95e35b",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 122539,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/reef_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "4e6337cfc4d3e2e81bfa873339e5b035b39427fa02d7cf6c8ea040d758a8119e",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 142160,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/coastal_ink/reef_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "a0aa785d327fefc72ca59600ec91fc15248b4632ba5f0a9e5f973864d33287f6",
+      "style": "coastal_ink",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 666408,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_board_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "f23be6ac0ba631caf3baec500a7ad183a5cd713c47c2d761f8bc279d3fb9ba3c",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 666592,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_board_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "e13d78a34bf0bd2917668261098378c094f143425817079fe3770cd522006768",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 254384,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_board_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "8aa04714299d8fd634a2b554363b5ba3f4ebf20b7c9c613a2c7cdeb74186fd6f",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 310877,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_board_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "f4f6cdcfd88216d5e017f9f659877b44742bf25eea09224aa5d2bb39928ffdd8",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 343339,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_board_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "33bd2cacf7f75ca17fd0579c3dcaf00a0f3dc32c4b0c04816431ada3d80d83c1",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 664091,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_sail_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "fcf51e5c431dde95f77ea3699fc3238035c72b7f9d8263674311e93739d731c9",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 221895,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_sail_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "0a01cdf3e9a5cdf577ffbecc443b3c176acdad4359027a7bd3e846e081d09fa6",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 230652,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_sail_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "3a75a6fb29b2708a9e4d4e81f00defd5e76f0976876401c41f2e14ba0f2492e1",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 367663,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_sail_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "3a9d21fbdab9265b1d1a081ed95d4dbc7783bc10135740504b0ea38fdf1e1bb6",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 349087,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_sail_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "eb58936b7cafe8bb0750fb9d020b03b228e0bab231c60d1298af2bfa9a62f56a",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 537121,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_rider_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "b415b075dcfbf55e4045b3fd882a004b5945ea09ea7cdaa841e42cc9efd5429b",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 472752,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_rider_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "34c36de38852ef078a018d663a47a113375be9ea032611bfabc5dc1f7288a873",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 222232,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_rider_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "9fb6ae62b861cf3f90349ceeca60c2216a4856af356eb5e648fd25453f88a80c",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 377824,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_rider_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "a63a5e1b6fe6d7cc811d53b421431f4662ade9d8e2623b1b4b5cae28bdaf688a",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 352980,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/hero_rider_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "ecd643c6525f0532d0b1f3592754a2eb28af49030c565181869c0e07767c8557",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 216372,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/natural_realism/course_trim_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "d9ccf8a4da014931d0aef14ab51ba27fa25554e8aae890a224715d35c2878843",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 288687,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/course_trim_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "31b68b8755ea4c10afa8bddfb459fa8eb5c7b8d452a982578d350cd4a39632f7",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 80977,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/course_trim_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "9d0edf3e589cbe534df7c809f4bf0a474b14984955ef63f18d7000016618e291",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 49179,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/course_trim_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "a07bb3c4883c0cbfd1004e63f5e8c82c0ee2214337fc64b4756b53712d0b44cf",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 135254,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/course_trim_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "b3ee844e78e7fc6bc559f3ef489c9ac84c4f05bf1e38bd580ba4db309f6b6f0d",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 162171,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/natural_realism/reef_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "598dc8069a86717cbcf5468f1e140a9460201eef3a7b923d9c3f140b89179e10",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 477829,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/reef_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "dae09b86a26a9e1926e8852bc96faed9566127e528692c60404b5b185b6c997a",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 82275,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/reef_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "de712657b017ef285a07e3ed37760f8362c2257d164480670a51c1a1c5dd1e6e",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 107359,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/reef_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "1ec74f9d8f2e6d33d617efc5622d7d7ebcab12ab70dd54264cfd51bc3d2ed8aa",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 141592,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/natural_realism/reef_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "5b102c4381007836fb2c883d0bbed2861aac7e76b290e8f35f6dc7714cfa3257",
+      "style": "natural_realism",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 574487,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/stormglass/hero_board_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "bb6d617aa8695759119ee1c014315807f9e2abceaff0e91c5c41cef407ee4202",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 732319,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_board_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "1c328954d00ec260da1fdd4d723f7422fe270090ee7c0e6d7a8db967446daa35",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 546221,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_board_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "d03b79acba862b540e0cc7affe4781db83c4c87d64d1bd37e76679c75107445b",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 435453,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_board_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "81e4012d94e4acd2049cbb5669eceee0520379e583da55e639d4a0957716c1e1",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_board",
+      "bytes": 346380,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_board_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "9f9577d631f06cb542ec5626b5d5c2a9a01ab2ba35f6af0885b593a5444d12cf",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 627813,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/stormglass/hero_sail_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "5ee34de072ed78bbf45a83cf143f35fd369a77f6448e4e3597a054e92fd89502",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 755063,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_sail_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "e0c018f70dc7c19efa8ea4e24f6e156607a08c0647919b6c31a1bea9b462c984",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 553240,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_sail_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "5738664dd296d46b05efd3374a994b6073e4bb0b35871ce9097593481fdf4148",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 444793,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_sail_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "2aca0c21d72cb7266d45b9b470cf6416dddda01cc56345bdcb4ae93e93b6d138",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_sail",
+      "bytes": 351348,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_sail_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "06d241a720266c214ebae7b0de617da508f03307324125cf8675b617d86c86f0",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 602017,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/stormglass/hero_rider_basecolor.png",
+      "height": 2048,
+      "map": "basecolor",
+      "sha256": "a29e2f66a65c4207a399cfea9ed68f7b7f81872f17b55bc4914a4faa3b2e060c",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 710566,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_rider_normal.png",
+      "height": 2048,
+      "map": "normal",
+      "sha256": "21b8ef05aed72a430df1f2574ebd732d34ba3b319ec6a06cd80aa633203ecc10",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 556657,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_rider_orm.png",
+      "height": 2048,
+      "map": "orm",
+      "sha256": "f21516fae4a598735f340a96f7e5e4b042088b144461bfd73df53978a2f3ac8f",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 452406,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_rider_customization.png",
+      "height": 2048,
+      "map": "customization",
+      "sha256": "66d8be30262832af0740a558ad58bfd2fbfb0787887b9b1c7bda20d3888578bd",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "hero_rider",
+      "bytes": 355166,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/hero_rider_condition.png",
+      "height": 2048,
+      "map": "condition",
+      "sha256": "51a54f94f5acd47f9e8c304ce4e7963ec0b4dbf09257d03787ee285a54e0c525",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 2048
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 171028,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/stormglass/course_trim_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "af6cdc0f63f35020df48962f7ab4e922940e30cc2b8788f4e378d14f50c02498",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 431721,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/course_trim_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "907c070f4bcf70a87d8defd0be1b669110398a13fa224d1f1b226a4261e4bc65",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 184083,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/course_trim_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "18b977bd7967a33270d3ea69a31954f8bed3ad548c1d89f3f86ef940be5302a4",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 121387,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/course_trim_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "6d0f454fe7769c7b9a9dda6793b4d32039874278482334a6a1151e1dbd6c15b4",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "course_trim",
+      "bytes": 136194,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/course_trim_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "b8092d6d19193cf8f6cb090edc2c728bbf2c88a555c233bad76bd979af35dc29",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 173413,
+      "channels": "RGBA8",
+      "color_space": "sRGB",
+      "file": "godot/assets/textures/models/high/stormglass/reef_basecolor.png",
+      "height": 1024,
+      "map": "basecolor",
+      "sha256": "d253981c4d001c0ca69d49e65195d57908ea0ce735473a20bc695c84de62a34c",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 507802,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/reef_normal.png",
+      "height": 1024,
+      "map": "normal",
+      "sha256": "34d3b90f0461b5b03bfa2d61e3ac6d1ca2c49619323f3ad97f3beab34230162c",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 190535,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/reef_orm.png",
+      "height": 1024,
+      "map": "orm",
+      "sha256": "3add177b1a5455230819fd38182a3112ec7658c4ab250dfc39e0b33144c6a5dd",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 131096,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/reef_customization.png",
+      "height": 1024,
+      "map": "customization",
+      "sha256": "6f26195276f798faf66cf1dfdfb13d7f8d78a641f6ff6e4d6783a79f5702488d",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
+    },
+    {
+      "atlas": "reef",
+      "bytes": 142458,
+      "channels": "RGBA8",
+      "color_space": "linear",
+      "file": "godot/assets/textures/models/high/stormglass/reef_condition.png",
+      "height": 1024,
+      "map": "condition",
+      "sha256": "ee993e7f79d036db20f51b7d8dbb3749162545b53bea431ab78c7bf3aca53a8e",
+      "style": "stormglass",
+      "tier": "high",
+      "width": 1024
     }
   ],
-  "total_shipping_bytes": 10727815
+  "tier_list": [
+    "standard",
+    "high"
+  ],
+  "tier_resolutions": {
+    "high": {
+      "course_trim": 1024,
+      "hero_board": 2048,
+      "hero_rider": 2048,
+      "hero_sail": 2048,
+      "reef": 1024
+    },
+    "standard": {
+      "course_trim": 512,
+      "hero_board": 1024,
+      "hero_rider": 1024,
+      "hero_sail": 1024,
+      "reef": 512
+    }
+  },
+  "total_bytes": 38193291,
+  "total_bytes_by_tier": {
+    "high": 27465476,
+    "standard": 10727815
+  }
 }

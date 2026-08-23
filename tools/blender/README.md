@@ -14,7 +14,7 @@ python3 tools/blender/build_model_textures.py
 
 Run the generators serially. Concurrent headless Blender 5.2 launches can contend during macOS GPU initialization and exit before either Python script starts. The texture generator uses only Python's standard library and has no source-image, font, random, timestamp, or network inputs. It writes PNGs with fixed filters, chunk order, and compression plus a manifest containing dimensions, byte counts, and SHA-256 hashes.
 
-The texture matrix contains three styles (`coastal_ink`, `natural_realism`, `stormglass`), five atlases (`hero_board`, `hero_sail`, `hero_rider`, `course_trim`, `reef`), and five RGBA8 maps, for 75 PNGs total:
+Each texture tier contains three styles (`coastal_ink`, `natural_realism`, `stormglass`), five atlases (`hero_board`, `hero_sail`, `hero_rider`, `course_trim`, `reef`), and five RGBA8 maps. Standard and High therefore contain 75 PNGs each, 150 total:
 
 | Map | Color space and channel contract |
 | --- | --- |
@@ -24,7 +24,7 @@ The texture matrix contains three styles (`coastal_ink`, `natural_realism`, `sto
 | `customization` | Linear; R primary, G secondary, B accent tint weight, A unused |
 | `condition` | Linear; R wetness, G salt/dirt, B abrasion susceptibility, A unused |
 
-The integrated-GPU shipping tier uses 1024×1024 maps for the three hero atlases and 512×512 for course trim and reef. A future High tier is already reserved by the runtime contract at 2048×2048 and 1024×1024 respectively, so higher-resolution packs will not require a material API change. Shipping imports use VRAM compression and mipmaps; absent or partially imported packs fall back to authored materials.
+The integrated-GPU Standard tier uses 1024×1024 maps for the three hero atlases and 512×512 for course trim and reef. The optional High tier doubles those dimensions to 2048×2048 and 1024×1024 and is selected by the in-game High graphics setting. Both tiers use VRAM compression and mipmaps. A missing High map falls back to its Standard counterpart; a missing Standard map retains the authored material fallback.
 
 The scripts write reproducible `.blend` sources to `tools/blender/source/` and runtime `.glb` files to `godot/assets/models/`. Blender sources intentionally stay outside `godot/`; otherwise Godot redundantly launches Blender during its own import scan.
 

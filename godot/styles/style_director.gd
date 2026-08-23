@@ -137,6 +137,7 @@ func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> v
 func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
 	var reduced_motion := bool(snapshot.get("reduced_motion", false))
 	var art_style := int(snapshot.get("art_style", 0))
+	var graphics_quality := int(snapshot.get("graphics_quality", 1))
 	for node in _walk(root):
 		if not node is MeshInstance3D:
 			continue
@@ -145,8 +146,8 @@ func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dicti
 		if role == "board":
 			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, snapshot, _condition_snapshot)
 		elif role == "sail":
-			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, _condition_snapshot):
-				_apply_textured_geometry(mesh_instance, role, profile, art_style, _condition_snapshot)
+			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, graphics_quality, _condition_snapshot):
+				_apply_textured_geometry(mesh_instance, role, profile, art_style, graphics_quality, _condition_snapshot)
 	RiderCustomizationScript.apply_to_root(root, snapshot, _condition_snapshot)
 
 func _condition_distance(left: Dictionary, right: Dictionary) -> float:
@@ -245,11 +246,11 @@ func _apply_meshes(
 			continue
 		if role == "water" and geometry is MeshInstance3D and _style_water_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style):
 			continue
-		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, condition):
+		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			continue
 		if role == "board" and geometry is MeshInstance3D:
 			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)
-		elif _apply_textured_geometry(geometry, role, profile, art_style, condition):
+		elif _apply_textured_geometry(geometry, role, profile, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			pass
 		else:
 			geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
@@ -289,6 +290,7 @@ func _style_sail_shader(
 	profile: Dictionary,
 	reduced_motion: bool,
 	art_style: int,
+	graphics_quality: int,
 	condition: Dictionary
 ) -> bool:
 	if not mesh_instance.has_meta("wind_deformed_sail"):
@@ -302,7 +304,7 @@ func _style_sail_shader(
 		float(profile.roughness),
 		float(profile.metallic)
 	)
-	SailSurfaceMaterialScript.apply_style_texture_pack(material, art_style)
+	SailSurfaceMaterialScript.apply_style_texture_pack(material, art_style, graphics_quality)
 	SailSurfaceMaterialScript.apply_equipment_condition(material, condition)
 	SailSurfaceMaterialScript.apply_reduced_motion(material, reduced_motion)
 	mesh_instance.material_overlay = _make_outline_material(profile) if bool(profile.outline) else null
@@ -313,6 +315,7 @@ func _apply_textured_geometry(
 	role: String,
 	profile: Dictionary,
 	art_style: int,
+	graphics_quality: int,
 	condition: Dictionary
 ) -> bool:
 	var hint := geometry.name.to_lower()
@@ -336,14 +339,14 @@ func _apply_textured_geometry(
 		if mesh_instance.mesh.get_surface_count() == 1:
 			var source := mesh_instance.mesh.surface_get_material(0)
 			mesh_instance.material_override = ModelSurfaceMaterialScript.create_for_style(
-				source, art_style, atlas, tint, condition, 0.54
+				source, art_style, atlas, tint, condition, 0.54, graphics_quality
 			)
 			return true
 		for surface_index in mesh_instance.mesh.get_surface_count():
 			var source := mesh_instance.mesh.surface_get_material(surface_index)
 			mesh_instance.set_surface_override_material(
 				surface_index,
-				ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54)
+				ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54, graphics_quality)
 			)
 		return true
 	if geometry is MultiMeshInstance3D:
@@ -351,7 +354,7 @@ func _apply_textured_geometry(
 		if batch.multimesh == null or batch.multimesh.mesh == null or batch.multimesh.mesh.get_surface_count() == 0:
 			return false
 		var source := batch.multimesh.mesh.surface_get_material(0)
-		batch.material_override = ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54)
+		batch.material_override = ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54, graphics_quality)
 		return true
 	return false
 

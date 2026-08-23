@@ -1,7 +1,7 @@
 class_name LocalInputSource
 extends Node
 
-## Samples the existing native controls at the browser reference's 30 Hz input
+## Samples the existing native controls at the network contract's 30 Hz input
 ## rate. It emits bounded intent only and never mutates authoritative state.
 
 signal command_ready(command: Dictionary)

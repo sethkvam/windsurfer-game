@@ -1,6 +1,6 @@
 # Windfall Godot implementation contract
 
-The Godot port is additive under `godot/`; the TypeScript browser implementation is not modified.
+The game has one runtime under `godot/`; repository-level tools author its checked-in assets.
 
 ## Runtime boundaries
 
@@ -31,7 +31,7 @@ The Godot port is additive under `godot/`; the TypeScript browser implementation
 - `NetworkContract` is the only native wire/state schema. Clients send bounded intent dictionaries; the host advances authority at 30 Hz and emits schema-v1 snapshots at 20 Hz for up to eight riders.
 - Hosting and joining are explicit runtime choices. Offline solo remains the startup default and never opens a listener.
 - The host owns transforms, combat, damage, pickups, scores, respawns, Gale Run checkpoint order and penalties, Storm Crown scoring and hazards, and every Warboard move, duel, and outcome. Clients may predict only their local presentation and must reconcile to host snapshots.
-- Native multiplayer is Godot-to-Godot. It ports the browser behavior and trust model; it does not make the existing TypeScript WebSocket protocol wire-compatible.
+- Native multiplayer is Godot-to-Godot over the bounded `NetworkContract` protocol.
 
 ## Acceptance gates
 

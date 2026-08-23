@@ -76,9 +76,13 @@ static func apply_texture_pack(material: ShaderMaterial, texture_pack: Dictionar
 	_set_texture_role(material, "customization_texture", "has_customization_texture", textures.get("customization") as Texture2D)
 	_set_texture_role(material, "condition_texture", "has_condition_texture", textures.get("condition") as Texture2D)
 
-## Convenience seam used by a presentation director selecting an art style.
-static func apply_style_texture_pack(material: ShaderMaterial, art_style: int) -> Dictionary:
-	var pack := ModelTextureLibraryScript.get_pack(art_style, "hero_sail")
+## Convenience seam used by a presentation director selecting art and quality.
+static func apply_style_texture_pack(
+	material: ShaderMaterial,
+	art_style: int,
+	graphics_quality := 1
+) -> Dictionary:
+	var pack := ModelTextureLibraryScript.get_pack(art_style, "hero_sail", graphics_quality)
 	apply_texture_pack(material, pack)
 	return pack
 
