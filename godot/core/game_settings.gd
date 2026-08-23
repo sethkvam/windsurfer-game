@@ -50,6 +50,8 @@ func snapshot() -> Dictionary:
 		"art_style_name": ART_STYLE_NAMES[art_style],
 		"graphics_quality": graphics_quality,
 		"graphics_quality_name": GRAPHICS_NAMES[graphics_quality],
+		"model_texture_tier": "high" if graphics_quality == GraphicsQuality.HIGH else "standard",
+		"model_texture_tier_name": "High resolution" if graphics_quality == GraphicsQuality.HIGH else "Standard resolution",
 		"sailing_realism": sailing_realism,
 		"sailing_realism_name": REALISM_NAMES[sailing_realism],
 		"reduced_motion": reduced_motion,

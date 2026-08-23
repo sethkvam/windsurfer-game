@@ -17,6 +17,7 @@ const PRISTINE_COLOR_META := &"_model_pristine_albedo_v1"
 const PRISTINE_ROUGHNESS_META := &"_model_pristine_roughness_v1"
 const CONDITION_TEXTURE_META := &"model_condition_texture"
 const TEXTURE_AVAILABILITY_META := &"model_texture_availability"
+const TEXTURE_TIER_META := &"model_texture_tier"
 
 static var _solid_tint_cache: Dictionary = {}
 
@@ -29,11 +30,12 @@ static func create_for_style(
 	atlas_name: String,
 	tint: Color,
 	condition: Dictionary = {},
-	tint_strength := 0.64
+	tint_strength := 0.64,
+	graphics_quality := 1
 ) -> StandardMaterial3D:
 	return create(
 		source,
-		ModelTextureLibraryScript.get_pack(art_style, atlas_name),
+		ModelTextureLibraryScript.get_pack(art_style, atlas_name, graphics_quality),
 		tint,
 		condition,
 		tint_strength
@@ -83,6 +85,7 @@ static func create(
 		material.detail_albedo = _solid_tint_texture(tint)
 	material.set_meta(CONDITION_TEXTURE_META, condition_texture)
 	material.set_meta(TEXTURE_AVAILABILITY_META, str(texture_pack.get("availability", "none")))
+	material.set_meta(TEXTURE_TIER_META, str(texture_pack.get("effective_tier", "none")))
 
 	var authored := material.albedo_color
 	var target := Color(tint.r, tint.g, tint.b, authored.a)

@@ -14,37 +14,43 @@ func _run() -> void:
 	var missing := ModelTextureLibraryScript.get_pack(0, "not_an_atlas")
 	_check(missing.availability == "none" and missing.textures.is_empty(), "invalid atlases return an empty fallback pack")
 	_check(ModelTextureLibraryScript.get_texture(0, "hero_board", "not_a_map") == null, "invalid map names never attempt a load")
+	_check(ModelTextureContractScript.tier_for_graphics_quality(0) == "standard" and ModelTextureContractScript.tier_for_graphics_quality(1) == "standard" and ModelTextureContractScript.tier_for_graphics_quality(2) == "high", "only High graphics opts into the larger texture tier")
+	_check(ModelTextureContractScript.texture_path(0, "hero_board", "basecolor", "invalid").contains("/coastal_ink/"), "invalid tier input is bounded to Standard")
 
 	var available_by_map: Dictionary = {}
 	for map_name in ModelTextureContractScript.MAP_NAMES:
 		available_by_map[map_name] = []
-	for style in ModelTextureContractScript.STYLE_SLUGS.size():
-		for atlas_name in ModelTextureContractScript.ATLAS_NAMES:
-			var pack := ModelTextureLibraryScript.get_pack(style, atlas_name)
-			var all_maps_imported := true
-			for map_name in ModelTextureContractScript.MAP_NAMES:
-				all_maps_imported = all_maps_imported and FileAccess.file_exists(ModelTextureContractScript.texture_path(style, atlas_name, map_name) + ".import")
-			_check(pack.style_slug == ModelTextureContractScript.style_slug(style), "pack reports style %s" % pack.style_slug)
-			_check(pack.atlas == atlas_name, "pack reports atlas %s" % atlas_name)
-			_check(pack.expected_resolution == ModelTextureContractScript.shipping_resolution(atlas_name), "pack reports shipping resolution for %s" % atlas_name)
-			_check(pack.future_high_resolution == ModelTextureContractScript.future_high_resolution(atlas_name), "pack keeps the future quality budget for %s" % atlas_name)
-			_check(pack.availability in ["none", "partial", "complete"], "pack reports bounded availability")
-			if all_maps_imported:
-				_check(pack.availability == "complete", "fully imported %s pack reports complete availability" % atlas_name)
-			for map_name in ModelTextureContractScript.MAP_NAMES:
-				var expected_path := ModelTextureContractScript.texture_path(style, atlas_name, map_name)
-				_check(pack.paths[map_name] == expected_path, "pack reports deterministic path for %s/%s" % [atlas_name, map_name])
-				var texture: Texture2D = pack.textures.get(map_name)
-				if FileAccess.file_exists(expected_path + ".import"):
-					_check(texture != null, "an imported %s/%s map resolves at runtime" % [atlas_name, map_name])
-				if texture != null:
-					_check(texture.resource_path == expected_path, "loaded texture retains its resource path")
-					_check(pack.resolutions[map_name] == texture.get_size(), "pack reports the loaded map resolution")
-					_check(texture.get_width() == pack.expected_resolution and texture.get_height() == pack.expected_resolution, "loaded map matches the shipping resolution")
-					_check(ModelTextureLibraryScript.get_texture(style, atlas_name, map_name) == texture, "lazy cache reuses texture identity")
-					available_by_map[map_name].append(texture)
-				else:
-					_check(pack.resolutions[map_name] == Vector2i.ZERO, "missing maps report zero loaded resolution")
+	for graphics_quality in [1, 2]:
+		var tier := ModelTextureContractScript.tier_for_graphics_quality(graphics_quality)
+		for style in ModelTextureContractScript.STYLE_SLUGS.size():
+			for atlas_name in ModelTextureContractScript.ATLAS_NAMES:
+				var pack := ModelTextureLibraryScript.get_pack(style, atlas_name, graphics_quality)
+				var all_maps_imported := true
+				for map_name in ModelTextureContractScript.MAP_NAMES:
+					all_maps_imported = all_maps_imported and FileAccess.file_exists(ModelTextureContractScript.texture_path(style, atlas_name, map_name, tier) + ".import")
+				_check(pack.style_slug == ModelTextureContractScript.style_slug(style), "pack reports style %s" % pack.style_slug)
+				_check(pack.atlas == atlas_name, "pack reports atlas %s" % atlas_name)
+				_check(pack.requested_tier == tier, "pack reports requested %s tier" % tier)
+				_check(pack.expected_resolution == ModelTextureContractScript.resolution(atlas_name, tier), "%s pack reports its resolution for %s" % [tier, atlas_name])
+				_check(pack.standard_resolution == ModelTextureContractScript.standard_resolution(atlas_name) and pack.high_resolution == ModelTextureContractScript.high_resolution(atlas_name), "pack exposes both resolution budgets for %s" % atlas_name)
+				_check(pack.availability in ["none", "partial", "complete"], "pack reports bounded availability")
+				if all_maps_imported:
+					_check(pack.availability == "complete" and pack.effective_tier == tier, "fully imported %s/%s pack reports complete tier availability" % [tier, atlas_name])
+				for map_name in ModelTextureContractScript.MAP_NAMES:
+					var expected_path := ModelTextureContractScript.texture_path(style, atlas_name, map_name, tier)
+					_check(pack.requested_paths[map_name] == expected_path, "pack reports deterministic requested path for %s/%s/%s" % [tier, atlas_name, map_name])
+					var texture: Texture2D = pack.textures.get(map_name)
+					if FileAccess.file_exists(expected_path + ".import"):
+						_check(texture != null and pack.paths[map_name] == expected_path and pack.map_tiers[map_name] == tier, "an imported %s/%s/%s map wins over fallback" % [tier, atlas_name, map_name])
+					if texture != null:
+						_check(texture.resource_path == pack.paths[map_name], "loaded texture retains its selected resource path")
+						_check(pack.resolutions[map_name] == texture.get_size(), "pack reports the loaded map resolution")
+						if pack.map_tiers[map_name] == tier:
+							_check(texture.get_width() == pack.expected_resolution and texture.get_height() == pack.expected_resolution, "loaded map matches the requested tier resolution")
+						_check(ModelTextureLibraryScript.get_texture(style, atlas_name, map_name, graphics_quality) == texture, "lazy cache reuses texture identity")
+						available_by_map[map_name].append(texture)
+					else:
+						_check(pack.resolutions[map_name] == Vector2i.ZERO, "missing maps report zero loaded resolution")
 
 	# When concurrently generated assets are present, no two style paths may
 	# alias the same imported texture. With no assets, the same test still proves
@@ -116,6 +122,9 @@ func _test_surface_material_seam() -> void:
 	var expected_course_texture: Texture2D = course_basecolor if course_basecolor != null else course_source.albedo_texture
 	_check(course_surface.albedo_texture == expected_course_texture, "generic course and reef API selects style maps or authored fallback")
 	_check(course_surface.get_meta("model_texture_availability") in ["none", "partial", "complete"], "generic surface API exposes pack availability")
+	var high_course_surface := ModelSurfaceMaterialScript.create_for_style(course_source, 0, "course_trim", Color("d36c47"), {}, 0.64, 2)
+	var high_course_texture := ModelTextureLibraryScript.get_texture(0, "course_trim", "basecolor", 2)
+	_check(high_course_surface.albedo_texture == high_course_texture and high_course_surface.get_meta("model_texture_tier") in ["high", "standard", "mixed"], "generic surface API selects High with a safe Standard fallback")
 
 func _saturation(color: Color) -> float:
 	return maxf(color.r, maxf(color.g, color.b)) - minf(color.r, minf(color.g, color.b))

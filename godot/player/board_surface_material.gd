@@ -20,10 +20,11 @@ static func apply_style(
 	condition: Dictionary = {}
 ) -> bool:
 	var art_style := int(snapshot.get("art_style", 0))
-	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_board")
+	var graphics_quality := int(snapshot.get("graphics_quality", 1))
+	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_board", graphics_quality)
 	return apply_texture_pack(mesh_instance, profile, texture_pack, condition)
 
-## Explicit pack seam for future graphics tiers and deterministic tests. The
+## Explicit pack seam for graphics tiers and deterministic tests. The
 ## pack augments missing authored maps and replaces only maps it actually has.
 static func apply_texture_pack(
 	mesh_instance: MeshInstance3D,

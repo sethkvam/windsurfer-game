@@ -156,6 +156,10 @@ func _run() -> void:
 	settings.set_art_style(GameSettingsScript.ArtStyle.STORMGLASS)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.HIGH)
 	_check(root.msaa_3d == Viewport.MSAA_4X and root.use_debanding, "High keeps fine board silhouettes crisp with 4x MSAA")
+	var high_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
+	var high_sail := reactive_sail_material.get_shader_parameter("basecolor_texture") as Texture2D
+	_check(high_board != null and high_board.get_meta("model_texture_tier", "none") == "high" and high_board.albedo_texture.get_width() == 2048 and high_board.albedo_texture.get_height() == 2048, "High selects the optional 2x board texture tier")
+	_check(high_sail != null and "/high/stormglass/" in high_sail.resource_path and high_sail.get_width() == 2048 and high_sail.get_height() == 2048, "High selects the optional 2x reactive-sail texture tier")
 	_check(sail.material_overlay == null, "Stormglass removes ink outline")
 	var storm_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_storm: Color = reactive_sail_material.get_shader_parameter("sail_color")

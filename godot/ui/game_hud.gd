@@ -350,7 +350,7 @@ func _build_settings_panel(parent: Control) -> void:
 	var art_help := _help_label("Coastal Ink is graphic and calligraphic; Natural Realism is restrained and atmospheric; Stormglass is cinematic, violet, and high contrast.")
 	column.add_child(art_help)
 	_graphics_button = _option_button(column, "Graphics", _cycle_graphics)
-	var graphics_help := _help_label("Changes particles, shadows, and presentation effects only. It never changes wind or board physics.")
+	var graphics_help := _help_label("Changes particles, shadows, and presentation effects only. High also loads the optional 2× model textures. It never changes wind or board physics.")
 	column.add_child(graphics_help)
 	_realism_button = _option_button(column, "Sailing realism", _cycle_realism)
 	_realism_help = _help_label("")

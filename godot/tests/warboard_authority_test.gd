@@ -26,7 +26,7 @@ func _test_initial_rules_and_facade() -> void:
 	var players := {"sun-player": _rider("sun-player"), "storm-player": _rider("storm-player")}
 	var authority := ModeAuthorityScript.new()
 	var started: Dictionary = authority.start("warboard", players, 0)
-	_expect(started.warboard.pieces.size() == 10, "Warboard starts with the browser's ten-piece 5x5 layout")
+	_expect(started.warboard.pieces.size() == 10, "Warboard starts with the contracted ten-piece 5x5 layout")
 	_expect(started.warboard.turn == "sun" and int(started.warboard.turn_ends_at_ms) == 20000, "Sun owns the initial timed turn")
 	_expect(started.match.mode == "warboard" and started.match.phase == "active", "ModeAuthority publishes the active Warboard match")
 

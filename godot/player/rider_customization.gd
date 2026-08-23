@@ -37,10 +37,11 @@ static func customize_profile(base_profile: Dictionary, snapshot: Dictionary) ->
 ## rider materials; art_style selects the hero_rider texture pack.
 static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionary = {}) -> Dictionary:
 	var art_style := int(snapshot.get("art_style", 0))
-	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_rider")
+	var graphics_quality := int(snapshot.get("graphics_quality", 1))
+	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_rider", graphics_quality)
 	return apply_texture_pack_to_root(root, snapshot, texture_pack, condition)
 
-## Explicit pack seam for tests and future graphics-quality texture tiers.
+## Explicit pack seam for tests and graphics-quality texture tiers.
 ## Classification remains rider-only and this function never mutates transforms,
 ## collision nodes, groups, imported resources, or non-rider materials.
 static func apply_texture_pack_to_root(

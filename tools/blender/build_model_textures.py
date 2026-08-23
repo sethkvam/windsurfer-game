@@ -26,19 +26,31 @@ TEXTURE_ROOT = REPO_ROOT / "godot/assets/textures/models"
 MANIFEST_PATH = TEXTURE_ROOT / "model_texture_manifest.json"
 
 STYLES = ("coastal_ink", "natural_realism", "stormglass")
-ATLASES = {
+STANDARD_RESOLUTIONS = {
     "hero_board": 1024,
     "hero_sail": 1024,
     "hero_rider": 1024,
     "course_trim": 512,
     "reef": 512,
 }
-FUTURE_RESOLUTIONS = {
+HIGH_RESOLUTIONS = {
     "hero_board": 2048,
     "hero_sail": 2048,
     "hero_rider": 2048,
     "course_trim": 1024,
     "reef": 1024,
+}
+TIERS = {
+    "standard": {
+        "directory": "",
+        "resolutions": STANDARD_RESOLUTIONS,
+        "analytic_sample_scale": 2,
+    },
+    "high": {
+        "directory": "high",
+        "resolutions": HIGH_RESOLUTIONS,
+        "analytic_sample_scale": 2,
+    },
 }
 MAPS = ("basecolor", "normal", "orm", "customization", "condition")
 
@@ -59,14 +71,12 @@ STYLE_READS = {
 
 # The family index deliberately changes seam scales and mark placement while
 # remaining independent of dict/hash iteration behavior.
-ATLAS_INDEX = {name: index for index, name in enumerate(ATLASES)}
+ATLAS_INDEX = {name: index for index, name in enumerate(STANDARD_RESOLUTIONS)}
 STYLE_INDEX = {name: index for index, name in enumerate(STYLES)}
 TAU = math.tau
-# A two-pixel analytic footprint is deliberate for the integrated-GPU pack:
-# it preserves crisp authored marks while substantially reducing generation
-# time and compressed shipping size. The PNG canvas dimensions remain the
-# contract resolutions; the future tier can lower this to 1 without API churn.
-ANALYTIC_SAMPLE_SCALE = 2
+# A two-pixel analytic footprint keeps generation bounded while preserving
+# deterministic crisp marks. Because High doubles the canvas in each axis, it
+# still carries twice the linear authored detail of Standard.
 
 
 def _clamp8(value: float | int) -> int:
@@ -354,10 +364,17 @@ def _chunk(chunk_type: bytes, payload: bytes) -> bytes:
     )
 
 
-def _write_png(path: Path, style: str, atlas: str, map_name: str, resolution: int) -> None:
+def _write_png(
+    path: Path,
+    style: str,
+    atlas: str,
+    map_name: str,
+    resolution: int,
+    analytic_sample_scale: int,
+) -> None:
     compressor = zlib.compressobj(level=9, method=zlib.DEFLATED, wbits=15, memLevel=9, strategy=zlib.Z_DEFAULT_STRATEGY)
     compressed_parts: list[bytes] = []
-    sample_resolution = resolution // ANALYTIC_SAMPLE_SCALE
+    sample_resolution = resolution // analytic_sample_scale
     for sample_y in range(sample_resolution):
         scanline = bytearray(1 + resolution * 4)
         # Fixed filter type 0 makes the PNG encoder reproducible and trivial to
@@ -366,10 +383,10 @@ def _write_png(path: Path, style: str, atlas: str, map_name: str, resolution: in
         offset = 1
         for sample_x in range(sample_resolution):
             pixel = bytes(_pixel(style, atlas, map_name, sample_x, sample_y, sample_resolution))
-            for _repeat_x in range(ANALYTIC_SAMPLE_SCALE):
+            for _repeat_x in range(analytic_sample_scale):
                 scanline[offset : offset + 4] = pixel
                 offset += 4
-        for _repeat_y in range(ANALYTIC_SAMPLE_SCALE):
+        for _repeat_y in range(analytic_sample_scale):
             compressed = compressor.compress(scanline)
             if compressed:
                 compressed_parts.append(compressed)
@@ -382,8 +399,16 @@ def _write_png(path: Path, style: str, atlas: str, map_name: str, resolution: in
     path.write_bytes(payload)
 
 
-def _texture_entry(path: Path, style: str, atlas: str, map_name: str, resolution: int) -> dict[str, object]:
+def _texture_entry(
+    path: Path,
+    tier: str,
+    style: str,
+    atlas: str,
+    map_name: str,
+    resolution: int,
+) -> dict[str, object]:
     return {
+        "tier": tier,
         "style": style,
         "atlas": atlas,
         "map": map_name,
@@ -400,27 +425,43 @@ def _texture_entry(path: Path, style: str, atlas: str, map_name: str, resolution
 def build() -> dict[str, object]:
     TEXTURE_ROOT.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, object]] = []
-    for style in STYLES:
-        style_dir = TEXTURE_ROOT / style
-        style_dir.mkdir(parents=True, exist_ok=True)
-        for atlas, resolution in ATLASES.items():
-            for map_name in MAPS:
-                path = style_dir / f"{atlas}_{map_name}.png"
-                _write_png(path, style, atlas, map_name, resolution)
-                entries.append(_texture_entry(path, style, atlas, map_name, resolution))
+    bytes_by_tier: dict[str, int] = {}
+    count_by_tier: dict[str, int] = {}
+    for tier, tier_config in TIERS.items():
+        tier_root = TEXTURE_ROOT / str(tier_config["directory"])
+        resolutions = tier_config["resolutions"]
+        analytic_sample_scale = int(tier_config["analytic_sample_scale"])
+        tier_entries: list[dict[str, object]] = []
+        for style in STYLES:
+            style_dir = tier_root / style
+            style_dir.mkdir(parents=True, exist_ok=True)
+            for atlas, resolution in resolutions.items():
+                for map_name in MAPS:
+                    path = style_dir / f"{atlas}_{map_name}.png"
+                    _write_png(path, style, atlas, map_name, resolution, analytic_sample_scale)
+                    tier_entries.append(_texture_entry(path, tier, style, atlas, map_name, resolution))
+        entries.extend(tier_entries)
+        bytes_by_tier[tier] = sum(int(entry["bytes"]) for entry in tier_entries)
+        count_by_tier[tier] = len(tier_entries)
 
     manifest = {
-        "schema": 1,
+        "schema": 2,
         "generator": "tools/blender/build_model_textures.py",
         "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "texture_root": "godot/assets/textures/models",
         "style_list": list(STYLES),
         "style_reads": STYLE_READS,
-        "atlas_list": list(ATLASES),
+        "atlas_list": list(STANDARD_RESOLUTIONS),
         "map_list": list(MAPS),
-        "shipping_resolutions": ATLASES,
-        "analytic_sample_scale": ANALYTIC_SAMPLE_SCALE,
-        "future_resolution_targets": FUTURE_RESOLUTIONS,
+        "tier_list": list(TIERS),
+        "tier_resolutions": {
+            "standard": STANDARD_RESOLUTIONS,
+            "high": HIGH_RESOLUTIONS,
+        },
+        "analytic_sample_scales": {
+            tier: int(config["analytic_sample_scale"])
+            for tier, config in TIERS.items()
+        },
         "color_spaces": {
             "basecolor": "sRGB",
             "normal": "linear",
@@ -437,14 +478,16 @@ def build() -> dict[str, object]:
         },
         "art_provenance": "Original analytic Windfall artwork generated from this checked-in script; no external image, font, brand, or random inputs.",
         "texture_count": len(entries),
-        "total_shipping_bytes": sum(int(entry["bytes"]) for entry in entries),
+        "texture_count_by_tier": count_by_tier,
+        "total_bytes": sum(bytes_by_tier.values()),
+        "total_bytes_by_tier": bytes_by_tier,
         "textures": entries,
     }
     MANIFEST_PATH.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({
         "manifest": str(MANIFEST_PATH.relative_to(REPO_ROOT)),
         "texture_count": manifest["texture_count"],
-        "total_shipping_bytes": manifest["total_shipping_bytes"],
+        "total_bytes_by_tier": manifest["total_bytes_by_tier"],
         "generator_sha256": manifest["generator_sha256"],
     }, sort_keys=True))
     return manifest
