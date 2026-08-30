@@ -77,6 +77,9 @@ func _run() -> void:
 	_check((sail_material.get_shader_parameter("sail_color") as Color).is_equal_approx(livery_before_condition), "condition updates preserve the selected sail livery")
 	var sail_shader_code: String = sail_material.shader.code
 	_check("basecolor_texture" in sail_shader_code and "normal_texture" in sail_shader_code and "orm_texture" in sail_shader_code and "customization_texture" in sail_shader_code and "condition_texture" in sail_shader_code, "sail shader samples every shipping texture-map role")
+	var sail_normal_strength: Variant = sail_material.get_shader_parameter("normal_strength")
+	_check(sail_normal_strength is float and float(sail_normal_strength) > 0.0 and float(sail_normal_strength) <= 0.25, "sail fabric normal detail stays shallow enough to avoid false shadow bands")
+	_check("NORMAL_MAP_DEPTH = normal_strength" in sail_shader_code, "sail shader applies the bounded fabric-normal strength")
 	_check("equipment_condition.w * coverage.b" in sail_shader_code and "equipment_condition.z" in sail_shader_code, "sail condition mask follows R wetness, G salt, B abrasion while sun fade stays global")
 	_check("NORMAL_MAP" in sail_shader_code and "AO =" in sail_shader_code and "ALPHA =" in sail_shader_code and "cull_disabled" in sail_shader_code, "sail shader retains two-sided transparent PBR output")
 

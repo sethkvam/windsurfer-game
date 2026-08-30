@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|sail-shadow|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -49,6 +49,8 @@ func _capture() -> void:
 		_prepare_course_capture(game, player)
 	elif capture_mode == "board":
 		_prepare_board_capture(player)
+	elif capture_mode == "sail-shadow":
+		_prepare_sail_shadow_capture(game, player)
 	elif capture_mode == "rail":
 		_prepare_rail_capture(game, player)
 	elif capture_mode == "trick":
@@ -211,6 +213,30 @@ func _prepare_board_capture(player: WindSurfer) -> void:
 	camera_rig.global_position = player.global_position + right * 3.05 + forward * 3.25 + Vector3.UP * 2.35
 	camera_rig.look_at(player.global_position + forward * 0.12 - Vector3.UP * 0.12, Vector3.UP)
 	camera.fov = 46.0
+	camera.current = true
+
+func _prepare_sail_shadow_capture(game: Node, player: WindSurfer) -> void:
+	# Keep the authored sail, runtime shader, world light, and shadow atlas in the
+	# loop while removing UI and gameplay motion from the comparison frame.
+	for child in game.get_children():
+		if child is CanvasLayer:
+			(child as CanvasLayer).visible = false
+	player.set_physics_process(false)
+	player.velocity = Vector3.ZERO
+	player.global_position += Vector3.UP * 0.72
+	player.rotation.y = deg_to_rad(24.0)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if camera_rig == null:
+		return
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	var forward := -player.global_transform.basis.z.normalized()
+	var right := player.global_transform.basis.x.normalized()
+	camera_rig.set_process(false)
+	camera_rig.global_position = player.global_position + right * 4.9 + forward * 4.4 + Vector3.UP * 3.25
+	camera_rig.look_at(player.global_position + Vector3.UP * 1.58, Vector3.UP)
+	camera.fov = 36.0
 	camera.current = true
 
 func _prepare_rail_capture(game: Node, player: WindSurfer) -> void:

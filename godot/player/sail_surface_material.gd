@@ -9,6 +9,7 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 
 const NORMAL_MOTION_SCALE := 1.0
 const REDUCED_MOTION_SCALE := 0.24
+const FABRIC_NORMAL_STRENGTH := 0.18
 
 static func create(
 	reduced_motion := false,
@@ -28,6 +29,7 @@ static func create(
 	material.set_shader_parameter("surface_roughness", 0.46)
 	material.set_shader_parameter("surface_metallic", 0.02)
 	material.set_shader_parameter("surface_alpha", 0.93)
+	material.set_shader_parameter("normal_strength", FABRIC_NORMAL_STRENGTH)
 	material.set_shader_parameter("has_basecolor_texture", false)
 	material.set_shader_parameter("has_normal_texture", false)
 	material.set_shader_parameter("has_orm_texture", false)
@@ -131,6 +133,7 @@ uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
 uniform float surface_roughness : hint_range(0.0, 1.0) = 0.46;
 uniform float surface_metallic : hint_range(0.0, 1.0) = 0.02;
 uniform float surface_alpha : hint_range(0.0, 1.0) = 0.93;
+uniform float normal_strength : hint_range(0.0, 1.0) = 0.18;
 uniform vec4 equipment_condition = vec4(0.0);
 
 varying float visual_strain;
@@ -188,7 +191,7 @@ void fragment() {
 	AO = mix(1.0, orm.r, float(has_orm_texture));
 	if (has_normal_texture) {
 		NORMAL_MAP = texture(normal_texture, UV).rgb;
-		NORMAL_MAP_DEPTH = 1.0;
+		NORMAL_MAP_DEPTH = normal_strength;
 	}
 	SPECULAR = 0.42;
 	EMISSION = accent_color.rgb * seam * 0.035;
