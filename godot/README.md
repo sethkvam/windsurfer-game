@@ -14,7 +14,19 @@ The project was validated with Godot 4.7.1. From the repository root:
 
 Or import `godot/project.godot` in the Godot project manager and press **F6**/**Run Project**.
 
-The main objective is the **Windward Circuit**. Follow the cyan beacon through all seven gates in order. Gate 1 starts the clock, gate 7 completes the lap, and the HUD keeps the best time for the current play session. Pressing R cancels an active attempt while preserving that session best. A parallel freestyle layer rewards using ramps and rails without replacing the sailing line: attempted trick score stays pending until a clean water landing, while a bail loses the unbanked points.
+Windfall opens at an activity selector. Freeride and Windward Circuit run locally; Gale Run, Storm Crown, and Warboard can run against a local Squall bot or through explicit direct multiplayer. Every activity follows selection, countdown, play, results, and rematch-or-exit under one lifecycle owner, and only the chosen activity's rules and HUD are enabled.
+
+In **Windward Circuit**, follow the cyan beacon through all seven gates in order. Gate 1 starts the clock, gate 7 completes the lap, and the results screen reports the session best. Freeride rewards ramps and rails: attempted trick score stays pending until a clean water landing, while a bail loses the unbanked points.
+
+The first ride now opens with an interactive tutorial driven by actual gameplay observations rather than a countdown. It guides acceleration, sail trim, carving, a completed tack, automatic wipeout recovery, a course gate, and a clean basic trick. The card adapts its controls to keyboard/mouse or controller input and its tack guidance to the active sailing-realism setting. Technique detail is optional; the tutorial can be skipped, restarted, or replayed from Settings at any time.
+
+**Progress and challenges** on the activity selector shows the saved Windward Circuit best, highest freestyle score, and three explicit challenges. Completing three laps, earning 1,500 freestyle points, and recovering three times unlocks selected existing Rider Lab cosmetics. The schema-v1 profile stays in `user://player_profile.json`, uses atomic replacement plus backup recovery, contains no account or cloud data, and can be deliberately reset from the progress screen.
+
+**Record a first-session playtest locally** starts the tutorial and an anonymous
+milestone recorder. It captures first-success times for acceleration, a tack,
+recovery, a gate, an event finish, and a trick, then saves on completion or
+explicit end. See [docs/FIRST_SESSION_PLAYTEST.md](docs/FIRST_SESSION_PLAYTEST.md)
+before using those reports to change handling.
 
 Controls:
 
@@ -32,26 +44,41 @@ Controls:
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
-| F2 | Open or close the native multiplayer lobby |
 | Left mouse | Fire the selected weapon outside the sanctuary; fire during a Warboard action duel |
 | Tab | Cycle weapon |
 | X | Reload |
+
+The default gamepad layout uses the left stick to steer, right stick to trim,
+A to jump/pop, LT to boost, LB/RB for grabs, X for a signature trick or reload
+in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
+cancel, Start for Settings, and Back for Rider Lab. D-pad/left-stick navigation,
+A accept, and B cancel cover the activity selector, settings, connection setup,
+progress, controls, and Warboard. Tutorial and HUD control labels follow the
+most recently used device.
+
+Open **Remap controls and analog dead zones** from Settings to replace any
+curated keyboard, mouse, gamepad-button, stick, or trigger binding, tune paired
+steering and sail-stick dead zones, or restore the checked-in defaults. A
+remap replaces only that device's slot, so keyboard/mouse remains available
+when controller input changes and vice versa. Overrides are stored locally in
+schema-v1 `user://input_bindings.json`; invalid or newer files recover to
+project defaults.
 
 There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
 
 ## Native multiplayer, combat, and modes
 
-The project still starts completely offline. Press **F2** and choose one of these explicit paths:
+The project starts completely offline. Choose an activity first. For an activity that supports multiplayer, select **Multiplayer** to open its connection setup, then choose one of these explicit paths:
 
 1. On the host, enter a rider name, color, room, and port (default `8910`), then choose **Host**.
 2. On another running Godot copy, enter the host address, the same port and room, then choose **Join**. Use `127.0.0.1` for a second copy on the same Mac or the host's LAN/VPN address from another device.
-3. Use **Go offline** to close the owned listener/connection and return to the unchanged solo playground.
+3. Use **Go offline** to close the owned listener/connection and return to activity selection.
 
 The host is peer 1 and owns the room at 30 simulation ticks per second. Clients send bounded input and actions; the host owns remote transforms, weapon validation, ammunition, cooldowns, projectiles, damage, pickups, elimination, three-second respawns, scores, race progress, Storm Crown hazards, and every Warboard move and duel. Schema-v1 snapshots replicate at 20 Hz. Remote riders interpolate authored presentation without creating cameras, audio players, or authoritative collision. A Squall bot keeps a one-human host playable and yields its room slot when another human joins; Warboard also seats a deterministic bot when only one human is available.
 
 Combat is quiet inside the 52-meter sanctuary. Sail outside it before using the Zephyr Rifle; weapon pickups in the world unlock Coral Scatter and Gale Orb ammunition. Health, ammunition, selected weapon, mode phase, and the authoritative score appear in the multiplayer HUD.
 
-Mode buttons live in the F2 panel:
+Activities are discovered and started from the activity selector; the connection panel contains only host/join configuration:
 
 - **Gale Run** uses the native seven-gate route with a shared countdown, ordered checkpoint enforcement, missed-gate penalties, session bests, and host-owned finish results.
 - **Storm Crown** scores riders in a moving 34-meter zone for 45 seconds and applies deterministic warned gust/wave impacts from the host.
@@ -61,7 +88,27 @@ This is direct Godot-to-Godot WebSocket multiplayer. There is no matchmaking, re
 
 For freestyle play, approach a ramp or raised rail with speed. Spins, flips, Sail Grab (Q), Fin Reach (E), and Rig Transfer (Q+E) can be combined in one air. Repeating the exact same named trick earns progressively less, encouraging varied lines. The Flow meter grows through clean landings and rail control; full Flow unlocks the original Storm Orbit signature and a bounded boost reward. Rail balance is readable in the HUD and corrected with A/D. Space deliberately exits a rail, making transfers and clean landings player-controlled. Four routes provide a difficulty ramp: Harbor Primer, the two-piece West Launch Relay, the rising Crosswind Kink, and the expert Stormhook Traverse. Customization in the Rider Lab is presentation-only: it updates the real rider/equipment materials live while leaving wind, collision, balance, speed, and scoring unchanged.
 
-The HUD leads with the current gate, distance, lap time, progress, session best, and event confirmations, then retains the deeper sailing telemetry: board speed, true and apparent wind, sail trim, drive force, heel, planing, point of sail, and an animated player-up wind compass with speed, gust state, and cardinal `FROM` direction. The player publishes raw simulation facts through `GameEvents.publish_telemetry`; that event seam normalizes one schema-v1 observation, derives point of sail and weather activity once, and supplies the same detached snapshot to the HUD, audio, and weather-condition runtime. A dedicated freestyle card distinguishes pending score from banked total, exposes combo and Flow, and adds a balance meter only while grinding. The rider's forward POV stays fixed at the top while the map, cardinals, and wind arrows rotate underneath it. World streak length, travel, brightness, and pulse follow the locally sampled wind; calm samples show no arrows or streaks rather than inventing a fallback direction. A seven-gate loop, two launch ramps, reef boundary, four islands, and a detailed windward beacon make the 350-meter arena easy to read. Paired wake ribbons and GPU spray scale with speed, planing, boost, and airborne state. The sail canopy visualizes live apparent-wind pressure, gust strength, and sheet tension without feeding back into physics. Wipeouts add dedicated water-entry, treading, and reboard effects plus synthesized audio; tricks, rail locks, and clean freestyle landings have cached procedural cues and bounded chase-camera emphasis.
+The focused HUD leads with the current objective, event progress, board speed,
+sail trim, point of sail, maneuver/recovery state, and the player-up wind
+compass. Settings can enable **Instrumented HUD** to add true/apparent wind,
+drive force, heel, and planing diagnostics; that preference persists locally.
+The player publishes raw simulation facts through
+`GameEvents.publish_telemetry`; that event seam normalizes one schema-v1
+observation, derives point of sail and weather activity once, and supplies the
+same detached snapshot to the HUD, audio, and weather-condition runtime. A
+dedicated freestyle card distinguishes pending score from banked total, exposes
+combo and Flow, and adds a balance meter only while grinding. The rider's
+forward POV stays fixed at the top while the map, cardinals, and wind arrows
+rotate underneath it. World streak length, travel, brightness, and pulse follow
+the locally sampled wind; calm samples show no arrows or streaks rather than
+inventing a fallback direction. A seven-gate loop, two launch ramps, reef
+boundary, four islands, and a detailed windward beacon make the 350-meter arena
+easy to read. Paired wake ribbons and GPU spray scale with speed, planing,
+boost, and airborne state. The sail canopy visualizes live apparent-wind
+pressure, gust strength, and sheet tension without feeding back into physics.
+Wipeouts add dedicated water-entry, treading, and reboard effects plus
+synthesized audio; tricks, rail locks, and clean freestyle landings have cached
+procedural cues and bounded chase-camera emphasis.
 
 ## Weather, wind, and sailing model
 
@@ -95,13 +142,20 @@ The settings keep three concerns independent:
 - **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, shadows, repeated-prop LOD ranges, and 3D multisample coverage without changing the wind field or course. High also opts into 2048px hero and 1024px course/reef textures and uses 4x MSAA to keep fine board rails and hardware crisp. Performance and Balanced retain the smaller integrated-GPU pack.
 - **Sailing realism:** Accessible adds strong trim/stability assistance and gentler gust response; Balanced is the default physically grounded handling; Simulation requires manual trim, retains minimal stability help, applies full gust response, and enforces the no-go zone strictly.
 
-Reduced motion lowers water displacement, shoreline flow, sail flutter, wake/spray activity, animated wind density, camera FOV change, banking, and impact impulses. Camera impact feedback can also be disabled independently, and master volume is adjustable from the pause menu. High readability enlarges interface text and strengthens information backing. The ocean uses multi-scale directional displacement, reconstructed normals, Fresnel response, crest foam, scene-depth shoreline foam, and sun glint while retaining each profile's palette.
+Reduced motion lowers water displacement, shoreline flow, sail flutter,
+wake/spray activity, animated wind density, camera FOV change, banking, and
+impact impulses. Camera impact feedback can also be disabled independently,
+master volume is adjustable, and Instrumented HUD reveals advanced telemetry
+without changing physics. High readability enlarges interface text and
+strengthens information backing. The ocean uses multi-scale directional
+displacement, reconstructed normals, Fresnel response, crest foam, scene-depth
+shoreline foam, and sun glint while retaining each profile's palette.
 
 ## Model textures and local weather
 
 Each art direction has original Standard and High analytic texture packs for five atlases: `hero_board`, `hero_sail`, `hero_rider`, `course_trim`, and `reef`. Every atlas has `basecolor`, OpenGL tangent-space `normal`, packed `orm` (R ambient occlusion, G roughness, B metallic), `customization` (RGB primary/secondary/accent tint weights), and `condition` (RGB wetness/salt-and-dirt/abrasion susceptibility) maps. Standard uses 1024px hero atlases and 512px course/reef atlases; High doubles them to 2048px and 1024px. High is loaded only when selected, and any absent High map falls back independently to Standard before the authored material fallback. See `tools/blender/README.md` for deterministic rebuild commands and the complete channel contract.
 
-Local weather is offline and deterministic by default, cycling through clear, overcast, rain, and squall snapshots from an explicit seed and supplied game time. Each sanitized snapshot drives both presentation and the target macro wind regime; the spatial `WindField` applies the transition and continues to generate coherent gusts and turbulence. New equipment starts exactly pristine; wetness, salt, sun fade, and abrasion then respond gradually to bounded weather and activity. Only those four equipment-condition values are saved locally in `user://equipment_condition.json`. The save never contains location, weather-source, or provider-specific data.
+Local weather is offline and deterministic by default, cycling through clear, overcast, rain, and squall snapshots from an explicit seed and supplied game time. Each sanitized snapshot drives both presentation and the target macro wind regime; the spatial `WindField` applies the transition and continues to generate coherent gusts and turbulence. New equipment starts exactly pristine; wetness, salt, sun fade, and abrasion then respond gradually to bounded weather and activity. Those four equipment-condition values are saved separately in `user://equipment_condition.json`; the local player profile stores settings, Rider Lab choices, records, challenges, and cosmetic unlocks. Neither save contains location, weather-source, account, network, or provider-specific data.
 
 `WeatherDirector` is the weather authority module. `bind_runtime(wind_field, presentation_observer)` immediately replays one sanitized weather/condition pair, then preserves physical wind → presentation → passive observer order for every coalesced update. The offline simulation and plain-Node test stand-ins satisfy the same structural provider seam through `get_snapshot()` plus `weather_changed`; there is no shallow provider base class. A future real-world adapter must remain an explicit opt-in replacement and cannot make location or network access part of the default runtime. Regardless of adapter, sanitized wind values enter sailing only through `WindField`; weather cannot bypass it to mutate collision, controls, or scoring.
 
@@ -111,7 +165,7 @@ Local weather is offline and deterministic by default, cycling through clear, ov
 ./godot/scripts/validate.sh
 ```
 
-The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, native protocol/transport trust checks, authoritative combat, Gale Run, Storm Crown, complete Warboard rules and duels, room integration, multiplayer UI/input seams, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
+The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, native protocol/transport trust checks, authoritative combat, Gale Run, Storm Crown, complete Warboard rules and duels, room integration, multiplayer UI/input seams, controller coverage/remapping/deadzone recovery, local profile/challenge recovery, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
 ## Layout
 
@@ -130,4 +184,4 @@ Blender generator scripts, audited MCP setup, and editable `.blend` sources live
 
 ## Current boundary
 
-The native game covers the multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, and complete Warboard match. The host uses the real Godot rider as local authority and a bounded deterministic solver for remote riders, while clients predict with the deeper sailing controller and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, gamepad/mobile controls, and release certification remain outside this local vertical slice.
+The native game covers the multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, complete Warboard match, local profile progression, and remappable keyboard/mouse plus gamepad controls. The host uses the real Godot rider as local authority and a bounded deterministic solver for remote riders, while clients predict with the deeper sailing controller and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, mobile/touch controls, and release certification remain outside this local vertical slice.

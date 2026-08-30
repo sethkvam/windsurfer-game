@@ -14,6 +14,7 @@ var lap_number := 1
 var lap_active := false
 var elapsed_seconds := 0.0
 var best_seconds := 0.0
+var activity_enabled := true
 
 var _player: Node3D
 var _world: Node3D
@@ -51,6 +52,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not activity_enabled:
+		return
 	if lap_active:
 		elapsed_seconds += maxf(delta, 0.0)
 	_detect_expected_gate_entry()
@@ -59,6 +62,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not activity_enabled:
+		return
 	if _active_beacon == null or not _active_beacon.visible:
 		return
 	_pulse_time += maxf(delta, 0.0)
@@ -149,6 +154,8 @@ func _complete_lap() -> void:
 
 
 func _on_run_reset() -> void:
+	if not activity_enabled:
+		return
 	next_gate_index = 0
 	lap_active = false
 	elapsed_seconds = 0.0
@@ -201,6 +208,21 @@ func get_checkpoint_route() -> Array[Dictionary]:
 			"order": index,
 		})
 	return route
+
+
+func set_activity_enabled(enabled: bool) -> void:
+	if activity_enabled == enabled:
+		return
+	activity_enabled = enabled
+	if not enabled:
+		next_gate_index = 0
+		lap_active = false
+		elapsed_seconds = 0.0
+		_was_inside_next_gate = false
+	elif _player != null and is_instance_valid(_player):
+		_was_inside_next_gate = _player_inside_gate(_next_gate())
+	_sync_active_guidance()
+	_emit_course_update()
 
 
 func _objective_text() -> String:
@@ -338,7 +360,7 @@ func _sync_active_guidance() -> void:
 	if _active_beacon == null:
 		return
 	var gate := _next_gate()
-	_active_beacon.visible = gate != null
+	_active_beacon.visible = activity_enabled and gate != null
 	_active_beacon.set_meta("active_gate_index", next_gate_index if gate != null else -1)
 	_active_beacon.set_meta("active_gate_number", next_gate_index + 1 if gate != null else 0)
 	if gate == null:

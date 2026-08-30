@@ -37,6 +37,8 @@ var graphics_quality: GraphicsQuality = GraphicsQuality.BALANCED
 var sailing_realism: SailingRealism = SailingRealism.BALANCED
 var reduced_motion := false
 var camera_shake := true
+var high_readability := true
+var instrumented_hud := false
 var master_volume := 0.8
 var outfit_style := 0
 var helmet_style := 0
@@ -56,6 +58,8 @@ func snapshot() -> Dictionary:
 		"sailing_realism_name": REALISM_NAMES[sailing_realism],
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
+		"high_readability": high_readability,
+		"instrumented_hud": instrumented_hud,
 		"master_volume": master_volume,
 		"outfit_style": outfit_style,
 		"outfit_name": OUTFIT_NAMES[outfit_style],
@@ -89,6 +93,14 @@ func set_camera_shake(value: bool) -> void:
 	camera_shake = value
 	_emit_change()
 
+func set_high_readability(value: bool) -> void:
+	high_readability = value
+	_emit_change()
+
+func set_instrumented_hud(value: bool) -> void:
+	instrumented_hud = value
+	_emit_change()
+
 func set_master_volume(value: float) -> void:
 	master_volume = clampf(value, 0.0, 1.0)
 	_emit_change()
@@ -111,6 +123,24 @@ func set_board_livery(value: int) -> void:
 
 func set_sail_livery(value: int) -> void:
 	sail_livery = wrapi(value, 0, SAIL_LIVERY_NAMES.size())
+	_emit_change()
+
+## Applies one detached persisted settings record and emits exactly one update.
+## Unknown or malformed values fall back to the current safe value.
+func apply_persisted(values: Dictionary) -> void:
+	art_style = clampi(int(values.get("art_style", art_style)), 0, ART_STYLE_NAMES.size() - 1) as ArtStyle
+	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
+	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism
+	reduced_motion = bool(values.get("reduced_motion", reduced_motion))
+	camera_shake = bool(values.get("camera_shake", camera_shake))
+	high_readability = bool(values.get("high_readability", high_readability))
+	instrumented_hud = bool(values.get("instrumented_hud", instrumented_hud))
+	master_volume = clampf(float(values.get("master_volume", master_volume)), 0.0, 1.0)
+	outfit_style = clampi(int(values.get("outfit_style", outfit_style)), 0, OUTFIT_NAMES.size() - 1)
+	helmet_style = clampi(int(values.get("helmet_style", helmet_style)), 0, HELMET_NAMES.size() - 1)
+	skin_tone = clampi(int(values.get("skin_tone", skin_tone)), 0, SKIN_TONE_NAMES.size() - 1)
+	board_livery = clampi(int(values.get("board_livery", board_livery)), 0, BOARD_LIVERY_NAMES.size() - 1)
+	sail_livery = clampi(int(values.get("sail_livery", sail_livery)), 0, SAIL_LIVERY_NAMES.size() - 1)
 	_emit_change()
 
 func get_sailing_tuning() -> Dictionary:

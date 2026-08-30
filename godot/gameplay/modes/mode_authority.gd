@@ -7,6 +7,7 @@ extends RefCounted
 const GaleRun := preload("res://gameplay/modes/gale_run_authority.gd")
 const StormCrown := preload("res://gameplay/modes/storm_crown_authority.gd")
 const Warboard := preload("res://gameplay/modes/warboard_authority.gd")
+const WARBOARD_COUNTDOWN_MS := 3000
 
 var _options: Dictionary = {}
 var _gale_run: GaleRunAuthority
@@ -51,10 +52,11 @@ func start(mode: String, players: Dictionary, now_ms: int) -> Dictionary:
 			var warboard_options: Dictionary = (_options.get("warboard", {}) as Dictionary).duplicate(true)
 			warboard_options.sun = seats.sun
 			warboard_options.storm = seats.storm
-			warboard_options.now_ms = now_ms
+			var starts_at_ms := now_ms + WARBOARD_COUNTDOWN_MS
+			warboard_options.now_ms = starts_at_ms
 			_warboard = Warboard.new(warboard_options)
 			_active_mode = mode
-			_warboard_started_at_ms = now_ms
+			_warboard_started_at_ms = starts_at_ms
 			_sync_warboard_match(now_ms)
 			return _warboard_result({"ok": true, "changed": true, "events": [{"type": "mode", "match": match_snapshot()}]})
 	return _failure("invalid-mode", "ModeAuthority supports Gale Run, Storm Crown, and Warboard.")
@@ -71,8 +73,9 @@ func rematch(players: Dictionary, now_ms: int) -> Dictionary:
 				return _failure("mode-not-ready", "Warboard is not active.")
 			if str(_warboard.state_snapshot().get("winner", "")).is_empty():
 				return _failure("match-active", "Finish the current Warboard match before rematching.")
-			var update := _warboard.restart(now_ms)
-			_warboard_started_at_ms = now_ms
+			var starts_at_ms := now_ms + WARBOARD_COUNTDOWN_MS
+			var update := _warboard.restart(starts_at_ms)
+			_warboard_started_at_ms = starts_at_ms
 			_sync_warboard_match(now_ms)
 			return _warboard_result(update)
 	return _failure("rematch-unavailable", "There is no active gameplay mode to replay.")
@@ -82,15 +85,18 @@ func handle_command(player_id: String, command: Dictionary, players: Dictionary,
 	match str(command.get("type", "")):
 		"rematch":
 			if _active_mode == "warboard" and _warboard != null:
-				var update := _warboard.rematch(player_id, now_ms)
+				var starts_at_ms := now_ms + WARBOARD_COUNTDOWN_MS
+				var update := _warboard.rematch(player_id, starts_at_ms)
 				if bool(update.ok):
-					_warboard_started_at_ms = now_ms
+					_warboard_started_at_ms = starts_at_ms
 					_sync_warboard_match(now_ms)
 				return _warboard_result(update)
 			return rematch(players, now_ms)
 		"warboard-move":
 			if _active_mode != "warboard" or _warboard == null:
 				return _failure("mode-not-ready", "Warboard messages require an active Warboard match.")
+			if str(_match.get("phase", "")) == "countdown":
+				return _failure("match-countdown", "Wait for the Warboard countdown to finish.")
 			var move_update := _warboard.handle_move(player_id, {"piece_id": command.get("piece_id", ""), "to": command.get("to", null)}, now_ms)
 			if bool(move_update.ok):
 				_sync_warboard_match(now_ms)
@@ -98,6 +104,8 @@ func handle_command(player_id: String, command: Dictionary, players: Dictionary,
 		"warboard-duel-input":
 			if _active_mode != "warboard" or _warboard == null:
 				return _failure("mode-not-ready", "Warboard messages require an active Warboard match.")
+			if str(_match.get("phase", "")) == "countdown":
+				return _failure("match-countdown", "Wait for the Warboard countdown to finish.")
 			var duel_update := _warboard.handle_duel_input(player_id, command, now_ms)
 			if bool(duel_update.ok):
 				_sync_warboard_match(now_ms)
@@ -114,6 +122,9 @@ func step(players: Dictionary, now_ms: int) -> Dictionary:
 		"warboard":
 			if _warboard == null:
 				return _failure("mode-not-ready", "Warboard is not active.")
+			if now_ms < _warboard_started_at_ms:
+				_sync_warboard_match(now_ms)
+				return _warboard_result({"ok": true, "changed": false, "events": []})
 			var update := _warboard.tick(now_ms)
 			_sync_warboard_match(now_ms)
 			return _warboard_result(update)
@@ -178,7 +189,7 @@ func _sync_warboard_match(now_ms: int) -> void:
 	var winner_id := _warboard.winner_player_id()
 	_match = {
 		"mode": "warboard",
-		"phase": "results" if not str(state.winner).is_empty() else "active",
+		"phase": "results" if not str(state.winner).is_empty() else ("countdown" if now_ms < _warboard_started_at_ms else "active"),
 		"started_at_ms": _warboard_started_at_ms if _warboard_started_at_ms >= 0 else now_ms,
 		"ends_at_ms": now_ms if not str(state.winner).is_empty() else -1,
 		"scores": scores,

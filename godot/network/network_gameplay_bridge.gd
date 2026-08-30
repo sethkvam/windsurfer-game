@@ -13,6 +13,9 @@ const NativeGameServerScript := preload("res://gameplay/native_game_server.gd")
 
 const SNAPSHOT_PERIOD := 1.0 / float(Contract.SNAPSHOT_HZ)
 
+signal match_updated(match: Dictionary, snapshot: Dictionary)
+signal activity_status_changed(status: String, detail: String)
+
 var session: MultiplayerSession
 var input_source: LocalInputSource
 
@@ -29,6 +32,9 @@ var _spawn_origin := Vector3.ZERO
 var _gale_route: Array[Dictionary] = []
 var _snapshot_elapsed := 0.0
 var _last_local_eliminated := false
+var _solo_activity := false
+var _pending_activity := "freeride"
+var _local_activity_player_id := ""
 
 
 func configure(
@@ -38,6 +44,7 @@ func configure(
 	spawn_origin: Vector3,
 	gale_route: Array[Dictionary]
 ) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_player = player
 	_hud = hud
 	_remote_root = remote_parent
@@ -50,27 +57,36 @@ func configure(
 
 
 func _physics_process(delta: float) -> void:
-	if session == null or not session.is_authority() or _server == null:
+	if _server == null or (not _solo_activity and (session == null or not session.is_authority())):
 		return
 	var now_ms := Time.get_ticks_msec()
-	var local_id := str(session.get_local_peer_id())
+	var local_id := _local_activity_player_id if _solo_activity else str(session.get_local_peer_id())
 	if not local_id.is_empty() and _player != null and is_instance_valid(_player) and _server.players.has(local_id):
 		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
 	var events := _server.step(now_ms, delta)
 	for event_value in events:
 		var event := event_value as Dictionary
 		if not event.is_empty():
-			session.broadcast_event(event)
+			if _solo_activity:
+				_on_event_received(event)
+			else:
+				session.broadcast_event(event)
 	_snapshot_elapsed += maxf(delta, 0.0)
 	if _snapshot_elapsed >= SNAPSHOT_PERIOD:
 		_snapshot_elapsed = fmod(_snapshot_elapsed, SNAPSHOT_PERIOD)
-		session.broadcast_snapshot(_server.snapshot(now_ms))
+		var snapshot := _server.snapshot(now_ms)
+		if _solo_activity:
+			_apply_snapshot(snapshot)
+		else:
+			session.broadcast_snapshot(snapshot)
 
 
 func go_offline() -> void:
 	if session != null:
 		session.go_offline()
 	_server = null
+	_solo_activity = false
+	_local_activity_player_id = ""
 	_snapshot_elapsed = 0.0
 	_last_local_eliminated = false
 	if input_source != null:
@@ -79,7 +95,54 @@ func go_offline() -> void:
 		_player.set_physics_process(true)
 	_clear_network_presentation()
 	if _hud != null:
-		_hud.set_network_status("offline", "Solo sailing — press F2 for multiplayer")
+		_hud.set_network_status("offline", "Choose an activity to play")
+	activity_status_changed.emit("offline", "Offline")
+
+
+func prepare_multiplayer_activity(activity_id: String) -> bool:
+	if not activity_id in ["freeride", "gale-run", "storm-crown", "warboard"]:
+		return false
+	_pending_activity = activity_id
+	if _hud != null and _hud.has_method("open_connection_setup"):
+		_hud.call("open_connection_setup", activity_id)
+	activity_status_changed.emit("setup", "Choose Host or Join for %s" % _activity_title(activity_id))
+	return true
+
+
+func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
+	if not activity_id in ["gale-run", "storm-crown", "warboard"]:
+		return false
+	go_offline()
+	_pending_activity = activity_id
+	_solo_activity = true
+	_local_activity_player_id = "1"
+	_server = _make_server(options)
+	var hello := {
+		"protocol": Contract.PROTOCOL_VERSION,
+		"name": str(options.get("name", "Rider")),
+		"color": str(options.get("color", Contract.COLORS[0])),
+		"room_id": str(options.get("room_id", Contract.DEFAULT_ROOM_ID)),
+	}
+	var joined := _server.join_peer(1, hello, Time.get_ticks_msec())
+	if not bool(joined.get("ok", false)):
+		go_offline()
+		return false
+	_server.reconcile_solo_bot(Time.get_ticks_msec())
+	_hud.set_network_status("local", "Solo with Squall bot")
+	_hud.set_local_player_id(_local_activity_player_id)
+	input_source.set_active(true)
+	_start_pending_mode(1)
+	_apply_snapshot(_server.snapshot(Time.get_ticks_msec()))
+	activity_status_changed.emit("local", "Solo activity running")
+	return true
+
+
+func request_rematch() -> void:
+	_on_local_command({"type": "rematch"})
+
+
+func is_solo_activity() -> bool:
+	return _solo_activity
 
 
 func get_server_for_testing() -> Variant:
@@ -134,13 +197,36 @@ func _connect_session() -> void:
 		session.protocol_error.connect(_on_protocol_error)
 
 
-func _on_host_requested(options: Dictionary) -> void:
+func _make_server(options: Dictionary = {}) -> NativeGameServer:
 	var mode_options := {"gale_run": {"route": _gale_route.duplicate(true)}}
-	_server = NativeGameServerScript.new({
+	return NativeGameServerScript.new({
 		"room_id": str(options.get("room_id", Contract.DEFAULT_ROOM_ID)),
 		"spawn_origin": _spawn_origin,
 		"modes": mode_options,
 	})
+
+
+func _start_pending_mode(peer_id: int) -> void:
+	if _server == null or _pending_activity == "freeride":
+		return
+	var result := _server.handle_command(peer_id, {"type": "join-mode", "mode": _pending_activity}, Time.get_ticks_msec())
+	if result.has("error"):
+		var error := result.error as Dictionary
+		_hud.show_protocol_error(str(error.get("code", "mode-start-failed")), str(error.get("message", "The activity could not start.")))
+
+
+func _activity_title(activity_id: String) -> String:
+	return str({
+		"freeride": "Freeride",
+		"gale-run": "Gale Run",
+		"storm-crown": "Storm Crown",
+		"warboard": "Warboard",
+	}.get(activity_id, activity_id.capitalize()))
+
+
+func _on_host_requested(options: Dictionary) -> void:
+	_solo_activity = false
+	_server = _make_server(options)
 	var error := session.host(
 		int(options.get("port", 8910)),
 		str(options.get("name", "Rider")),
@@ -152,6 +238,7 @@ func _on_host_requested(options: Dictionary) -> void:
 
 
 func _on_join_requested(options: Dictionary) -> void:
+	_solo_activity = false
 	_server = null
 	var error := session.join(
 		str(options.get("address", "127.0.0.1")),
@@ -166,6 +253,7 @@ func _on_join_requested(options: Dictionary) -> void:
 
 func _on_status_changed(status: String, detail: String) -> void:
 	_hud.set_network_status(status, detail)
+	activity_status_changed.emit(status, detail)
 	if status == session.STATUS_OFFLINE:
 		input_source.set_active(false)
 	elif status in [session.STATUS_HOSTING, session.STATUS_CONNECTED]:
@@ -183,6 +271,8 @@ func _on_hello_received(peer_id: int, hello: Dictionary) -> void:
 	if peer_id == session.get_local_peer_id():
 		_hud.set_local_player_id(str(peer_id))
 	_server.reconcile_solo_bot(Time.get_ticks_msec())
+	if peer_id == session.get_local_peer_id():
+		_start_pending_mode(peer_id)
 	session.broadcast_snapshot(_server.snapshot(Time.get_ticks_msec()))
 
 
@@ -216,12 +306,26 @@ func _on_command_received(peer_id: int, command: Dictionary) -> void:
 
 
 func _on_local_command(command: Dictionary) -> void:
-	if session != null and session.is_online():
+	if _solo_activity and _server != null:
+		var result := _server.handle_command(1, command, Time.get_ticks_msec())
+		if result.has("error"):
+			var error := result.error as Dictionary
+			_hud.show_protocol_error(str(error.get("code", "command-rejected")), str(error.get("message", "Command was rejected.")))
+		for event_value in result.get("events", []):
+			var event := event_value as Dictionary
+			if not event.is_empty():
+				_on_event_received(event)
+		_apply_snapshot(_server.snapshot(Time.get_ticks_msec()))
+	elif session != null and session.is_online():
 		session.submit_command(command)
 
 
 func _on_snapshot_received(snapshot: Dictionary) -> void:
-	var local_id := str(session.get_local_peer_id())
+	_apply_snapshot(snapshot)
+
+
+func _apply_snapshot(snapshot: Dictionary) -> void:
+	var local_id := _local_activity_player_id if _solo_activity else str(session.get_local_peer_id())
 	if local_id == "0":
 		return
 	_hud.set_local_player_id(local_id)
@@ -232,6 +336,7 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_sync_projectiles(snapshot)
 	_sync_pickups(snapshot)
 	_sync_storm_marker(snapshot)
+	match_updated.emit((snapshot.get("match", {}) as Dictionary).duplicate(true), snapshot.duplicate(true))
 
 
 func _on_event_received(event: Dictionary) -> void:
@@ -254,12 +359,14 @@ func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
 	var health := local_state.health as Dictionary
 	var eliminated := bool(health.get("eliminated", false))
 	var match_state := snapshot.match as Dictionary
-	var board_locked := str(match_state.get("mode", "")) == "warboard" and str(match_state.get("phase", "")) in ["countdown", "active"]
-	_player.set_physics_process(not eliminated and not board_locked)
+	var phase := str(match_state.get("phase", "idle"))
+	var board_locked := str(match_state.get("mode", "")) == "warboard" and phase in ["countdown", "active"]
+	var lifecycle_locked := phase in ["countdown", "results"]
+	_player.set_physics_process(not eliminated and not board_locked and not lifecycle_locked)
 	var transform_state := local_state.transform as Dictionary
 	var target_position := transform_state.position as Vector3
 	var target_yaw := float(transform_state.yaw)
-	if not session.is_authority():
+	if not _solo_activity and not session.is_authority():
 		var distance := _player.global_position.distance_to(target_position)
 		_player.global_position = target_position if distance > 15.0 else _player.global_position.lerp(target_position, 0.18)
 		var rotation := _player.global_rotation

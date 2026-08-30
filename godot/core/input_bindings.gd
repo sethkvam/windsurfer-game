@@ -1,0 +1,372 @@
+extends RefCounted
+
+## Small runtime owner for remappable gameplay input.
+## InputMap remains authoritative; this class only curates, validates, and persists it.
+
+signal changed(snapshot: Dictionary)
+
+const SCHEMA_VERSION := 1
+const DEFAULT_SAVE_PATH := "user://input_bindings.json"
+const MIN_DEADZONE := 0.05
+const MAX_DEADZONE := 0.80
+
+const ACTION_CATALOG := [
+	{"action": &"steer_left", "label": "Steer Left", "group": "Sailing"},
+	{"action": &"steer_right", "label": "Steer Right", "group": "Sailing"},
+	{"action": &"sail_in", "label": "Sheet In", "group": "Sailing"},
+	{"action": &"sail_out", "label": "Sheet Out", "group": "Sailing"},
+	{"action": &"jump", "label": "Jump / Rail Pop", "group": "Sailing"},
+	{"action": &"boost", "label": "Boost", "group": "Sailing"},
+	{"action": &"reset_board", "label": "Reset Board", "group": "Sailing"},
+	{"action": &"interact", "label": "Interact", "group": "Sailing"},
+	{"action": &"trick_grab_left", "label": "Left Grab", "group": "Tricks"},
+	{"action": &"trick_grab_right", "label": "Right Grab", "group": "Tricks"},
+	{"action": &"trick_signature", "label": "Signature Trick", "group": "Tricks"},
+	{"action": &"combat_fire", "label": "Fire", "group": "Combat"},
+	{"action": &"combat_reload", "label": "Reload", "group": "Combat"},
+	{"action": &"cycle_weapon", "label": "Cycle Weapon", "group": "Combat"},
+	{"action": &"toggle_settings", "label": "Settings", "group": "Menus"},
+	{"action": &"toggle_customization", "label": "Rider Lab", "group": "Menus"},
+]
+
+const REQUIRED_ACTIONS := [
+	&"steer_left", &"steer_right", &"sail_in", &"sail_out", &"jump", &"boost",
+	&"reset_board", &"interact", &"trick_grab_left", &"trick_grab_right",
+	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
+	&"toggle_settings", &"toggle_customization",
+]
+
+const STEERING_ACTIONS := [&"steer_left", &"steer_right"]
+const SAIL_ACTIONS := [&"sail_in", &"sail_out"]
+
+var save_path: String
+
+
+func _init(path: String = DEFAULT_SAVE_PATH, auto_load: bool = true) -> void:
+	save_path = path if not path.is_empty() else DEFAULT_SAVE_PATH
+	if auto_load:
+		load_bindings()
+
+
+## A fresh description on every call; callers cannot mutate this owner's catalog.
+func get_action_catalog() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item in ACTION_CATALOG:
+		result.append(item.duplicate(true))
+	return result
+
+
+func is_required_action(action: StringName) -> bool:
+	return action in REQUIRED_ACTIONS
+
+
+## Returns current InputMap state, never cached state, as a detached UI-friendly value.
+func snapshot() -> Dictionary:
+	var actions := {}
+	for item in ACTION_CATALOG:
+		var action: StringName = item.action
+		var events: Array[Dictionary] = []
+		if InputMap.has_action(action):
+			for event in InputMap.action_get_events(action):
+				var encoded := _event_to_dictionary(event)
+				if not encoded.is_empty():
+					events.append(encoded)
+		actions[String(action)] = {
+			"label": String(item.label),
+			"group": String(item.group),
+			"required": is_required_action(action),
+			"deadzone": InputMap.action_get_deadzone(action) if InputMap.has_action(action) else 0.0,
+			"events": events,
+		}
+	return {
+		"schema_version": SCHEMA_VERSION,
+		"steering_deadzone": get_steering_deadzone(),
+		"sail_deadzone": get_sail_deadzone(),
+		"actions": actions,
+	}.duplicate(true)
+
+
+func get_steering_deadzone() -> float:
+	return _paired_deadzone(STEERING_ACTIONS)
+
+
+func get_sail_deadzone() -> float:
+	return _paired_deadzone(SAIL_ACTIONS)
+
+
+func set_steering_deadzone(value: float) -> bool:
+	return _set_paired_deadzone(STEERING_ACTIONS, value)
+
+
+func set_sail_deadzone(value: float) -> bool:
+	return _set_paired_deadzone(SAIL_ACTIONS, value)
+
+
+## Replaces one keyboard/mouse slot or one controller slot. A deliberate stick
+## or trigger movement may replace the authored controller axis for an action.
+func apply_binding(action: StringName, event: InputEvent) -> bool:
+	if not _is_curated_action(action) or not _is_capture_event_valid(event):
+		return false
+	if _is_duplicate_binding(action, event):
+		return false
+
+	var detached := _event_from_dictionary(_event_to_dictionary(event))
+	if detached == null:
+		return false
+	var controller_slot := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	for existing in InputMap.action_get_events(action):
+		var same_slot := (existing is InputEventJoypadButton or existing is InputEventJoypadMotion) if controller_slot else (existing is InputEventKey or existing is InputEventMouseButton)
+		if same_slot:
+			InputMap.action_erase_event(action, existing)
+	InputMap.action_add_event(action, detached)
+	changed.emit(snapshot())
+	return true
+
+
+## Explicit capture-named alias for callers handling an input event prompt.
+func capture_binding(action: StringName, event: InputEvent) -> bool:
+	return apply_binding(action, event)
+
+
+## Restores only this curated catalog. Built-in and menu ui_* actions are untouched.
+func reset_to_defaults() -> void:
+	for item in ACTION_CATALOG:
+		var action: StringName = item.action
+		var project_record := _project_action_record(action)
+		var deadzone := float(project_record.get("deadzone", 0.2))
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, deadzone)
+		else:
+			InputMap.action_set_deadzone(action, deadzone)
+		InputMap.action_erase_events(action)
+		for event in project_record.get("events", []):
+			var detached := _event_from_dictionary(_event_to_dictionary(event))
+			if detached != null:
+				InputMap.action_add_event(action, detached)
+	changed.emit(snapshot())
+
+
+func save_bindings() -> bool:
+	var bindings := {}
+	for item in ACTION_CATALOG:
+		var action: StringName = item.action
+		var events: Array[Dictionary] = []
+		if InputMap.has_action(action):
+			for event in InputMap.action_get_events(action):
+				var encoded := _event_to_dictionary(event)
+				if not encoded.is_empty():
+					events.append(encoded)
+		bindings[String(action)] = events
+	var document := {
+		"schema_version": SCHEMA_VERSION,
+		"steering_deadzone": get_steering_deadzone(),
+		"sail_deadzone": get_sail_deadzone(),
+		"bindings": bindings,
+	}
+	var absolute_path := ProjectSettings.globalize_path(save_path)
+	var directory_error := DirAccess.make_dir_recursive_absolute(absolute_path.get_base_dir())
+	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
+		return false
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(document, "  "))
+	file.close()
+	return true
+
+
+## Invalid files never partially mutate InputMap: every failure restores project defaults.
+func load_bindings() -> bool:
+	if not FileAccess.file_exists(save_path):
+		reset_to_defaults()
+		return false
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(save_path)) != OK:
+		reset_to_defaults()
+		return false
+	var parsed = parser.data
+	if not parsed is Dictionary or int(parsed.get("schema_version", -1)) != SCHEMA_VERSION:
+		reset_to_defaults()
+		return false
+	var steering = parsed.get("steering_deadzone", null)
+	var sail = parsed.get("sail_deadzone", null)
+	var bindings = parsed.get("bindings", null)
+	if not _is_deadzone_value(steering) or not _is_deadzone_value(sail) or not bindings is Dictionary:
+		reset_to_defaults()
+		return false
+
+	var plan := {}
+	for item in ACTION_CATALOG:
+		var action: StringName = item.action
+		var action_key := String(action)
+		var encoded_events = bindings.get(action_key, null)
+		if not encoded_events is Array or encoded_events.is_empty():
+			reset_to_defaults()
+			return false
+		var decoded: Array[InputEvent] = []
+		var action_signatures := {}
+		for encoded in encoded_events:
+			if not encoded is Dictionary:
+				reset_to_defaults()
+				return false
+			var event := _event_from_dictionary(encoded)
+			if event == null:
+				reset_to_defaults()
+				return false
+			var signature := _event_signature(event)
+			if not signature.is_empty():
+				if action_signatures.has(signature):
+					reset_to_defaults()
+					return false
+				action_signatures[signature] = true
+			decoded.append(event)
+		plan[action_key] = decoded
+
+	for item in ACTION_CATALOG:
+		var action: StringName = item.action
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, 0.2)
+		InputMap.action_erase_events(action)
+		for event in plan[String(action)]:
+			InputMap.action_add_event(action, event)
+	_set_paired_deadzone(STEERING_ACTIONS, float(steering), false)
+	_set_paired_deadzone(SAIL_ACTIONS, float(sail), false)
+	changed.emit(snapshot())
+	return true
+
+
+func _set_paired_deadzone(actions: Array, value: float, publish: bool = true) -> bool:
+	if not _is_deadzone_value(value):
+		return false
+	for action in actions:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, value)
+		InputMap.action_set_deadzone(action, value)
+	if publish:
+		changed.emit(snapshot())
+	return true
+
+
+func _paired_deadzone(actions: Array) -> float:
+	for action in actions:
+		if InputMap.has_action(action):
+			return InputMap.action_get_deadzone(action)
+	return 0.2
+
+
+func _is_deadzone_value(value: Variant) -> bool:
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return false
+	var number := float(value)
+	return is_finite(number) and number >= MIN_DEADZONE and number <= MAX_DEADZONE
+
+
+func _is_curated_action(action: StringName) -> bool:
+	for item in ACTION_CATALOG:
+		if item.action == action:
+			return true
+	return false
+
+
+func _is_capture_event_valid(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.physical_keycode != 0 or event.keycode != 0
+	if event is InputEventMouseButton:
+		return event.button_index > MOUSE_BUTTON_NONE
+	if event is InputEventJoypadButton:
+		return event.button_index >= 0
+	if event is InputEventJoypadMotion:
+		return event.axis >= 0 and absf(event.axis_value) >= 0.65
+	return false
+
+
+func _is_duplicate_binding(action: StringName, candidate: InputEvent) -> bool:
+	var signature := _event_signature(candidate)
+	if signature.is_empty():
+		return true
+	for item in ACTION_CATALOG:
+		var other_action: StringName = item.action
+		if other_action == action or not InputMap.has_action(other_action):
+			continue
+		for existing in InputMap.action_get_events(other_action):
+			if _event_signature(existing) == signature:
+				return true
+	return false
+
+
+func _event_signature(event: InputEvent) -> String:
+	if event is InputEventKey:
+		if event.physical_keycode != 0:
+			return "key:physical:%d:%d" % [event.physical_keycode, event.location]
+		return "key:logical:%d:%d" % [event.keycode, event.location]
+	if event is InputEventMouseButton:
+		return "mouse:%d" % event.button_index
+	if event is InputEventJoypadButton:
+		return "joy_button:%d" % event.button_index
+	if event is InputEventJoypadMotion:
+		return "joy_axis:%d:%d" % [event.axis, signf(event.axis_value)]
+	return ""
+
+
+func _event_to_dictionary(event: InputEvent) -> Dictionary:
+	if event is InputEventKey:
+		return {
+			"type": "key",
+			"physical_keycode": int(event.physical_keycode),
+			"keycode": int(event.keycode),
+			"location": int(event.location),
+		}
+	if event is InputEventMouseButton:
+		return {"type": "mouse_button", "button_index": int(event.button_index)}
+	if event is InputEventJoypadButton:
+		return {"type": "joypad_button", "button_index": int(event.button_index)}
+	if event is InputEventJoypadMotion:
+		return {
+			"type": "joypad_motion",
+			"axis": int(event.axis),
+			"axis_value": float(event.axis_value),
+		}
+	return {}
+
+
+func _event_from_dictionary(encoded: Dictionary) -> InputEvent:
+	match String(encoded.get("type", "")):
+		"key":
+			var physical := int(encoded.get("physical_keycode", 0))
+			var logical := int(encoded.get("keycode", 0))
+			if physical == 0 and logical == 0:
+				return null
+			var key := InputEventKey.new()
+			key.physical_keycode = physical
+			key.keycode = logical
+			key.location = int(encoded.get("location", 0))
+			return key
+		"mouse_button":
+			var mouse_index := int(encoded.get("button_index", 0))
+			if mouse_index <= MOUSE_BUTTON_NONE:
+				return null
+			var mouse := InputEventMouseButton.new()
+			mouse.button_index = mouse_index
+			return mouse
+		"joypad_button":
+			var button_index := int(encoded.get("button_index", -1))
+			if button_index < 0:
+				return null
+			var button := InputEventJoypadButton.new()
+			button.button_index = button_index
+			return button
+		"joypad_motion":
+			var axis_index := int(encoded.get("axis", -1))
+			var axis_value := float(encoded.get("axis_value", 0.0))
+			if axis_index < 0 or not is_finite(axis_value) or is_zero_approx(axis_value):
+				return null
+			var motion := InputEventJoypadMotion.new()
+			motion.axis = axis_index
+			motion.axis_value = clampf(axis_value, -1.0, 1.0)
+			return motion
+	return null
+
+
+func _project_action_record(action: StringName) -> Dictionary:
+	var record = ProjectSettings.get_setting("input/%s" % String(action), {})
+	return record if record is Dictionary else {}

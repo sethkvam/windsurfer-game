@@ -63,6 +63,54 @@ func _run() -> void:
 		return
 	if not _require(game.get_node_or_null("NetworkRiders") is Node3D, "remote-rider presentation root is composed"):
 		return
+	var activity_hud := game.get_node_or_null("ActivityHUD")
+	var activity_director := game.get_node_or_null("ActivityDirector")
+	if not _require(activity_hud != null and activity_director != null, "activity selection and lifecycle director are composed"):
+		return
+	if not _require(paused and (activity_hud.find_child("ActivitySelection", true, false) as Control).visible, "startup pauses at the activity selector"):
+		return
+	if not _require(activity_hud.find_child("Activity_freeride_Row", true, false) != null and activity_hud.find_child("Activity_warboard_Row", true, false) != null, "selector presents the activity catalog before connection setup"):
+		return
+	var profile_hud := game.get_node_or_null("ProfileHUD")
+	var profile_director := game.get_node_or_null("ProfileDirector")
+	if not _require(profile_hud != null and profile_director != null and int(profile_director.snapshot().schema_version) == 1, "recoverable local profile and progress HUD are composed"):
+		return
+	if not _require(activity_hud.find_child("OpenProgress", true, false) is Button, "activity selector exposes local progress and challenges"):
+		return
+	var input_remap_hud := game.get_node_or_null("InputRemapHUD")
+	var input_director := game.get_node_or_null("InputDirector")
+	if not _require(input_remap_hud != null and input_director != null and int(input_director.snapshot().schema_version) == 1, "schema-v1 input remapping and its presentation HUD are composed"):
+		return
+	if not _require(game.get_node("GameHUD").find_child("OpenInputRemapping", true, false) is Button, "settings expose input remapping and analog dead zones"):
+		return
+	if not _require(game.get_node_or_null("PlaytestDirector") != null and activity_hud.find_child("StartPlaytest", true, false) is Button, "anonymous local first-session evidence recording is composed"):
+		return
+	if not _require(not bool(root.get_node("GameSettings").instrumented_hud) and not (game.get_node("GameHUD")._telemetry_rows["wind"] as Control).visible, "startup uses the focused HUD with advanced telemetry disabled"):
+		return
+	activity_director.start_first_ride()
+	var tutorial_start := Time.get_ticks_msec()
+	activity_director.controller.tick(tutorial_start + 4000)
+	await process_frame
+	if not _require(bool(game.get_node("CourseDirector").activity_enabled) and bool(game.get_node("WindSurfer").freestyle_enabled) and (game.get_node("GameHUD").find_child("CoursePanel", true, false) as Control).visible and (game.get_node("GameHUD").find_child("CourseTitle", true, false) as Label).text.contains("GATE PRACTICE"), "first ride makes both its clearly labeled gate and trick objectives playable"):
+		return
+	activity_director.call("_on_exit_requested")
+	if not _require(_has_gamepad_binding("steer_left") and _has_gamepad_binding("sail_in") and _has_gamepad_binding("jump") and _has_gamepad_binding("combat_fire"), "sailing, trim, tricks, and combat ship with gamepad bindings"):
+		return
+	var activity_now := Time.get_ticks_msec()
+	activity_director.controller.select("freeride")
+	activity_director.controller.start_selected("solo", activity_now)
+	if not _require(paused and str(activity_director.snapshot().phase) == "countdown", "selected activity owns a paused countdown"):
+		return
+	activity_director.controller.tick(activity_now + 3000)
+	for _index in 2:
+		await physics_frame
+		await process_frame
+	if not _require(not paused and str(activity_director.snapshot().phase) == "play", "countdown enters playable Freeride"):
+		return
+	if not _require(not (game.get_node("GameHUD").find_child("StyleChip", true, false) as Control).visible, "focused play HUD does not overlap the activity strip with a duplicate style chip"):
+		return
+	if not _require(bool(game.get_node("WindSurfer").freestyle_enabled) and not bool(game.get_node("CourseDirector").activity_enabled), "only Freeride rules are active for the selected activity"):
+		return
 	if not _require(game.get_node_or_null("AudioDirector") is AudioDirector, "audio director is composed"):
 		return
 	var recovery_feedback := game.find_child("RecoveryFeedback", true, false)
@@ -247,6 +295,12 @@ func _run() -> void:
 func _on_telemetry(data: Dictionary) -> void:
 	_telemetry_packets += 1
 	_last_telemetry = data
+
+func _has_gamepad_binding(action_id: String) -> bool:
+	for event in InputMap.action_get_events(action_id):
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			return true
+	return false
 
 func _surface_material(mesh_instance: MeshInstance3D) -> StandardMaterial3D:
 	if mesh_instance == null or mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:

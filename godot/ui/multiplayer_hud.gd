@@ -19,7 +19,9 @@ var _room_edit: LineEdit
 var _color_button: OptionButton
 var _status_label: Label
 var _roster_label: Label
+var _activity_label: Label
 var _combat_panel: PanelContainer
+var _crosshair: Label
 var _health_label: Label
 var _weapon_label: Label
 var _mode_label: Label
@@ -33,24 +35,26 @@ var _selected_piece_id := ""
 var _local_player_id := ""
 var _network_status := "offline"
 var _latest_snapshot: Dictionary = {}
+var _warboard_was_active := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 24
 	_build_interface()
-	set_network_status("offline", "Solo sailing — press F2 for multiplayer")
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
-		_lobby_panel.visible = not _lobby_panel.visible
-		get_viewport().set_input_as_handled()
+	set_network_status("offline", "Choose an activity to play")
 
 
 func set_local_player_id(player_id: String) -> void:
 	_local_player_id = player_id
 	_apply_snapshot_to_hud()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _warboard_panel != null and _warboard_panel.visible and event.is_action_pressed("ui_cancel") and not _selected_piece_id.is_empty():
+		_selected_piece_id = ""
+		_apply_snapshot_to_hud()
+		get_viewport().set_input_as_handled()
 
 
 func set_network_status(status: String, message: String = "") -> void:
@@ -59,14 +63,23 @@ func set_network_status(status: String, message: String = "") -> void:
 		return
 	var suffix := "" if message.is_empty() else " · " + message
 	_status_label.text = "%s%s" % [status.capitalize(), suffix]
-	_combat_panel.visible = status in ["hosting", "connected"]
-	if status in ["hosting", "connected"]:
+	_combat_panel.visible = status in ["local", "hosting", "connected"]
+	if _crosshair != null:
+		_crosshair.visible = _combat_panel.visible
+	if status in ["local", "hosting", "connected"]:
 		_lobby_panel.visible = false
 	elif status == "offline":
 		_local_player_id = ""
 		_latest_snapshot.clear()
 		_selected_piece_id = ""
 		_warboard_panel.visible = false
+
+
+func open_connection_setup(activity_id: String) -> void:
+	_lobby_panel.visible = true
+	if _activity_label != null:
+		_activity_label.text = "ACTIVITY  •  %s" % _mode_title(activity_id).to_upper()
+	_name_edit.grab_focus()
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
@@ -101,10 +114,15 @@ func _build_interface() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	lobby.add_child(title)
 	var help := Label.new()
-	help.text = "Host or join a native Godot session. The host owns movement, combat, scores, and match results."
+	help.text = "Connection setup only. Choose an activity first; the host owns movement, combat, scores, and match results."
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.modulate = Color(0.76, 0.84, 0.88)
 	lobby.add_child(help)
+	_activity_label = Label.new()
+	_activity_label.name = "ConnectionActivity"
+	_activity_label.text = "ACTIVITY  •  FREERIDE"
+	_activity_label.add_theme_color_override("font_color", Color(0.55, 0.92, 1.0))
+	lobby.add_child(_activity_label)
 
 	_name_edit = _line_edit("Rider", "Rider name")
 	lobby.add_child(_labeled_control("Name", _name_edit))
@@ -149,23 +167,6 @@ func _build_interface() -> void:
 	_roster_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby.add_child(_roster_label)
 
-	var mode_label := Label.new()
-	mode_label.text = "Host-authoritative modes"
-	mode_label.add_theme_font_size_override("font_size", 14)
-	lobby.add_child(mode_label)
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 5)
-	lobby.add_child(mode_row)
-	for mode in Contract.MODES:
-		var button := Button.new()
-		button.text = _mode_title(mode)
-		button.pressed.connect(_request_mode.bind(mode))
-		mode_row.add_child(button)
-	var rematch := Button.new()
-	rematch.text = "Rematch"
-	rematch.pressed.connect(func() -> void: command_requested.emit({"type": "rematch"}))
-	lobby.add_child(rematch)
-
 	_combat_panel = _make_panel()
 	_combat_panel.name = "CombatHUD"
 	_combat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -181,18 +182,19 @@ func _build_interface() -> void:
 	for label in [_health_label, _weapon_label, _mode_label, _score_label]:
 		combat.add_child(label)
 
-	var crosshair := Label.new()
-	crosshair.name = "CombatCrosshair"
-	crosshair.text = "+"
-	crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair.position = Vector2(-7.0, -16.0)
-	crosshair.add_theme_font_size_override("font_size", 24)
-	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	safe_area.add_child(crosshair)
+	_crosshair = Label.new()
+	_crosshair.name = "CombatCrosshair"
+	_crosshair.text = "+"
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.position = Vector2(-7.0, -16.0)
+	_crosshair.add_theme_font_size_override("font_size", 24)
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_area.add_child(_crosshair)
 
 	_build_warboard(safe_area)
 	_lobby_panel.visible = false
 	_combat_panel.visible = false
+	_crosshair.visible = false
 
 
 func _build_warboard(parent: Control) -> void:
@@ -264,6 +266,7 @@ func _apply_warboard(match_state: Dictionary, state: Dictionary) -> void:
 	_warboard_panel.visible = active
 	if not active:
 		_selected_piece_id = ""
+		_warboard_was_active = false
 		return
 	_warboard_piece_by_square.clear()
 	for piece_value in state.get("pieces", []):
@@ -288,6 +291,9 @@ func _apply_warboard(match_state: Dictionary, state: Dictionary) -> void:
 		_warboard_status.text = "Action duel active · steer, aim, and fire"
 	else:
 		_warboard_status.text = "%s turn%s" % [str(state.get("turn", "sun")).capitalize(), " · selected " + _selected_piece_id if not _selected_piece_id.is_empty() else ""]
+	if not _warboard_was_active and not _warboard_buttons.is_empty():
+		(_warboard_buttons[0] as Button).call_deferred("grab_focus")
+	_warboard_was_active = true
 
 
 func _on_warboard_square(square: Vector2i) -> void:
@@ -345,6 +351,8 @@ func _piece_label(piece: Dictionary) -> String:
 
 func _mode_title(mode: String) -> String:
 	return str({
+		"freeride": "Freeride",
+		"windward-circuit": "Windward Circuit",
 		"open-world": "Open World",
 		"gale-run": "Gale Run",
 		"storm-crown": "Storm Crown",

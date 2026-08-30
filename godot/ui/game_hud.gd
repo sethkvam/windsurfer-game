@@ -4,12 +4,20 @@ extends CanvasLayer
 ## Responsive telemetry and settings shell. The simulation only publishes data;
 ## this layer formats it and owns no gameplay state.
 
+signal controls_requested()
+signal instrumented_hud_changed(enabled: bool)
+
 const WindCompassControl := preload("res://ui/wind_compass.gd")
+const TutorialControllerScript := preload("res://ui/tutorial_controller.gd")
 
 var _player: Node
 var _world: Node
 var _style_director: Node
+var _profile_director: Node
 var _telemetry_labels: Dictionary = {}
+var _telemetry_rows: Dictionary = {}
+var _telemetry_panel: PanelContainer
+var _compass_panel: PanelContainer
 var _settings_panel: PanelContainer
 var _settings_title: Label
 var _art_button: Button
@@ -18,6 +26,8 @@ var _realism_button: Button
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
 var _readability_button: Button
+var _instrumented_hud_button: Button
+var _rider_lab_button: Button
 var _volume_slider: HSlider
 var _volume_value: Label
 var _realism_help: Label
@@ -47,9 +57,19 @@ var _skin_button: Button
 var _board_livery_button: Button
 var _sail_livery_button: Button
 var _onboarding: PanelContainer
-var _sailing_time := 0.0
-var _course_started := false
+var _tutorial_title: Label
+var _tutorial_progress: ProgressBar
+var _tutorial_instruction: Label
+var _tutorial_detail: Label
+var _tutorial_advanced_button: Button
+var _tutorial_skip_button: Button
+var _tutorial: RefCounted
+var _tutorial_device := "keyboard_mouse"
+var _activity_id := "freeride"
+var _activity_phase := "play"
+var _tutorial_course_active := false
 var _high_readability := true
+var _instrumented_hud := false
 var _latest_telemetry: Dictionary = {}
 var _interface_theme: Theme
 var _settings_owns_pause := false
@@ -57,6 +77,8 @@ var _settings_owns_pause := false
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tutorial = TutorialControllerScript.new()
+	_tutorial.changed.connect(_on_tutorial_changed)
 	_build_interface()
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
@@ -81,15 +103,39 @@ func _ready() -> void:
 		events.grind_ended.connect(_on_grind_ended)
 	if events != null and not events.signature_trick_started.is_connected(_on_signature_trick_started):
 		events.signature_trick_started.connect(_on_signature_trick_started)
+	if events != null and not events.maneuver_completed.is_connected(_on_tutorial_maneuver_completed):
+		events.maneuver_completed.connect(_on_tutorial_maneuver_completed)
+	if events != null and not events.wipeout_started.is_connected(_on_tutorial_wipeout_started):
+		events.wipeout_started.connect(_on_tutorial_wipeout_started)
+	if events != null and not events.recovery_phase_changed.is_connected(_on_tutorial_recovery_phase_changed):
+		events.recovery_phase_changed.connect(_on_tutorial_recovery_phase_changed)
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
 	if settings != null:
 		_on_settings_changed(settings.snapshot())
+	_tutorial.reset()
+	refresh_input_labels()
 
 func _process(delta: float) -> void:
 	_update_toast(delta)
-	_update_onboarding(delta)
+
+func _input(event: InputEvent) -> void:
+	var next_device := _tutorial_device
+	if event is InputEventJoypadButton and event.pressed:
+		next_device = "controller"
+	elif event is InputEventJoypadMotion and absf(event.axis_value) >= 0.35:
+		next_device = "controller"
+	elif event is InputEventKey and event.pressed:
+		next_device = "keyboard_mouse"
+	elif event is InputEventMouseButton and event.pressed:
+		next_device = "keyboard_mouse"
+	if next_device != _tutorial_device:
+		_tutorial_device = next_device
+		if _tutorial != null:
+			refresh_input_labels()
+			_tutorial.set_device(_tutorial_device)
+		_refresh_input_hints()
 
 func configure(player: Node, world: Node, style_director: Node) -> void:
 	_player = player
@@ -97,6 +143,9 @@ func configure(player: Node, world: Node, style_director: Node) -> void:
 	_style_director = style_director
 	if is_instance_valid(_style_director) and is_instance_valid(_player) and _style_director.has_method("register_presentation_root"):
 		_style_director.call("register_presentation_root", _player)
+
+func set_profile_director(profile_director: Node) -> void:
+	_profile_director = profile_director
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_settings"):
@@ -124,15 +173,15 @@ func _build_interface() -> void:
 	safe_area.theme = _interface_theme
 	add_child(safe_area)
 
-	var telemetry_panel := _make_panel()
-	telemetry_panel.name = "TelemetryPanel"
-	telemetry_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	telemetry_panel.position = Vector2(20.0, 20.0)
-	telemetry_panel.custom_minimum_size = Vector2(318.0, 0.0)
-	safe_area.add_child(telemetry_panel)
+	_telemetry_panel = _make_panel()
+	_telemetry_panel.name = "TelemetryPanel"
+	_telemetry_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_telemetry_panel.position = Vector2(20.0, 20.0)
+	_telemetry_panel.custom_minimum_size = Vector2(318.0, 0.0)
+	safe_area.add_child(_telemetry_panel)
 	var telemetry_box := VBoxContainer.new()
 	telemetry_box.add_theme_constant_override("separation", 4)
-	telemetry_panel.add_child(telemetry_box)
+	_telemetry_panel.add_child(telemetry_box)
 	var title := Label.new()
 	title.text = "WINDFALL  /  LIVE"
 	title.add_theme_color_override("font_color", Color("#88ecff"))
@@ -151,15 +200,15 @@ func _build_interface() -> void:
 	]:
 		_add_telemetry_row(telemetry_box, item[0], item[1], item[2])
 
-	var compass_panel := _make_panel()
-	compass_panel.name = "WindCompassPanel"
-	compass_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	compass_panel.position = Vector2(-244.0, 20.0)
-	compass_panel.custom_minimum_size = Vector2(224.0, 206.0)
-	safe_area.add_child(compass_panel)
+	_compass_panel = _make_panel()
+	_compass_panel.name = "WindCompassPanel"
+	_compass_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_compass_panel.position = Vector2(-244.0, 20.0)
+	_compass_panel.custom_minimum_size = Vector2(224.0, 206.0)
+	safe_area.add_child(_compass_panel)
 	var compass_box := VBoxContainer.new()
 	compass_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	compass_panel.add_child(compass_box)
+	_compass_panel.add_child(compass_box)
 	_compass_label = Label.new()
 	_compass_label.name = "WindStateLabel"
 	_compass_label.text = "CALM  /  NO WIND"
@@ -184,28 +233,66 @@ func _build_interface() -> void:
 	_build_course_panel(safe_area)
 	_build_trick_panel(safe_area)
 
-	_onboarding = _make_panel()
-	_onboarding.name = "Onboarding"
-	_onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_onboarding.position = Vector2(20.0, -156.0)
-	_onboarding.custom_minimum_size = Vector2(900.0, 136.0)
-	safe_area.add_child(_onboarding)
-	var onboarding_box := VBoxContainer.new()
-	_onboarding.add_child(onboarding_box)
-	var control_line := Label.new()
-	control_line.text = "A / D  rail pressure     W / S  sheet in / ease     SPACE  jump     SHIFT  boost"
-	onboarding_box.add_child(control_line)
-	var option_line := Label.new()
-	option_line.text = "Carve through the wind to tack; bear away through dead downwind to gybe.  R  reset"
-	option_line.add_theme_color_override("font_color", Color("#93dce8"))
-	onboarding_box.add_child(option_line)
-	var settings_line := Label.new()
-	settings_line.text = "AIR: A/D spin   W/S flip   Q/E grabs   F signature   •   C Rider Lab   ESC settings"
-	settings_line.add_theme_color_override("font_color", Color("#93dce8"))
-	onboarding_box.add_child(settings_line)
+	_build_tutorial_panel(safe_area)
 
 	_build_settings_panel(safe_area)
 	_build_customization_panel(safe_area)
+
+func _build_tutorial_panel(parent: Control) -> void:
+	_onboarding = _make_panel()
+	_onboarding.name = "TutorialPanel"
+	_onboarding.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_onboarding.position = Vector2(20.0, -226.0)
+	_onboarding.custom_minimum_size = Vector2(650.0, 206.0)
+	parent.add_child(_onboarding)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	_onboarding.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	_tutorial_title = Label.new()
+	_tutorial_title.name = "TutorialTitle"
+	_tutorial_title.text = "LEARN TO RIDE"
+	_tutorial_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tutorial_title.add_theme_font_size_override("font_size", 13)
+	_tutorial_title.add_theme_color_override("font_color", Color("#88ecff"))
+	header.add_child(_tutorial_title)
+	var replay_hint := Label.new()
+	replay_hint.text = "FIRST RIDE"
+	replay_hint.add_theme_font_size_override("font_size", 11)
+	replay_hint.add_theme_color_override("font_color", Color("#a8bdc7"))
+	header.add_child(replay_hint)
+	_tutorial_instruction = Label.new()
+	_tutorial_instruction.name = "TutorialInstruction"
+	_tutorial_instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_instruction.add_theme_font_size_override("font_size", 20)
+	column.add_child(_tutorial_instruction)
+	_tutorial_detail = Label.new()
+	_tutorial_detail.name = "TutorialDetail"
+	_tutorial_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_detail.add_theme_font_size_override("font_size", 13)
+	_tutorial_detail.add_theme_color_override("font_color", Color("#b9cbd1"))
+	column.add_child(_tutorial_detail)
+	_tutorial_progress = ProgressBar.new()
+	_tutorial_progress.name = "TutorialProgress"
+	_tutorial_progress.min_value = 0.0
+	_tutorial_progress.max_value = 100.0
+	_tutorial_progress.show_percentage = false
+	_tutorial_progress.custom_minimum_size.y = 8.0
+	column.add_child(_tutorial_progress)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	column.add_child(actions)
+	_tutorial_advanced_button = Button.new()
+	_tutorial_advanced_button.name = "TutorialTechnique"
+	_tutorial_advanced_button.text = "Show technique"
+	_tutorial_advanced_button.pressed.connect(_toggle_tutorial_advanced)
+	actions.add_child(_tutorial_advanced_button)
+	_tutorial_skip_button = Button.new()
+	_tutorial_skip_button.name = "TutorialSkip"
+	_tutorial_skip_button.text = "Skip tutorial"
+	_tutorial_skip_button.pressed.connect(skip_tutorial)
+	actions.add_child(_tutorial_skip_button)
 
 func _build_course_panel(parent: Control) -> void:
 	_course_panel = _make_panel()
@@ -213,7 +300,7 @@ func _build_course_panel(parent: Control) -> void:
 	_course_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	# Bias the objective card slightly right so long recovery telemetry remains
 	# readable at the 1280 px reference resolution without covering the goal.
-	_course_panel.position = Vector2(-160.0, 70.0)
+	_course_panel.position = Vector2(-160.0, 105.0)
 	_course_panel.custom_minimum_size = Vector2(440.0, 112.0)
 	parent.add_child(_course_panel)
 	var column := VBoxContainer.new()
@@ -365,11 +452,26 @@ func _build_settings_panel(parent: Control) -> void:
 	_readability_button = _option_button(column, "High readability", _toggle_readability)
 	var readability_help := _help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone.")
 	column.add_child(readability_help)
-	var rider_lab := Button.new()
-	rider_lab.text = "Open Rider Lab                                      [C]"
-	rider_lab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	rider_lab.pressed.connect(func() -> void: _set_customization_visible(true))
-	column.add_child(rider_lab)
+	_instrumented_hud_button = _option_button(column, "Instrumented HUD", _toggle_instrumented_hud)
+	_instrumented_hud_button.name = "InstrumentedHud"
+	_refresh_instrumented_hud()
+	var controls_button := Button.new()
+	controls_button.name = "OpenInputRemapping"
+	controls_button.text = "Remap controls and analog dead zones"
+	controls_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	controls_button.pressed.connect(func() -> void: controls_requested.emit())
+	column.add_child(controls_button)
+	_rider_lab_button = Button.new()
+	_rider_lab_button.text = "Open Rider Lab                                      [C]"
+	_rider_lab_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rider_lab_button.pressed.connect(func() -> void: _set_customization_visible(true))
+	column.add_child(_rider_lab_button)
+	var replay_tutorial := Button.new()
+	replay_tutorial.name = "ReplayTutorial"
+	replay_tutorial.text = "Restart first-ride tutorial"
+	replay_tutorial.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	replay_tutorial.pressed.connect(restart_tutorial)
+	column.add_child(replay_tutorial)
 	var close := Button.new()
 	close.text = "Resume sailing"
 	close.pressed.connect(func() -> void: _set_settings_visible(false))
@@ -460,6 +562,7 @@ func _panel_style(color: Color, radius: int) -> StyleBoxFlat:
 
 func _add_telemetry_row(parent: VBoxContainer, key: String, caption: String, initial: String) -> void:
 	var row := HBoxContainer.new()
+	row.name = "Telemetry%s" % key.capitalize().replace(" ", "")
 	parent.add_child(row)
 	var name_label := Label.new()
 	name_label.text = caption
@@ -473,6 +576,33 @@ func _add_telemetry_row(parent: VBoxContainer, key: String, caption: String, ini
 	value_label.custom_minimum_size.x = 130.0
 	row.add_child(value_label)
 	_telemetry_labels[key] = value_label
+	_telemetry_rows[key] = row
+
+func set_instrumented_hud(enabled: bool) -> void:
+	_instrumented_hud = enabled
+	_refresh_instrumented_hud()
+
+func is_instrumented_hud_enabled() -> bool:
+	return _instrumented_hud
+
+func _toggle_instrumented_hud() -> void:
+	var next := not _instrumented_hud
+	var settings := _settings()
+	if settings != null and settings.has_method("set_instrumented_hud"):
+		settings.set_instrumented_hud(next)
+	else:
+		set_instrumented_hud(next)
+	instrumented_hud_changed.emit(next)
+
+func _refresh_instrumented_hud() -> void:
+	# The focused view keeps the information needed to sail and follow the next
+	# objective. Diagnostic forces and duplicate wind/flow readouts stay opt-in;
+	# wind direction remains available on the compass and flow in the trick card.
+	for key in ["wind", "apparent", "drive", "heel", "flow"]:
+		if _telemetry_rows.has(key):
+			(_telemetry_rows[key] as Control).visible = _instrumented_hud
+	if _instrumented_hud_button != null:
+		_instrumented_hud_button.text = "Instrumented HUD                            %s" % ("ON" if _instrumented_hud else "OFF")
 
 func _option_button(parent: VBoxContainer, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
@@ -492,6 +622,8 @@ func _help_label(value: String) -> Label:
 
 func _on_telemetry(data: Dictionary) -> void:
 	_latest_telemetry = data
+	if _tutorial != null:
+		_tutorial.observe_telemetry(data)
 	var speed := float(data.get("speed_mps", 0.0))
 	var speed_knots := float(data.get("speed_knots", 0.0))
 	var wind := float(data.get("true_wind_mps", 0.0))
@@ -529,8 +661,7 @@ func _on_course_updated(data: Dictionary) -> void:
 	var best := maxf(0.0, float(data.get("best_seconds", 0.0)))
 	var distance := maxf(0.0, float(data.get("distance_to_next", 0.0)))
 	var progress := clampf(float(data.get("progress", 0.0)), 0.0, 1.0)
-	_course_started = _course_started or active or progress > 0.0
-	_course_title.text = "WINDWARD CIRCUIT  /  LAP %02d" % lap
+	_course_title.text = "FIRST RIDE  /  GATE PRACTICE" if _tutorial_course_active else "WINDWARD CIRCUIT  /  LAP %02d" % lap
 	var objective := str(data.get("objective", "GATE %d / %d" % [next_gate, gate_count])).to_upper()
 	_course_objective.text = "%s  •  %.0f m" % [objective, distance]
 	_course_timer.text = "TIME  %s" % (_format_course_time(elapsed) if active else "--:--.--")
@@ -538,6 +669,8 @@ func _on_course_updated(data: Dictionary) -> void:
 	_course_progress.value = progress * 100.0
 
 func _on_gate_cleared(gate_index: int, gate_count: int, split_seconds: float) -> void:
+	if _tutorial != null:
+		_tutorial.observe_gate_cleared()
 	_show_toast(
 		"GATE %d / %d   •   %s" % [gate_index, gate_count, _format_course_time(split_seconds)],
 		1.25,
@@ -565,13 +698,16 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 	_trick_label.text = label if pending <= 0 else "%s  +%d" % [label, pending]
 	_trick_score.text = "SCORE  %06d" % total
 	_trick_combo.text = "COMBO  x%d" % combo
-	_flow_label.text = "FULL FLOW  •  F SIGNATURE" if flow >= 0.999 else "FLOW  %d %%" % roundi(flow * 100.0)
+	var signature_label := _binding_label("trick_signature", _tutorial_device, "F" if _tutorial_device == "keyboard_mouse" else "X")
+	_flow_label.text = "FULL FLOW  •  %s SIGNATURE" % signature_label if flow >= 0.999 else "FLOW  %d %%" % roundi(flow * 100.0)
 	_flow_label.add_theme_color_override("font_color", Color("#ff9bef") if flow >= 0.999 else Color("#a8bdc7"))
 	_flow_progress.value = flow * 100.0
 	_grind_balance.visible = grinding
 	_grind_balance.value = clampf(float(data.get("grind_balance", 0.0)), -1.0, 1.0) * 100.0
 
 func _on_trick_landed(label: String, score: int, combo_count: int, _total_score: int) -> void:
+	if _tutorial != null:
+		_tutorial.observe_trick_landed()
 	_show_toast("%s   •   +%d   •   COMBO x%d" % [label.to_upper(), score, combo_count], 2.0, Color("#a7f4ff"))
 
 func _on_trick_bailed(reason: String, lost_score: int) -> void:
@@ -605,14 +741,122 @@ func _update_toast(delta: float) -> void:
 	else:
 		_toast_panel.modulate.a = move_toward(_toast_panel.modulate.a, 0.0, delta * 2.8)
 
-func _update_onboarding(delta: float) -> void:
-	if _onboarding == null or get_tree().paused:
+func _on_tutorial_maneuver_completed(kind: String, _to_tack: String) -> void:
+	if _tutorial != null:
+		_tutorial.observe_maneuver_completed(kind)
+
+func _on_tutorial_wipeout_started(_reason: String, _sail_force_n: float) -> void:
+	if _tutorial != null:
+		_tutorial.observe_wipeout_started()
+
+func _on_tutorial_recovery_phase_changed(phase: String) -> void:
+	if _tutorial != null:
+		_tutorial.observe_recovery_phase(phase)
+
+func _on_tutorial_changed(snapshot: Dictionary) -> void:
+	if _onboarding == null:
 		return
-	var speed := float(_latest_telemetry.get("speed_mps", 0.0))
-	if speed > 2.5 and not bool(_latest_telemetry.get("wiped_out", false)):
-		_sailing_time += delta
-	var target_alpha := 0.0 if _course_started or _sailing_time >= 10.0 else 1.0
-	_onboarding.modulate.a = move_toward(_onboarding.modulate.a, target_alpha, delta * 1.8)
+	_onboarding.visible = bool(snapshot.get("visible", true)) and _activity_id == "freeride" and _activity_phase == "play"
+	if not _onboarding.visible:
+		return
+	var complete := bool(snapshot.get("complete", false))
+	_tutorial_title.text = "FIRST RIDE COMPLETE" if complete else "LEARN TO RIDE  •  %s" % str(snapshot.get("title", "FIRST RIDE")).to_upper()
+	_tutorial_instruction.text = str(snapshot.get("instruction", ""))
+	var detail := str(snapshot.get("detail", ""))
+	var advanced_detail := str(snapshot.get("advanced_detail", ""))
+	if bool(snapshot.get("advanced", false)) and not advanced_detail.is_empty():
+		detail += "\n" + advanced_detail
+	_tutorial_detail.text = detail
+	_tutorial_detail.visible = not detail.is_empty()
+	_tutorial_progress.value = clampf(float(snapshot.get("progress_ratio", 0.0)), 0.0, 1.0) * 100.0
+	_tutorial_advanced_button.visible = not complete and not advanced_detail.is_empty()
+	_tutorial_advanced_button.text = "Hide technique" if bool(snapshot.get("advanced", false)) else "Show technique"
+	_tutorial_skip_button.text = "Dismiss" if complete else "Skip tutorial"
+
+func _toggle_tutorial_advanced() -> void:
+	if _tutorial == null:
+		return
+	var current: Dictionary = _tutorial.snapshot()
+	_tutorial.set_advanced(not bool(current.get("advanced", false)))
+
+func restart_tutorial() -> void:
+	if _tutorial == null:
+		return
+	_tutorial.reset()
+	if _settings_panel != null and _settings_panel.visible:
+		_set_settings_visible(false)
+
+func skip_tutorial() -> void:
+	if _tutorial != null:
+		_tutorial.skip()
+
+func tutorial_snapshot() -> Dictionary:
+	return _tutorial.snapshot() if _tutorial != null else {}
+
+func refresh_input_labels() -> void:
+	if _tutorial == null:
+		return
+	_tutorial.set_control_labels("keyboard_mouse", {
+		"trim_in": _binding_label("sail_in", "keyboard_mouse", "W"),
+		"trim": "%s / %s" % [_binding_label("sail_in", "keyboard_mouse", "W"), _binding_label("sail_out", "keyboard_mouse", "S")],
+		"steer": "%s / %s" % [_binding_label("steer_left", "keyboard_mouse", "A"), _binding_label("steer_right", "keyboard_mouse", "D")],
+		"jump": _binding_label("jump", "keyboard_mouse", "SPACE"),
+	})
+	_tutorial.set_control_labels("controller", {
+		"trim_in": _binding_label("sail_in", "controller", "RIGHT STICK ↑"),
+		"trim": "RIGHT STICK",
+		"steer": "LEFT STICK",
+		"jump": _binding_label("jump", "controller", "A"),
+	})
+	_refresh_input_hints()
+
+func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool = false) -> void:
+	_activity_id = activity_id
+	_activity_phase = phase
+	_tutorial_course_active = tutorial_course_active
+	var gameplay_visible := phase in ["countdown", "play"]
+	var sailing_visible := gameplay_visible and activity_id != "warboard"
+	if _telemetry_panel != null:
+		_telemetry_panel.visible = sailing_visible
+	if _compass_panel != null:
+		_compass_panel.visible = sailing_visible
+	if _style_chip != null:
+		# The activity strip owns the top-center landmark during play. Style and
+		# quality remain inspectable in Settings without duplicating that space.
+		_style_chip.visible = false
+	if _course_panel != null:
+		_course_panel.visible = gameplay_visible and (activity_id == "windward-circuit" or tutorial_course_active)
+		_course_title.text = "FIRST RIDE  /  GATE PRACTICE" if tutorial_course_active else "WINDWARD CIRCUIT  /  LAP 01"
+		_course_timer.visible = not tutorial_course_active
+		_course_best.visible = not tutorial_course_active
+	if _trick_panel != null:
+		_trick_panel.visible = gameplay_visible and activity_id == "freeride"
+	if _onboarding != null and _tutorial != null:
+		_on_tutorial_changed(_tutorial.snapshot())
+
+func _refresh_input_hints() -> void:
+	var settings := _settings()
+	if settings != null and _art_button != null:
+		_on_settings_changed(settings.snapshot())
+
+func _binding_label(action: StringName, device: String, fallback: String) -> String:
+	if not InputMap.has_action(action):
+		return fallback
+	for value in InputMap.action_get_events(action):
+		var event := value as InputEvent
+		if device == "controller":
+			if event is InputEventJoypadButton:
+				return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 6: "START", 9: "LB", 10: "RB"}.get(event.button_index, "BUTTON %d" % event.button_index))
+			if event is InputEventJoypadMotion:
+				var direction := "−" if event.axis_value < 0.0 else "+"
+				return str({0: "LEFT STICK %s" % direction, 1: "LEFT STICK %s" % direction, 2: "RIGHT STICK %s" % direction, 3: "RIGHT STICK %s" % direction, 4: "LT", 5: "RT"}.get(event.axis, "AXIS %d %s" % [event.axis, direction]))
+		elif event is InputEventKey:
+			var key_event := event as InputEventKey
+			var code := key_event.physical_keycode if key_event.physical_keycode != 0 else key_event.keycode
+			return OS.get_keycode_string(code).to_upper()
+		elif event is InputEventMouseButton:
+			return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(event.button_index, "MOUSE %d" % event.button_index))
+	return fallback
 
 func _format_course_time(seconds: float) -> String:
 	var safe_seconds := maxf(0.0, seconds)
@@ -650,17 +894,23 @@ func _set_telemetry(key: String, value: String) -> void:
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	if _art_button == null:
 		return
-	_art_button.text = "Art style                                      %s   [1]" % snapshot.art_style_name
-	_graphics_button.text = "Graphics                                    %s   [2]" % snapshot.graphics_quality_name
-	_realism_button.text = "Sailing realism                         %s   [3]" % snapshot.sailing_realism_name
+	var keyboard_hints := _tutorial_device == "keyboard_mouse"
+	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
+	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
+	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
+	_high_readability = bool(snapshot.get("high_readability", true))
+	_interface_theme.default_font_size = 17 if _high_readability else 15
+	_compass.set_high_readability(_high_readability)
 	_readability_button.text = "High readability                               %s" % ("ON" if _high_readability else "OFF")
+	set_instrumented_hud(bool(snapshot.get("instrumented_hud", false)))
 	var volume_percent := roundi(clampf(float(snapshot.master_volume), 0.0, 1.0) * 100.0)
 	_volume_slider.set_value_no_signal(volume_percent)
 	_volume_value.text = "%d %%" % volume_percent
 	_style_chip.text = "%s  •  %s  •  %s sailing" % [snapshot.art_style_name, snapshot.graphics_quality_name, snapshot.sailing_realism_name]
 	if _outfit_button != null:
+		_rider_lab_button.text = "Open Rider Lab                                      [%s]" % _binding_label("toggle_customization", _tutorial_device, "C" if keyboard_hints else "BACK")
 		_outfit_button.text = "Outfit                                      %s" % str(snapshot.get("outfit_name", "Ocean Pro"))
 		_helmet_button.text = "Helmet                                     %s" % str(snapshot.get("helmet_name", "Solar"))
 		_skin_button.text = "Skin tone                                  %s" % str(snapshot.get("skin_tone_name", "Warm"))
@@ -672,6 +922,8 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 		"Simulation: manual trim, minimal stability help, full gust response and strict no-go behavior.",
 	]
 	_realism_help.text = explanations[clampi(int(snapshot.sailing_realism), 0, 2)]
+	if _tutorial != null:
+		_tutorial.set_realism(str(snapshot.sailing_realism_name))
 
 func _on_style_applied(snapshot: Dictionary) -> void:
 	_on_settings_changed(snapshot)
@@ -709,14 +961,14 @@ func _set_master_volume_percent(value: float) -> void:
 		settings.set_master_volume(value / 100.0)
 
 func _toggle_readability() -> void:
-	_high_readability = not _high_readability
-	_interface_theme.default_font_size = 17 if _high_readability else 15
-	_compass.set_high_readability(_high_readability)
 	var settings := _settings()
 	if settings != null:
-		_on_settings_changed(settings.snapshot())
+		settings.set_high_readability(not bool(settings.high_readability))
 
 func _cycle_outfit() -> void:
+	if _profile_director != null and is_instance_valid(_profile_director):
+		_profile_director.call("cycle_cosmetic", "outfit")
+		return
 	var settings := _settings()
 	if settings != null:
 		settings.set_outfit_style(int(settings.outfit_style) + 1)
@@ -732,11 +984,17 @@ func _cycle_skin_tone() -> void:
 		settings.set_skin_tone(int(settings.skin_tone) + 1)
 
 func _cycle_board_livery() -> void:
+	if _profile_director != null and is_instance_valid(_profile_director):
+		_profile_director.call("cycle_cosmetic", "board")
+		return
 	var settings := _settings()
 	if settings != null:
 		settings.set_board_livery(int(settings.board_livery) + 1)
 
 func _cycle_sail_livery() -> void:
+	if _profile_director != null and is_instance_valid(_profile_director):
+		_profile_director.call("cycle_cosmetic", "sail")
+		return
 	var settings := _settings()
 	if settings != null:
 		settings.set_sail_livery(int(settings.sail_livery) + 1)

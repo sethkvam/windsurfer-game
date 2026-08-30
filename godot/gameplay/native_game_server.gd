@@ -135,6 +135,8 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		_inputs[player_id] = {"command": command.duplicate(true), "received_at_ms": now_ms}
 		return {"events": []}
 	if kind in ["fire", "reload", "select-weapon"]:
+		if kind == "fire" and str(_modes.match_snapshot().get("phase", "idle")) == "countdown":
+			return _error("match-countdown", "Wait for the activity countdown to finish.")
 		return _combat.handle_command(player_id, command, players, now_ms)
 	if kind == "join-mode":
 		if str(command.mode) == "open-world":
@@ -155,17 +157,20 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 	_tick += 1
 	_bot_phase += delta
 	var events: Array = []
+	var match_countdown := str(_modes.match_snapshot().get("phase", "idle")) == "countdown"
 
 	for player_id_value in players.keys():
 		var player_id := str(player_id_value)
 		if not _externally_driven.has(player_id):
 			_simulate_player(player_id, now_ms, delta)
 		var player := players.get(player_id, {}) as Dictionary
-		if not player.is_empty() and bool((player.identity as Dictionary).get("is_bot", false)):
+		if not match_countdown and not player.is_empty() and bool((player.identity as Dictionary).get("is_bot", false)):
 			events.append_array(_maybe_bot_fire(player_id, player, now_ms))
-		_collect_nearby_pickup(player_id, now_ms, events)
+		if not match_countdown:
+			_collect_nearby_pickup(player_id, now_ms, events)
 
-	events.append_array(_combat.step(players, now_ms, delta))
+	if not match_countdown:
+		events.append_array(_combat.step(players, now_ms, delta))
 	var mode_update := _modes.step(players, now_ms)
 	if bool(mode_update.get("ok", true)):
 		events.append_array(mode_update.get("events", []) as Array)
@@ -246,6 +251,8 @@ func _simulate_player(player_id: String, now_ms: int, delta: float) -> void:
 		return
 	var identity := player.identity as Dictionary
 	var input := _bot_input(player_id, player, now_ms) if bool(identity.get("is_bot", false)) else _buffered_input(player_id, now_ms)
+	if str(_modes.match_snapshot().get("phase", "idle")) == "countdown":
+		input = {"steer": 0.0, "sail": 0.0, "jump": false, "boost": false}
 	var transform_state := player.transform as Dictionary
 	var position := transform_state.get("position", Vector3.ZERO) as Vector3
 	var velocity := transform_state.get("velocity", Vector3.ZERO) as Vector3

@@ -1,0 +1,65 @@
+# First-session playtest protocol
+
+This protocol produces anonymous, local evidence for the six first-session
+milestones. It is intentionally small enough for the three-person team to run
+without a research platform or participant account.
+
+## Who and how many
+
+Run at least three sessions with people who have not played the current build
+or learned its controls. One team member may silently observe. Do not explain
+controls, menu locations, sailing technique, or the intended route during the
+session; the shipped interface and tutorial must carry that load.
+
+Do not record a participant name, email, account, voice, or screen. The game
+stores only first-success times and which milestone remained incomplete.
+
+## Run a session
+
+1. Launch `./go.sh` on a fresh local profile or deliberately reset progress.
+2. In the activity selector, choose **Record a first-session playtest locally**.
+3. Give the player only this written goal: “Get moving, tack, recover after a
+   fall, find and clear the next gate, finish an event, and land any trick.”
+4. Stay silent. The player may use the tutorial, settings, and activity selector
+   without restriction.
+5. Let the recording complete automatically, or choose **End and save** when
+   the player stops or asks for help.
+
+On returning to the activity selector, confirm the receipt says the report was
+saved locally. It also names the first incomplete milestone when the session
+ended early. If persistence is unavailable, the receipt says the result was not
+saved; do not count that run until its evidence is captured successfully.
+
+Each successfully saved JSON report is written under the Godot user-data
+`playtests` directory. It
+contains a schema version, the six ordered milestones, each first-success time
+in milliseconds (or `null`), and the first incomplete failure point. Reports
+contain no identity, account, network, or provider fields.
+
+## Decide whether to tune
+
+Review at least three reports together. Treat a problem as repeated only when
+two or more independent sessions share the same failure point or show the same
+clear timing outlier. Keep the original reports with the decision note.
+
+- If acceleration repeatedly fails, revise the initial control prompt before
+  changing physics.
+- If tacking repeatedly fails in Accessible mode, first clarify trim/turn
+  feedback; change Accessible assist values only if the action remains blocked.
+- If recovery repeatedly fails, clarify the automatic recovery state and reset
+  fallback.
+- If gate discovery or event completion repeatedly fails, improve objective and
+  world guidance rather than adding telemetry.
+- If trick discovery repeatedly fails, clarify the basic jump/grab invitation
+  without exposing advanced scoring detail.
+
+Do not tune from one participant's preference. After any evidence-backed
+change, preserve the reports, record the repeated finding and exact adjustment
+in this file, rerun the same protocol with fresh players, and run
+`./godot/scripts/validate.sh`.
+
+## Evidence log
+
+No human sessions have been recorded in this repository yet. Automated tests
+verify the recorder and event wiring, but they are not usability evidence and
+must not be counted as new-player observations.

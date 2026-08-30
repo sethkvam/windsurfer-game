@@ -1,0 +1,317 @@
+class_name PlayerProfile
+extends RefCounted
+
+## Local-only progression and Rider Lab persistence. The schema intentionally
+## contains no identity, account, network, or provider fields.
+
+signal changed(snapshot: Dictionary)
+
+const SCHEMA_VERSION := 1
+const DEFAULT_PATH := "user://player_profile.json"
+const TEMP_SUFFIX := ".tmp"
+const BACKUP_SUFFIX := ".bak"
+
+const SETTINGS_DEFAULTS := {
+	"art_style": 0,
+	"graphics_quality": 1,
+	"sailing_realism": 1,
+	"reduced_motion": false,
+	"camera_shake": true,
+	"high_readability": true,
+	"instrumented_hud": false,
+	"master_volume": 0.8,
+	"outfit_style": 0,
+	"helmet_style": 0,
+	"skin_tone": 1,
+	"board_livery": 0,
+	"sail_livery": 0,
+}
+
+const BASE_COSMETIC_IDS := [
+	"outfit:ocean-pro",
+	"outfit:sunset-heat",
+	"outfit:storm-tech",
+	"helmet:solar", "helmet:aqua", "helmet:carbon", "helmet:none",
+	"skin-tone:deep", "skin-tone:warm", "skin-tone:tan", "skin-tone:light",
+	"board:pearl-current", "board:coral-flash", "board:night-voltage",
+	"sail:signal-coral", "sail:pacific-blue", "sail:solar-gold",
+]
+
+const COSMETIC_IDS := [
+	"outfit:ocean-pro", "outfit:sunset-heat", "outfit:storm-tech", "outfit:retro-wave",
+	"helmet:solar", "helmet:aqua", "helmet:carbon", "helmet:none",
+	"skin-tone:deep", "skin-tone:warm", "skin-tone:tan", "skin-tone:light",
+	"board:pearl-current", "board:coral-flash", "board:aqua-circuit", "board:night-voltage",
+	"sail:signal-coral", "sail:pacific-blue", "sail:solar-gold", "sail:ultraviolet",
+]
+
+const CHALLENGE_DEFINITIONS := {
+	"first-three-laps": {
+		"description": "Complete three course laps.",
+		"event": "lap_completed",
+		"target": 3,
+		"reward_id": "outfit:retro-wave",
+	},
+	"freestyle-1500": {
+		"description": "Earn 1,500 total freestyle points.",
+		"event": "trick_score",
+		"target": 1500,
+		"reward_id": "board:aqua-circuit",
+	},
+	"recover-three-times": {
+		"description": "Recover the board three times.",
+		"event": "recovery",
+		"target": 3,
+		"reward_id": "sail:ultraviolet",
+	},
+}
+
+var _path: String
+var _autosave: bool
+var _profile: Dictionary
+
+
+func _init(path: String = DEFAULT_PATH, autosave := true) -> void:
+	_path = path
+	_autosave = autosave
+	_profile = _default_profile()
+
+
+func snapshot() -> Dictionary:
+	return _profile.duplicate(true)
+
+
+func reset() -> Dictionary:
+	_profile = _default_profile()
+	_publish_change()
+	return snapshot()
+
+
+func load() -> bool:
+	_profile = _default_profile()
+	var loaded := _read_profile(_path)
+	if loaded.is_empty():
+		loaded = _read_profile(_path + BACKUP_SUFFIX)
+	if loaded.is_empty():
+		changed.emit(snapshot())
+		return false
+	_profile = _sanitize_profile(loaded)
+	changed.emit(snapshot())
+	return true
+
+
+func save() -> bool:
+	if _path.is_empty():
+		return false
+	var absolute_path := ProjectSettings.globalize_path(_path)
+	var absolute_temp := ProjectSettings.globalize_path(_path + TEMP_SUFFIX)
+	var absolute_backup := ProjectSettings.globalize_path(_path + BACKUP_SUFFIX)
+	var directory := absolute_path.get_base_dir()
+	if not directory.is_empty():
+		var mkdir_error := DirAccess.make_dir_recursive_absolute(directory)
+		if mkdir_error != OK and mkdir_error != ERR_ALREADY_EXISTS:
+			return false
+
+	var file := FileAccess.open(_path + TEMP_SUFFIX, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(_profile, "\t"))
+	file.flush()
+	file.close()
+
+	# Rename is atomic when the platform permits replacement. Otherwise keep the
+	# old valid payload as a backup until the temporary payload is in place.
+	if DirAccess.rename_absolute(absolute_temp, absolute_path) == OK:
+		return true
+	if not FileAccess.file_exists(_path):
+		DirAccess.remove_absolute(absolute_temp)
+		return false
+	if FileAccess.file_exists(_path + BACKUP_SUFFIX):
+		DirAccess.remove_absolute(absolute_backup)
+	if DirAccess.rename_absolute(absolute_path, absolute_backup) != OK:
+		DirAccess.remove_absolute(absolute_temp)
+		return false
+	if DirAccess.rename_absolute(absolute_temp, absolute_path) != OK:
+		DirAccess.rename_absolute(absolute_backup, absolute_path)
+		DirAccess.remove_absolute(absolute_temp)
+		return false
+	DirAccess.remove_absolute(absolute_backup)
+	return true
+
+
+func update_settings(settings: Dictionary) -> bool:
+	var next_settings := _sanitize_settings(settings, _profile.settings)
+	if next_settings == _profile.settings:
+		return false
+	_profile.settings = next_settings
+	_publish_change()
+	return true
+
+
+func observe_lap(course_id: String, lap_seconds: float) -> bool:
+	var clean_id := course_id.strip_edges()
+	if clean_id.is_empty() or is_nan(lap_seconds) or is_inf(lap_seconds) or lap_seconds <= 0.0:
+		return false
+	var bests: Dictionary = _profile.records.course_best_seconds
+	var old_best := float(bests.get(clean_id, 0.0))
+	var challenge: Dictionary = _profile.challenges["first-three-laps"]
+	var old_progress := int(challenge.progress)
+	if old_best <= 0.0 or lap_seconds < old_best:
+		bests[clean_id] = lap_seconds
+	_advance_challenge("first-three-laps", 1)
+	if is_equal_approx(old_best, float(bests.get(clean_id, 0.0))) and old_progress == int(challenge.progress):
+		return false
+	_publish_change()
+	return true
+
+
+func observe_trick_score(score: int) -> bool:
+	if score <= 0:
+		return false
+	var old_high := int(_profile.records.freestyle_high_score)
+	_profile.records.freestyle_high_score = maxi(int(_profile.records.freestyle_high_score), score)
+	var challenge: Dictionary = _profile.challenges["freestyle-1500"]
+	var old_progress := int(challenge.progress)
+	challenge.progress = mini(int(challenge.target), maxi(int(challenge.progress), score))
+	_complete_if_ready(challenge)
+	if old_high == int(_profile.records.freestyle_high_score) and old_progress == int(challenge.progress):
+		return false
+	_publish_change()
+	return true
+
+
+func observe_recovery() -> bool:
+	var challenge: Dictionary = _profile.challenges["recover-three-times"]
+	var old_progress := int(challenge.progress)
+	_advance_challenge("recover-three-times", 1)
+	if old_progress == int(challenge.progress):
+		return false
+	_publish_change()
+	return true
+
+
+func _publish_change() -> void:
+	if _autosave:
+		save()
+	changed.emit(snapshot())
+
+
+func _advance_challenge(challenge_id: String, amount: int) -> void:
+	var challenge: Dictionary = _profile.challenges[challenge_id]
+	challenge.progress = mini(int(challenge.target), int(challenge.progress) + maxi(amount, 0))
+	_complete_if_ready(challenge)
+
+
+func _complete_if_ready(challenge: Dictionary) -> void:
+	if int(challenge.progress) < int(challenge.target):
+		return
+	challenge.completed = true
+	var reward_id := str(challenge.reward_id)
+	if reward_id not in _profile.cosmetic_unlock_ids:
+		_profile.cosmetic_unlock_ids.append(reward_id)
+
+
+func _default_profile() -> Dictionary:
+	var challenges := {}
+	for challenge_id in CHALLENGE_DEFINITIONS:
+		var challenge: Dictionary = CHALLENGE_DEFINITIONS[challenge_id].duplicate(true)
+		challenge.progress = 0
+		challenge.completed = false
+		challenges[challenge_id] = challenge
+	return {
+		"schema_version": SCHEMA_VERSION,
+		"records": {
+			"course_best_seconds": {},
+			"freestyle_high_score": 0,
+		},
+		"settings": SETTINGS_DEFAULTS.duplicate(true),
+		"challenges": challenges,
+		"cosmetic_unlock_ids": BASE_COSMETIC_IDS.duplicate(),
+	}
+
+
+func _read_profile(path: String) -> Dictionary:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parser := JSON.new()
+	var parse_error := parser.parse(file.get_as_text())
+	file.close()
+	if parse_error != OK or not parser.data is Dictionary:
+		return {}
+	var candidate := parser.data as Dictionary
+	if typeof(candidate.get("schema_version")) not in [TYPE_INT, TYPE_FLOAT]:
+		return {}
+	if int(candidate.schema_version) != SCHEMA_VERSION:
+		return {}
+	return candidate
+
+
+func _sanitize_profile(candidate: Dictionary) -> Dictionary:
+	var clean := _default_profile()
+	var records: Variant = candidate.get("records")
+	if records is Dictionary:
+		clean.records.freestyle_high_score = maxi(int(records.get("freestyle_high_score", 0)), 0)
+		var bests: Variant = records.get("course_best_seconds")
+		if bests is Dictionary:
+			for raw_course_id in bests:
+				var course_id := str(raw_course_id).strip_edges()
+				var seconds := float(bests[raw_course_id])
+				if not course_id.is_empty() and not is_nan(seconds) and not is_inf(seconds) and seconds > 0.0:
+					clean.records.course_best_seconds[course_id] = seconds
+
+	var settings: Variant = candidate.get("settings")
+	if settings is Dictionary:
+		clean.settings = _sanitize_settings(settings, clean.settings)
+
+	var challenges: Variant = candidate.get("challenges")
+	if challenges is Dictionary:
+		for challenge_id in clean.challenges:
+			var saved: Variant = challenges.get(challenge_id)
+			if saved is Dictionary:
+				var challenge: Dictionary = clean.challenges[challenge_id]
+				challenge.progress = clampi(int(saved.get("progress", 0)), 0, int(challenge.target))
+				_complete_loaded_challenge(clean, challenge)
+
+	var unlocks: Variant = candidate.get("cosmetic_unlock_ids")
+	if unlocks is Array:
+		for value in unlocks:
+			var cosmetic_id := str(value)
+			if cosmetic_id in COSMETIC_IDS and cosmetic_id not in clean.cosmetic_unlock_ids:
+				clean.cosmetic_unlock_ids.append(cosmetic_id)
+	for challenge in clean.challenges.values():
+		_complete_loaded_challenge(clean, challenge)
+	return clean
+
+
+func _complete_loaded_challenge(profile: Dictionary, challenge: Dictionary) -> void:
+	if int(challenge.progress) < int(challenge.target):
+		return
+	challenge.completed = true
+	var reward_id := str(challenge.reward_id)
+	if reward_id not in profile.cosmetic_unlock_ids:
+		profile.cosmetic_unlock_ids.append(reward_id)
+
+
+func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictionary:
+	var clean: Dictionary = fallback.duplicate(true)
+	for key in SETTINGS_DEFAULTS:
+		if candidate.has(key):
+			clean[key] = candidate[key]
+	clean.art_style = clampi(int(clean.art_style), 0, 2)
+	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, 2)
+	clean.sailing_realism = clampi(int(clean.sailing_realism), 0, 2)
+	clean.reduced_motion = bool(clean.reduced_motion)
+	clean.camera_shake = bool(clean.camera_shake)
+	clean.high_readability = bool(clean.high_readability)
+	clean.instrumented_hud = bool(clean.instrumented_hud)
+	var volume := float(clean.master_volume)
+	clean.master_volume = 0.8 if is_nan(volume) or is_inf(volume) else clampf(volume, 0.0, 1.0)
+	clean.outfit_style = clampi(int(clean.outfit_style), 0, 3)
+	clean.helmet_style = clampi(int(clean.helmet_style), 0, 3)
+	clean.skin_tone = clampi(int(clean.skin_tone), 0, 3)
+	clean.board_livery = clampi(int(clean.board_livery), 0, 3)
+	clean.sail_livery = clampi(int(clean.sail_livery), 0, 3)
+	return clean

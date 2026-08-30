@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|shore|course|catapult|treading|climbing|board|trick|rail|custom] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -16,6 +16,8 @@ func _capture() -> void:
 	if settings != null:
 		settings.set_art_style(art_style)
 		settings.set_graphics_quality(2)
+		if capture_mode == "instrumented":
+			settings.set_instrumented_hud(true)
 		if capture_mode == "custom":
 			settings.set_outfit_style(3)
 			settings.set_helmet_style(1)
@@ -33,7 +35,15 @@ func _capture() -> void:
 	_apply_capture_condition(game, condition_mode)
 
 	var player := game.get_node("WindSurfer") as WindSurfer
-	if capture_mode in ["catapult", "treading", "climbing"]:
+	if capture_mode == "profile":
+		_prepare_profile_capture(game)
+	elif capture_mode == "controls":
+		game.get_node("InputDirector").show_controls()
+	elif capture_mode == "playtest-result":
+		_prepare_playtest_result_capture(game)
+	elif capture_mode in ["focused", "instrumented"]:
+		_prepare_hud_capture(game, player)
+	elif capture_mode in ["catapult", "treading", "climbing"]:
 		_prepare_recovery_capture(player, capture_mode)
 	elif capture_mode == "course":
 		_prepare_course_capture(game, player)
@@ -54,7 +64,7 @@ func _capture() -> void:
 		var effects := player.get_node_or_null("BoardVFX")
 		if effects != null:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
-	var settle_frames := 18 if capture_mode == "shore" else 4
+	var settle_frames := 18 if capture_mode == "shore" else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
 	for _frame in settle_frames:
 		await process_frame
 
@@ -75,6 +85,42 @@ func _capture() -> void:
 	for _frame in 4:
 		await process_frame
 	quit(0)
+
+func _prepare_profile_capture(game: Node) -> void:
+	var director := game.get_node_or_null("ProfileDirector")
+	if director == null:
+		return
+	director.profile.observe_lap("windward-circuit", 74.38)
+	director.profile.observe_lap("windward-circuit", 69.52)
+	director.profile.observe_trick_score(1500)
+	director.profile.observe_recovery()
+	director.show_progress()
+
+func _prepare_playtest_result_capture(game: Node) -> void:
+	var session := preload("res://core/playtest_session.gd").new("")
+	session.observe("accelerate", 740)
+	game.get_node("ActivityHUD").show_playtest_result(session.report(), true)
+
+func _prepare_hud_capture(game: Node, player: WindSurfer) -> void:
+	var activity_director := game.get_node("ActivityDirector")
+	var now := Time.get_ticks_msec()
+	activity_director.start_first_ride()
+	activity_director.controller.tick(now + 4000)
+	player.velocity = -player.global_transform.basis.z * 8.4
+	var events := root.get_node_or_null("GameEvents")
+	if events != null:
+		events.publish_telemetry({
+			"speed_mps": 8.4,
+			"true_wind_mps": 11.0,
+			"apparent_wind_mps": 14.0,
+			"sail_trim": 0.63,
+			"drive_force_n": 780.0,
+			"heel_degrees": 12.0,
+			"planing_factor": 0.72,
+			"point_of_sail": "close reach",
+			"maneuver": "starboard tack",
+			"true_wind_vector": Vector3(2.0, 0.0, -10.8),
+		})
 
 func _apply_capture_condition(game: Node, condition_mode: String) -> void:
 	var style_director := game.get_node_or_null("StyleDirector")

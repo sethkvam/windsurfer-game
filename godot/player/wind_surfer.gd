@@ -35,6 +35,7 @@ var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
 var recovery_phase: int = RecoveryPhase.NONE
 var trick_controller: TrickController
+var freestyle_enabled := true
 
 var _spawn_transform := Transform3D.IDENTITY
 var _visual_root: Node3D
@@ -193,7 +194,7 @@ func _physics_process(delta: float) -> void:
 		)
 	_integrate_vertical(delta, on_water)
 	rotate_y(_sailing_output.yaw_delta_rad)
-	if is_airborne and trick_controller != null:
+	if freestyle_enabled and is_airborne and trick_controller != null:
 		trick_controller.update_airborne(
 			delta,
 			steering,
@@ -203,7 +204,7 @@ func _physics_process(delta: float) -> void:
 			Input.is_action_just_pressed("trick_signature")
 		)
 	move_and_slide()
-	if is_airborne:
+	if freestyle_enabled and is_airborne:
 		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
 	_update_presentation(delta, apparent, wind_sample.gust_factor)
 	if _board_vfx != null:
@@ -501,14 +502,14 @@ func _integrate_vertical(delta: float, on_water: bool) -> void:
 		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * _sailing_output.planing_factor)
 		is_airborne = true
 		_landing_air_time = 0.0
-		if trick_controller != null:
+		if freestyle_enabled and trick_controller != null:
 			trick_controller.begin_airborne()
 		_emit_event("jump_started")
 	elif on_water and velocity.y <= 0.2:
 		if is_airborne and _landing_air_time > 0.16:
 			var score := int(round(_landing_air_time * 180.0 + velocity.length() * 7.0))
 			var trick_bailed := false
-			if trick_controller != null:
+			if freestyle_enabled and trick_controller != null:
 				var trick_result := trick_controller.resolve_landing()
 				if bool(trick_result.get("bailed", false)):
 					trick_bailed = true
@@ -535,14 +536,14 @@ func _integrate_vertical(delta: float, on_water: bool) -> void:
 		velocity.y += height_error * 22.0 * delta
 		velocity.y *= exp(-8.5 * delta)
 	else:
-		if not is_airborne and trick_controller != null:
+		if freestyle_enabled and not is_airborne and trick_controller != null:
 			trick_controller.begin_airborne()
 		is_airborne = true
 		_landing_air_time += delta
 		velocity.y -= GameConfig.GRAVITY * delta
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
-	if trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
+	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
 		return false
 	var eligible := is_airborne and (velocity.y <= 1.0 or jump_pressed)
 	if not eligible:
@@ -1113,6 +1114,14 @@ func reset_to_spawn() -> void:
 
 func set_spawn_transform(value: Transform3D) -> void:
 	_spawn_transform = value
+
+func set_freestyle_enabled(enabled: bool) -> void:
+	if freestyle_enabled == enabled:
+		return
+	freestyle_enabled = enabled
+	if not enabled and trick_controller != null:
+		trick_controller.reset()
+		_restore_trick_presentation()
 
 func uses_authored_visuals() -> bool:
 	return _uses_authored_visuals

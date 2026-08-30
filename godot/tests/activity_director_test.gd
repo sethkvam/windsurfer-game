@@ -1,0 +1,76 @@
+extends SceneTree
+
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var scene := load("res://main.tscn") as PackedScene
+	var game := scene.instantiate()
+	root.add_child(game)
+	await process_frame
+	var director := game.get_node("ActivityDirector")
+	var activity_hud := game.get_node("ActivityHUD")
+	var multiplayer_hud := game.get_node("MultiplayerHUD")
+	var bridge := game.get_node("NetworkGameplayBridge")
+	var player := game.get_node("WindSurfer")
+	var course := game.get_node("CourseDirector")
+
+	_expect(paused and director.snapshot().phase == "selection", "runtime opens in paused activity selection")
+	_expect(director.controller.catalog().size() == 5, "director exposes all five activities")
+
+	var now_ms := Time.get_ticks_msec()
+	director.call("_on_solo_requested", "windward-circuit")
+	_expect(director.snapshot().phase == "countdown" and paused, "Windward Circuit starts with a paused countdown")
+	director.controller.tick(now_ms + 4000)
+	await process_frame
+	_expect(director.snapshot().phase == "play" and not paused, "local countdown enters play")
+	_expect(bool(course.activity_enabled) and not bool(player.freestyle_enabled), "Windward activates only course rules")
+	var events := root.get_node("GameEvents")
+	events.lap_completed.emit(1, 62.5, 62.5, true)
+	_expect(director.snapshot().phase == "results" and paused, "local lap enters results and pauses gameplay")
+	director.call("_on_rematch_requested")
+	_expect(director.snapshot().phase == "countdown", "local result rematches through countdown")
+	director.call("_on_exit_requested")
+	_expect(director.snapshot().phase == "selection" and (activity_hud.find_child("ActivitySelection", true, false) as Control).visible, "exit returns to the selector")
+
+	var tutorial_now := Time.get_ticks_msec()
+	director.start_first_ride()
+	director.controller.tick(tutorial_now + 4000)
+	await process_frame
+	_expect(bool(course.activity_enabled) and bool(player.freestyle_enabled), "first ride enables both the contextual gate and Freeride trick rules")
+	_expect((game.get_node("GameHUD").find_child("CoursePanel", true, false) as Control).visible, "first ride shows the active gate objective in Freeride")
+	_expect((game.get_node("GameHUD").find_child("CourseTitle", true, false) as Label).text == "FIRST RIDE  /  GATE PRACTICE", "tutorial gate practice is not mislabeled as another activity")
+	director.call("_on_exit_requested")
+
+	for activity_id in ["gale-run", "storm-crown", "warboard"]:
+		director.call("_on_solo_requested", activity_id)
+		var server: Variant = bridge.call("get_server_for_testing")
+		var match: Dictionary = server.snapshot(Time.get_ticks_msec()).match
+		_expect(bridge.call("is_solo_activity") and str(match.mode) == activity_id and str(match.phase) == "countdown", "%s starts locally with bot authority and countdown" % activity_id)
+		_expect(not bool(course.activity_enabled) and not bool(player.freestyle_enabled), "%s leaves unrelated local rules inactive" % activity_id)
+		director.call("_on_exit_requested")
+
+	director.call("_on_multiplayer_requested", "freeride")
+	_expect(not activity_hud.visible and (multiplayer_hud.find_child("MultiplayerLobby", true, false) as Control).visible, "multiplayer choice opens connection setup only after activity selection")
+	bridge.call("go_offline")
+	_expect(activity_hud.visible and director.snapshot().phase == "selection", "canceling connection setup returns to activities")
+
+	paused = false
+	game.queue_free()
+	await process_frame
+	if _failures.is_empty():
+		print("PASS activity_director_test: selector, countdown, exclusive rules, results, rematch, bots, connection setup, and exit")
+		quit(0)
+	else:
+		for failure in _failures:
+			push_error(failure)
+		quit(1)
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append("FAIL activity_director_test: " + message)

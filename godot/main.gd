@@ -9,6 +9,13 @@ const WeatherDirectorScript := preload("res://world/weather_director.gd")
 const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
 const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
 const NetworkGameplayBridgeScript := preload("res://network/network_gameplay_bridge.gd")
+const ActivityHUDScript := preload("res://ui/activity_hud.gd")
+const ActivityDirectorScript := preload("res://gameplay/activity_director.gd")
+const ProfileHUDScript := preload("res://ui/profile_hud.gd")
+const ProfileDirectorScript := preload("res://gameplay/profile_director.gd")
+const InputRemapHUDScript := preload("res://ui/input_remap_hud.gd")
+const InputDirectorScript := preload("res://gameplay/input_director.gd")
+const PlaytestDirectorScript := preload("res://gameplay/playtest_director.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
@@ -22,6 +29,13 @@ var hud: GameHUD
 var multiplayer_hud: MultiplayerHUD
 var network_bridge: Node
 var network_riders: Node3D
+var activity_hud: Node
+var activity_director: Node
+var profile_hud: Node
+var profile_director: Node
+var input_remap_hud: Node
+var input_director: Node
+var playtest_director: Node
 var audio_director: AudioDirector
 
 func _ready() -> void:
@@ -97,6 +111,62 @@ func _ready() -> void:
 		network_riders,
 		world.get_spawn_transform().origin,
 		course_director.get_checkpoint_route()
+	)
+
+	activity_hud = ActivityHUDScript.new()
+	activity_hud.name = "ActivityHUD"
+	add_child(activity_hud)
+
+	activity_director = ActivityDirectorScript.new()
+	activity_director.name = "ActivityDirector"
+	add_child(activity_director)
+	activity_director.configure(
+		player,
+		course_director,
+		hud,
+		activity_hud,
+		multiplayer_hud,
+		network_bridge
+	)
+
+	profile_hud = ProfileHUDScript.new()
+	profile_hud.name = "ProfileHUD"
+	add_child(profile_hud)
+
+	profile_director = ProfileDirectorScript.new()
+	profile_director.name = "ProfileDirector"
+	add_child(profile_director)
+	profile_director.configure(
+		profile_hud,
+		activity_hud,
+		course_director,
+		"user://player_profile.json",
+		DisplayServer.get_name() != "headless"
+	)
+	hud.set_profile_director(profile_director)
+
+	input_remap_hud = InputRemapHUDScript.new()
+	input_remap_hud.name = "InputRemapHUD"
+	add_child(input_remap_hud)
+
+	input_director = InputDirectorScript.new()
+	input_director.name = "InputDirector"
+	add_child(input_director)
+	input_director.configure(
+		input_remap_hud,
+		hud,
+		"user://input_bindings.json",
+		DisplayServer.get_name() != "headless"
+	)
+
+	playtest_director = PlaytestDirectorScript.new()
+	playtest_director.name = "PlaytestDirector"
+	add_child(playtest_director)
+	playtest_director.configure(
+		activity_hud,
+		activity_director,
+		"user://playtests",
+		DisplayServer.get_name() != "headless"
 	)
 
 	audio_director = AudioDirector.new()

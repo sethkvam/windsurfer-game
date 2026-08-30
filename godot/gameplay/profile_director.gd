@@ -1,0 +1,206 @@
+class_name ProfileDirector
+extends Node
+
+## Runtime adapter between the local-only profile, canonical gameplay events,
+## GameSettings, cosmetic selection, and the presentation-only progress HUD.
+
+const PlayerProfileScript := preload("res://core/player_profile.gd")
+
+const COSMETIC_OPTIONS := {
+	"outfit": ["outfit:ocean-pro", "outfit:sunset-heat", "outfit:storm-tech", "outfit:retro-wave"],
+	"board": ["board:pearl-current", "board:coral-flash", "board:aqua-circuit", "board:night-voltage"],
+	"sail": ["sail:signal-coral", "sail:pacific-blue", "sail:solar-gold", "sail:ultraviolet"],
+}
+const SETTING_KEYS := {"outfit": "outfit_style", "board": "board_livery", "sail": "sail_livery"}
+const CHALLENGE_TITLES := {
+	"first-three-laps": "Circuit Regular",
+	"freestyle-1500": "Flow Builder",
+	"recover-three-times": "Back On Board",
+}
+
+var profile: RefCounted
+
+var _profile_hud: Node
+var _activity_hud: Node
+var _course_director: Node
+var _persistence_enabled := true
+var _restoring := false
+var _recovery_in_progress := false
+
+
+func configure(
+	profile_hud: Node,
+	activity_hud: Node,
+	course_director: Node,
+	save_path: String = PlayerProfileScript.DEFAULT_PATH,
+	persistence_enabled: bool = true
+) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_profile_hud = profile_hud
+	_activity_hud = activity_hud
+	_course_director = course_director
+	_persistence_enabled = persistence_enabled and not save_path.is_empty()
+	profile = PlayerProfileScript.new(save_path, _persistence_enabled)
+	profile.changed.connect(_on_profile_changed)
+	if _persistence_enabled:
+		profile.load()
+	_restore_runtime(profile.snapshot())
+	_connect_runtime()
+
+
+func snapshot() -> Dictionary:
+	return profile.snapshot() if profile != null else {}
+
+
+func cycle_cosmetic(kind: String) -> bool:
+	if profile == null or not COSMETIC_OPTIONS.has(kind):
+		return false
+	var settings := _settings()
+	if settings == null:
+		return false
+	var options: Array = COSMETIC_OPTIONS[kind]
+	var setting_key := str(SETTING_KEYS[kind])
+	var current := clampi(int(settings.get(setting_key)), 0, options.size() - 1)
+	var unlocked: Array = profile.snapshot().cosmetic_unlock_ids
+	for offset in range(1, options.size() + 1):
+		var next := wrapi(current + offset, 0, options.size())
+		if str(options[next]) in unlocked:
+			_set_cosmetic_index(settings, kind, next)
+			return true
+	return false
+
+
+func show_progress() -> void:
+	if profile != null:
+		_profile_hud.show_progress(_presentation_snapshot(profile.snapshot()))
+
+
+func _connect_runtime() -> void:
+	if not _activity_hud.profile_requested.is_connected(show_progress):
+		_activity_hud.profile_requested.connect(show_progress)
+	if not _profile_hud.reset_requested.is_connected(_on_reset_requested):
+		_profile_hud.reset_requested.connect(_on_reset_requested)
+	var settings := _settings()
+	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
+		settings.settings_changed.connect(_on_settings_changed)
+	var events := get_node_or_null("/root/GameEvents")
+	if events == null:
+		return
+	if not events.lap_completed.is_connected(_on_lap_completed):
+		events.lap_completed.connect(_on_lap_completed)
+	if not events.trick_state_updated.is_connected(_on_trick_state_updated):
+		events.trick_state_updated.connect(_on_trick_state_updated)
+	if not events.recovery_phase_changed.is_connected(_on_recovery_phase_changed):
+		events.recovery_phase_changed.connect(_on_recovery_phase_changed)
+
+
+func _restore_runtime(profile_snapshot: Dictionary) -> void:
+	var settings := _settings()
+	if settings == null:
+		return
+	var restored: Dictionary = (profile_snapshot.get("settings", {}) as Dictionary).duplicate(true)
+	var unlocked: Array = profile_snapshot.get("cosmetic_unlock_ids", []) as Array
+	for kind in COSMETIC_OPTIONS:
+		var setting_key := str(SETTING_KEYS[kind])
+		var options: Array = COSMETIC_OPTIONS[kind]
+		var selected := clampi(int(restored.get(setting_key, 0)), 0, options.size() - 1)
+		if str(options[selected]) not in unlocked:
+			restored[setting_key] = 0
+	_restoring = true
+	settings.apply_persisted(restored)
+	_restoring = false
+	profile.update_settings(settings.snapshot())
+	var bests: Dictionary = (profile_snapshot.get("records", {}) as Dictionary).get("course_best_seconds", {}) as Dictionary
+	if _course_director != null:
+		_course_director.best_seconds = maxf(0.0, float(bests.get("windward-circuit", 0.0)))
+
+
+func _on_settings_changed(settings_snapshot: Dictionary) -> void:
+	if not _restoring and profile != null:
+		profile.update_settings(settings_snapshot)
+
+
+func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: float, _personal_best: bool) -> void:
+	if profile != null:
+		profile.observe_lap("windward-circuit", lap_seconds)
+
+
+func _on_trick_state_updated(data: Dictionary) -> void:
+	if profile != null:
+		profile.observe_trick_score(int(data.get("total_score", data.get("score", 0))))
+
+
+func _on_recovery_phase_changed(phase: String) -> void:
+	if phase in ["catapult", "treading", "climbing"]:
+		_recovery_in_progress = true
+	elif phase == "riding" and _recovery_in_progress:
+		_recovery_in_progress = false
+		if profile != null:
+			profile.observe_recovery()
+
+
+func _on_reset_requested() -> void:
+	if profile == null:
+		return
+	var defaults: Dictionary = profile.reset()
+	_restore_runtime(defaults)
+	show_progress()
+
+
+func _on_profile_changed(next: Dictionary) -> void:
+	if _profile_hud != null and _profile_hud.visible:
+		_profile_hud.show_progress(_presentation_snapshot(next))
+
+
+func _presentation_snapshot(source: Dictionary) -> Dictionary:
+	var records: Dictionary = source.get("records", {}) as Dictionary
+	var challenge_rows: Array = []
+	var challenges: Dictionary = source.get("challenges", {}) as Dictionary
+	var challenge_ids := challenges.keys()
+	challenge_ids.sort()
+	for raw_id in challenge_ids:
+		var challenge_id := str(raw_id)
+		var data: Dictionary = challenges[raw_id] as Dictionary
+		challenge_rows.append({
+			"id": challenge_id,
+			"name": str(CHALLENGE_TITLES.get(challenge_id, challenge_id.replace("-", " ").capitalize())),
+			"objective": str(data.get("description", "")),
+			"progress": int(data.get("progress", 0)),
+			"target": int(data.get("target", 1)),
+			"completed": bool(data.get("completed", false)),
+			"reward_label": _cosmetic_label(str(data.get("reward_id", ""))),
+		})
+	var cosmetic_labels: Array = []
+	for cosmetic_id in source.get("cosmetic_unlock_ids", []):
+		cosmetic_labels.append(_cosmetic_label(str(cosmetic_id)))
+	return {
+		"course_personal_bests": (records.get("course_best_seconds", {}) as Dictionary).duplicate(true),
+		"highest_freestyle_score": int(records.get("freestyle_high_score", 0)),
+		"challenges": challenge_rows,
+		"unlocked_cosmetics": cosmetic_labels,
+	}
+
+
+func _cosmetic_label(cosmetic_id: String) -> String:
+	var parts := cosmetic_id.split(":", false, 1)
+	if parts.size() != 2:
+		return cosmetic_id
+	var category := str(parts[0]).replace("-", " ").capitalize()
+	var name := str(parts[1]).replace("-", " ").capitalize()
+	return "%s %s" % [name, category]
+
+
+func _set_cosmetic_index(settings: Node, kind: String, index: int) -> void:
+	match kind:
+		"outfit": settings.set_outfit_style(index)
+		"board": settings.set_board_livery(index)
+		"sail": settings.set_sail_livery(index)
+
+
+func _settings() -> Node:
+	return get_node_or_null("/root/GameSettings")
+
+
+func _exit_tree() -> void:
+	if _persistence_enabled and profile != null:
+		profile.save()

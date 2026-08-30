@@ -178,6 +178,23 @@ func _run() -> void:
 	await process_frame
 	hud.configure(null, world, director)
 	audio.configure(null, world)
+	var tutorial_panel := hud.find_child("TutorialPanel", true, false) as PanelContainer
+	var tutorial_instruction := hud.find_child("TutorialInstruction", true, false) as Label
+	var tutorial_progress := hud.find_child("TutorialProgress", true, false) as ProgressBar
+	var replay_tutorial := hud.find_child("ReplayTutorial", true, false) as Button
+	_check(
+		tutorial_panel != null and tutorial_panel.visible
+		and hud.tutorial_snapshot().step_id == "accelerate",
+		"interactive first-ride tutorial starts with an observed acceleration objective"
+	)
+	_check(replay_tutorial != null, "settings expose tutorial replay")
+	hud._toggle_tutorial_advanced()
+	_check(
+		bool(hud.tutorial_snapshot().advanced)
+		and "Advanced:" in (hud.find_child("TutorialDetail", true, false) as Label).text,
+		"advanced tutorial technique is optional and explicitly revealable"
+	)
+	hud._toggle_tutorial_advanced()
 	events.publish_telemetry({
 		"speed_mps": 9.0,
 		"speed_knots": 1.0,
@@ -198,11 +215,46 @@ func _run() -> void:
 	await process_frame
 	_check(hud.get_node("SafeArea/TelemetryPanel") != null, "HUD builds responsive telemetry")
 	_check(
+		(hud._telemetry_rows["speed"] as Control).visible
+		and (hud._telemetry_rows["trim"] as Control).visible
+		and (hud._telemetry_rows["point"] as Control).visible
+		and (hud._telemetry_rows["maneuver"] as Control).visible,
+		"focused HUD retains essential sailing and progress telemetry"
+	)
+	_check(
+		not (hud._telemetry_rows["wind"] as Control).visible
+		and not (hud._telemetry_rows["apparent"] as Control).visible
+		and not (hud._telemetry_rows["drive"] as Control).visible
+		and not (hud._telemetry_rows["heel"] as Control).visible
+		and not (hud._telemetry_rows["flow"] as Control).visible,
+		"focused HUD hides advanced sailing diagnostics by default"
+	)
+	_check(
 		(hud._telemetry_labels["speed"] as Label).text == "17.5 kn"
 		and (hud._telemetry_labels["wind"] as Label).text == "23.3 kn"
 		and (hud._telemetry_labels["apparent"] as Label).text == "29.2 kn",
 		"HUD consumes GameEvents-derived canonical knot values"
 	)
+	var instrumented_hud_button := hud.find_child("InstrumentedHud", true, false) as Button
+	_check(
+		instrumented_hud_button != null and "OFF" in instrumented_hud_button.text
+		and not hud.is_instrumented_hud_enabled(),
+		"settings expose the focused HUD default"
+	)
+	hud._toggle_instrumented_hud()
+	await process_frame
+	_check(
+		hud.is_instrumented_hud_enabled()
+		and bool(settings.instrumented_hud)
+		and (hud._telemetry_rows["wind"] as Control).visible
+		and (hud._telemetry_rows["apparent"] as Control).visible
+		and (hud._telemetry_rows["drive"] as Control).visible
+		and (hud._telemetry_rows["heel"] as Control).visible
+		and (hud._telemetry_rows["flow"] as Control).visible
+		and "ON" in instrumented_hud_button.text,
+		"instrumented HUD setting reveals all sailing telemetry"
+	)
+	settings.set_instrumented_hud(false)
 	var wind_bed := audio.get_node("WindBed") as AudioStreamPlayer
 	var water_bed := audio.get_node("WaterBed") as AudioStreamPlayer
 	_check(
@@ -289,6 +341,36 @@ func _run() -> void:
 	await process_frame
 	_check(compass != null and compass.is_calm(), "calm wind suppresses compass arrows")
 	_check(wind_state_label != null and wind_state_label.text == "CALM  /  NO WIND", "calm wind is stated without a fake direction")
+	_check(
+		hud.tutorial_snapshot().step_id == "turn"
+		and tutorial_instruction.text.length() > 0
+		and tutorial_progress.value > 0.0,
+		"tutorial advances from observed speed and trim changes instead of elapsed time"
+	)
+	events.publish_telemetry({
+		"speed_mps": 2.5,
+		"sail_trim": 0.0,
+		"heading_degrees": 20.0,
+	})
+	events.maneuver_completed.emit("tack", "starboard")
+	events.wipeout_started.emit("tutorial", 500.0)
+	events.recovery_phase_changed.emit("treading")
+	_check(hud.tutorial_snapshot().step_id == "recover", "tutorial waits for completed recovery after a wipeout")
+	events.recovery_phase_changed.emit("riding")
+	await process_frame
+	_check(
+		bool(hud.tutorial_snapshot().complete)
+		and tutorial_progress.value == 100.0
+		and tutorial_panel.visible,
+		"cached gate and trick facts complete the ordered tutorial after recovery"
+	)
+	hud.skip_tutorial()
+	_check(not tutorial_panel.visible, "completed tutorial can be dismissed")
+	hud.restart_tutorial()
+	_check(
+		tutorial_panel.visible and hud.tutorial_snapshot().step_id == "accelerate",
+		"tutorial can be restarted for replay"
+	)
 	var player_up_probe := WindCompass.new()
 	root.add_child(player_up_probe)
 	await process_frame
@@ -306,6 +388,8 @@ func _run() -> void:
 	settings.set_sailing_realism(int(original.sailing_realism))
 	settings.set_reduced_motion(bool(original.reduced_motion))
 	settings.set_camera_shake(bool(original.camera_shake))
+	settings.set_high_readability(bool(original.high_readability))
+	settings.set_instrumented_hud(bool(original.instrumented_hud))
 	settings.set_master_volume(float(original.master_volume))
 	settings.set_outfit_style(int(original.outfit_style))
 	settings.set_helmet_style(int(original.helmet_style))
