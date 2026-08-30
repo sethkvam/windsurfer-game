@@ -15,6 +15,8 @@ func _run() -> void:
 	var bindings = InputBindingsScript.new(_save_path, false)
 	bindings.reset_to_defaults()
 	var project_defaults := bindings.snapshot()
+	_expect(_has_key(InputMap.action_get_events("sail_out"), KEY_W) and _has_key(InputMap.action_get_events("sail_in"), KEY_S), "default W pushes the sail away and S pulls it toward the rider")
+	_expect(_has_joy_axis(InputMap.action_get_events("sail_out"), JOY_AXIS_RIGHT_Y, -1.0) and _has_joy_axis(InputMap.action_get_events("sail_in"), JOY_AXIS_RIGHT_Y, 1.0), "right-stick sail direction matches the embodied keyboard model")
 	_test_catalog_and_detachment(bindings)
 	_test_deadzones(bindings)
 	_test_capture_and_duplicate_rejection(bindings)

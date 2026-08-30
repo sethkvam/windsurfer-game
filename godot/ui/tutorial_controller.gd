@@ -220,10 +220,10 @@ func _title_for(step_id: String) -> String:
 func _instruction_for(step_id: String) -> String:
 	var controls := _controls()
 	match step_id:
-		"accelerate": return "Use %s to sheet in and reach 2.5 m/s." % controls.trim_in
-		"trim": return "Use %s to move the sail through a useful trim range." % controls.trim
-		"turn": return "Use %s to carve at least 15 degrees." % controls.steer
-		"tack": return "Use %s to cross the wind and complete a tack." % controls.steer
+		"accelerate": return "Use %s to move the sail until the wind starts the board." % controls.trim
+		"trim": return "%s pushes the sail away; %s pulls it toward you. Try both." % [controls.sail_away, controls.sail_toward]
+		"turn": return "%s pivots the board left; %s pivots it right. Turn at least 15 degrees." % [controls.pivot_left, controls.pivot_right]
+		"tack": return "Use %s to pivot through the wind and tack." % controls.steer
 		"recover": return "Wipe out once, then return to riding."
 		"gate": return "Sail through the highlighted course gate."
 		"trick": return "Use %s to jump, then land cleanly." % controls.jump
@@ -233,13 +233,13 @@ func _instruction_for(step_id: String) -> String:
 func _detail_for(step_id: String) -> String:
 	if step_id == "tack":
 		match _realism:
-			"Accessible": return "Carve across the wind; handling assist will settle the sail."
-			"Simulation": return "Carry speed, ease before the eye of the wind, then sheet in on the new tack."
-			_: return "Build speed, ease the sail, then carve through the wind."
+			"Accessible": return "Pivot across the wind; handling assist will settle the sail."
+			"Simulation": return "Carry speed, push the sail away before the eye of the wind, then pull it toward you on the new tack."
+			_: return "Build speed, push the sail away, then pivot through the wind."
 	match step_id:
-		"accelerate": return "Feel the board begin to glide before chasing the course."
-		"trim": return "Small sheet-in and ease movements change sail power."
-		"turn": return "A deliberate carve is easier to control than a sharp correction."
+		"accelerate": return "Watch the side map: wind direction, sail angle, and board pivot combine into drive."
+		"trim": return "The keys move the sail; wind angle and strength decide whether it powers up or luffs."
+		"turn": return "You pivot the board underfoot; water, momentum, and sail load determine the turn."
 		"recover": return "Recovery is automatic after you return to the board."
 		"gate": return "The active gate is the next course objective."
 		"trick": return "A basic jump is enough; style can come later."
@@ -251,7 +251,7 @@ func _advanced_detail_for(step_id: String) -> String:
 		"accelerate": return "Advanced: apparent wind and sail drive increase together as the board planes."
 		"trim": return "Advanced: use telemetry to balance drive force against heel."
 		"turn": return "Advanced: preserve speed by loading the rail progressively."
-		"tack": return "Advanced: keep momentum through the no-go zone and re-sheet only after the sail fills."
+		"tack": return "Advanced: keep momentum through the no-go zone and pull the sail toward you only after it fills on the new tack."
 		"recover": return "Advanced: a wipeout resets your board state but not the lesson sequence."
 		"gate": return "Advanced: gate clears are emitted by the course director, not proximity alone."
 		"trick": return "Advanced: landed tricks are confirmed after recovery and scoring resolve."
@@ -261,9 +261,25 @@ func _advanced_detail_for(step_id: String) -> String:
 func _controls() -> Dictionary:
 	var controls: Dictionary
 	if _device == "controller":
-		controls = {"trim_in": "right stick ↑", "trim": "right stick", "steer": "left stick", "jump": "A"}
+		controls = {
+			"sail_away": "right stick ↑",
+			"sail_toward": "right stick ↓",
+			"trim": "right stick",
+			"pivot_left": "left stick ←",
+			"pivot_right": "left stick →",
+			"steer": "left stick",
+			"jump": "A",
+		}
 	else:
-		controls = {"trim_in": "W", "trim": "W / S", "steer": "A / D", "jump": "SPACE"}
+		controls = {
+			"sail_away": "W",
+			"sail_toward": "S",
+			"trim": "W / S",
+			"pivot_left": "A",
+			"pivot_right": "D",
+			"steer": "A / D",
+			"jump": "SPACE",
+		}
 	controls.merge(_control_labels.get(_device, {}) as Dictionary, true)
 	return controls
 

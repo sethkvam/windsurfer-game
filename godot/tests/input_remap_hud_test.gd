@@ -38,7 +38,7 @@ func _run() -> void:
 		"bindings": {
 			"steer_left": {"keyboard_mouse": ["A", "Left"], "gamepad": "Left Stick Left"},
 			"steer_right": {"bindings": {"keyboard": "D / Right", "controller": "Left Stick Right"}},
-			"sail_in": {"keyboard/mouse": "W / Up", "joypad": "Right Trigger"},
+			"sail_in": {"keyboard/mouse": "S / Down", "joypad": "Right Stick Down"},
 			"combat_fire": {"keyboard_mouse": {"label": "Mouse 1"}, "gamepad": ["Right Shoulder", "X"]},
 		},
 		"deadzones": {"steering": 0.24, "sail_trim": 0.31},
@@ -49,7 +49,7 @@ func _run() -> void:
 	_expect((hud.find_child("Binding_steer_left_KeyboardMouse", true, false) as Label).text == "A / Left", "keyboard list renders")
 	_expect((hud.find_child("Binding_steer_left_Gamepad", true, false) as Label).text == "Left Stick Left", "gamepad label renders")
 	_expect((hud.find_child("Binding_steer_right_KeyboardMouse", true, false) as Label).text == "D / Right", "nested binding dictionary renders")
-	_expect((hud.find_child("Binding_sail_in_Gamepad", true, false) as Label).text == "Right Trigger", "joypad alias renders")
+	_expect((hud.find_child("Binding_sail_in_Gamepad", true, false) as Label).text == "Right Stick Down", "joypad alias renders the pull-toward direction")
 	_expect((hud.find_child("Binding_combat_fire_Gamepad", true, false) as Label).text == "Right Shoulder / X", "gamepad list renders")
 	_expect((hud.find_child("Binding_jump_KeyboardMouse", true, false) as Label).text == "—", "missing binding has an honest empty label")
 

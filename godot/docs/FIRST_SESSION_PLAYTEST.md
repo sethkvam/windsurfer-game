@@ -60,6 +60,23 @@ in this file, rerun the same protocol with fresh players, and run
 
 ## Evidence log
 
-No human sessions have been recorded in this repository yet. Automated tests
-verify the recorder and event wiring, but they are not usability evidence and
-must not be counted as new-player observations.
+Automated tests verify the recorder and event wiring, but they are not usability
+evidence and must not be counted as new-player observations.
+
+### Candidate session 1 — 2026-08-30
+
+- Local report: `playtest-1788108756-8045.json`
+- Build status: pre-control-revision baseline; retained for comparison but not
+  counted toward the revised build's three required sessions
+- Participant eligibility: pending operator confirmation that the participant
+  had not played the current build or learned its controls and received no
+  verbal coaching
+- Completion: incomplete
+- First incomplete milestone: event finish
+- First successes: accelerate 3.690 s; recover 18.651 s; tack 58.728 s; gate
+  70.285 s; trick 122.758 s; event finish not observed
+- Decision: this isolated report motivated no evidence claim. The subsequent
+  product-directed control revision changed the default W/S semantics and
+  added a live wind/control map, so collect three fresh independent qualified
+  sessions on the revised build before reviewing repeated failure points or
+  clear timing outliers.

@@ -203,7 +203,9 @@ func _run() -> void:
 		"apparent_wind_mps": 15.0,
 		"apparent_wind_knots": 3.0,
 		"sail_trim": 0.64,
+		"sail_rotation_degrees": 38.0,
 		"drive_force_n": 790.0,
+		"yaw_moment_nm": 180.0,
 		"heel_degrees": 14.0,
 		"planing_ratio": 0.8,
 		"point_of_sail": "close reach",
@@ -235,6 +237,23 @@ func _run() -> void:
 		and (hud._telemetry_labels["apparent"] as Label).text == "29.2 kn",
 		"HUD consumes GameEvents-derived canonical knot values"
 	)
+	var control_effect := hud.find_child("WindControlEffect", true, false) as Label
+	_check(hud.find_child("WindControlMapTitle", true, false) is Label and hud.find_child("WindControlLegend", true, false) is Label, "HUD exposes a dedicated wind and control minimap")
+	_check(
+		(hud.find_child("WindControl_sail_out_Key", true, false) as Label).text == "W"
+		and (hud.find_child("WindControl_sail_in_Key", true, false) as Label).text == "S"
+		and (hud.find_child("WindControl_steer_left_Key", true, false) as Label).text == "A"
+		and (hud.find_child("WindControl_steer_right_Key", true, false) as Label).text == "D",
+		"control minimap shows the four embodied default bindings"
+	)
+	_check(
+		(hud.find_child("WindControl_sail_out_Action", true, false) as Label).text.contains("AWAY")
+		and (hud.find_child("WindControl_sail_in_Action", true, false) as Label).text.contains("TOWARD")
+		and (hud.find_child("WindControl_steer_left_Action", true, false) as Label).text.contains("PIVOT"),
+		"control minimap explains physical sail and board choices"
+	)
+	_check(control_effect.text.contains("790 N DRIVE") and control_effect.text.contains("TURNING LEFT"), "control minimap explains the live wind-to-sail result")
+	_check(is_equal_approx(rad_to_deg(hud._compass._target_sail_rotation), 38.0) and is_equal_approx(hud._compass._target_yaw_moment_nm, 180.0), "control minimap receives sail pose and physical yaw tendency")
 	var instrumented_hud_button := hud.find_child("InstrumentedHud", true, false) as Button
 	_check(
 		instrumented_hud_button != null and "OFF" in instrumented_hud_button.text

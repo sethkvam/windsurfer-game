@@ -32,8 +32,8 @@ Controls:
 
 | Input | Action |
 | --- | --- |
-| A / D or left / right | Apply rail/weight pressure to carve; in the air, spin; while grinding, correct balance |
-| W / S or up / down | Sheet the sail in / ease it out; in the air, flip |
+| A / D or left / right | Pivot the board underfoot left / right; water, momentum, and sail load determine the resulting turn. In the air, spin; while grinding, correct balance |
+| W / S or up / down | W pushes the sail away from the rider; S pulls it toward the rider. Wind strength and angle determine the resulting drive. In the air, flip |
 | Q / E | Hold a left- or right-side grab while airborne |
 | F | Perform the original full-flow signature move when the Flow meter is ready |
 | Space | Jump; press again while grinding to pop off the rail |
@@ -48,7 +48,8 @@ Controls:
 | Tab | Cycle weapon |
 | X | Reload |
 
-The default gamepad layout uses the left stick to steer, right stick to trim,
+The default gamepad layout uses the left stick to pivot the board and the right
+stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, LB/RB for grabs, X for a signature trick or reload
 in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
 cancel, Start for Settings, and Back for Rider Lab. D-pad/left-stick navigation,
@@ -64,7 +65,7 @@ when controller input changes and vice versa. Overrides are stored locally in
 schema-v1 `user://input_bindings.json`; invalid or newer files recover to
 project defaults.
 
-There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to carve into the wind, ease the sail as the bow crosses the wind, then sheet in on the new tack. Entering the no-go zone too slowly while keeping the sail loaded can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep carving through dead downwind while easing the sail for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
+There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to pivot into the wind, press W to push the sail away as the bow crosses the wind, then press S to pull it back toward you on the new tack. Entering the no-go zone too slowly while keeping the sail pulled in can backwind the rig and catapult the rider into the water. Recovery continues automatically: the rider catapults, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing allows more recovery time, while Simulation expects an earlier ease. To gybe, start on a broad reach and keep pivoting through dead downwind while pushing the sail away for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
 
 ## Native multiplayer, combat, and modes
 
@@ -90,7 +91,10 @@ For freestyle play, approach a ramp or raised rail with speed. Spins, flips, Sai
 
 The focused HUD leads with the current objective, event progress, board speed,
 sail trim, point of sail, maneuver/recovery state, and the player-up wind
-compass. Settings can enable **Instrumented HUD** to add true/apparent wind,
+control map. The side map combines live true/apparent wind arrows, current sail
+pose, a gold drive/turn tendency, and remap-aware W/S/A/D key badges so the
+player can see the full `input -> wind load -> result` chain. Settings can
+enable **Instrumented HUD** to add true/apparent wind,
 drive force, heel, and planing diagnostics; that preference persists locally.
 The player publishes raw simulation facts through
 `GameEvents.publish_telemetry`; that event seam normalizes one schema-v1

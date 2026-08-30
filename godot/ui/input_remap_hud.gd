@@ -14,10 +14,10 @@ const ACTION_GROUPS := [
 	{
 		"title": "SAILING",
 		"actions": [
-			["steer_left", "Steer left"],
-			["steer_right", "Steer right"],
-			["sail_in", "Sheet sail in"],
-			["sail_out", "Sheet sail out"],
+			["steer_left", "Pivot board left"],
+			["steer_right", "Pivot board right"],
+			["sail_out", "Push sail away"],
+			["sail_in", "Pull sail toward you"],
 			["jump", "Jump / pop"],
 			["boost", "Boost"],
 			["reset_board", "Reset board"],

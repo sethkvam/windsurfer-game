@@ -11,10 +11,10 @@ const MIN_DEADZONE := 0.05
 const MAX_DEADZONE := 0.80
 
 const ACTION_CATALOG := [
-	{"action": &"steer_left", "label": "Steer Left", "group": "Sailing"},
-	{"action": &"steer_right", "label": "Steer Right", "group": "Sailing"},
-	{"action": &"sail_in", "label": "Sheet In", "group": "Sailing"},
-	{"action": &"sail_out", "label": "Sheet Out", "group": "Sailing"},
+	{"action": &"steer_left", "label": "Pivot Board Left", "group": "Sailing"},
+	{"action": &"steer_right", "label": "Pivot Board Right", "group": "Sailing"},
+	{"action": &"sail_out", "label": "Push Sail Away", "group": "Sailing"},
+	{"action": &"sail_in", "label": "Pull Sail Toward You", "group": "Sailing"},
 	{"action": &"jump", "label": "Jump / Rail Pop", "group": "Sailing"},
 	{"action": &"boost", "label": "Boost", "group": "Sailing"},
 	{"action": &"reset_board", "label": "Reset Board", "group": "Sailing"},

@@ -103,15 +103,20 @@ Acceptance criteria:
 
 ## 5. Run playtests and simplify handling feedback
 
-Status: Implementation and automated validation are complete; human evidence
-is still required. The default HUD is focused, advanced sailing diagnostics are
-behind a persistent Instrumented HUD setting, and the activity selector can
-start/end an anonymous local recording of first-success times and the first
-incomplete milestone, with an honest saved/not-saved receipt in the selector.
-The checked-in playtest protocol requires at least three
-uncoached new-player sessions before any Accessible handling or tutorial tuning
-is accepted. Automated event tests are explicitly not counted as player
-evidence.
+Status: Implementation and automated validation are complete; fresh human
+evidence is still required after the 2026-08-30 control revision. W now pushes
+the sail away, S pulls it toward the rider, A/D pivot the board, and a live side
+map shows how wind direction and strength combine with sail position and board
+pivot. The earlier anonymous candidate report is retained as a pre-revision
+baseline but cannot qualify the revised build. The default HUD is focused,
+advanced sailing diagnostics are behind a persistent Instrumented HUD setting,
+and the activity selector can start/end an anonymous local recording of
+first-success times and the first incomplete milestone, with an honest
+saved/not-saved receipt in the selector. The checked-in playtest protocol
+requires at least three qualified uncoached new-player sessions on the revised
+build before any further Accessible handling or tutorial tuning is accepted.
+Automated event tests and pre-revision reports are explicitly not counted as
+current player evidence.
 
 Use structured player evidence to tune the first-session experience before
 expanding the game's feature set.

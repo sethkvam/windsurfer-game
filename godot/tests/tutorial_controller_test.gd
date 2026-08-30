@@ -73,7 +73,7 @@ func _test_presentation_configuration_and_detached_snapshots() -> void:
 	tutorial.set_device("controller")
 	var controller_snapshot := tutorial.snapshot()
 	_check(controller_snapshot.device == "controller" and String(controller_snapshot.instruction).contains("right stick"), "controller prompt uses controller labels")
-	tutorial.set_control_labels("controller", {"trim_in": "CUSTOM BUTTON"})
+	tutorial.set_control_labels("controller", {"trim": "CUSTOM BUTTON"})
 	_check(String(tutorial.snapshot().instruction).contains("CUSTOM BUTTON"), "controller prompt reflects remapped bindings")
 	tutorial.set_device("keyboard")
 	_check(tutorial.snapshot().device == "keyboard_mouse" and String(tutorial.snapshot().instruction) == keyboard_instruction, "keyboard prompt restores keyboard labels")

@@ -130,8 +130,11 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var tuning: Dictionary = _get_sailing_tuning()
-	var steering := Input.get_axis("steer_left", "steer_right")
-	var sheet_input := Input.get_axis("sail_in", "sail_out")
+	# These axes describe the rider's physical choices, not a requested velocity:
+	# A/D pivot the board underfoot; W/S move the sail away/toward the rider.
+	# SailingDynamics combines those choices with the live wind and water forces.
+	var board_pivot_input := Input.get_axis("steer_left", "steer_right")
+	var sail_distance_input := Input.get_axis("sail_in", "sail_out")
 	var on_water := global_position.y <= GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT + 0.18 and velocity.y <= 1.0
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -global_transform.basis.z.normalized()
@@ -144,12 +147,12 @@ func _physics_process(delta: float) -> void:
 		_update_wipeout(delta, wind_sample, apparent)
 		return
 	if trick_controller != null and trick_controller.grinding:
-		_update_grinding_state(delta, steering, Input.is_action_just_pressed("jump"), wind_sample, apparent)
+		_update_grinding_state(delta, board_pivot_input, Input.is_action_just_pressed("jump"), wind_sample, apparent)
 		return
 	# Air controls rotate the presentation rig for tricks. They never rotate the
 	# CharacterBody basis or change sail trim while the board is off the water.
-	var physical_steering := 0.0 if is_airborne else steering
-	var physical_sheet_input := 0.0 if is_airborne else sheet_input
+	var physical_steering := 0.0 if is_airborne else board_pivot_input
+	var physical_sheet_input := 0.0 if is_airborne else sail_distance_input
 	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
 	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
@@ -164,7 +167,7 @@ func _physics_process(delta: float) -> void:
 	_sailing_input.yaw_rate_rps = _yaw_rate_rps
 	_sailing_input.on_water = on_water
 	_sailing_input.steering = physical_steering
-	_sailing_input.air_balance = steering
+	_sailing_input.air_balance = board_pivot_input
 	_sailing_input.tack_in_progress = maneuver == Maneuver.TACK
 	_sailing_input.maneuver_crossed = _maneuver_crossed
 	_sailing_input.bad_turn_risk = _bad_turn_risk
@@ -197,8 +200,8 @@ func _physics_process(delta: float) -> void:
 	if freestyle_enabled and is_airborne and trick_controller != null:
 		trick_controller.update_airborne(
 			delta,
-			steering,
-			sheet_input,
+			board_pivot_input,
+			sail_distance_input,
 			Input.is_action_pressed("trick_grab_left"),
 			Input.is_action_pressed("trick_grab_right"),
 			Input.is_action_just_pressed("trick_signature")

@@ -37,7 +37,7 @@ func _run() -> void:
 	key.physical_keycode = KEY_K
 	key.pressed = true
 	director.call("_input", key)
-	_expect(_has_physical_key("sail_in", KEY_K) and _has_joy_motion("sail_in", JOY_AXIS_RIGHT_Y, -1.0), "keyboard remap preserves analog sail trim")
+	_expect(_has_physical_key("sail_in", KEY_K) and _has_joy_motion("sail_in", JOY_AXIS_RIGHT_Y, 1.0), "keyboard remap preserves pull-toward analog sail input")
 	_expect(String(game_hud.tutorial_snapshot().instruction).contains("K"), "tutorial prompt refreshes to the remapped active-device binding")
 	remap_hud.rebind_requested.emit("steer_left")
 	var axis := InputEventJoypadMotion.new()
@@ -61,9 +61,10 @@ func _run() -> void:
 	_expect(not (remap_hud.find_child("CaptureState", true, false) as Control).visible and _has_joy_button("jump", JOY_BUTTON_A), "controller cancel exits capture without mutating input")
 
 	remap_hud.reset_requested.emit()
-	_expect(_has_physical_key("sail_in", KEY_W) and not _has_physical_key("sail_in", KEY_K), "reset restores keyboard defaults")
-	_expect(_has_joy_motion("sail_in", JOY_AXIS_RIGHT_Y, -1.0), "reset restores analog controller defaults")
-	_expect(String(game_hud.tutorial_snapshot().instruction).contains("W"), "reset refreshes tutorial glyphs")
+	_expect(_has_physical_key("sail_out", KEY_W) and _has_physical_key("sail_in", KEY_S) and not _has_physical_key("sail_in", KEY_K), "reset restores W-away and S-toward keyboard defaults")
+	_expect(_has_joy_motion("sail_out", JOY_AXIS_RIGHT_Y, -1.0) and _has_joy_motion("sail_in", JOY_AXIS_RIGHT_Y, 1.0), "reset restores matching analog sail directions")
+	_expect(String(game_hud.tutorial_snapshot().instruction).contains("W") and String(game_hud.tutorial_snapshot().instruction).contains("S"), "reset refreshes both physical sail-control glyphs")
+	_expect((game_hud.find_child("WindControl_sail_out_Key", true, false) as Label).text == "W" and (game_hud.find_child("WindControl_sail_in_Key", true, false) as Label).text == "S", "live control map refreshes to W-away and S-toward defaults")
 	_expect(activity_hud.find_child("Activity_freeride_Solo", true, false) is Button, "keyboard and mouse activity controls remain available")
 
 	paused = false

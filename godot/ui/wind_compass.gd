@@ -7,22 +7,30 @@ extends Control
 
 const CALM_THRESHOLD_MPS := 0.35
 const STRONG_WIND_MPS := 22.0
+const STRONG_DRIVE_N := 1000.0
+const STRONG_YAW_MOMENT_NM := 520.0
 
 var true_wind := Vector2.ZERO
 var apparent_wind := Vector2.ZERO
 var heading_radians := 0.0
 var high_readability := true
 var gust_factor := 0.0
+var sail_rotation_radians := 0.0
+var drive_force_n := 0.0
+var yaw_moment_nm := 0.0
 
 var _target_true_wind := Vector2.ZERO
 var _target_apparent_wind := Vector2.ZERO
 var _target_heading := 0.0
 var _target_gust := 0.0
+var _target_sail_rotation := 0.0
+var _target_drive_force_n := 0.0
+var _target_yaw_moment_nm := 0.0
 var _animation_phase := 0.0
 var _initialized := false
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(164.0, 164.0)
+	custom_minimum_size = Vector2(204.0, 204.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process(true)
 
@@ -39,12 +47,28 @@ func set_wind(true_vector: Variant, apparent_vector: Variant, heading: float, gu
 		_initialized = true
 	queue_redraw()
 
+
+## Receives already-resolved simulation facts. This control visualizes the
+## wind-to-sail-to-board relationship but never feeds values back into physics.
+func set_control_state(sail_angle_degrees: float, drive_n: float, yaw_nm: float) -> void:
+	_target_sail_rotation = deg_to_rad(clampf(sail_angle_degrees, -89.0, 89.0))
+	_target_drive_force_n = maxf(drive_n, 0.0)
+	_target_yaw_moment_nm = yaw_nm
+	if not _initialized:
+		sail_rotation_radians = _target_sail_rotation
+		drive_force_n = _target_drive_force_n
+		yaw_moment_nm = _target_yaw_moment_nm
+	queue_redraw()
+
 func _process(delta: float) -> void:
 	var response := 1.0 - exp(-7.0 * delta)
 	true_wind = true_wind.lerp(_target_true_wind, response)
 	apparent_wind = apparent_wind.lerp(_target_apparent_wind, response)
 	heading_radians = lerp_angle(heading_radians, _target_heading, response)
 	gust_factor = lerpf(gust_factor, _target_gust, response)
+	sail_rotation_radians = lerp_angle(sail_rotation_radians, _target_sail_rotation, response)
+	drive_force_n = lerpf(drive_force_n, _target_drive_force_n, response)
+	yaw_moment_nm = lerpf(yaw_moment_nm, _target_yaw_moment_nm, response)
 	_animation_phase = fposmod(_animation_phase + delta * (0.55 + true_wind.length() * 0.035), 1.0)
 	queue_redraw()
 
@@ -76,6 +100,8 @@ func _draw() -> void:
 		_draw_arrow(center, to_player_view(true_wind), true_length, Color("#65e8ff"), lerpf(3.5, 5.5, true_ratio), _animation_phase)
 		if apparent_wind.length() >= CALM_THRESHOLD_MPS:
 			_draw_arrow(center, to_player_view(apparent_wind), apparent_length, Color("#ff70dc"), lerpf(3.0, 4.5, apparent_ratio), fposmod(_animation_phase + 0.34, 1.0))
+	_draw_board_and_sail(center, radius)
+	_draw_result_tendency(center, radius)
 	var player_forward := Vector2.UP
 	var left := player_forward.rotated(-0.38)
 	var right := player_forward.rotated(0.38)
@@ -84,6 +110,43 @@ func _draw() -> void:
 		center + left * (radius - 14.0),
 		center + right * (radius - 14.0),
 	]), Color.WHITE)
+
+
+func _draw_board_and_sail(center: Vector2, radius: float) -> void:
+	var forward := Vector2.UP
+	var right := Vector2.RIGHT
+	var nose := center + forward * 34.0
+	var tail := center - forward * 31.0
+	var board_points := PackedVector2Array([
+		nose,
+		center + right * 7.0 - forward * 18.0,
+		tail + right * 4.0,
+		tail - right * 4.0,
+		center - right * 7.0 - forward * 18.0,
+	])
+	draw_colored_polygon(board_points, Color(0.92, 0.97, 1.0, 0.92))
+	var pivot := center - forward * 3.0
+	var sail_direction := forward.rotated(sail_rotation_radians)
+	var sail_tip := pivot + sail_direction * radius * 0.54
+	var sail_side := sail_direction.rotated(PI * 0.5)
+	draw_colored_polygon(PackedVector2Array([
+		pivot,
+		sail_tip,
+		pivot + sail_side * 13.0,
+	]), Color(0.36, 0.91, 1.0, 0.34))
+	draw_line(pivot, sail_tip, Color("#d8f8ff"), 3.0, true)
+	draw_circle(pivot, 4.0, Color("#f7e9a6"))
+
+
+func _draw_result_tendency(center: Vector2, radius: float) -> void:
+	if drive_force_n < 8.0 and absf(yaw_moment_nm) < 8.0:
+		return
+	var drive_ratio := clampf(drive_force_n / STRONG_DRIVE_N, 0.0, 1.0)
+	var turn_ratio := clampf(yaw_moment_nm / STRONG_YAW_MOMENT_NM, -1.0, 1.0)
+	# Positive Godot yaw turns board-forward left; screen X is therefore negated.
+	var direction := Vector2(-turn_ratio * 0.72, -1.0).normalized()
+	var length := radius * lerpf(0.28, 0.72, drive_ratio)
+	_draw_arrow(center, direction, length, Color("#ffe985"), lerpf(2.5, 4.5, drive_ratio), fposmod(_animation_phase + 0.67, 1.0))
 
 func is_calm() -> bool:
 	return _target_true_wind.length() < CALM_THRESHOLD_MPS

@@ -12,6 +12,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_force_chain_and_complete_state_transition()
+	_test_physical_choices_require_wind_for_drive()
 	_test_rider_board_and_moment_driven_steering()
 	_test_air_attitude_damping()
 	_test_boost_gating_and_charge()
@@ -45,6 +46,27 @@ func _test_force_chain_and_complete_state_transition() -> void:
 	_expect(not is_equal_approx(output.roll_rate_rps, input.roll_rate_rps), "the module must return next roll rate")
 	_expect(not is_equal_approx(output.yaw_rate_rps, input.yaw_rate_rps), "the module must return next yaw rate")
 	_expect(is_equal_approx(output.yaw_delta_rad, output.yaw_rate_rps * FIXED_DELTA), "yaw delta must carry the integrated yaw transition")
+
+
+func _test_physical_choices_require_wind_for_drive() -> void:
+	var calm := SailingDynamicsScript.StepInput.new()
+	calm.delta_seconds = FIXED_DELTA
+	calm.board_forward = Vector3.FORWARD
+	calm.sail_chord = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(19.0))
+	calm.steering = 1.0
+	calm.effective_true_wind = Vector3.ZERO
+	var calm_output := _step(calm)
+	_expect(calm_output.sail_force_n <= 0.0001 and calm_output.horizontal_velocity.length() <= 0.0001, "board pivot and sail position must not create translational drive without wind")
+
+	var powered := SailingDynamicsScript.StepInput.new()
+	powered.delta_seconds = FIXED_DELTA
+	powered.board_forward = calm.board_forward
+	powered.sail_chord = calm.sail_chord
+	powered.steering = calm.steering
+	powered.effective_true_wind = Vector3.RIGHT * 12.0
+	var powered_output := _step(powered)
+	_expect(powered_output.sail_force_n > 0.0 and powered_output.horizontal_velocity.length() > 0.0, "the same physical choices must produce drive only after live wind loads the sail")
+	_expect(not is_zero_approx(powered_output.yaw_moment_nm), "board pivot, sail load, and water response must resolve into a physical turn moment")
 
 
 func _test_rider_board_and_moment_driven_steering() -> void:

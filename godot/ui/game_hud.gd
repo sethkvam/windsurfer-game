@@ -34,6 +34,9 @@ var _realism_help: Label
 var _style_chip: Label
 var _compass: WindCompass
 var _compass_label: Label
+var _control_effect_label: Label
+var _control_key_labels: Dictionary = {}
+var _control_key_states: Dictionary = {}
 var _course_panel: PanelContainer
 var _course_title: Label
 var _course_objective: Label
@@ -119,6 +122,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_toast(delta)
+	_update_control_key_highlights()
 
 func _input(event: InputEvent) -> void:
 	var next_device := _tutorial_device
@@ -203,12 +207,20 @@ func _build_interface() -> void:
 	_compass_panel = _make_panel()
 	_compass_panel.name = "WindCompassPanel"
 	_compass_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_compass_panel.position = Vector2(-244.0, 20.0)
-	_compass_panel.custom_minimum_size = Vector2(224.0, 206.0)
+	_compass_panel.position = Vector2(-328.0, 20.0)
+	_compass_panel.custom_minimum_size = Vector2(308.0, 0.0)
 	safe_area.add_child(_compass_panel)
 	var compass_box := VBoxContainer.new()
 	compass_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	compass_box.add_theme_constant_override("separation", 5)
 	_compass_panel.add_child(compass_box)
+	var control_title := Label.new()
+	control_title.name = "WindControlMapTitle"
+	control_title.text = "WIND + CONTROL MAP"
+	control_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	control_title.add_theme_font_size_override("font_size", 13)
+	control_title.add_theme_color_override("font_color", Color("#88ecff"))
+	compass_box.add_child(control_title)
 	_compass_label = Label.new()
 	_compass_label.name = "WindStateLabel"
 	_compass_label.text = "CALM  /  NO WIND"
@@ -219,6 +231,29 @@ func _build_interface() -> void:
 	_compass.name = "WindCompass"
 	_compass.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	compass_box.add_child(_compass)
+	var legend := Label.new()
+	legend.name = "WindControlLegend"
+	legend.text = "CYAN WIND  •  MAGENTA APPARENT  •  GOLD RESULT"
+	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	legend.add_theme_font_size_override("font_size", 10)
+	legend.add_theme_color_override("font_color", Color("#a8bdc7"))
+	compass_box.add_child(legend)
+	_control_effect_label = Label.new()
+	_control_effect_label.name = "WindControlEffect"
+	_control_effect_label.text = "NO WIND → NO SAIL DRIVE"
+	_control_effect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_control_effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_control_effect_label.add_theme_font_size_override("font_size", 12)
+	_control_effect_label.add_theme_color_override("font_color", Color("#f7e9a6"))
+	compass_box.add_child(_control_effect_label)
+	var controls := VBoxContainer.new()
+	controls.name = "WindControlKeys"
+	controls.add_theme_constant_override("separation", 3)
+	compass_box.add_child(controls)
+	_add_control_hint(controls, "sail_out", "W", "PUSH SAIL AWAY")
+	_add_control_hint(controls, "sail_in", "S", "PULL SAIL TOWARD YOU")
+	_add_control_hint(controls, "steer_left", "A", "PIVOT BOARD LEFT")
+	_add_control_hint(controls, "steer_right", "D", "PIVOT BOARD RIGHT")
 
 	_style_chip = Label.new()
 	_style_chip.name = "StyleChip"
@@ -237,6 +272,32 @@ func _build_interface() -> void:
 
 	_build_settings_panel(safe_area)
 	_build_customization_panel(safe_area)
+
+
+func _add_control_hint(parent: VBoxContainer, action_id: String, fallback: String, description: String) -> void:
+	var row := HBoxContainer.new()
+	row.name = "WindControl_%s" % action_id
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var key := Label.new()
+	key.name = "WindControl_%s_Key" % action_id
+	key.text = fallback
+	key.custom_minimum_size.x = 108.0
+	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key.add_theme_font_size_override("font_size", 11)
+	key.add_theme_stylebox_override("normal", _control_key_style(false))
+	row.add_child(key)
+	var action := Label.new()
+	action.name = "WindControl_%s_Action" % action_id
+	action.text = description
+	action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	action.add_theme_font_size_override("font_size", 11)
+	action.add_theme_color_override("font_color", Color("#d5e7ec"))
+	row.add_child(action)
+	_control_key_labels[action_id] = key
+	_control_key_states[action_id] = false
+
 
 func _build_tutorial_panel(parent: Control) -> void:
 	_onboarding = _make_panel()
@@ -560,6 +621,19 @@ func _panel_style(color: Color, radius: int) -> StyleBoxFlat:
 	style.content_margin_bottom = 12.0
 	return style
 
+
+func _control_key_style(active: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#88ecff") if active else Color(0.06, 0.11, 0.16, 0.96)
+	style.border_color = Color("#88ecff")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 7.0
+	style.content_margin_right = 7.0
+	style.content_margin_top = 3.0
+	style.content_margin_bottom = 3.0
+	return style
+
 func _add_telemetry_row(parent: VBoxContainer, key: String, caption: String, initial: String) -> void:
 	var row := HBoxContainer.new()
 	row.name = "Telemetry%s" % key.capitalize().replace(" ", "")
@@ -634,6 +708,8 @@ func _on_telemetry(data: Dictionary) -> void:
 	var heel := float(data.get("heel_degrees", 0.0))
 	var flow := float(data.get("planing_factor", 0.0))
 	var gust := float(data.get("gust_factor", 0.0))
+	var sail_rotation := float(data.get("sail_rotation_degrees", 0.0))
+	var yaw_moment := float(data.get("yaw_moment_nm", 0.0))
 	var true_vector: Vector3 = data.get("true_wind_vector", Vector3.ZERO)
 	var apparent_vector: Vector3 = data.get("apparent_wind_vector", Vector3.ZERO)
 	var heading := float(data.get("heading_radians", 0.0))
@@ -649,6 +725,8 @@ func _on_telemetry(data: Dictionary) -> void:
 	_set_telemetry("point", str(data.get("point_of_sail", "—")))
 	_update_wind_state(wind, wind_knots, true_vector, gust)
 	_compass.set_wind(true_vector, apparent_vector, heading, gust)
+	_compass.set_control_state(sail_rotation, drive, yaw_moment)
+	_update_control_effect(wind, drive, yaw_moment)
 
 func _on_course_updated(data: Dictionary) -> void:
 	if _course_panel == null:
@@ -797,18 +875,59 @@ func refresh_input_labels() -> void:
 	if _tutorial == null:
 		return
 	_tutorial.set_control_labels("keyboard_mouse", {
-		"trim_in": _binding_label("sail_in", "keyboard_mouse", "W"),
-		"trim": "%s / %s" % [_binding_label("sail_in", "keyboard_mouse", "W"), _binding_label("sail_out", "keyboard_mouse", "S")],
+		"sail_away": _binding_label("sail_out", "keyboard_mouse", "W"),
+		"sail_toward": _binding_label("sail_in", "keyboard_mouse", "S"),
+		"trim": "%s / %s" % [_binding_label("sail_out", "keyboard_mouse", "W"), _binding_label("sail_in", "keyboard_mouse", "S")],
+		"pivot_left": _binding_label("steer_left", "keyboard_mouse", "A"),
+		"pivot_right": _binding_label("steer_right", "keyboard_mouse", "D"),
 		"steer": "%s / %s" % [_binding_label("steer_left", "keyboard_mouse", "A"), _binding_label("steer_right", "keyboard_mouse", "D")],
 		"jump": _binding_label("jump", "keyboard_mouse", "SPACE"),
 	})
 	_tutorial.set_control_labels("controller", {
-		"trim_in": _binding_label("sail_in", "controller", "RIGHT STICK ↑"),
-		"trim": "RIGHT STICK",
-		"steer": "LEFT STICK",
+		"sail_away": _binding_label("sail_out", "controller", "RIGHT STICK ↑"),
+		"sail_toward": _binding_label("sail_in", "controller", "RIGHT STICK ↓"),
+		"trim": "%s / %s" % [_binding_label("sail_out", "controller", "RIGHT STICK ↑"), _binding_label("sail_in", "controller", "RIGHT STICK ↓")],
+		"pivot_left": _binding_label("steer_left", "controller", "LEFT STICK ←"),
+		"pivot_right": _binding_label("steer_right", "controller", "LEFT STICK →"),
+		"steer": "%s / %s" % [_binding_label("steer_left", "controller", "LEFT STICK ←"), _binding_label("steer_right", "controller", "LEFT STICK →")],
 		"jump": _binding_label("jump", "controller", "A"),
 	})
+	_refresh_control_key_labels()
 	_refresh_input_hints()
+
+
+func _refresh_control_key_labels() -> void:
+	if _control_key_labels.is_empty():
+		return
+	var fallbacks := {
+		"keyboard_mouse": {
+			"sail_out": "W",
+			"sail_in": "S",
+			"steer_left": "A",
+			"steer_right": "D",
+		},
+		"controller": {
+			"sail_out": "RIGHT STICK ↑",
+			"sail_in": "RIGHT STICK ↓",
+			"steer_left": "LEFT STICK ←",
+			"steer_right": "LEFT STICK →",
+		},
+	}
+	var active_fallbacks: Dictionary = fallbacks[_tutorial_device]
+	for action_id in _control_key_labels:
+		var key := _control_key_labels[action_id] as Label
+		key.text = _binding_label(action_id, _tutorial_device, str(active_fallbacks[action_id]))
+
+
+func _update_control_key_highlights() -> void:
+	for action_id in _control_key_labels:
+		var active := Input.is_action_pressed(action_id)
+		if bool(_control_key_states.get(action_id, false)) == active:
+			continue
+		_control_key_states[action_id] = active
+		var key := _control_key_labels[action_id] as Label
+		key.add_theme_stylebox_override("normal", _control_key_style(active))
+		key.add_theme_color_override("font_color", Color("#071116") if active else Color("#f3fbff"))
 
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool = false) -> void:
 	_activity_id = activity_id
@@ -848,8 +967,9 @@ func _binding_label(action: StringName, device: String, fallback: String) -> Str
 			if event is InputEventJoypadButton:
 				return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 6: "START", 9: "LB", 10: "RB"}.get(event.button_index, "BUTTON %d" % event.button_index))
 			if event is InputEventJoypadMotion:
-				var direction := "−" if event.axis_value < 0.0 else "+"
-				return str({0: "LEFT STICK %s" % direction, 1: "LEFT STICK %s" % direction, 2: "RIGHT STICK %s" % direction, 3: "RIGHT STICK %s" % direction, 4: "LT", 5: "RT"}.get(event.axis, "AXIS %d %s" % [event.axis, direction]))
+				var horizontal := "←" if event.axis_value < 0.0 else "→"
+				var vertical := "↑" if event.axis_value < 0.0 else "↓"
+				return str({0: "LEFT STICK %s" % horizontal, 1: "LEFT STICK %s" % vertical, 2: "RIGHT STICK %s" % horizontal, 3: "RIGHT STICK %s" % vertical, 4: "LT", 5: "RT"}.get(event.axis, "AXIS %d" % event.axis))
 		elif event is InputEventKey:
 			var key_event := event as InputEventKey
 			var code := key_event.physical_keycode if key_event.physical_keycode != 0 else key_event.keycode
@@ -878,6 +998,23 @@ func _update_wind_state(speed_mps: float, speed_knots: float, wind_vector: Vecto
 		_wind_from_cardinal(wind_vector),
 	]
 	_compass_label.add_theme_color_override("font_color", Color("#a7f4ff") if state == "GUST" else Color("#d5f8ff"))
+
+
+func _update_control_effect(wind_mps: float, drive_n: float, yaw_nm: float) -> void:
+	if _control_effect_label == null:
+		return
+	if wind_mps < WindCompass.CALM_THRESHOLD_MPS:
+		_control_effect_label.text = "NO WIND → NO SAIL DRIVE"
+		return
+	if drive_n < 35.0:
+		_control_effect_label.text = "WIND → SAIL LUFFING → LOW DRIVE"
+		return
+	var turn := "HOLDING COURSE"
+	if yaw_nm > 55.0:
+		turn = "TURNING LEFT"
+	elif yaw_nm < -55.0:
+		turn = "TURNING RIGHT"
+	_control_effect_label.text = "WIND → SAIL → %d N DRIVE\n%s" % [roundi(drive_n), turn]
 
 func _wind_from_cardinal(wind_vector: Vector3) -> String:
 	var source := -Vector2(wind_vector.x, wind_vector.z)
