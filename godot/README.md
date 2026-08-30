@@ -93,7 +93,10 @@ The focused HUD leads with the current objective, event progress, board speed,
 sail trim, point of sail, maneuver/recovery state, and the player-up wind
 control map. The side map combines live true/apparent wind arrows, current sail
 pose, a gold drive/turn tendency, and remap-aware W/S/A/D key badges so the
-player can see the full `input -> wind load -> result` chain. Settings can
+player can see the full `input -> wind load -> result` chain. A striped
+windsock above the masthead uses the same local true-wind sample: it trails
+downwind, hangs in calm air, and extends and flutters more as wind and gust
+strength rise. Settings can
 enable **Instrumented HUD** to add true/apparent wind,
 drive force, heel, and planing diagnostics; that preference persists locally.
 The player publishes raw simulation facts through
@@ -116,7 +119,7 @@ procedural cues and bounded chase-camera emphasis.
 
 ## Weather, wind, and sailing model
 
-The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for both sailing forces and visible wind streaks. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
+The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for sailing forces, visible wind streaks, and the masthead windsock. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
 
 `SailingDynamics.resolve_true_wind(sample, gust_response)` resolves each sampled wind before `WindSurfer` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
 

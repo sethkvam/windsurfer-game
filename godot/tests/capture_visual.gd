@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|sail-shadow|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|sail-shadow|windsock|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -51,6 +51,8 @@ func _capture() -> void:
 		_prepare_board_capture(player)
 	elif capture_mode == "sail-shadow":
 		_prepare_sail_shadow_capture(game, player)
+	elif capture_mode == "windsock":
+		_prepare_windsock_capture(game, player)
 	elif capture_mode == "rail":
 		_prepare_rail_capture(game, player)
 	elif capture_mode == "trick":
@@ -239,6 +241,30 @@ func _prepare_sail_shadow_capture(game: Node, player: WindSurfer) -> void:
 	camera_rig.global_position = player.global_position + right * 4.9 + forward * 4.4 + Vector3.UP * 3.25
 	camera_rig.look_at(player.global_position + Vector3.UP * 1.58, Vector3.UP)
 	camera.fov = 36.0
+	camera.current = true
+
+
+func _prepare_windsock_capture(game: Node, player: WindSurfer) -> void:
+	for child in game.get_children():
+		if child is CanvasLayer:
+			(child as CanvasLayer).visible = false
+	player.set_physics_process(false)
+	player.velocity = Vector3.ZERO
+	player.global_position += Vector3.UP * 0.72
+	player.rotation.y = deg_to_rad(18.0)
+	var windsock: Variant = player.find_child("MastWindsock", true, false)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if windsock == null or camera_rig == null:
+		return
+	windsock.update_from_wind(Vector3(12.5, 0.0, -4.5), 0.82, 2.0)
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	var anchor := Vector3(windsock.global_position)
+	camera_rig.global_position = anchor + Vector3(1.4, 1.15, 3.8)
+	camera_rig.look_at(anchor + Vector3(windsock.display_direction) * 0.48 - Vector3.UP * 0.08, Vector3.UP)
+	camera.fov = 32.0
 	camera.current = true
 
 func _prepare_rail_capture(game: Node, player: WindSurfer) -> void:

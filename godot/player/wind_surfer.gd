@@ -2,6 +2,7 @@ class_name WindSurfer
 extends CharacterBody3D
 
 const BoardVFXScript := preload("res://player/board_vfx.gd")
+const MastWindsockScript := preload("res://player/mast_windsock.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const TrickControllerScript := preload("res://player/trick_controller.gd")
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
@@ -40,6 +41,7 @@ var freestyle_enabled := true
 var _spawn_transform := Transform3D.IDENTITY
 var _visual_root: Node3D
 var _sail_pivot: Node3D
+var _mast_windsock
 var _rider_rig: Node3D
 var _camera_rig: SpringFollowCamera
 var _board_vfx: Node3D
@@ -104,6 +106,7 @@ func _ready() -> void:
 		_owns_wind_field = true
 	_build_collision()
 	_build_visual_rig()
+	_build_mast_windsock()
 	if _rider_rig != null:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
@@ -209,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if freestyle_enabled and is_airborne:
 		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
-	_update_presentation(delta, apparent, wind_sample.gust_factor)
+	_update_presentation(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(
 			Vector2(velocity.x, velocity.z).length(),
@@ -288,7 +291,7 @@ func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -
 	move_and_slide()
 	_advance_recovery_clock(delta)
 	if is_wiped_out:
-		_update_presentation(delta, apparent, wind_sample.gust_factor)
+		_update_presentation(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), 0.0, false, false, delta)
 	_emit_wind_events(wind_sample)
@@ -595,7 +598,7 @@ func _update_grinding_state(
 		if bool(result.get("clean", false)):
 			trick_controller.begin_airborne(true)
 		move_and_slide()
-	_update_presentation(delta, apparent, wind_sample.gust_factor)
+	_update_presentation(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(
 			Vector2(velocity.x, velocity.z).length(),
@@ -614,7 +617,7 @@ func _align_body_to_grind(direction: Vector3) -> void:
 	flat = flat.normalized()
 	rotation.y = atan2(-flat.x, -flat.z)
 
-func _update_presentation(delta: float, apparent: Vector3, gust_factor: float) -> void:
+func _update_presentation(delta: float, apparent: Vector3, true_wind: Vector3, gust_factor: float) -> void:
 	if _visual_root == null:
 		return
 	_apply_trick_visual_pose(delta)
@@ -643,6 +646,8 @@ func _update_presentation(delta: float, apparent: Vector3, gust_factor: float) -
 		else:
 			_sail_pivot.rotation.y = lerp_angle(_sail_pivot.rotation.y, sail_rotation_angle, 1.0 - exp(-10.0 * delta))
 			_sail_pivot.rotation.z = -heel_angle * 0.22
+	if _mast_windsock != null:
+		_mast_windsock.update_from_wind(true_wind, gust_factor, delta)
 	_update_rider_pose(delta, apparent)
 	if _sail_surface_material != null:
 		var force_pressure := _sailing_output.sail_force_n / 1150.0
@@ -1247,6 +1252,31 @@ func _build_procedural_rig() -> void:
 	head.position = Vector3(0.0, 1.95, -0.23)
 	rider.add_child(head)
 
+
+func _build_mast_windsock() -> void:
+	if _sail_pivot == null:
+		return
+	_mast_windsock = MastWindsockScript.new()
+	_mast_windsock.name = "MastWindsock"
+	_mast_windsock.position = Vector3(0.0, _mast_top_in_sail_rig() + 0.16, 0.0)
+	_sail_pivot.add_child(_mast_windsock)
+	var settings := get_node_or_null("/root/GameSettings")
+	_mast_windsock.set_reduced_motion(bool(settings.reduced_motion) if settings != null else false)
+
+
+func _mast_top_in_sail_rig() -> float:
+	var mast := _sail_pivot.find_child("Mast", true, false) as MeshInstance3D
+	if mast == null or mast.mesh == null:
+		return 4.30
+	var bounds := mast.get_aabb()
+	var top := -INF
+	for x in [bounds.position.x, bounds.end.x]:
+		for y in [bounds.position.y, bounds.end.y]:
+			for z in [bounds.position.z, bounds.end.z]:
+				var point := _sail_pivot.to_local(mast.to_global(Vector3(x, y, z)))
+				top = maxf(top, point.y)
+	return top if is_finite(top) else 4.30
+
 func _mesh_instance(node_name: String, mesh: Mesh, color: Color, style_role: String) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
@@ -1309,3 +1339,5 @@ func _on_visual_settings_changed(snapshot: Dictionary) -> void:
 		_sail_surface_material,
 		bool(snapshot.get("reduced_motion", false))
 	)
+	if _mast_windsock != null:
+		_mast_windsock.set_reduced_motion(bool(snapshot.get("reduced_motion", false)))
