@@ -47,6 +47,18 @@ func _run() -> void:
 	_expect(_has_joy_motion("steer_left", JOY_AXIS_RIGHT_X, -0.9) and not _has_joy_motion("steer_left", JOY_AXIS_LEFT_X, -1.0), "deliberate analog movement remaps the steering controller slot")
 	_expect(_has_physical_key("steer_left", KEY_A), "analog remap preserves keyboard steering")
 
+	remap_hud.rebind_requested.emit("steer_left")
+	var dpad := InputEventJoypadButton.new()
+	dpad.button_index = JOY_BUTTON_DPAD_UP
+	dpad.pressed = true
+	director.call("_input", dpad)
+	Input.parse_input_event(dpad)
+	await process_frame
+	_expect((remap_hud.find_child("Binding_steer_left_Gamepad", true, false) as Label).text == "DPAD ↑", "remap screen uses canonical D-pad name")
+	_expect((game_hud.find_child("WindControl_steer_left_Key", true, false) as Label).text == "DPAD ↑", "active controller control map refreshes with the same D-pad name")
+	dpad.pressed = false
+	Input.parse_input_event(dpad)
+
 	(remap_hud.find_child("SteeringDeadzone", true, false) as HSlider).value = 0.34
 	(remap_hud.find_child("SailDeadzone", true, false) as HSlider).value = 0.29
 	_expect(is_equal_approx(InputMap.action_get_deadzone("steer_left"), 0.34) and is_equal_approx(InputMap.action_get_deadzone("steer_right"), 0.34), "steering slider configures both analog directions")
@@ -61,6 +73,12 @@ func _run() -> void:
 	_expect(not (remap_hud.find_child("CaptureState", true, false) as Control).visible and _has_joy_button("jump", JOY_BUTTON_A), "controller cancel exits capture without mutating input")
 
 	remap_hud.reset_requested.emit()
+	_expect((game_hud.find_child("WindControl_steer_left_Key", true, false) as Label).text == "LEFT STICK ←", "reset refreshes controller prompts before device switching")
+	key.pressed = true
+	Input.parse_input_event(key)
+	await process_frame
+	key.pressed = false
+	Input.parse_input_event(key)
 	_expect(_has_physical_key("sail_out", KEY_W) and _has_physical_key("sail_in", KEY_S) and not _has_physical_key("sail_in", KEY_K), "reset restores W-away and S-toward keyboard defaults")
 	_expect(_has_joy_motion("sail_out", JOY_AXIS_RIGHT_Y, -1.0) and _has_joy_motion("sail_in", JOY_AXIS_RIGHT_Y, 1.0), "reset restores matching analog sail directions")
 	_expect(String(game_hud.tutorial_snapshot().instruction).contains("W") and String(game_hud.tutorial_snapshot().instruction).contains("S"), "reset refreshes both physical sail-control glyphs")

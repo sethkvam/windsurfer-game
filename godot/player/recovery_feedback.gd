@@ -10,8 +10,7 @@ const MAX_EFFECT_IMPULSES := 64
 var active_phase := "riding"
 var effect_impulse_count := 0
 
-var _player: Node3D
-var _rider_rig: Node3D
+var _water_contact: Callable
 var _impact_spray: GPUParticles3D
 var _entry_splash: GPUParticles3D
 var _climb_spray: GPUParticles3D
@@ -30,9 +29,8 @@ func _ready() -> void:
 	_connect_settings()
 	_refresh_settings()
 
-func configure(player_node: Node3D) -> void:
-	_player = player_node
-	_rider_rig = _find_rider_rig()
+func configure(water_contact: Callable) -> void:
+	_water_contact = water_contact
 	if is_inside_tree():
 		_refresh_anchor()
 
@@ -267,22 +265,8 @@ func _apply_ring_state(progress: float, looping: bool) -> void:
 		material.set_shader_parameter("ring_alpha", fade * (0.56 if _reduced_motion else 1.0))
 
 func _refresh_anchor() -> void:
-	if _player == null or not is_instance_valid(_player):
-		return
-	if _rider_rig == null or not is_instance_valid(_rider_rig):
-		_rider_rig = _find_rider_rig()
-	var local_anchor := Vector3(0.0, 0.08, 0.44)
-	if _rider_rig != null and is_instance_valid(_rider_rig):
-		# The animated rig is a child of VisualRig. Converting its global pose
-		# keeps the water-contact feedback beside the displaced treading rider.
-		local_anchor = _player.to_local(_rider_rig.global_position)
-		local_anchor.y = 0.08
-	position = local_anchor
-
-func _find_rider_rig() -> Node3D:
-	if _player == null or not is_instance_valid(_player):
-		return null
-	return _player.find_child("RiderRig", true, false) as Node3D
+	if _water_contact.is_valid():
+		position = _water_contact.call()
 
 func _connect_events() -> void:
 	var events := _events()

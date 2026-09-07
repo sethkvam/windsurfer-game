@@ -26,17 +26,10 @@ func _run() -> void:
 	var player := Node3D.new()
 	player.name = "RecoveryFeedbackPlayer"
 	root.add_child(player)
-	var visual_rig := Node3D.new()
-	visual_rig.name = "VisualRig"
-	player.add_child(visual_rig)
-	var rider_rig := Node3D.new()
-	rider_rig.name = "RiderRig"
-	rider_rig.position = Vector3(1.1, 0.6, -0.45)
-	visual_rig.add_child(rider_rig)
 	var feedback := RecoveryFeedbackScript.new()
 	feedback.name = "RecoveryFeedback"
 	player.add_child(feedback)
-	feedback.configure(player)
+	feedback.configure(func() -> Vector3: return Vector3(1.1, 0.08, -0.45))
 	await process_frame
 
 	var impact := feedback.get_node_or_null("RecoveryImpactSpray") as GPUParticles3D
@@ -50,7 +43,7 @@ func _run() -> void:
 	_check(foam != null and foam.is_in_group("recovery_contact"), "treading foam is named as water contact")
 	_check(ring != null and ring.is_in_group("recovery_ring"), "water ring is grouped independently from riding wake")
 	_check(ring != null and ring.material_override is ShaderMaterial, "water ring uses a transparent runtime shader")
-	_check(is_equal_approx(feedback.position.x, 1.1) and is_equal_approx(feedback.position.z, -0.45), "feedback anchors beside the displaced RiderRig")
+	_check(is_equal_approx(feedback.position.x, 1.1) and is_equal_approx(feedback.position.z, -0.45), "feedback uses its supplied water contact")
 
 	events.wipeout_started.emit("test wipeout", 880.0)
 	_check(feedback.active_phase == "catapult", "wipeout enters catapult feedback")

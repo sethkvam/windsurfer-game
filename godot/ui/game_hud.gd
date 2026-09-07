@@ -7,6 +7,7 @@ extends CanvasLayer
 signal controls_requested()
 signal instrumented_hud_changed(enabled: bool)
 
+const InputBindingsScript := preload("res://core/input_bindings.gd")
 const WindCompassControl := preload("res://ui/wind_compass.gd")
 const TutorialControllerScript := preload("res://ui/tutorial_controller.gd")
 
@@ -776,7 +777,7 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 	_trick_label.text = label if pending <= 0 else "%s  +%d" % [label, pending]
 	_trick_score.text = "SCORE  %06d" % total
 	_trick_combo.text = "COMBO  x%d" % combo
-	var signature_label := _binding_label("trick_signature", _tutorial_device, "F" if _tutorial_device == "keyboard_mouse" else "X")
+	var signature_label := InputBindingsScript.primary_prompt("trick_signature", _tutorial_device, "F" if _tutorial_device == "keyboard_mouse" else "X")
 	_flow_label.text = "FULL FLOW  •  %s SIGNATURE" % signature_label if flow >= 0.999 else "FLOW  %d %%" % roundi(flow * 100.0)
 	_flow_label.add_theme_color_override("font_color", Color("#ff9bef") if flow >= 0.999 else Color("#a8bdc7"))
 	_flow_progress.value = flow * 100.0
@@ -875,22 +876,22 @@ func refresh_input_labels() -> void:
 	if _tutorial == null:
 		return
 	_tutorial.set_control_labels("keyboard_mouse", {
-		"sail_away": _binding_label("sail_out", "keyboard_mouse", "W"),
-		"sail_toward": _binding_label("sail_in", "keyboard_mouse", "S"),
-		"trim": "%s / %s" % [_binding_label("sail_out", "keyboard_mouse", "W"), _binding_label("sail_in", "keyboard_mouse", "S")],
-		"pivot_left": _binding_label("steer_left", "keyboard_mouse", "A"),
-		"pivot_right": _binding_label("steer_right", "keyboard_mouse", "D"),
-		"steer": "%s / %s" % [_binding_label("steer_left", "keyboard_mouse", "A"), _binding_label("steer_right", "keyboard_mouse", "D")],
-		"jump": _binding_label("jump", "keyboard_mouse", "SPACE"),
+		"sail_away": InputBindingsScript.primary_prompt("sail_out", "keyboard_mouse", "W"),
+		"sail_toward": InputBindingsScript.primary_prompt("sail_in", "keyboard_mouse", "S"),
+		"trim": "%s / %s" % [InputBindingsScript.primary_prompt("sail_out", "keyboard_mouse", "W"), InputBindingsScript.primary_prompt("sail_in", "keyboard_mouse", "S")],
+		"pivot_left": InputBindingsScript.primary_prompt("steer_left", "keyboard_mouse", "A"),
+		"pivot_right": InputBindingsScript.primary_prompt("steer_right", "keyboard_mouse", "D"),
+		"steer": "%s / %s" % [InputBindingsScript.primary_prompt("steer_left", "keyboard_mouse", "A"), InputBindingsScript.primary_prompt("steer_right", "keyboard_mouse", "D")],
+		"jump": InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "SPACE"),
 	})
 	_tutorial.set_control_labels("controller", {
-		"sail_away": _binding_label("sail_out", "controller", "RIGHT STICK ↑"),
-		"sail_toward": _binding_label("sail_in", "controller", "RIGHT STICK ↓"),
-		"trim": "%s / %s" % [_binding_label("sail_out", "controller", "RIGHT STICK ↑"), _binding_label("sail_in", "controller", "RIGHT STICK ↓")],
-		"pivot_left": _binding_label("steer_left", "controller", "LEFT STICK ←"),
-		"pivot_right": _binding_label("steer_right", "controller", "LEFT STICK →"),
-		"steer": "%s / %s" % [_binding_label("steer_left", "controller", "LEFT STICK ←"), _binding_label("steer_right", "controller", "LEFT STICK →")],
-		"jump": _binding_label("jump", "controller", "A"),
+		"sail_away": InputBindingsScript.primary_prompt("sail_out", "controller", "RIGHT STICK ↑"),
+		"sail_toward": InputBindingsScript.primary_prompt("sail_in", "controller", "RIGHT STICK ↓"),
+		"trim": "%s / %s" % [InputBindingsScript.primary_prompt("sail_out", "controller", "RIGHT STICK ↑"), InputBindingsScript.primary_prompt("sail_in", "controller", "RIGHT STICK ↓")],
+		"pivot_left": InputBindingsScript.primary_prompt("steer_left", "controller", "LEFT STICK ←"),
+		"pivot_right": InputBindingsScript.primary_prompt("steer_right", "controller", "LEFT STICK →"),
+		"steer": "%s / %s" % [InputBindingsScript.primary_prompt("steer_left", "controller", "LEFT STICK ←"), InputBindingsScript.primary_prompt("steer_right", "controller", "LEFT STICK →")],
+		"jump": InputBindingsScript.primary_prompt("jump", "controller", "A"),
 	})
 	_refresh_control_key_labels()
 	_refresh_input_hints()
@@ -916,7 +917,7 @@ func _refresh_control_key_labels() -> void:
 	var active_fallbacks: Dictionary = fallbacks[_tutorial_device]
 	for action_id in _control_key_labels:
 		var key := _control_key_labels[action_id] as Label
-		key.text = _binding_label(action_id, _tutorial_device, str(active_fallbacks[action_id]))
+		key.text = InputBindingsScript.primary_prompt(action_id, _tutorial_device, str(active_fallbacks[action_id]))
 
 
 func _update_control_key_highlights() -> void:
@@ -957,26 +958,6 @@ func _refresh_input_hints() -> void:
 	var settings := _settings()
 	if settings != null and _art_button != null:
 		_on_settings_changed(settings.snapshot())
-
-func _binding_label(action: StringName, device: String, fallback: String) -> String:
-	if not InputMap.has_action(action):
-		return fallback
-	for value in InputMap.action_get_events(action):
-		var event := value as InputEvent
-		if device == "controller":
-			if event is InputEventJoypadButton:
-				return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 6: "START", 9: "LB", 10: "RB"}.get(event.button_index, "BUTTON %d" % event.button_index))
-			if event is InputEventJoypadMotion:
-				var horizontal := "←" if event.axis_value < 0.0 else "→"
-				var vertical := "↑" if event.axis_value < 0.0 else "↓"
-				return str({0: "LEFT STICK %s" % horizontal, 1: "LEFT STICK %s" % vertical, 2: "RIGHT STICK %s" % horizontal, 3: "RIGHT STICK %s" % vertical, 4: "LT", 5: "RT"}.get(event.axis, "AXIS %d" % event.axis))
-		elif event is InputEventKey:
-			var key_event := event as InputEventKey
-			var code := key_event.physical_keycode if key_event.physical_keycode != 0 else key_event.keycode
-			return OS.get_keycode_string(code).to_upper()
-		elif event is InputEventMouseButton:
-			return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(event.button_index, "MOUSE %d" % event.button_index))
-	return fallback
 
 func _format_course_time(seconds: float) -> String:
 	var safe_seconds := maxf(0.0, seconds)
@@ -1047,7 +1028,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_volume_value.text = "%d %%" % volume_percent
 	_style_chip.text = "%s  •  %s  •  %s sailing" % [snapshot.art_style_name, snapshot.graphics_quality_name, snapshot.sailing_realism_name]
 	if _outfit_button != null:
-		_rider_lab_button.text = "Open Rider Lab                                      [%s]" % _binding_label("toggle_customization", _tutorial_device, "C" if keyboard_hints else "BACK")
+		_rider_lab_button.text = "Open Rider Lab                                      [%s]" % InputBindingsScript.primary_prompt("toggle_customization", _tutorial_device, "C" if keyboard_hints else "BACK")
 		_outfit_button.text = "Outfit                                      %s" % str(snapshot.get("outfit_name", "Ocean Pro"))
 		_helmet_button.text = "Helmet                                     %s" % str(snapshot.get("helmet_name", "Solar"))
 		_skin_button.text = "Skin tone                                  %s" % str(snapshot.get("skin_tone_name", "Warm"))

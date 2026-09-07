@@ -64,7 +64,7 @@ func _ready() -> void:
 
 	recovery_feedback = RecoveryFeedbackScript.new()
 	recovery_feedback.name = "RecoveryFeedback"
-	recovery_feedback.configure(player)
+	recovery_feedback.configure(player.presentation.water_contact_position)
 	player.add_child(recovery_feedback)
 
 	course_director = CourseDirectorScript.new()

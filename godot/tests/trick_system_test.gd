@@ -182,41 +182,19 @@ func _test_wind_surfer_integration() -> void:
 	_expect(surfer.trick_controller != null, "WindSurfer must compose the deterministic TrickController")
 	var body_basis := surfer.global_transform.basis
 	var body_velocity := surfer.velocity
-	surfer._apply_trick_visual_pose(0.10)
+	surfer._update_presentation(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "idle trick presentation must not rotate the CharacterBody collision basis")
 	_expect(surfer.velocity.is_equal_approx(body_velocity), "idle trick presentation must not change physical velocity")
 
 	var visual := surfer.find_child("VisualRig", true, false) as Node3D
-	var rider_rig := surfer.find_child("RiderRig", true, false) as Node3D
-	var left_arm_parts: Array = surfer._rider_pose_parts.get(&"left_arm", [])
-	var arm_base_vector := Vector3.ZERO
-	if left_arm_parts.size() >= 2 and rider_rig != null:
-		arm_base_vector = (
-			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
-			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
-		)
 	surfer.trick_controller.begin_airborne()
 	surfer.trick_controller.update_airborne(0.50, 1.0, 0.5, true, false, false)
-	surfer._apply_trick_visual_pose(0.10)
-	surfer._update_trick_rider_pose(0.10)
+	surfer._update_presentation(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(visual != null and (absf(visual.rotation.x) > 0.1 or absf(visual.rotation.y) > 0.1), "aerial rotation must be visible on VisualRig")
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "aerial presentation must leave the CharacterBody basis authoritative")
-	if left_arm_parts.size() >= 2 and rider_rig != null:
-		var arm_pose_vector := (
-			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
-			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
-		)
-		_expect(not arm_pose_vector.normalized().is_equal_approx(arm_base_vector.normalized()), "a grab must rotate the whole authored arm chain around its shoulder")
-		_expect(is_equal_approx(arm_pose_vector.length(), arm_base_vector.length()), "shared shoulder rotation must preserve connected arm segment spacing")
 	surfer.reset_to_spawn()
 	_expect(visual != null and absf(visual.rotation.x) < 0.001 and absf(visual.rotation.y) < 0.001, "reset must restore VisualRig rotation")
 	_expect(not surfer.trick_controller.opportunity_active and not surfer.trick_controller.grinding, "reset must clear aerial and grind state")
-	if left_arm_parts.size() >= 2 and rider_rig != null:
-		var restored_arm_vector := (
-			rider_rig.to_local((left_arm_parts[1] as Node3D).global_position)
-			- rider_rig.to_local((left_arm_parts[0] as Node3D).global_position)
-		)
-		_expect(restored_arm_vector.is_equal_approx(arm_base_vector), "reset must restore the authored arm chain exactly")
 	var adapter_rail := _make_rail(
 		"Adapter Rail",
 		surfer.global_position + Vector3(-1.0, -WindSurfer.WATER_RIDE_HEIGHT, 0.0),

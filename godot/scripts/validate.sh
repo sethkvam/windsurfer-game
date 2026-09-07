@@ -45,6 +45,7 @@ tests=(
   local_input_source_test.gd
   multiplayer_hud_test.gd
   test_wind_surfer.gd
+  rider_presentation_test.gd
   trick_system_test.gd
   course_director_test.gd
   grind_rail_course_test.gd

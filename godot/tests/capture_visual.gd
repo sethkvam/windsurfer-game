@@ -68,6 +68,12 @@ func _capture() -> void:
 		var effects := player.get_node_or_null("BoardVFX")
 		if effects != null:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
+	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
+	# captures keep the frozen gameplay pose and show it without menu overlays.
+	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "custom"]:
+		for child in game.get_children():
+			if child is CanvasLayer:
+				child.visible = false
 	var settle_frames := 18 if capture_mode == "shore" else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
 	for _frame in settle_frames:
 		await process_frame
@@ -181,6 +187,14 @@ func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void
 		var apparent := sample.velocity - player.velocity
 		player.simulation_time += fixed_delta
 		player._update_wipeout(fixed_delta, sample, apparent)
+	# The selector pauses normal processing; place contact effects at the final
+	# deterministic recovery pose before the renderer takes its snapshot.
+	var feedback := player.get_node_or_null("RecoveryFeedback")
+	if feedback != null:
+		feedback.call("_process", 0.0)
+	var camera := player.find_child("SpringFollowCamera", true, false)
+	if camera != null:
+		camera.call("_snap_to_target")
 
 func _prepare_course_capture(game: Node, player: WindSurfer) -> void:
 	var beacon := game.find_child("ActiveGateBeacon", true, false) as Node3D
@@ -311,8 +325,8 @@ func _prepare_trick_capture(player: WindSurfer) -> void:
 	player.is_airborne = true
 	player.trick_controller.begin_airborne()
 	player.trick_controller.update_airborne(0.50, 1.0, 0.0, true, true, false)
-	player._apply_trick_visual_pose(1.0)
-	player._update_trick_rider_pose(1.0)
+	var wind := player.wind_field.sample_at(player.global_position, player.simulation_time)
+	player._update_presentation(1.0, wind.velocity - player.velocity, wind.velocity, wind.gust_factor)
 	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
 	if camera_rig == null:
 		return

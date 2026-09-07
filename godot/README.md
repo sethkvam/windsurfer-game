@@ -117,13 +117,17 @@ Wipeouts add dedicated water-entry, treading, and reboard effects plus
 synthesized audio; tricks, rail locks, and clean freestyle landings have cached
 procedural cues and bounded chase-camera emphasis.
 
+`InputBindings` supplies the same live binding labels to Controls and gameplay prompts. Controls lists every binding in runtime order; the tutorial and control map use the first binding for the active device. InputMap remains authoritative through remapping, loading and reset.
+
 ## Weather, wind, and sailing model
 
 The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for sailing forces, visible wind streaks, and the masthead windsock. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
 
 `SailingDynamics.resolve_true_wind(sample, gust_response)` resolves each sampled wind before `WindSurfer` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
 
-`WindSurfer` retains Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation, and telemetry publication. It applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick, keeping engine and gameplay lifecycle knowledge outside the sailing module's seam.
+`WindSurfer` retains Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation coordination, and telemetry publication. It applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick, keeping engine and gameplay lifecycle knowledge outside the sailing module's seam.
+
+`RiderPresentation` owns the local visual rig and its authored/procedural fallback, poses, sail and windsock response, visual resets and water-contact placement. The player supplies a reusable typed frame of presentation facts; recovery effects consume its contact position without searching the rig. Presentation tests exercise both rig paths independently of movement.
 
 The 60 Hz sailing loop uses:
 

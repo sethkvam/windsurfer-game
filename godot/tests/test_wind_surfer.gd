@@ -54,7 +54,6 @@ func _run() -> void:
 	var windsock_body := windsock.find_child("WindsockBody", true, false) as MeshInstance3D
 	_expect(windsock_body is MeshInstance3D, "windsock fabric visual is missing")
 	_expect(windsock_body.has_meta("presentation_effect") and windsock_body.material_override is ShaderMaterial, "windsock signal fabric must keep its dedicated high-contrast material across art styles")
-	_expect(windsock.position.y > surfer._mast_top_in_sail_rig(), "windsock must sit above the actual mast top")
 	windsock.update_from_wind(Vector3(3.0, 0.0, 0.0), 0.1, 2.0)
 	var light_strength := float(windsock.display_strength)
 	var light_extension := windsock_body.scale.z
@@ -201,14 +200,12 @@ func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 	maneuver_completions.append(kind)
 
 func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
+	surfer.reset_to_spawn()
 	var incoming := Vector3.FORWARD
 	var forward := incoming
 	var wind_flow := -incoming * 12.0
 	var rider := surfer.find_child("RiderRig", true, false) as Node3D
-	var rider_start := Transform3D(
-		Basis.from_euler(surfer._rider_base_rotation),
-		surfer._rider_base_position
-	)
+	var rider_start := rider.transform
 	var recovery_start_position := GameConfig.START_POSITION + Vector3(17.0, 0.0, -13.0)
 	surfer.global_position = recovery_start_position
 	surfer.maneuver = WindSurfer.Maneuver.TACK

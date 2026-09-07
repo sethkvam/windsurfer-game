@@ -1,0 +1,120 @@
+extends SceneTree
+
+const Presentation := preload("res://player/rider_presentation.gd")
+var _failures: Array[String] = []
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	for authored in [true, false]:
+		await _exercise_rig(authored)
+	if _failures.is_empty():
+		print("PASS rider_presentation_test: authored/fallback poses, resets, wind, water contact and physical isolation")
+		quit(0)
+	else:
+		for failure in _failures:
+			push_error(failure)
+		quit(1)
+
+func _exercise_rig(authored: bool) -> void:
+	var body := CharacterBody3D.new()
+	root.add_child(body)
+	body.position = Vector3(12.0, 0.52, -8.0)
+	body.rotation.y = 0.7
+	body.velocity = Vector3(3.0, 0.0, 4.0)
+	var visual := Presentation.new(Presentation.HERO_ASSET_PATH if authored else "")
+	body.add_child(visual)
+	await process_frame
+	_expect(visual.uses_authored_visuals() == authored, "requested authored or fallback rig is built")
+	var rider := visual.find_child("RiderRig" if authored else "Rider", true, false) as Node3D
+	var arm := visual.find_child("RiderLeftUpperArm" if authored else "LeftArm", true, false) as Node3D
+	var forearm := visual.find_child("RiderLeftForearm", true, false) as Node3D
+	var sail := visual.find_child("SailRig" if authored else "SailPivot", true, false) as Node3D
+	_expect(rider != null and arm != null and sail != null, "rig contains visible rider, limb and sail")
+	if rider == null or arm == null or sail == null:
+		body.queue_free()
+		await process_frame
+		return
+	var body_transform := body.transform
+	var body_velocity := body.velocity
+	var rider_rest := rider.transform
+	var arm_rest := arm.transform
+	var arm_chain := rider.to_local(forearm.global_position) - rider.to_local(arm.global_position) if forearm != null else Vector3.ZERO
+	var frame := Presentation.Frame.new()
+	frame.true_wind = Vector3.RIGHT * 18.0
+	frame.apparent_wind = Vector3.RIGHT * 12.0
+	frame.gust_factor = 0.85
+	frame.sheet_tension = 0.7
+	frame.sail_force_n = 800.0
+	frame.sail_rotation_angle = 0.9
+	frame.heel_angle = 0.12
+	frame.trick_active = true
+	frame.trick_rotation = Vector3(0.0, TAU + 0.45, 0.0)
+	frame.current_grab = "Sail Grab"
+	visual.advance(frame, 1.0)
+	_expect(is_equal_approx(visual.rotation.y, TAU + 0.45), "full trick revolutions remain unwrapped")
+	_expect(not arm.transform.is_equal_approx(arm_rest), "grab visibly poses the arm")
+	if forearm != null:
+		var posed_chain := rider.to_local(forearm.global_position) - rider.to_local(arm.global_position)
+		_expect(is_equal_approx(posed_chain.length(), arm_chain.length()), "shared shoulder rotation preserves segment spacing")
+		_expect(not posed_chain.normalized().is_equal_approx(arm_chain.normalized()), "grab rotates the connected arm chain")
+	var windsock = visual.find_child("MastWindsock", true, false)
+	_expect(windsock.display_direction.dot(Vector3.RIGHT) > 0.95, "windsock uses supplied world wind under trick and sail rotation")
+	var mast := visual.find_child("Mast", true, false) as MeshInstance3D
+	# Inspect the produced geometry instead of invoking its placement calculation.
+	for corner in 8:
+		var mast_point := mast.to_global(mast.get_aabb().get_endpoint(corner))
+		_expect(windsock.position.y > sail.to_local(mast_point).y, "windsock clears every mast corner")
+	var material := visual.get_sail_surface_material()
+	_expect(float(material.get_shader_parameter("wind_pressure")) > 0.0, "sail responds to supplied wind and force")
+	var settings := root.get_node("GameSettings")
+	var reduced_before: bool = settings.reduced_motion
+	settings.set_reduced_motion(true)
+	_expect(windsock.is_reduced_motion(), "composed windsock responds to reduced-motion changes")
+	settings.set_reduced_motion(reduced_before)
+	visual.clear_trick_pose(frame.heel_angle)
+	_expect(visual.position == Vector3.ZERO and is_zero_approx(visual.rotation.y), "clearing tricks restores visual offsets")
+	_expect(rider.transform.is_equal_approx(rider_rest) and arm.transform.is_equal_approx(arm_rest), "clearing tricks restores rider and limb baselines")
+	var sail_before := sail.transform
+	visual.clear_trick_pose(frame.heel_angle)
+	_expect(sail.transform.is_equal_approx(sail_before), "clearing tricks preserves sail smoothing")
+	frame.trick_active = false
+	frame.recovery_phase = &"catapult"
+	frame.recovery_progress = 0.5
+	visual.advance(frame, 0.5)
+	var catapult_pose := rider.transform
+	_expect(not catapult_pose.is_equal_approx(rider_rest), "catapult displaces the rider")
+	frame.recovery_phase = &"treading"
+	frame.recovery_elapsed_seconds = 0.4
+	visual.advance(frame, 0.2)
+	var treading_pose := rider.transform
+	_expect(not treading_pose.is_equal_approx(catapult_pose), "treading has a distinct pose")
+	var contact := visual.water_contact_position()
+	var rider_in_board := body.to_local(rider.global_position)
+	_expect(is_equal_approx(contact.x, rider_in_board.x) and is_equal_approx(contact.z, rider_in_board.z) and is_equal_approx(contact.y, 0.08), "water contact follows the displaced rider for both rig paths")
+	frame.recovery_elapsed_seconds = 0.8
+	visual.advance(frame, 0.2)
+	_expect(not rider.transform.is_equal_approx(treading_pose), "treading continues to animate")
+	frame.recovery_phase = &"climbing"
+	frame.recovery_progress = 0.6
+	visual.advance(frame, 0.2)
+	_expect(not rider.transform.is_equal_approx(treading_pose), "climbing produces its own pose")
+	var applied_pose := rider.transform
+	frame.wipeout_push_local = Vector3.LEFT
+	_expect(rider.transform.is_equal_approx(applied_pose), "mutating caller facts has no effect until advance")
+	visual.reset_pose(0.0, 0.66)
+	_expect(rider.transform.is_equal_approx(rider_rest) and arm.transform.is_equal_approx(arm_rest), "completed recovery restores the full rig")
+	_expect(visual.transform == Transform3D.IDENTITY and is_equal_approx(sail.rotation.y, 0.66) and is_zero_approx(sail.rotation.z), "full reset settles visual offsets and sail")
+	visual.smooth_snap(Vector3(1.0, 0.0, 2.0), 0.4)
+	var snap_distance := visual.position.length()
+	frame = Presentation.Frame.new()
+	visual.advance(frame, 0.1)
+	_expect(visual.position.length() < snap_distance and visual.position.length() > 0.0, "grind snap offset decays without an abrupt visual teleport")
+	_expect(body.transform.is_equal_approx(body_transform) and body.velocity == body_velocity, "all presentation operations preserve physical transform and velocity")
+	body.queue_free()
+	await process_frame
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append("FAIL rider_presentation_test: " + message)

@@ -86,6 +86,66 @@ func snapshot() -> Dictionary:
 	}.duplicate(true)
 
 
+## Detached prompt facts read directly from InputMap, preserving binding order.
+## Controls displays every label; gameplay chooses the first for its active device.
+static func prompt_snapshot() -> Dictionary:
+	var actions := {}
+	for item in ACTION_CATALOG:
+		actions[String(item.action)] = _prompt_labels(item.action)
+	return {
+		"actions": actions,
+		"steering_deadzone": _paired_deadzone(STEERING_ACTIONS),
+		"sail_deadzone": _paired_deadzone(SAIL_ACTIONS),
+	}
+
+
+static func primary_prompt(action: StringName, device: String, fallback: String) -> String:
+	var labels := _prompt_labels(action)
+	var device_key := "gamepad" if device == "controller" else device
+	var choices: Array = labels.get(device_key, [])
+	return String(choices[0]) if not choices.is_empty() else fallback
+
+
+static func _prompt_labels(action: StringName) -> Dictionary:
+	var labels := {"keyboard_mouse": [], "gamepad": []}
+	if not InputMap.has_action(action):
+		return labels
+	for event in InputMap.action_get_events(action):
+		var label := _event_label(_event_to_dictionary(event))
+		if label.is_empty():
+			continue
+		var device := "gamepad" if event is InputEventJoypadButton or event is InputEventJoypadMotion else "keyboard_mouse"
+		labels[device].append(label)
+	return labels
+
+
+static func _event_label(event: Dictionary) -> String:
+	match str(event.get("type", "")):
+		"key":
+			var physical := int(event.get("physical_keycode", 0))
+			var code := physical if physical != 0 else int(event.get("keycode", 0))
+			return OS.get_keycode_string(code).to_upper()
+		"mouse_button":
+			var mouse := int(event.get("button_index", 0))
+			return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(mouse, "MOUSE %d" % mouse))
+		"joypad_button":
+			var button := int(event.get("button_index", -1))
+			return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 5: "GUIDE", 6: "START", 7: "LS", 8: "RS", 9: "LB", 10: "RB", 11: "DPAD ↑", 12: "DPAD ↓", 13: "DPAD ←", 14: "DPAD →"}.get(button, "BUTTON %d" % button))
+		"joypad_motion":
+			var axis := int(event.get("axis", -1))
+			var value := float(event.get("axis_value", 0.0))
+			var labels := {
+				0: "LEFT STICK %s" % ("←" if value < 0.0 else "→"),
+				1: "LEFT STICK %s" % ("↑" if value < 0.0 else "↓"),
+				2: "RIGHT STICK %s" % ("←" if value < 0.0 else "→"),
+				3: "RIGHT STICK %s" % ("↑" if value < 0.0 else "↓"),
+				4: "LT",
+				5: "RT",
+			}
+			return str(labels.get(axis, "AXIS %d" % axis))
+	return ""
+
+
 func get_steering_deadzone() -> float:
 	return _paired_deadzone(STEERING_ACTIONS)
 
@@ -247,7 +307,7 @@ func _set_paired_deadzone(actions: Array, value: float, publish: bool = true) ->
 	return true
 
 
-func _paired_deadzone(actions: Array) -> float:
+static func _paired_deadzone(actions: Array) -> float:
 	for action in actions:
 		if InputMap.has_action(action):
 			return InputMap.action_get_deadzone(action)
@@ -308,7 +368,7 @@ func _event_signature(event: InputEvent) -> String:
 	return ""
 
 
-func _event_to_dictionary(event: InputEvent) -> Dictionary:
+static func _event_to_dictionary(event: InputEvent) -> Dictionary:
 	if event is InputEventKey:
 		return {
 			"type": "key",

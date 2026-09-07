@@ -38,7 +38,7 @@ func snapshot() -> Dictionary:
 
 func show_controls() -> void:
 	if bindings != null:
-		_hud.apply_snapshot(_presentation_snapshot(bindings.snapshot()))
+		_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
 
 
 func _input(event: InputEvent) -> void:
@@ -57,7 +57,7 @@ func _input(event: InputEvent) -> void:
 	if bindings.capture_binding(action, event):
 		_capturing_action = ""
 		_save()
-		_hud.apply_snapshot(_presentation_snapshot(bindings.snapshot()))
+		_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
 		_game_hud.refresh_input_labels()
 	else:
 		_hud.show_capture_error(action, "Binding unavailable")
@@ -101,7 +101,7 @@ func _on_reset_requested() -> void:
 		return
 	bindings.reset_to_defaults()
 	_save()
-	_hud.apply_snapshot(_presentation_snapshot(bindings.snapshot()))
+	_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
 	_game_hud.refresh_input_labels()
 
 
@@ -113,61 +113,6 @@ func _on_close_requested() -> void:
 func _save() -> void:
 	if _persistence_enabled:
 		bindings.save_bindings()
-
-
-func _presentation_snapshot(source: Dictionary) -> Dictionary:
-	var presentation_actions := {}
-	var actions: Dictionary = source.get("actions", {}) as Dictionary
-	for action_id in actions:
-		var entry: Dictionary = actions[action_id] as Dictionary
-		var keyboard_labels: Array[String] = []
-		var gamepad_labels: Array[String] = []
-		for event_value in entry.get("events", []):
-			if not event_value is Dictionary:
-				continue
-			var event: Dictionary = event_value as Dictionary
-			var label := _event_label(event)
-			if label.is_empty():
-				continue
-			if str(event.get("type", "")).begins_with("joypad"):
-				gamepad_labels.append(label)
-			else:
-				keyboard_labels.append(label)
-		presentation_actions[action_id] = {
-			"keyboard_mouse": keyboard_labels,
-			"gamepad": gamepad_labels,
-		}
-	return {
-		"actions": presentation_actions,
-		"steering_deadzone": float(source.get("steering_deadzone", 0.2)),
-		"sail_deadzone": float(source.get("sail_deadzone", 0.2)),
-	}
-
-
-func _event_label(event: Dictionary) -> String:
-	match str(event.get("type", "")):
-		"key":
-			var code := int(event.get("physical_keycode", event.get("keycode", 0)))
-			return OS.get_keycode_string(code).to_upper()
-		"mouse_button":
-			var mouse := int(event.get("button_index", 0))
-			return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(mouse, "MOUSE %d" % mouse))
-		"joypad_button":
-			var button := int(event.get("button_index", -1))
-			return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 5: "GUIDE", 6: "START", 7: "LS", 8: "RS", 9: "LB", 10: "RB", 11: "DPAD ↑", 12: "DPAD ↓", 13: "DPAD ←", 14: "DPAD →"}.get(button, "BUTTON %d" % button))
-		"joypad_motion":
-			var axis := int(event.get("axis", -1))
-			var value := float(event.get("axis_value", 0.0))
-			var labels := {
-				0: "LEFT STICK %s" % ("←" if value < 0.0 else "→"),
-				1: "LEFT STICK %s" % ("↑" if value < 0.0 else "↓"),
-				2: "RIGHT STICK %s" % ("←" if value < 0.0 else "→"),
-				3: "RIGHT STICK %s" % ("↑" if value < 0.0 else "↓"),
-				4: "LT",
-				5: "RT",
-			}
-			return str(labels.get(axis, "AXIS %d" % axis))
-	return ""
 
 
 func _is_pressed_capture_event(event: InputEvent) -> bool:

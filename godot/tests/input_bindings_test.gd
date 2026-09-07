@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_deadzones(bindings)
 	_test_capture_and_duplicate_rejection(bindings)
 	_test_persistence_and_recovery(bindings, project_defaults)
+	_test_prompt_facts(bindings)
 	bindings.reset_to_defaults()
 	_cleanup()
 	if _failures.is_empty():
@@ -104,6 +105,37 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	bindings.apply_binding("jump", remap)
 	_expect(not bindings.load_bindings(), "missing file is safe")
 	_expect(bindings.snapshot().actions == project_defaults.actions, "missing file restores curated project defaults")
+
+
+func _test_prompt_facts(bindings) -> void:
+	bindings.reset_to_defaults()
+	for pair in [[JOY_BUTTON_DPAD_UP, "DPAD ↑"], [JOY_BUTTON_LEFT_STICK, "LS"], [JOY_BUTTON_GUIDE, "GUIDE"]]:
+		var button := InputEventJoypadButton.new()
+		button.button_index = int(pair[0])
+		_expect(bindings.apply_binding("jump", button), "accept prompt test button")
+		var prompts := InputBindingsScript.prompt_snapshot()
+		_expect(prompts.actions.jump.gamepad == [pair[1]], "Controls recognizes controller button")
+		_expect(InputBindingsScript.primary_prompt("jump", "controller", "missing") == pair[1], "gameplay shares controller naming")
+		prompts.actions.jump.gamepad.clear()
+		_expect(InputBindingsScript.primary_prompt("jump", "controller", "missing") == pair[1], "prompt facts are detached")
+	var logical := InputEventKey.new()
+	logical.keycode = KEY_K
+	_expect(bindings.apply_binding("jump", logical), "accept a logical-only key")
+	_expect(InputBindingsScript.prompt_snapshot().actions.jump.keyboard_mouse == ["K"], "zero physical key falls back to logical key")
+	_expect(InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "missing") == "K", "gameplay shares logical key fallback")
+	var second := InputEventKey.new()
+	second.physical_keycode = KEY_L
+	InputMap.action_add_event("jump", second)
+	_expect(InputBindingsScript.prompt_snapshot().actions.jump.keyboard_mouse == ["K", "L"], "Controls retains all bindings in runtime order")
+	_expect(InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "missing") == "K", "gameplay uses the first binding")
+	_expect(InputBindingsScript.primary_prompt("missing_action", "controller", "fallback") == "fallback", "missing binding uses caller fallback")
+	var axis := InputEventJoypadMotion.new()
+	axis.axis = JOY_AXIS_RIGHT_X
+	axis.axis_value = -1.0
+	_expect(bindings.apply_binding("steer_left", axis), "accept an axis prompt")
+	_expect(InputBindingsScript.primary_prompt("steer_left", "controller", "missing") == "RIGHT STICK ←", "axis direction has the shared readable name")
+	bindings.reset_to_defaults()
+	_expect(InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "missing") == "SPACE", "reset prompts read current InputMap")
 
 
 func _has_key(events: Array[InputEvent], physical_keycode: int) -> bool:
