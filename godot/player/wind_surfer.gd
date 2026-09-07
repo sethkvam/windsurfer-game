@@ -59,7 +59,7 @@ var _wipeout_push_local := Vector3.RIGHT
 var _wipeout_sail_force_n := 0.0
 var _grind_reacquire_cooldown := 0.0
 
-const WATER_RIDE_HEIGHT := 0.52
+const WATER_RIDE_HEIGHT := 0.045
 const MAX_SHEET_RAD := deg_to_rad(76.0)
 const MIN_SHEET_RAD := deg_to_rad(9.0)
 const TACK_ENTRY_RAD := deg_to_rad(58.0)
@@ -105,7 +105,7 @@ func _ready() -> void:
 	add_to_group("player")
 
 func _physics_process(delta: float) -> void:
-	simulation_time += delta
+	simulation_time = wind_field.simulation_time_seconds
 	_grind_reacquire_cooldown = maxf(0.0, _grind_reacquire_cooldown - maxf(delta, 0.0))
 	if Input.is_action_just_pressed("reset_board"):
 		reset_to_spawn()
@@ -122,8 +122,7 @@ func _physics_process(delta: float) -> void:
 	var board_forward := -global_transform.basis.z.normalized()
 	var board_right := global_transform.basis.x.normalized()
 	var wind_sample := wind_field.sample_at(global_position, simulation_time)
-	var gust_response: float = float(tuning.gust_response)
-	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample, gust_response)
+	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample)
 	var apparent := effective_wind - velocity
 	if is_wiped_out:
 		_update_wipeout(delta, wind_sample, apparent)
@@ -205,11 +204,13 @@ func _physics_process(delta: float) -> void:
 
 func _update_sail_trim(input_axis: float, apparent: Vector3, forward: Vector3, right: Vector3, auto_trim: float, delta: float) -> void:
 	sail_sheet_angle = clampf(sail_sheet_angle + input_axis * GameConfig.SAIL_TRIM_RATE * delta, MIN_SHEET_RAD, MAX_SHEET_RAD)
-	if auto_trim <= 0.001 or apparent.length_squared() < 0.1:
+	if absf(input_axis) > 0.05 or auto_trim <= 0.001 or apparent.length_squared() < 0.1:
 		return
 	var incoming := -Vector3(apparent.x, 0.0, apparent.z).normalized()
 	var wind_angle := absf(forward.signed_angle_to(incoming, Vector3.UP))
-	var target := clampf(wind_angle * 0.48, MIN_SHEET_RAD, MAX_SHEET_RAD)
+	# Trim to attached flow relative to apparent wind. Scaling the wind angle
+	# leaves the sail deeply stalled on reaches, loading the rider with drag.
+	var target := clampf(wind_angle - deg_to_rad(15.0), MIN_SHEET_RAD, MAX_SHEET_RAD)
 	var assist_weight := 1.0 - exp(-auto_trim * 2.4 * delta)
 	sail_sheet_angle = lerpf(sail_sheet_angle, target, assist_weight)
 
@@ -253,7 +254,7 @@ func _begin_wipeout(
 	if not physics_preapplied:
 		var shove_mps := clampf(_wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
 		velocity += push_world * shove_mps
-		heel_angle += clampf(_wipeout_push_local.x, -1.0, 1.0) * deg_to_rad(13.0)
+		heel_angle -= clampf(_wipeout_push_local.x, -1.0, 1.0) * deg_to_rad(13.0)
 	_emit_event("wipeout_started", ["Backwinded sail", _wipeout_sail_force_n])
 
 func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
@@ -507,7 +508,10 @@ func _integrate_vertical(delta: float, on_water: bool) -> void:
 				_emit_event("landing_scored", ["Clean landing", score])
 			presentation.clear_trick_pose(heel_angle)
 		is_airborne = false
-		var height_error := GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT - global_position.y
+		# A damped buoyancy spring follows a modest dynamic-lift rise. Keep water
+		# collision flat; the existing ocean shader's decorative chop is not a collider.
+		var ride_height := WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor
+		var height_error := GameConfig.WATER_LEVEL + ride_height - global_position.y
 		velocity.y += height_error * 22.0 * delta
 		velocity.y *= exp(-8.5 * delta)
 	else:
@@ -595,6 +599,10 @@ func _update_presentation(delta: float, apparent: Vector3, true_wind: Vector3, g
 	frame.sail_rotation_angle = sail_rotation_angle
 	frame.heel_angle = heel_angle
 	frame.rider_lean_ratio = _sailing_output.rider_lean_ratio
+	frame.steering = _sailing_input.steering
+	frame.planing_factor = _sailing_output.planing_factor
+	frame.forward_acceleration = (_sailing_output.horizontal_velocity - _sailing_input.horizontal_velocity).dot(_sailing_input.board_forward) / maxf(delta, 0.001)
+	frame.sail_force_world = _sailing_output.sail_force
 	frame.maneuver = &"none" if maneuver == Maneuver.NONE else (&"tack" if maneuver == Maneuver.TACK else &"gybe")
 	frame.maneuver_progress = maneuver_progress
 	frame.maneuver_start_wind_side = _maneuver_start_wind_side
@@ -744,7 +752,6 @@ func _get_sailing_tuning() -> Dictionary:
 		"auto_trim": 0.32,
 		"stability_assist": 0.32,
 		"no_go_softening": 0.12,
-		"gust_response": 0.92,
 		"drag_scale": 1.0,
 	}
 

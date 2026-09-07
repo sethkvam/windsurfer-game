@@ -93,13 +93,14 @@ func _draw() -> void:
 	_draw_cardinal("W", center, radius, Vector2.LEFT)
 	if not is_calm():
 		var true_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, true_wind.length()), 0.0, 1.0)
-		var apparent_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, apparent_wind.length()), 0.0, 1.0)
 		var pulse := 0.5 + 0.5 * sin((_animation_phase + gust_factor * 0.08) * TAU)
 		var true_length := radius * lerpf(0.50, 0.84, true_ratio) * lerpf(0.98, 1.05, pulse * gust_factor)
-		var apparent_length := radius * lerpf(0.40, 0.68, apparent_ratio)
 		_draw_arrow(center, to_player_view(true_wind), true_length, Color("#65e8ff"), lerpf(3.5, 5.5, true_ratio), _animation_phase)
-		if apparent_wind.length() >= CALM_THRESHOLD_MPS:
-			_draw_arrow(center, to_player_view(apparent_wind), apparent_length, Color("#ff70dc"), lerpf(3.0, 4.5, apparent_ratio), fposmod(_animation_phase + 0.34, 1.0))
+	# A coasting board still feels apparent wind when the true wind dies.
+	if apparent_wind.length() >= CALM_THRESHOLD_MPS:
+		var apparent_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, apparent_wind.length()), 0.0, 1.0)
+		var apparent_length := radius * lerpf(0.40, 0.68, apparent_ratio)
+		_draw_arrow(center, to_player_view(apparent_wind), apparent_length, Color("#ff70dc"), lerpf(3.0, 4.5, apparent_ratio), fposmod(_animation_phase + 0.34, 1.0))
 	_draw_board_and_sail(center, radius)
 	_draw_result_tendency(center, radius)
 	var player_forward := Vector2.UP
@@ -125,8 +126,9 @@ func _draw_board_and_sail(center: Vector2, radius: float) -> void:
 		center - right * 7.0 - forward * 18.0,
 	])
 	draw_colored_polygon(board_points, Color(0.92, 0.97, 1.0, 0.92))
-	var pivot := center - forward * 3.0
-	var sail_direction := forward.rotated(sail_rotation_radians)
+	var pivot := center + forward * 3.0
+	# The mast is forward of centre and the leech trails aft, matching the rig.
+	var sail_direction := Vector2.DOWN.rotated(-sail_rotation_radians)
 	var sail_tip := pivot + sail_direction * radius * 0.54
 	var sail_side := sail_direction.rotated(PI * 0.5)
 	draw_colored_polygon(PackedVector2Array([

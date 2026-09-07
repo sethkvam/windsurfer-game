@@ -307,7 +307,9 @@ func _style_sail_shader(
 	SailSurfaceMaterialScript.apply_style_texture_pack(material, art_style, graphics_quality)
 	SailSurfaceMaterialScript.apply_equipment_condition(material, condition)
 	SailSurfaceMaterialScript.apply_reduced_motion(material, reduced_motion)
-	mesh_instance.material_overlay = _make_outline_material(profile) if bool(profile.outline) else null
+	# An inverted hull covers the back of a thin, deforming sail with ink.
+	# The authored luff and battens already supply its readable edge treatment.
+	mesh_instance.material_overlay = null
 	return true
 
 func _apply_textured_geometry(

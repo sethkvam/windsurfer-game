@@ -1,8 +1,8 @@
 class_name MastWindsock
 extends Node3D
 
-## World-space true-wind cue mounted above the masthead. WindSurfer supplies
-## the same WindSample used by sailing physics; this node is presentation-only.
+## World-space apparent-wind cue mounted above the masthead. WindSurfer supplies
+## the same apparent airflow used by sailing physics; this node is presentation-only.
 
 const CALM_THRESHOLD_MPS := 0.35
 const STRONG_WIND_MPS := 18.0
@@ -39,7 +39,11 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 	var response := 1.0 - exp(-6.5 * maxf(delta, 0.0))
 	display_strength = lerpf(display_strength, target_strength, response)
 	display_gust = lerpf(display_gust, clampf(gust_factor, 0.0, 1.0), response)
-	display_direction = display_direction.slerp(target_direction, response).normalized()
+	var yaw := atan2(display_direction.x, display_direction.z)
+	if speed >= CALM_THRESHOLD_MPS:
+		yaw = lerp_angle(yaw, atan2(flat_wind.x, flat_wind.z), response)
+	var pitch := lerpf(asin(clampf(display_direction.y, -1.0, 1.0)), asin(clampf(target_direction.y, -1.0, 1.0)), response)
+	display_direction = Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	if display_direction.length_squared() < 0.5:
 		display_direction = target_direction
 
@@ -164,7 +168,7 @@ uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
 void vertex() {
 	float tail = UV.y;
 	float frequency = mix(2.2, 7.4, wind_strength);
-	float amplitude = mix(0.105, 0.035, wind_strength) + gust_strength * 0.045;
+	float amplitude = (mix(0.105, 0.035, wind_strength) + gust_strength * 0.045) * smoothstep(0.0, 0.12, wind_strength);
 	float wave = TIME * frequency + tail * 10.5;
 	VERTEX.x += sin(wave) * amplitude * tail * motion_scale;
 	VERTEX.y += cos(wave * 0.73 + 0.8) * amplitude * tail * 0.52 * motion_scale;

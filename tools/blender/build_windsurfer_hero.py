@@ -18,7 +18,8 @@ import math
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+import bmesh
+from mathutils import Matrix, Vector
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -809,6 +810,17 @@ def build_sail(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) ->
         material_indices=[0, 1, 2, 0, 1],
         smooth=False,
     )
+    # Give the pressure shader enough shared vertices to bend fabric smoothly.
+    # Subdivision preserves panel materials and avoids five giant rigid facets.
+    fabric = bmesh.new()
+    fabric.from_mesh(canopy.data)
+    bmesh.ops.subdivide_edges(fabric, edges=list(fabric.edges), cuts=7, use_grid_fill=True)
+    bmesh.ops.triangulate(fabric, faces=list(fabric.faces))
+    fabric.to_mesh(canopy.data)
+    fabric.free()
+    for polygon in canopy.data.polygons:
+        polygon.use_smooth = True
+    assign_uv_map(canopy)
     # Explicit semantic marker for inspection/import tooling.
     canopy["windfall_style_role"] = "sail"
 
@@ -824,11 +836,11 @@ def build_sail(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) ->
         cylinder_between(f"SailBatten{index}", start, end, 0.012, mats["sail_edge"], parent, vertices=8)
 
     # Two boom rails wrap the sail and remain visually distinct from the battens.
-    for side, x in (("Port", -0.082), ("Starboard", 0.082)):
+    for side, x in (("Port", -0.22), ("Starboard", 0.22)):
         cylinder_between(
             f"Boom{side}",
-            (x, 0.05, 1.95),
-            (x, 1.35, 1.70),
+            (x, 0.05, 1.48),
+            (x, 1.35, 1.38),
             0.025,
             mats["boom"],
             parent,
@@ -836,13 +848,25 @@ def build_sail(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) ->
         )
         cylinder_between(
             f"BoomGrip{side}",
-            (x, 1.35, 1.70),
-            (x, 1.46, 1.62),
+            (x, 1.35, 1.38),
+            (x, 1.46, 1.36),
             0.032,
             mats["grip"],
             parent,
             vertices=10,
         )
+
+    # The leech and boom trail aft of the mast: Blender -Y -> Godot +Z.
+    # Bake the rotation into geometry so runtime sail yaw retains its own pivot.
+    turn = Matrix.Rotation(math.pi, 4, "Z")
+    for obj in list(parent.children):
+        if obj.type == "MESH":
+            obj.data.transform(turn)
+            obj.location = turn @ obj.location
+    for side, x in (("Port", -0.22), ("Starboard", 0.22)):
+        for grip, distance in (("Front", 0.40), ("Back", 0.88)):
+            anchor = add_empty(f"Boom{side}{grip}Target", parent)
+            anchor.location = (x, -distance, 1.48 - (distance - 0.05) / 1.30 * 0.10)
 
 
 def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
@@ -850,11 +874,11 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
     # from the mast, hands reaching forward to the boom.
     left_foot = Vector((-0.20, -0.55, 0.19))
     right_foot = Vector((0.20, -0.55, 0.19))
-    left_knee = Vector((-0.28, -0.62, 0.64))
-    right_knee = Vector((0.28, -0.60, 0.67))
-    left_hip = Vector((-0.12, -0.46, 0.98))
-    right_hip = Vector((0.12, -0.46, 0.98))
-    chest = Vector((0.0, -0.70, 1.62))
+    left_knee = Vector((-0.28, -0.62, 0.53))
+    right_knee = Vector((0.28, -0.60, 0.55))
+    left_hip = Vector((-0.12, -0.55, 0.91))
+    right_hip = Vector((0.12, -0.55, 0.91))
+    chest = Vector((0.0, -0.65, 1.44))
 
     for name, start, end in (
         ("RiderLeftShin", left_foot, left_knee),
@@ -866,7 +890,7 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
 
     cylinder_between(
         "RiderTorso",
-        (0.0, -0.46, 0.97),
+        (0.0, -0.55, 0.90),
         chest,
         0.19,
         mats["vest"],
@@ -877,7 +901,7 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
     cylinder_between(
         "RiderNeck",
         chest + Vector((0.0, -0.01, 0.02)),
-        (0.0, -0.73, 1.80),
+        (0.0, -0.67, 1.62),
         0.072,
         mats["skin"],
         parent,
@@ -885,7 +909,7 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
     )
     uv_ellipsoid(
         "RiderHead",
-        (0.0, -0.73, 1.95),
+        (0.0, -0.67, 1.77),
         (0.145, 0.13, 0.18),
         mats["skin"],
         parent,
@@ -895,7 +919,7 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
     # Low, bright helmet improves player-direction recognition at gameplay scale.
     helmet = uv_ellipsoid(
         "RiderHelmet",
-        (0.0, -0.735, 2.01),
+        (0.0, -0.675, 1.83),
         (0.157, 0.142, 0.13),
         mats["helmet"],
         parent,
@@ -910,10 +934,10 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
 
     left_shoulder = chest + Vector((-0.18, 0.0, -0.01))
     right_shoulder = chest + Vector((0.18, 0.0, -0.01))
-    left_elbow = Vector((-0.22, -0.15, 1.53))
-    right_elbow = Vector((0.23, -0.03, 1.56))
-    left_hand = Vector((-0.10, 0.73, 1.78))
-    right_hand = Vector((0.10, 1.08, 1.70))
+    left_elbow = Vector((-0.30, -0.46, 1.16))
+    right_elbow = Vector((0.30, -0.70, 1.14))
+    left_hand = Vector((-0.22, -0.12, 1.45))
+    right_hand = Vector((0.22, -0.60, 1.42))
     for name, start, end, mat in (
         ("RiderLeftUpperArm", left_shoulder, left_elbow, mats["wetsuit"]),
         ("RiderRightUpperArm", right_shoulder, right_elbow, mats["wetsuit"]),
@@ -931,6 +955,13 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
             segments=12,
             rings=6,
         )
+
+    # Explicit joint anchors keep procedural posing independent of mesh bounds.
+    for side in ("Left", "Right"):
+        points = (left_foot, left_knee, left_hip, left_shoulder, left_elbow, left_hand) if side == "Left" else (right_foot, right_knee, right_hip, right_shoulder, right_elbow, right_hand)
+        for joint, point in zip(("Foot", "Knee", "Hip", "Shoulder", "Elbow", "Hand"), points):
+            anchor = add_empty(f"Pose{side}{joint}", parent)
+            anchor.location = point
 
 
 def mesh_triangle_count(asset_part: str | None = None) -> int:

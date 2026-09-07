@@ -94,9 +94,10 @@ sail trim, point of sail, maneuver/recovery state, and the player-up wind
 control map. The side map combines live true/apparent wind arrows, current sail
 pose, a gold drive/turn tendency, and remap-aware W/S/A/D key badges so the
 player can see the full `input -> wind load -> result` chain. A striped
-windsock above the masthead uses the same local true-wind sample: it trails
-downwind, hangs in calm air, and extends and flutters more as wind and gust
-strength rise. Settings can
+windsock above the masthead follows apparent wind (the shared local wind minus
+board velocity), matching the airflow on the sail. It hangs when that airflow
+is calm and extends as it strengthens. World streaks and the cyan compass
+arrow show true wind; the magenta arrow and moving masthead sock show apparent wind. Settings can
 enable **Instrumented HUD** to add true/apparent wind,
 drive force, heel, and planing diagnostics; that preference persists locally.
 The player publishes raw simulation facts through
@@ -121,9 +122,9 @@ procedural cues and bounded chase-camera emphasis.
 
 ## Weather, wind, and sailing model
 
-The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for sailing forces, visible wind streaks, and the masthead windsock. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
+The active weather snapshot is the authoritative macro wind regime. It supplies bounded wind speed, meteorological `FROM` direction, gust strength and period, direction variation, and turbulence. `WindField.set_weather(snapshot)` moves toward that regime smoothly so a provider update cannot create an instantaneous force impulse. `WindField.sample_at(position, time)` remains the single source for sailing forces, visible wind streaks, and the masthead windsock. It combines the current regime with height shear, a travelling periodic gust band, gust veer, and bounded low-frequency Fourier turbulence. Gust phase integrates frequency through weather changes, so changing the gust period cannot accelerate the oscillation with session age. The field owns the runtime clock used by the board and world streaks, including after time spent in activity selection. The field is analytic and deterministic, so identical fixed-time samples and fixed-step simulations remain reproducible.
 
-`SailingDynamics.resolve_true_wind(sample, gust_response)` resolves each sampled wind before `WindSurfer` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
+`SailingDynamics.resolve_true_wind(sample)` resolves each sampled wind before `WindSurfer` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
 
 `WindSurfer` retains Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation coordination, and telemetry publication. It applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick, keeping engine and gameplay lifecycle knowledge outside the sailing module's seam.
 
@@ -151,7 +152,7 @@ The settings keep three concerns independent:
 
 - **Art direction:** Coastal Ink uses graphic outlines and the original warm/coral palette; Natural Realism uses restrained marine colors and rough PBR-like surfaces; Stormglass uses violet fog, emissive accents, and high cinematic contrast.
 - **Graphics:** Performance, Balanced, and High change wind-streak counts, particle budgets, shadows, repeated-prop LOD ranges, and 3D multisample coverage without changing the wind field or course. High also opts into 2048px hero and 1024px course/reef textures and uses 4x MSAA to keep fine board rails and hardware crisp. Performance and Balanced retain the smaller integrated-GPU pack.
-- **Sailing realism:** Accessible adds strong trim/stability assistance and gentler gust response; Balanced is the default physically grounded handling; Simulation requires manual trim, retains minimal stability help, applies full gust response, and enforces the no-go zone strictly.
+- **Sailing realism:** Accessible adds strong trim/stability assistance and earlier trim help; Balanced is the default physically grounded handling; Simulation requires manual trim, retains minimal stability help, and enforces the no-go zone strictly.
 
 Reduced motion lowers water displacement, shoreline flow, sail flutter,
 wake/spray activity, animated wind density, camera FOV change, banking, and
@@ -196,3 +197,25 @@ Blender generator scripts, audited MCP setup, and editable `.blend` sources live
 ## Current boundary
 
 The native game covers the multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, complete Warboard match, local profile progression, and remappable keyboard/mouse plus gamepad controls. The host uses the real Godot rider as local authority and a bounded deterministic solver for remote riders, while clients predict with the deeper sailing controller and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, mobile/touch controls, and release certification remain outside this local vertical slice.
+
+
+## Windsurfing realism playtest
+
+The sail's loaded face now determines lift direction, including braking when
+backwinded. Trim assistance aims for attached flow relative to apparent wind and
+yields while W/S is held. Every realism mode uses the same physical wind;
+assistance changes trim, balance and drag instead of changing the indicators' wind.
+Planing requires forward speed, carries fin-induced drag, and raises the board
+slightly through the buoyancy spring. Signed roll lowers the loaded rail and the
+rider shifts toward windward. The board rests near the waterline instead of
+half a metre above it.
+
+The Blender rig puts the sail and boom aft of the mast and includes joint and
+grip anchors. The rider bends arms and knees with feet planted and hands following
+the boom, adjusting torso position to stay within limb reach. The fabric uses
+shared subdivided vertices, force-signed camber and airflow-driven luffing;
+feathering removes pressure, while calm air stops flutter. The cloth omits the
+solid inverted-hull outline that obscured its back face.
+
+See [the playtest report](../docs/windsurfing-realism.md) for measured before/after
+results, native render captures, reproduction commands and remaining limits.

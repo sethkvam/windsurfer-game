@@ -150,7 +150,6 @@ func get_sailing_tuning() -> Dictionary:
 				"auto_trim": 0.82,
 				"stability_assist": 0.74,
 				"no_go_softening": 0.50,
-				"gust_response": 0.72,
 				"drag_scale": 0.92,
 			}
 		SailingRealism.SIMULATION:
@@ -158,7 +157,6 @@ func get_sailing_tuning() -> Dictionary:
 				"auto_trim": 0.0,
 				"stability_assist": 0.08,
 				"no_go_softening": 0.0,
-				"gust_response": 1.0,
 				"drag_scale": 1.05,
 			}
 		_:
@@ -166,7 +164,6 @@ func get_sailing_tuning() -> Dictionary:
 				"auto_trim": 0.32,
 				"stability_assist": 0.32,
 				"no_go_softening": 0.12,
-				"gust_response": 0.92,
 				"drag_scale": 1.0,
 			}
 

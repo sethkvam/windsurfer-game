@@ -71,7 +71,7 @@ func _physics_process(delta: float) -> void:
 	if _wind_field == null or multimesh == null:
 		return
 
-	_simulation_time += delta
+	_simulation_time = _wind_field.simulation_time_seconds if _wind_field is WindField else _simulation_time + delta
 	_visible_streak_count = 0
 	for index in _active_count:
 		var position := _positions[index]
@@ -97,7 +97,10 @@ func _physics_process(delta: float) -> void:
 		var direction_response := 1.0 - exp(-lerpf(4.0, 8.0, speed_ratio) * delta)
 		var direction: Vector3 = target_direction
 		if _directions[index].length_squared() > 0.5:
-			direction = _directions[index].slerp(target_direction, direction_response).normalized()
+			# Angle interpolation avoids the ill-conditioned rotation axis of
+			# vector slerp when two horizontal winds are almost parallel.
+			var yaw := lerp_angle(atan2(_directions[index].x, _directions[index].z), atan2(target_direction.x, target_direction.z), direction_response)
+			direction = Vector3(sin(yaw), 0.0, cos(yaw))
 		_directions[index] = direction
 		var basis := Basis.looking_at(-direction, Vector3.UP)
 		var length_scale := lerpf(0.65, 5.0, speed_ratio) * lerpf(1.0, 1.28, gust) * lerpf(0.96, 1.04, pulse)

@@ -108,7 +108,7 @@ func _run_fixed_step_scenario() -> Dictionary:
 	for index in range(180):
 		var time := SETTLED_TIME + float(index) * FIXED_DELTA
 		var wind := field.sample_at(Vector3(0.0, 1.0, 0.0), time)
-		input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(wind, 1.0)
+		input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(wind)
 		SailingDynamicsScript.step(input, output)
 		load_checksum += output.sail_force_n * float(index + 1)
 		total_yaw_delta += output.yaw_delta_rad
@@ -136,7 +136,7 @@ func _step_sample(
 	wind: WindSample,
 	input: SailingDynamics.StepInput
 ) -> SailingDynamics.StepOutput:
-	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(wind, 1.0)
+	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(wind)
 	var output := SailingDynamicsScript.StepOutput.new()
 	SailingDynamicsScript.step(input, output)
 	return output

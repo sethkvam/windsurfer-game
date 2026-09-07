@@ -121,7 +121,7 @@ func _run() -> void:
 	_check(board_shell.material_override == null and coastal_shell != null, "style preserves authored board surfaces instead of flattening them")
 	_check(coastal_shell.roughness < coastal_deck.roughness, "style retains distinct composite-shell and EVA finishes")
 	_check(board_shell.material_overlay != null, "Coastal Ink outlines the detailed board")
-	_check(reactive_sail.material_override == reactive_sail_material and reactive_sail.material_overlay != null, "style preserves reactive sail shader and outline")
+	_check(reactive_sail.material_override == reactive_sail_material and reactive_sail.material_overlay == null, "style preserves reactive fabric without an inverted hull obscuring its back face")
 	_check(wind_particles.amount == 28, "Performance uses the wind-streak budget")
 	_check(wind_multimesh.material_override != null, "style colors MultiMesh wind cues")
 	_check(multimesh.visible_instance_count == 28, "Performance budgets MultiMesh wind cues")

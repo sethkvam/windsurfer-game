@@ -13,7 +13,7 @@ const TOTAL_MASS_KG := RIDER_MASS_KG + BOARD_MASS_KG
 const SAIL_AREA_M2 := 6.2
 const BOARD_PLANFORM_M2 := 0.68
 const MAX_SAFE_SPEED_MPS := 32.0
-const START_POSITION := Vector3(0.0, 0.65, 18.0)
+const START_POSITION := Vector3(0.0, 0.12, 18.0)
 
 const BASE_WIND_MPS := 11.5
 const GUST_DELTA_MPS := 5.5

@@ -16,11 +16,17 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 const WEATHER_RESPONSE_TAU_SECONDS := 4.0
 const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
 
+var simulation_time_seconds := 0.0
 var _weather_target: Dictionary = {}
 var _transition_from: Dictionary = {}
 var _transition_start_time := 0.0
 var _latest_sample_time := 0.0
 var _has_sample_time := false
+var _transition_gust_cycles := 0.0
+
+
+func _physics_process(delta: float) -> void:
+	simulation_time_seconds += maxf(delta, 0.0)
 
 
 func set_weather(snapshot: Dictionary) -> void:
@@ -28,7 +34,8 @@ func set_weather(snapshot: Dictionary) -> void:
 	var target := _wind_parameters_from_weather(sanitized)
 	if not _weather_target.is_empty() and _parameters_match(target, _weather_target):
 		return
-	var clock_time := _latest_sample_time if _has_sample_time else 0.0
+	var clock_time := maxf(simulation_time_seconds, _latest_sample_time if _has_sample_time else 0.0)
+	_transition_gust_cycles = _gust_cycles_at(clock_time)
 	_transition_from = _parameters_at(clock_time)
 	_weather_target = target
 	_transition_start_time = clock_time
@@ -57,8 +64,7 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 
 	# A wide travelling pressure band provides a periodic, spatially coherent gust.
 	var distance_along := Vector2(world_position.x, world_position.z).dot(along)
-	var current_gust_period := float(parameters.gust_period_seconds)
-	var gust_phase := TAU_F * (bounded_time / maxf(current_gust_period, 0.1) - distance_along / 128.0)
+	var gust_phase := TAU_F * (_gust_cycles_at(bounded_time) - distance_along / 128.0)
 	var gust_wave := 0.5 + 0.5 * sin(gust_phase)
 	# Smooth peaked gusts, while retaining a small coherent lull/veer component.
 	var gust_envelope := gust_wave * gust_wave * (3.0 - 2.0 * gust_wave)
@@ -67,7 +73,8 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 	var gust_veer := gust_veer_limit * sin(gust_phase - 0.7)
 	var gust_2d := (along + across * gust_veer).normalized() * gust_speed
 	sample.gust_velocity = Vector3(gust_2d.x, 0.0, gust_2d.y)
-	sample.gust_factor = gust_envelope
+	# A gustless regime must not publish decorative gust activity.
+	sample.gust_factor = gust_envelope * clampf(float(parameters.gust_delta_mps), 0.0, 1.0)
 
 	# Bounded low-frequency Fourier noise: deterministic, smooth and coherent.
 	var scale := maxf(turbulence_scale_m, 1.0)
@@ -91,6 +98,18 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 	sample.turbulence_velocity = Vector3(turbulence_2d.x, 0.0, turbulence_2d.y)
 	sample.velocity = sample.base_velocity + sample.gust_velocity + sample.turbulence_velocity
 	return sample
+
+
+func _gust_cycles_at(time: float) -> float:
+	if _weather_target.is_empty():
+		return time / maxf(gust_period_seconds, 2.0)
+	# Integrate frequency through the exponential period transition. Dividing
+	# absolute session time by a changing period creates rapid gusts in old sessions.
+	var elapsed := maxf(time - _transition_start_time, 0.0)
+	var initial_period := float(_transition_from.gust_period_seconds)
+	var target_period := float(_weather_target.gust_period_seconds)
+	var period := target_period + (initial_period - target_period) * exp(-elapsed / WEATHER_RESPONSE_TAU_SECONDS)
+	return _transition_gust_cycles + elapsed / target_period + WEATHER_RESPONSE_TAU_SECONDS / target_period * log(period / initial_period)
 
 
 func _parameters_at(simulation_time: float) -> Dictionary:

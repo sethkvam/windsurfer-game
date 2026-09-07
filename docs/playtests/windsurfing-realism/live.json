@@ -1,0 +1,76 @@
+[
+	{
+		"case": "beam_reach",
+		"colliders": [],
+		"collision_frames": 0,
+		"drive_n": 234.994369506836,
+		"end_position": "(32.78079, 0.1, -45.99544)",
+		"height": 0.100000031292439,
+		"maneuvers": [],
+		"max_arm_stretch": 1.00000059604645,
+		"max_heel_degrees": 9.78467053540095,
+		"max_speed": 11.8680734634399,
+		"planing": 1.0,
+		"recovery_frames": 0,
+		"speed_12s": 11.8680734634399,
+		"speed_5s": 6.99797964096069,
+		"wind_mps": 11.0
+	},
+	{
+		"case": "tack",
+		"colliders": [],
+		"collision_frames": 0,
+		"drive_n": 197.901947021484,
+		"end_position": "(20.84477, 0.099965, 62.68076)",
+		"height": 0.0999648943543434,
+		"maneuvers": [
+			"tack"
+		],
+		"max_arm_stretch": 1.00000059604645,
+		"max_heel_degrees": 13.6333659715772,
+		"max_speed": 9.16510391235352,
+		"planing": 1.0,
+		"recovery_frames": 0,
+		"speed_12s": 9.16510391235352,
+		"speed_5s": 2.58295226097107,
+		"wind_mps": 11.0
+	},
+	{
+		"case": "gybe",
+		"colliders": [
+			"PortPillarCollision"
+		],
+		"collision_frames": 4,
+		"drive_n": 125.304534912109,
+		"end_position": "(47.58792, 0.1, 101.363)",
+		"height": 0.100000239908695,
+		"maneuvers": [
+			"gybe"
+		],
+		"max_arm_stretch": 1.00000047683716,
+		"max_heel_degrees": 3.76684395944149,
+		"max_speed": 8.62209129333496,
+		"planing": 1.0,
+		"recovery_frames": 0,
+		"speed_12s": 8.62209129333496,
+		"speed_5s": 6.56916522979736,
+		"wind_mps": 11.0
+	},
+	{
+		"case": "gust_transition",
+		"colliders": [],
+		"collision_frames": 0,
+		"drive_n": 606.341186523438,
+		"end_position": "(35.8952, 0.1, -75.88136)",
+		"height": 0.100000031292439,
+		"maneuvers": [],
+		"max_arm_stretch": 1.00000059604645,
+		"max_heel_degrees": 31.0,
+		"max_speed": 19.5380935668945,
+		"planing": 1.0,
+		"recovery_frames": 0,
+		"speed_12s": 19.5380935668945,
+		"speed_5s": 6.83857393264771,
+		"wind_mps": 9.0
+	}
+]

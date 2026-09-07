@@ -126,6 +126,8 @@ uniform bool has_normal_texture = false;
 uniform bool has_orm_texture = false;
 uniform bool has_customization_texture = false;
 uniform bool has_condition_texture = false;
+uniform float camber_side = 1.0;
+uniform float airflow_strength = 0.0;
 uniform float wind_pressure : hint_range(0.0, 1.0) = 0.25;
 uniform float gust_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float sheet_tension : hint_range(0.0, 1.0) = 0.55;
@@ -139,14 +141,14 @@ uniform vec4 equipment_condition = vec4(0.0);
 varying float visual_strain;
 
 void vertex() {
-	// Both authored and fallback sails use +Y height, -Z chord, and +X camber.
+	// Both authored and fallback sails use +Y height, +Z aft chord, and force-signed camber.
 	float height = clamp((VERTEX.y - 0.18) / 4.08, 0.0, 1.0);
-	float chord = clamp((-VERTEX.z - 0.02) / 2.18, 0.0, 1.0);
+	float chord = clamp((VERTEX.z - 0.02) / 2.18, 0.0, 1.0);
 	float anchored = chord * sin(height * 3.14159265);
-	float camber = (0.025 + wind_pressure * 0.145) * anchored;
+	float camber = wind_pressure * 0.145 * anchored * camber_side;
 	float loose_leech = mix(0.72, 0.14, sheet_tension);
 	float flutter = sin(TIME * (5.2 + gust_strength * 3.4) + height * 18.0 + chord * 11.0);
-	flutter *= (0.006 + gust_strength * 0.026) * loose_leech * anchored;
+	flutter *= airflow_strength * (0.006 + (1.0 - wind_pressure) * 0.035 + gust_strength * 0.016) * loose_leech * anchored;
 	VERTEX.x += (camber + flutter) * motion_scale;
 	visual_strain = clamp(wind_pressure * anchored + abs(flutter) * 7.0, 0.0, 1.0);
 }

@@ -16,6 +16,10 @@ class Frame extends RefCounted:
 	var sail_rotation_angle := 0.66
 	var heel_angle := 0.0
 	var rider_lean_ratio := 0.0
+	var steering := 0.0
+	var planing_factor := 0.0
+	var forward_acceleration := 0.0
+	var sail_force_world := Vector3.ZERO
 	var maneuver: StringName = &"none"
 	var maneuver_progress := 0.0
 	var maneuver_start_wind_side := 1.0
@@ -46,6 +50,9 @@ var _rider_part_base_transforms: Dictionary = {}
 var _rider_part_base_rig_transforms: Dictionary = {}
 var _rider_role_anchors: Dictionary = {}
 var _visual_snap_yaw_offset := 0.0
+var _sailing_joints: Dictionary = {}
+var _sailing_parts: Dictionary = {}
+var _sailing_grips: Dictionary = {}
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -61,6 +68,7 @@ func _ready() -> void:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
 		_cache_rider_part_transforms()
+		_cache_sailing_joints()
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_visual_settings_changed):
 		settings.settings_changed.connect(_on_visual_settings_changed)
@@ -111,7 +119,6 @@ func get_sail_surface_material() -> ShaderMaterial:
 
 func advance(frame: Frame, delta: float) -> void:
 	var apparent := frame.apparent_wind
-	var true_wind := frame.true_wind
 	var gust_factor := frame.gust_factor
 	_apply_trick_visual_pose(delta, frame)
 	if _sail_pivot != null:
@@ -138,13 +145,17 @@ func advance(frame: Frame, delta: float) -> void:
 			)
 		else:
 			_sail_pivot.rotation.y = lerp_angle(_sail_pivot.rotation.y, frame.sail_rotation_angle, 1.0 - exp(-10.0 * delta))
-			_sail_pivot.rotation.z = -frame.heel_angle * 0.22
+			_sail_pivot.rotation.z = -frame.heel_angle * 0.22 - frame.rider_lean_ratio * deg_to_rad(9.0)
 	if _mast_windsock != null:
-		_mast_windsock.update_from_wind(true_wind, gust_factor, delta)
+		# A moving masthead feels apparent wind, just like the loaded sail.
+		_mast_windsock.update_from_wind(apparent, gust_factor, delta)
 	_update_rider_pose(delta, apparent, frame)
 	if _sail_surface_material != null:
 		var force_pressure := frame.sail_force_n / 1150.0
-		var target_pressure := clampf(maxf(apparent.length() / 18.0, force_pressure), 0.0, 1.0)
+		var target_pressure := clampf(force_pressure, 0.0, 1.0)
+		var local_force := _sail_pivot.global_basis.inverse() * frame.sail_force_world
+		_sail_surface_material.set_shader_parameter("camber_side", -1.0 if local_force.x < 0.0 else 1.0)
+		_sail_surface_material.set_shader_parameter("airflow_strength", clampf(apparent.length() / 18.0, 0.0, 1.0))
 		_visual_wind_pressure = lerpf(_visual_wind_pressure, target_pressure, 1.0 - exp(-4.8 * delta))
 		_visual_gust_strength = lerpf(_visual_gust_strength, gust_factor, 1.0 - exp(-7.2 * delta))
 		var sheet_tension := frame.sheet_tension
@@ -155,7 +166,7 @@ func advance(frame: Frame, delta: float) -> void:
 			sheet_tension
 		)
 
-func _update_rider_pose(delta: float, apparent: Vector3, frame: Frame) -> void:
+func _update_rider_pose(delta: float, _apparent: Vector3, frame: Frame) -> void:
 	if _rider_rig == null:
 		return
 	if frame.recovery_phase != &"riding":
@@ -165,27 +176,131 @@ func _update_rider_pose(delta: float, apparent: Vector3, frame: Frame) -> void:
 		_update_trick_rider_pose(delta, frame)
 		return
 	_restore_rider_part_transforms()
-	var wind_load := clampf(Vector2(apparent.x, apparent.z).length() / 16.0, 0.25, 1.0)
 	var physical_lean := frame.rider_lean_ratio
 	var transfer_pose := 0.0
 	if frame.maneuver != &"none":
 		transfer_pose = sin(frame.maneuver_progress * PI)
 	var target_position := _rider_base_position
-	target_position.x += physical_lean * 0.18 * wind_load
+	target_position.x += physical_lean * 0.26
+	target_position.y -= absf(physical_lean) * 0.08 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
+	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= transfer_pose * (0.06 if frame.maneuver == &"gybe" else 0.02)
 	target_position.z -= transfer_pose * (0.10 if frame.maneuver == &"tack" else 0.04)
 	_rider_rig.position = _rider_rig.position.lerp(target_position, 1.0 - exp(-7.0 * delta))
 	var target_rotation := _rider_base_rotation
-	target_rotation.z += physical_lean * deg_to_rad(7.0) * wind_load
+	target_rotation.z -= physical_lean * deg_to_rad(12.0)
 	target_rotation.y += transfer_pose * deg_to_rad(10.0) * frame.maneuver_start_wind_side
 	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
 
+	_fit_sailing_stance(frame)
+	_pose_sailing_limbs(frame)
+
+func _cache_sailing_joints() -> void:
+	for rail in ["Port", "Starboard"]:
+		for grip in ["Front", "Back"]:
+			_sailing_grips[rail + grip] = _sail_pivot.find_child("Boom" + rail + grip + "Target", true, false)
+	for side in ["Left", "Right"]:
+		for joint in ["Foot", "Knee", "Hip", "Shoulder", "Elbow", "Hand"]:
+			var anchor := _rider_rig.find_child("Pose" + side + joint, true, false) as Node3D
+			if anchor != null:
+				_sailing_joints[side + joint] = _rider_rig.to_local(anchor.global_position)
+		for segment in ["Shin", "Thigh", "UpperArm", "Forearm", "Hand"]:
+			var part := _rider_rig.find_child("Rider" + side + segment, true, false) as Node3D
+			if part != null:
+				_sailing_parts[side + segment] = part
+
+func _grip_target(side: String, frame: Frame) -> Vector3:
+	# During a hand-over the hands pass across the boom; outside that brief
+	# crossing each hand is planted on an authored rail target.
+	var port_name := "Front" if side == "Left" else "Back"
+	var starboard_name := "Back" if side == "Left" else "Front"
+	var port := _sailing_grips["Port" + port_name] as Node3D
+	var starboard := _sailing_grips["Starboard" + starboard_name] as Node3D
+	var transfer := smoothstep(-0.25, 0.25, frame.sail_rotation_angle)
+	return starboard.global_position.lerp(port.global_position, transfer)
+
+func _fit_sailing_stance(frame: Frame) -> void:
+	if _sailing_joints.size() != 12:
+		return
+	# Project the preferred counterbalance stance into the reach of the four
+	# planted contacts. Move the torso instead of lengthening an arm or leg.
+	for iteration in 8:
+		for side in ["Left", "Right"]:
+			var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
+			var elbow: Vector3 = _sailing_joints[side + "Elbow"]
+			var hand: Vector3 = _sailing_joints[side + "Hand"]
+			var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
+			_fit_contact(_rider_rig.to_global(shoulder), _grip_target(side, frame), reach * 0.98)
+		for side in ["Left", "Right"]:
+			var hip: Vector3 = _sailing_joints[side + "Hip"]
+			var knee: Vector3 = _sailing_joints[side + "Knee"]
+			var foot: Vector3 = _sailing_joints[side + "Foot"]
+			var reach := hip.distance_to(knee) + knee.distance_to(foot)
+			_fit_contact(_rider_rig.to_global(hip), to_global(foot), reach * 0.98)
+
+func _fit_contact(start: Vector3, target: Vector3, reach: float) -> void:
+	var offset := target - start
+	if offset.length() > reach:
+		_rider_rig.global_position += offset.normalized() * (offset.length() - reach)
+
+func _pose_sailing_limbs(frame: Frame) -> void:
+	if _sailing_joints.size() != 12:
+		# The fallback still communicates a load-dependent crouch and steering.
+		_apply_rider_limb_pose(Vector3(0.0, 0.0, frame.steering * 0.12), Vector3(0.0, 0.0, frame.steering * 0.12), Vector3(-absf(frame.steering) * 0.08, 0.0, 0.0), Vector3(-absf(frame.steering) * 0.08, 0.0, 0.0))
+		return
+	for side in ["Left", "Right"]:
+		var foot: Vector3 = _sailing_joints[side + "Foot"]
+		var knee: Vector3 = _sailing_joints[side + "Knee"]
+		var hip: Vector3 = _sailing_joints[side + "Hip"]
+		# Cancel torso translation/lean at the feet: boots stay on the deck.
+		var planted := _rider_rig.to_local(to_global(foot))
+		var bent_knee := _two_bone_joint(hip, planted, hip.distance_to(knee), knee.distance_to(foot), Vector3(0.0, 0.0, -1.0))
+		_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
+		_pose_segment(side + "Shin", foot, knee, planted, bent_knee)
+		var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
+		var elbow: Vector3 = _sailing_joints[side + "Elbow"]
+		var hand: Vector3 = _sailing_joints[side + "Hand"]
+		var hand_target := _rider_rig.to_local(_grip_target(side, frame))
+		var bent_elbow := _two_bone_joint(shoulder, hand_target, shoulder.distance_to(elbow), elbow.distance_to(hand), Vector3(0.0, -1.0, 0.15))
+		_pose_segment(side + "UpperArm", shoulder, elbow, shoulder, bent_elbow)
+		_pose_segment(side + "Forearm", elbow, hand, bent_elbow, hand_target)
+		var hand_part: Node3D = _sailing_parts[side + "Hand"]
+		var hand_base: Transform3D = _rider_part_base_rig_transforms[hand_part]
+		hand_base.origin += hand_target - hand
+		hand_part.global_transform = _rider_rig.global_transform * hand_base
+		# Expose contact positions for geometry-based playtest assertions.
+		set_meta(side.to_lower() + "_foot_world", _rider_rig.to_global(planted))
+		set_meta(side.to_lower() + "_hand_world", _rider_rig.to_global(hand_target))
+
+func _two_bone_joint(start: Vector3, end: Vector3, upper: float, lower: float, pole: Vector3) -> Vector3:
+	var direction := (end - start).normalized()
+	var distance := clampf(start.distance_to(end), absf(upper - lower) + 0.001, upper + lower - 0.001)
+	var along := (upper * upper - lower * lower + distance * distance) / (2.0 * distance)
+	var height := sqrt(maxf(upper * upper - along * along, 0.0))
+	var bend := (pole - direction * pole.dot(direction)).normalized()
+	if bend.length_squared() < 0.1:
+		bend = direction.cross(Vector3.RIGHT).normalized()
+	return start + direction * along + bend * height
+
+func _pose_segment(key: String, base_start: Vector3, base_end: Vector3, start: Vector3, end: Vector3) -> void:
+	var part: Node3D = _sailing_parts[key]
+	var original := base_end - base_start
+	var target := end - start
+	var axis := original.normalized()
+	var stretch := target.length() / maxf(original.length(), 0.001) - 1.0
+	var scale_basis := Basis(Vector3.RIGHT + axis * axis.x * stretch, Vector3.UP + axis * axis.y * stretch, Vector3.BACK + axis * axis.z * stretch)
+	var pose_basis := Basis(Quaternion(axis, target.normalized())) * scale_basis
+	var mapping := Transform3D(pose_basis, start - pose_basis * base_start)
+	part.global_transform = _rider_rig.global_transform * mapping * _rider_part_base_rig_transforms[part]
+
 func _apply_trick_visual_pose(delta: float, frame: Frame) -> void:
 	var active := frame.trick_active
 	var trick_rotation := frame.trick_rotation if active else Vector3.ZERO
-	var target_x := trick_rotation.x
+	# Bow rise peaks while climbing onto the plane, then settles at speed.
+	var trim_pitch := deg_to_rad(2.8) * sin(frame.planing_factor * PI) + deg_to_rad(1.2) * frame.planing_factor
+	var target_x := trick_rotation.x + (trim_pitch if not active and frame.recovery_phase == &"riding" else 0.0)
 	var target_y := trick_rotation.y + _visual_snap_yaw_offset
 	var target_z := frame.heel_angle + trick_rotation.z
 	if frame.grinding:
@@ -540,7 +655,7 @@ func _build_procedural_rig() -> void:
 	_sail_pivot.position = Vector3(0.0, 0.04, -0.28)
 	add_child(_sail_pivot)
 	_add_cylinder(_sail_pivot, "Mast", Vector3(0.0, 0.0, 0.0), Vector3(0.0, 4.25, 0.0), 0.045, Color("313944"), "sail")
-	_add_cylinder(_sail_pivot, "Boom", Vector3(0.0, 2.15, 0.02), Vector3(0.0, 2.3, -1.32), 0.035, Color("343b42"), "sail")
+	_add_cylinder(_sail_pivot, "Boom", Vector3(0.0, 1.48, 0.02), Vector3(0.0, 1.38, 1.32), 0.035, Color("343b42"), "sail")
 	var sail := _mesh_instance("SailCanopy", _make_sail_mesh(), Color("ed6849"), "sail")
 	_sail_pivot.add_child(sail)
 	_attach_sail_surface(sail)
@@ -616,9 +731,9 @@ func _add_cylinder(parent: Node3D, node_name: String, start: Vector3, finish: Ve
 
 func _make_sail_mesh() -> ArrayMesh:
 	var vertices := PackedVector3Array([
-		Vector3(0.02, 0.18, -0.02),
-		Vector3(0.02, 4.05, -0.02),
-		Vector3(0.02, 0.72, -2.18),
+		Vector3(0.02, 0.18, 0.02),
+		Vector3(0.02, 4.05, 0.02),
+		Vector3(0.02, 0.72, 2.18),
 	])
 	var normals := PackedVector3Array([Vector3.RIGHT, Vector3.RIGHT, Vector3.RIGHT])
 	var uvs := PackedVector2Array([Vector2(0.0, 1.0), Vector2(0.0, 0.0), Vector2(1.0, 1.0)])

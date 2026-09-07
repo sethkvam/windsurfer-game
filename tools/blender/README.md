@@ -67,3 +67,12 @@ codex mcp get blender
 ```
 
 After the initial configuration, restart the ChatGPT/Codex desktop task so its tool inventory includes the new local MCP. A running task cannot hot-load a newly configured server.
+
+
+The hero's sail trails aft of the mast (Blender -Y, Godot +Z). Its canopy has
+shared subdivisions for runtime pressure deformation. `PoseLeft/Right` joint
+anchors and `BoomPort/StarboardFront/BackTarget` grip anchors survive GLB export
+and let `RiderPresentation` pose connected limbs without stretching the geometry.
+The shorter rider arms and lower boom are authored together; keep these anchors
+aligned when refining either. The existing board geometry and collision owner
+are retained.

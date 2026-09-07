@@ -50,7 +50,7 @@ func _run() -> void:
 	_expect(surfer.find_child("RiderRig", true, false) is Node3D, "authored rider rig is missing")
 	_expect(surfer.find_child("SailCanopy", true, false) is MeshInstance3D, "sail visual is missing")
 	var windsock: Variant = surfer.find_child("MastWindsock", true, false)
-	_expect(windsock != null, "a true-wind windsock must be mounted above the masthead")
+	_expect(windsock != null, "an apparent-wind windsock must be mounted above the masthead")
 	var windsock_body := windsock.find_child("WindsockBody", true, false) as MeshInstance3D
 	_expect(windsock_body is MeshInstance3D, "windsock fabric visual is missing")
 	_expect(windsock_body.has_meta("presentation_effect") and windsock_body.material_override is ShaderMaterial, "windsock signal fabric must keep its dedicated high-contrast material across art styles")

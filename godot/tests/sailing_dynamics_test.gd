@@ -34,7 +34,7 @@ func _test_force_chain_and_complete_state_transition() -> void:
 	input.heel_angle_rad = deg_to_rad(6.0)
 	input.roll_rate_rps = 0.12
 	input.yaw_rate_rps = 0.08
-	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(sample, 1.0)
+	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(sample)
 	var output := _step(input)
 
 	_expect(output.effective_true_wind.is_equal_approx(sample.velocity), "default gust response must preserve true wind")
@@ -169,7 +169,7 @@ func _test_input_immutability_and_determinism() -> void:
 	var input := _input()
 	input.steering = 0.35
 	input.stability_assist = 0.74
-	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(sample, 0.72)
+	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(sample)
 	var velocity_before := input.horizontal_velocity
 	var heel_before := input.heel_angle_rad
 	var first := _step(input)
