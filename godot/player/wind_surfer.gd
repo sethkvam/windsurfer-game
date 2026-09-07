@@ -26,6 +26,10 @@ var presentation: RiderPresentationScript
 var _presentation_frame := RiderPresentationScript.Frame.new()
 
 var wind_field: WindField
+var contact := preload("res://physics/board_contact.gd").new()
+var _intentional_air := false
+var _dry_time := 0.0
+var _water_impact_load := 0.0
 var simulation_time := 0.0
 var sail_sheet_angle := 0.66
 var sail_rotation_angle := 0.66
@@ -106,6 +110,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	simulation_time = wind_field.simulation_time_seconds
+	_water_impact_load *= exp(-6.0 * delta)
 	_grind_reacquire_cooldown = maxf(0.0, _grind_reacquire_cooldown - maxf(delta, 0.0))
 	if Input.is_action_just_pressed("reset_board"):
 		reset_to_spawn()
@@ -117,7 +122,8 @@ func _physics_process(delta: float) -> void:
 	# SailingDynamics combines those choices with the live wind and water forces.
 	var board_pivot_input := Input.get_axis("steer_left", "steer_right")
 	var sail_distance_input := Input.get_axis("sail_in", "sail_out")
-	var on_water := global_position.y <= GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT + 0.18 and velocity.y <= 1.0
+	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor)
+	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -global_transform.basis.z.normalized()
 	var board_right := global_transform.basis.x.normalized()
@@ -147,6 +153,8 @@ func _physics_process(delta: float) -> void:
 	_sailing_input.roll_rate_rps = _roll_rate_rps
 	_sailing_input.yaw_rate_rps = _yaw_rate_rps
 	_sailing_input.on_water = on_water
+	_sailing_input.surface_roll = contact.surface_roll
+	_sailing_input.surface_roll_rate = contact.surface_roll_rate
 	_sailing_input.steering = physical_steering
 	_sailing_input.air_balance = board_pivot_input
 	_sailing_input.tack_in_progress = maneuver == Maneuver.TACK
@@ -263,9 +271,9 @@ func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -
 	_yaw_rate_rps *= exp(-3.0 * delta)
 	velocity.x *= exp(-1.25 * delta)
 	velocity.z *= exp(-1.25 * delta)
-	var height_error := GameConfig.WATER_LEVEL + WATER_RIDE_HEIGHT - global_position.y
-	velocity.y += height_error * 22.0 * delta
-	velocity.y *= exp(-8.5 * delta)
+	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT)
+	velocity.y += contact.acceleration * delta
+	contact.advance(delta)
 	heel_angle = lerpf(heel_angle, 0.0, 1.0 - exp(-2.3 * delta))
 	move_and_slide()
 	_advance_recovery_clock(delta)
@@ -326,6 +334,9 @@ func _finish_recovery() -> void:
 	_roll_rate_rps = 0.0
 	_yaw_rate_rps = 0.0
 	is_airborne = false
+	_intentional_air = false
+	_dry_time = 0.0
+	_landing_air_time = 0.0
 	maneuver = Maneuver.NONE
 	maneuver_progress = 0.0
 	_maneuver_elapsed = 0.0
@@ -336,6 +347,7 @@ func _finish_recovery() -> void:
 	if trick_controller != null:
 		trick_controller.clear_active_state()
 	presentation.reset_pose(heel_angle, sail_rotation_angle)
+	presentation.rotation.x = contact.pitch
 	recovery_phase = RecoveryPhase.NONE
 	is_wiped_out = false
 	_announce_recovery_phase()
@@ -475,14 +487,18 @@ func _maneuver_status() -> String:
 
 func _integrate_vertical(delta: float, on_water: bool) -> void:
 	if Input.is_action_just_pressed("jump") and on_water:
+		_intentional_air = true
 		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * _sailing_output.planing_factor)
 		is_airborne = true
 		_landing_air_time = 0.0
 		if freestyle_enabled and trick_controller != null:
 			trick_controller.begin_airborne()
 		_emit_event("jump_started")
-	elif on_water and velocity.y <= 0.2:
+	elif on_water:
 		if is_airborne and _landing_air_time > 0.16:
+			_water_impact_load = clampf(contact.closing_speed / 7.0, 0.0, 1.0)
+			_emit_event("water_impact", [contact.closing_speed])
+		if is_airborne and _intentional_air and _landing_air_time > 0.16:
 			var score := int(round(_landing_air_time * 180.0 + velocity.length() * 7.0))
 			var trick_bailed := false
 			if freestyle_enabled and trick_controller != null:
@@ -508,18 +524,22 @@ func _integrate_vertical(delta: float, on_water: bool) -> void:
 				_emit_event("landing_scored", ["Clean landing", score])
 			presentation.clear_trick_pose(heel_angle)
 		is_airborne = false
-		# A damped buoyancy spring follows a modest dynamic-lift rise. Keep water
-		# collision flat; the existing ocean shader's decorative chop is not a collider.
-		var ride_height := WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor
-		var height_error := GameConfig.WATER_LEVEL + ride_height - global_position.y
-		velocity.y += height_error * 22.0 * delta
-		velocity.y *= exp(-8.5 * delta)
+		_intentional_air = false
+		_dry_time = 0.0
+		_landing_air_time = 0.0
+		velocity.y += contact.acceleration * delta
 	else:
-		if freestyle_enabled and not is_airborne and trick_controller != null:
-			trick_controller.begin_airborne()
-		is_airborne = true
+		_dry_time += delta
 		_landing_air_time += delta
+		# Brief crest separation is chop, not a trick opportunity.
+		if _dry_time > 0.12:
+			is_airborne = true
+		if not _intentional_air and _dry_time > 0.22 and global_position.y > contact.mean_height + 0.5:
+			_intentional_air = true
+			if freestyle_enabled and trick_controller != null:
+				trick_controller.begin_airborne()
 		velocity.y -= GameConfig.GRAVITY * delta
+	contact.advance(delta)
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
 	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
@@ -564,6 +584,7 @@ func _update_grinding_state(
 		velocity = Vector3(result.velocity)
 		_align_body_to_grind(Vector3(result.direction))
 		is_airborne = true
+		_intentional_air = true
 		_grind_reacquire_cooldown = 0.18
 		_landing_air_time = 0.0
 		presentation.clear_trick_pose(heel_angle)
@@ -598,6 +619,8 @@ func _update_presentation(delta: float, apparent: Vector3, true_wind: Vector3, g
 	frame.sheet_tension = 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)
 	frame.sail_rotation_angle = sail_rotation_angle
 	frame.heel_angle = heel_angle
+	frame.water_pitch = contact.pitch
+	frame.landing_compression = _water_impact_load
 	frame.rider_lean_ratio = _sailing_output.rider_lean_ratio
 	frame.steering = _sailing_input.steering
 	frame.planing_factor = _sailing_output.planing_factor
@@ -701,6 +724,11 @@ func _on_trick_boost_reward(amount: float) -> void:
 
 func reset_to_spawn() -> void:
 	global_transform = _spawn_transform
+	global_position.y = wind_field.waves.sample_at(global_position, wind_field.simulation_time_seconds).height + WATER_RIDE_HEIGHT
+	contact.reset()
+	_water_impact_load = 0.0
+	_intentional_air = false
+	_dry_time = 0.0
 	velocity = Vector3.ZERO
 	sail_sheet_angle = 0.66
 	sail_rotation_angle = 0.66
@@ -724,6 +752,7 @@ func reset_to_spawn() -> void:
 	if trick_controller != null:
 		trick_controller.reset()
 	presentation.reset_pose(heel_angle, sail_rotation_angle)
+	presentation.rotation.x = contact.pitch
 	_announce_recovery_phase()
 	_emit_event("run_reset")
 

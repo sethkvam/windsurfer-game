@@ -1,11 +1,8 @@
 class_name OceanSurfaceMaterial
 extends RefCounted
 
-## Texture-free ocean material factory. Semantic color and amplitude uniforms
-## are intentionally stable so StyleDirector can restyle this at runtime.
-
-const DEFAULT_WAVE_HEIGHT := 0.22
-const REDUCED_MOTION_WAVE_HEIGHT := 0.07
+## Texture-free ocean shading. WaveSurface exclusively supplies displacement;
+## StyleDirector and accessibility settings control only color and decoration.
 
 static func create(reduced_motion := false) -> ShaderMaterial:
 	var shader := Shader.new()
@@ -14,10 +11,6 @@ static func create(reduced_motion := false) -> ShaderMaterial:
 	material.shader = shader
 	material.set_shader_parameter("shallow_color", Color(0.09, 0.52, 0.62, 1.0))
 	material.set_shader_parameter("deep_color", Color(0.012, 0.12, 0.24, 1.0))
-	material.set_shader_parameter("wave_height", REDUCED_MOTION_WAVE_HEIGHT if reduced_motion else DEFAULT_WAVE_HEIGHT)
-	material.set_shader_parameter("primary_direction", Vector2(0.88, 0.48).normalized())
-	material.set_shader_parameter("secondary_direction", Vector2(-0.38, 0.92).normalized())
-	material.set_shader_parameter("wave_speed", 0.72)
 	material.set_shader_parameter("foam_strength", 0.46)
 	material.set_shader_parameter("specular_strength", 0.62)
 	material.set_shader_parameter("shore_foam_color", Color(0.86, 0.97, 1.0, 1.0))
@@ -25,13 +18,13 @@ static func create(reduced_motion := false) -> ShaderMaterial:
 	material.set_shader_parameter("shore_foam_strength", 0.78)
 	material.set_shader_parameter("shore_flow_speed", 0.46)
 	material.set_shader_parameter("sun_direction", Vector3(-0.42, 0.78, -0.46).normalized())
+	preload("res://physics/wave_surface.gd").new().apply_to(material, 0.0)
+	apply_reduced_motion(material, reduced_motion)
 	return material
 
-static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool, full_wave_height := DEFAULT_WAVE_HEIGHT) -> void:
+static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool) -> void:
 	if material == null:
 		return
-	material.set_shader_parameter("wave_height", REDUCED_MOTION_WAVE_HEIGHT if reduced_motion else full_wave_height)
-	material.set_shader_parameter("wave_speed", 0.22 if reduced_motion else 0.72)
 	material.set_shader_parameter("shore_flow_speed", 0.10 if reduced_motion else 0.46)
 
 static func _shader_code() -> String:
@@ -42,10 +35,11 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 shallow_color : source_color = vec4(0.09, 0.52, 0.62, 1.0);
 uniform vec4 deep_color : source_color = vec4(0.012, 0.12, 0.24, 1.0);
-uniform float wave_height : hint_range(0.0, 0.5) = 0.22;
-uniform vec2 primary_direction = vec2(0.878, 0.479);
-uniform vec2 secondary_direction = vec2(-0.381, 0.925);
-uniform float wave_speed : hint_range(0.0, 2.0) = 0.72;
+uniform float wave_time = 0.0;
+uniform float wave_gain = 0.0;
+uniform vec4 wave_0;
+uniform vec4 wave_1;
+uniform vec4 wave_2;
 uniform float foam_strength : hint_range(0.0, 2.0) = 0.46;
 uniform float specular_strength : hint_range(0.0, 2.0) = 0.62;
 uniform vec4 shore_foam_color : source_color = vec4(0.86, 0.97, 1.0, 1.0);
@@ -59,24 +53,19 @@ varying float flow_pattern;
 varying vec3 wave_world_position;
 
 void vertex() {
-	vec2 p = VERTEX.xz;
-	vec2 d1 = normalize(primary_direction);
-	vec2 d2 = normalize(secondary_direction);
-	float t = TIME * wave_speed;
-	float phase1 = dot(p, d1) * 0.31 + t;
-	float phase2 = dot(p, d2) * 0.77 - t * 1.34;
-	float phase3 = dot(p, normalize(d1 + d2 * 0.37)) * 1.64 + t * 2.12;
-	float broad = sin(phase1) * 0.62;
-	float cross_wave = sin(phase2) * 0.27;
-	float capillary = sin(phase3) * 0.11;
-	float height = (broad + cross_wave + capillary) * wave_height;
+	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec4 waves[3] = vec4[3](wave_0, wave_1, wave_2);
+	float height = 0.0;
+	vec2 gradient = vec2(0.0);
+	for (int i = 0; i < 3; i++) {
+		float phase = dot(p, waves[i].xy) - waves[i].z * wave_time;
+		height += sin(phase) * waves[i].w * wave_gain;
+		gradient += cos(phase) * waves[i].w * waves[i].xy * wave_gain;
+	}
 	VERTEX.y += height;
-
-	float dx = (cos(phase1) * 0.62 * d1.x * 0.31 + cos(phase2) * 0.27 * d2.x * 0.77 + cos(phase3) * 0.11 * normalize(d1 + d2 * 0.37).x * 1.64) * wave_height;
-	float dz = (cos(phase1) * 0.62 * d1.y * 0.31 + cos(phase2) * 0.27 * d2.y * 0.77 + cos(phase3) * 0.11 * normalize(d1 + d2 * 0.37).y * 1.64) * wave_height;
-	NORMAL = normalize(vec3(-dx, 1.0, -dz));
-	wave_crest = clamp(0.5 + height / max(wave_height * 2.0, 0.001), 0.0, 1.0);
-	flow_pattern = 0.5 + 0.5 * sin(phase3 + sin(phase2) * 1.7);
+	NORMAL = normalize(vec3(-gradient.x, 1.0, -gradient.y));
+	wave_crest = clamp(0.5 + height / 0.46, 0.0, 1.0);
+	flow_pattern = 0.5 + 0.5 * sin(dot(p, vec2(1.2, 0.7)) - wave_time);
 	wave_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

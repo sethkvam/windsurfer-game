@@ -26,6 +26,9 @@ func _ready() -> void:
 	add_to_group("recovery_feedback")
 	_build_effects()
 	_connect_events()
+	var events := get_node_or_null("/root/GameEvents")
+	if events != null:
+		events.water_impact.connect(_on_water_impact)
 	_connect_settings()
 	_refresh_settings()
 
@@ -312,3 +315,8 @@ func _settings() -> Node:
 
 func _events() -> Node:
 	return get_node_or_null("/root/GameEvents")
+
+func _on_water_impact(speed: float) -> void:
+	_refresh_anchor()
+	_trigger_burst(_entry_splash, clampf(speed / 7.0, 0.15, 1.0))
+	_start_ring(clampf(speed / 8.0, 0.2, 1.0))

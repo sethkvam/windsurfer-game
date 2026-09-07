@@ -64,7 +64,11 @@ func _ready() -> void:
 
 	recovery_feedback = RecoveryFeedbackScript.new()
 	recovery_feedback.name = "RecoveryFeedback"
-	recovery_feedback.configure(player.presentation.water_contact_position)
+	recovery_feedback.configure(func():
+		var local: Vector3 = player.presentation.water_contact_position()
+		var point := player.to_global(local)
+		point.y = wind_field.waves.sample_at(point, wind_field.simulation_time_seconds).height
+		return player.to_local(point))
 	player.add_child(recovery_feedback)
 
 	course_director = CourseDirectorScript.new()

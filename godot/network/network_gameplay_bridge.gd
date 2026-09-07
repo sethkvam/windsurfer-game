@@ -82,6 +82,8 @@ func _physics_process(delta: float) -> void:
 
 
 func go_offline() -> void:
+	if _player != null and _player.wind_field != null:
+		_player.wind_field.waves.locked_flat = false
 	if session != null:
 		session.go_offline()
 	_server = null
@@ -115,6 +117,7 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 	go_offline()
 	_pending_activity = activity_id
 	_solo_activity = true
+	_player.wind_field.waves.locked_flat = true
 	_local_activity_player_id = "1"
 	_server = _make_server(options)
 	var hello := {
@@ -128,7 +131,7 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 		go_offline()
 		return false
 	_server.reconcile_solo_bot(Time.get_ticks_msec())
-	_hud.set_network_status("local", "Solo with Squall bot")
+	_hud.set_network_status("local", "Solo with Squall bot • Flat Water")
 	_hud.set_local_player_id(_local_activity_player_id)
 	input_source.set_active(true)
 	_start_pending_mode(1)
@@ -252,7 +255,9 @@ func _on_join_requested(options: Dictionary) -> void:
 
 
 func _on_status_changed(status: String, detail: String) -> void:
-	_hud.set_network_status(status, detail)
+	if _player != null and _player.wind_field != null:
+		_player.wind_field.waves.locked_flat = status != session.STATUS_OFFLINE
+	_hud.set_network_status(status, detail + (" • Flat Water" if status != session.STATUS_OFFLINE else ""))
 	activity_status_changed.emit(status, detail)
 	if status == session.STATUS_OFFLINE:
 		input_source.set_active(false)

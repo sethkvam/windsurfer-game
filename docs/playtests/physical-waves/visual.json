@@ -1,0 +1,65 @@
+[
+	{
+		"airborne": false,
+		"case": "head",
+		"max_pitch_deg": 4.98043241878437,
+		"position": "(12.13177, -0.032828, 29.0341)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "following",
+		"max_pitch_deg": 4.6422479797797,
+		"position": "(60.82657, 0.197628, 45.06342)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "beam",
+		"max_pitch_deg": 1.95051576603673,
+		"position": "(48.49073, -0.082331, -16.75963)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "jump",
+		"max_pitch_deg": 3.41799575367282,
+		"position": "(34.36251, 0.119994, -23.49358)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "recovery",
+		"max_pitch_deg": 3.31477030977414,
+		"position": "(31.24612, 0.03063, 16.7747)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "ink",
+		"max_pitch_deg": 2.92974100296474,
+		"position": "(32.0076, 0.065526, -21.45384)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "stormglass",
+		"max_pitch_deg": 2.92974100296474,
+		"position": "(32.0076, 0.065526, -21.45384)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "gameplay",
+		"max_pitch_deg": 2.92974100296474,
+		"position": "(32.0076, 0.065526, -21.45384)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "flat",
+		"max_pitch_deg": 0.0,
+		"position": "(32.00903, 0.1, -21.48902)",
+		"wiped_out": false
+	}
+]

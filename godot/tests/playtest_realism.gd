@@ -4,6 +4,8 @@ extends SceneTree
 ## controller, collision, rig and camera; optional screenshots require graphics.
 const DT := 1.0 / 60.0
 var observations: Array = []
+var started_ms := Time.get_ticks_msec()
+var physics_usec: Array[int] = []
 var last_telemetry: Dictionary = {}
 var maneuvers: Array = []
 
@@ -23,9 +25,13 @@ func _run() -> void:
 	# Direct values keep scripted trials out of the player's saved preferences.
 	settings.sailing_realism = int(args[1]) if args.size() > 1 else 1
 	settings.graphics_quality = 1
+	settings.sea_condition = int(args[3]) if args.size() > 3 else 0
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
+	game.profile_director._persistence_enabled = false
+	game.profile_director.profile._autosave = false
+	settings.sea_condition = int(args[3]) if args.size() > 3 else 0
 	settings.sailing_realism = int(args[1]) if args.size() > 1 else 1
 	for child in game.get_children():
 		_freeze(child)
@@ -56,6 +62,8 @@ func _run() -> void:
 		field._has_sample_time = false
 		field._latest_sample_time = 0.0
 		field.simulation_time_seconds = 1200.0
+		field.waves.set_condition(settings.sea_condition == 1, 1200.0, true)
+		field.waves.set_wind_direction(Vector3(0.3, 0, 0.1), 1200.0, true)
 		field.base_speed_mps = trial[1]
 		field.prevailing_direction = Vector3.RIGHT
 		field.gust_delta_mps = 0.0
@@ -64,10 +72,15 @@ func _run() -> void:
 		player.simulation_time = 1200.0
 		player.rotation.y = deg_to_rad(trial[2])
 		player.global_position = player.global_basis.z * 45.0 + player.global_basis.x * 30.0 + Vector3.UP * WindSurfer.WATER_RIDE_HEIGHT
+		player.position.y = field.waves.sample_at(player.position,field.simulation_time_seconds).height + WindSurfer.WATER_RIDE_HEIGHT
 		player.velocity = -player.global_basis.z * trial[3]
 		var target_heading := player.rotation.y
 		var max_speed := 0.0
 		var max_heel := 0.0
+		var max_pitch := 0.0
+		var min_clearance := 100.0
+		var max_clearance := -100.0
+		var airborne_ticks := 0
 		var max_arm_stretch := 1.0
 		var collisions := 0
 		var collision_names: Dictionary = {}
@@ -99,7 +112,14 @@ func _run() -> void:
 			if trial[0] == "wind_dies" and tick == 300:
 				field.set_weather({"wind_mps": 0.0, "wind_from_degrees": 270.0, "gust_delta_mps": 0.0, "turbulence_mps": 0.0})
 			field._physics_process(DT)
+			var before := Time.get_ticks_usec()
 			player._physics_process(DT)
+			physics_usec.append(Time.get_ticks_usec() - before)
+			max_pitch = maxf(max_pitch, absf(rad_to_deg(player.contact.pitch)))
+			var clearance: float = player.position.y - field.waves.sample_at(player.position, field.simulation_time_seconds).height
+			min_clearance = minf(min_clearance, clearance)
+			max_clearance = maxf(max_clearance, clearance)
+			airborne_ticks += int(player.is_airborne)
 			streaks._physics_process(DT)
 			for side_name in ["Left", "Right"]:
 				var visual := player.presentation
@@ -130,12 +150,14 @@ func _run() -> void:
 				if tick in [299, 719]:
 					await RenderingServer.frame_post_draw
 					root.get_texture().get_image().save_png("/tmp/windfall-realism/%s-%s-%d.png" % [label, trial[0], tick])
-		observations.append({"case": trial[0], "realism": int(settings.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player._sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
+		observations.append({"max_pitch": max_pitch, "min_clearance": min_clearance, "max_clearance": max_clearance, "airborne_ticks": airborne_ticks, "sea": settings.sea_condition, "case": trial[0], "realism": int(settings.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player._sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
 		print(JSON.stringify(observations.back()))
 	for action in ["steer_left", "steer_right", "sail_in", "sail_out"]:
 		Input.action_release(action)
 	var file := FileAccess.open("/tmp/windfall-realism/%s.json" % label, FileAccess.WRITE)
 	file.store_string(JSON.stringify(observations, "\t") + "\n")
+	physics_usec.sort()
+	print("PERFORMANCE wall_seconds=%s physics_median_us=%s physics_p95_us=%s" % [(Time.get_ticks_msec() - started_ms) / 1000.0, physics_usec[physics_usec.size()/2], physics_usec[int(physics_usec.size()*0.95)]])
 	game.queue_free()
 	await process_frame
 	quit()

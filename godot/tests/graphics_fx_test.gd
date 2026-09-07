@@ -93,8 +93,8 @@ func _run() -> void:
 	await process_frame
 	_check(ocean.get_shader_parameter("shallow_color") != null, "ocean exposes shallow_color for StyleDirector")
 	_check(ocean.get_shader_parameter("deep_color") != null, "ocean exposes deep_color for StyleDirector")
-	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_height")), 0.22), "ocean exposes the normal wave height")
-	_check(ocean.get_shader_parameter("primary_direction") is Vector2, "ocean exposes directional wave controls")
+	_check(is_zero_approx(float(ocean.get_shader_parameter("wave_gain"))), "ocean starts on exact flat water")
+	_check("wave_0" in ocean.shader.code, "ocean accepts shared wave coefficients")
 	_check(ocean.get_shader_parameter("foam_strength") != null, "ocean exposes crest foam control")
 	_check(ocean.get_shader_parameter("specular_strength") != null, "ocean exposes sun glint control")
 	_check(ocean.get_shader_parameter("shore_foam_width") != null, "ocean exposes shoreline foam width")
@@ -106,8 +106,7 @@ func _run() -> void:
 	_check("water_to_scene" in shader_code and "shoreline" in shader_code, "shore foam responds to shallow geometry intersections")
 	_check("wave_world_position" in shader_code, "shore foam breakup remains anchored in world space")
 	OceanSurfaceMaterialScript.apply_reduced_motion(ocean, true)
-	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_height")), 0.07), "reduced motion lowers ocean displacement")
-	_check(is_equal_approx(float(ocean.get_shader_parameter("wave_speed")), 0.22), "reduced motion slows ocean animation")
+	_check(is_zero_approx(float(ocean.get_shader_parameter("wave_gain"))), "reduced motion preserves physical displacement")
 	_check(is_equal_approx(float(ocean.get_shader_parameter("shore_flow_speed")), 0.10), "reduced motion slows shoreline foam flow")
 
 	settings.set_art_style(int(original.art_style))

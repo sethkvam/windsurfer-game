@@ -14,6 +14,8 @@ class Frame extends RefCounted:
 	var sail_force_n := 0.0
 	var sheet_tension := 0.0
 	var sail_rotation_angle := 0.66
+	var landing_compression := 0.0
+	var water_pitch := 0.0
 	var heel_angle := 0.0
 	var rider_lean_ratio := 0.0
 	var steering := 0.0
@@ -182,6 +184,7 @@ func _update_rider_pose(delta: float, _apparent: Vector3, frame: Frame) -> void:
 		transfer_pose = sin(frame.maneuver_progress * PI)
 	var target_position := _rider_base_position
 	target_position.x += physical_lean * 0.26
+	target_position.y -= frame.landing_compression * 0.14
 	target_position.y -= absf(physical_lean) * 0.08 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
 	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= transfer_pose * (0.06 if frame.maneuver == &"gybe" else 0.02)
@@ -298,8 +301,8 @@ func _pose_segment(key: String, base_start: Vector3, base_end: Vector3, start: V
 func _apply_trick_visual_pose(delta: float, frame: Frame) -> void:
 	var active := frame.trick_active
 	var trick_rotation := frame.trick_rotation if active else Vector3.ZERO
-	# Bow rise peaks while climbing onto the plane, then settles at speed.
-	var trim_pitch := deg_to_rad(2.8) * sin(frame.planing_factor * PI) + deg_to_rad(1.2) * frame.planing_factor
+	# Water pitch is physical; the rig must not add a separate decorative bow lift.
+	var trim_pitch := frame.water_pitch
 	var target_x := trick_rotation.x + (trim_pitch if not active and frame.recovery_phase == &"riding" else 0.0)
 	var target_y := trick_rotation.y + _visual_snap_yaw_offset
 	var target_z := frame.heel_angle + trick_rotation.z
@@ -313,7 +316,7 @@ func _apply_trick_visual_pose(delta: float, frame: Frame) -> void:
 		self.rotation.x = target_x
 		self.rotation.y = target_y
 	else:
-		self.rotation.x = lerp_angle(self.rotation.x, target_x, weight)
+		self.rotation.x = target_x
 		self.rotation.y = lerp_angle(self.rotation.y, target_y, weight)
 	self.rotation.z = lerp_angle(self.rotation.z, target_z, weight)
 	self.position = self.position.lerp(Vector3.ZERO, 1.0 - exp(-18.0 * maxf(delta, 0.0)))

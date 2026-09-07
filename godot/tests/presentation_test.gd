@@ -114,7 +114,7 @@ func _run() -> void:
 	_check(root.msaa_3d == Viewport.MSAA_DISABLED, "Performance avoids multisample cost")
 	_check(water.material_override != null, "style assigns water material")
 	_check(animated_water.material_override == null, "style preserves authored animated water shader")
-	_check(animated_material.get_shader_parameter("wave_height") != null, "style parameterizes animated water")
+	_check(animated_material.get_shader_parameter("shallow_color") != null, "style colors animated water")
 	_check(sail.material_overlay != null, "Coastal Ink assigns calligraphic outline")
 	var coastal_shell := board_shell.get_surface_override_material(0) as StandardMaterial3D
 	var coastal_deck := board_deck.get_surface_override_material(0) as StandardMaterial3D

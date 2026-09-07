@@ -278,8 +278,6 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.44))
 	shader_material.set_shader_parameter("shore_foam_color", Color(profile.wind, 1.0))
 	shader_material.set_shader_parameter("shore_foam_strength", float([0.82, 0.66, 1.02][clampi(art_style, 0, 2)]))
-	var wave_height: float = float([0.16, 0.22, 0.31][clampi(art_style, 0, 2)])
-	shader_material.set_shader_parameter("wave_height", 0.07 if reduced_motion else wave_height)
 	# Clear a previous StandardMaterial override while preserving the authored shader.
 	if not mesh_instance.material_override is ShaderMaterial:
 		mesh_instance.material_override = null

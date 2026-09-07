@@ -118,8 +118,9 @@ The 10× replay uses 600 engine ticks/sec, preserving a 1/60-second simulation s
 ## Remaining limits
 
 These are agent-driven playtests, not independent human assessments of enjoyment.
-Buoyancy uses a flat water datum; the ocean shader's decorative waves do not drive
-physical heave, pitch or wave impacts. The sail is an empirical force model and
+The follow-up [physical waves implementation](physical-waves.md) replaces the
+flat datum with shared sampled/rendered water, four-point support, pitch and
+relative-surface impacts, while retaining an explicit Flat Water comparison. The sail is an empirical force model and
 shader-deformed fabric, and the procedural fallback rider has simpler gestures.
 Maneuvers keep feet planted rather than animating full footwork around the mast.
 Boost and freestyle retain their existing game assistance. Live multiplayer,

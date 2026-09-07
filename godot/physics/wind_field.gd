@@ -16,6 +16,8 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 const WEATHER_RESPONSE_TAU_SECONDS := 4.0
 const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
 
+var waves := preload("res://physics/wave_surface.gd").new()
+var ocean_material: ShaderMaterial
 var simulation_time_seconds := 0.0
 var _weather_target: Dictionary = {}
 var _transition_from: Dictionary = {}
@@ -27,6 +29,11 @@ var _transition_gust_cycles := 0.0
 
 func _physics_process(delta: float) -> void:
 	simulation_time_seconds += maxf(delta, 0.0)
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		waves.set_condition(settings.sea_condition == 1, simulation_time_seconds)
+	if ocean_material != null:
+		waves.apply_to(ocean_material, simulation_time_seconds)
 
 
 func set_weather(snapshot: Dictionary) -> void:
@@ -35,6 +42,7 @@ func set_weather(snapshot: Dictionary) -> void:
 	if not _weather_target.is_empty() and _parameters_match(target, _weather_target):
 		return
 	var clock_time := maxf(simulation_time_seconds, _latest_sample_time if _has_sample_time else 0.0)
+	waves.set_wind_direction(Vector3(target.direction), clock_time)
 	_transition_gust_cycles = _gust_cycles_at(clock_time)
 	_transition_from = _parameters_at(clock_time)
 	_weather_target = target

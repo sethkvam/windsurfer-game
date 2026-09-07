@@ -134,9 +134,12 @@ func _build_water() -> void:
 	water.name = "AnimatedWater"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(WATER_SIZE, WATER_SIZE)
-	plane.subdivide_width = 160
-	plane.subdivide_depth = 160
+	plane.subdivide_width = 559
+	plane.subdivide_depth = 559
 	plane.material = _water_material()
+	if _wind_field is WindField:
+		_wind_field.ocean_material = plane.material
+		_wind_field.waves.apply_to(plane.material, _wind_field.simulation_time_seconds)
 	water.mesh = plane
 	water.position.y = GameConfig.WATER_LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

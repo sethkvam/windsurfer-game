@@ -15,6 +15,7 @@ const SETTINGS_DEFAULTS := {
 	"art_style": 0,
 	"graphics_quality": 1,
 	"sailing_realism": 1,
+	"sea_condition": 0,
 	"reduced_motion": false,
 	"camera_shake": true,
 	"high_readability": true,
@@ -302,6 +303,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 			clean[key] = candidate[key]
 	clean.art_style = clampi(int(clean.art_style), 0, 2)
 	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, 2)
+	clean.sea_condition = clampi(int(clean.sea_condition), 0, 1)
 	clean.sailing_realism = clampi(int(clean.sailing_realism), 0, 2)
 	clean.reduced_motion = bool(clean.reduced_motion)
 	clean.camera_shake = bool(clean.camera_shake)

@@ -37,6 +37,8 @@ class StepInput:
 	var heel_angle_rad := 0.0
 	var roll_rate_rps := 0.0
 	var yaw_rate_rps := 0.0
+	var surface_roll := 0.0
+	var surface_roll_rate := 0.0
 	var on_water := true
 	var steering := 0.0
 	var air_balance := 0.0
@@ -150,7 +152,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var restoring_stiffness := _BOARD_ROLL_STIFFNESS_NM_PER_RAD * lerpf(0.72, 1.32, output.planing_factor)
 	var damping := _BOARD_ROLL_DAMPING_NMS_PER_RAD * lerpf(1.0, 1.45, stability_assist)
 	if input.on_water:
-		output.board_restoring_moment_nm = -input.heel_angle_rad * restoring_stiffness - input.roll_rate_rps * damping
+		output.board_restoring_moment_nm = -(input.heel_angle_rad - input.surface_roll) * restoring_stiffness - (input.roll_rate_rps - input.surface_roll_rate) * damping
 	var roll_moment_nm := (
 		output.sail_heel_moment_nm
 		+ output.rider_righting_moment_nm

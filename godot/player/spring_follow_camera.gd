@@ -143,7 +143,7 @@ func _connect_runtime_services() -> void:
 
 func _connect_event_signals() -> void:
 	_connect_event("wipeout_started", _on_wipeout_started)
-	_connect_event("landing_scored", _on_landing_scored)
+	_connect_event("water_impact", _on_water_impact)
 	_connect_event("trick_landed", _on_trick_landed)
 	_connect_event("trick_bailed", _on_trick_bailed)
 	_connect_event("grind_started", _on_grind_started)
@@ -155,7 +155,7 @@ func _connect_event_signals() -> void:
 
 func _disconnect_event_signals() -> void:
 	_disconnect_event("wipeout_started", _on_wipeout_started)
-	_disconnect_event("landing_scored", _on_landing_scored)
+	_disconnect_event("water_impact", _on_water_impact)
 	_disconnect_event("trick_landed", _on_trick_landed)
 	_disconnect_event("trick_bailed", _on_trick_bailed)
 	_disconnect_event("grind_started", _on_grind_started)
@@ -227,3 +227,6 @@ func _snap_to_target() -> void:
 	if _camera != null:
 		_camera.fov = REST_FOV
 		target_fov = REST_FOV
+
+func _on_water_impact(speed: float) -> void:
+	_trigger_impulse(clampf(speed / 20.0, 0.0, 0.42))

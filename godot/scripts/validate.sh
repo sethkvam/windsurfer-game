@@ -23,6 +23,8 @@ tests=(
   weather_wind_field_test.gd
   sailing_dynamics_test.gd
   sailing_realism_test.gd
+  wave_contact_test.gd
+  wave_runtime_test.gd
   weather_sailing_integration_test.gd
   telemetry_observation_test.gd
   tutorial_controller_test.gd

@@ -28,8 +28,8 @@ func _ready() -> void:
 		events.gust_arrived.connect(_on_gust)
 	if events != null and not events.jump_started.is_connected(_on_jump):
 		events.jump_started.connect(_on_jump)
-	if events != null and not events.landing_scored.is_connected(_on_landing):
-		events.landing_scored.connect(_on_landing)
+	if events != null and not events.water_impact.is_connected(_on_water_impact):
+		events.water_impact.connect(_on_water_impact)
 	if events != null and not events.wipeout_started.is_connected(_on_wipeout):
 		events.wipeout_started.connect(_on_wipeout)
 	if events != null and not events.recovery_phase_changed.is_connected(_on_recovery_phase):
@@ -254,3 +254,6 @@ func _events() -> Node:
 
 func _audio_playback_available() -> bool:
 	return DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy"
+
+func _on_water_impact(speed: float) -> void:
+	_play_named_one_shot("landing", _master_volume * clampf(speed / 12.0, 0.1, 0.65), 1.0)

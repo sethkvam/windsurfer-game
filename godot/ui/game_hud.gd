@@ -23,6 +23,7 @@ var _settings_panel: PanelContainer
 var _settings_title: Label
 var _art_button: Button
 var _graphics_button: Button
+var _sea_button: Button
 var _realism_button: Button
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
@@ -502,6 +503,9 @@ func _build_settings_panel(parent: Control) -> void:
 	var graphics_help := _help_label("Changes particles, shadows, and presentation effects only. High also loads the optional 2× model textures. It never changes wind or board physics.")
 	column.add_child(graphics_help)
 	_realism_button = _option_button(column, "Sailing realism", _cycle_realism)
+	_sea_button = _option_button(column, "Sea condition", func():
+		var settings := get_node("/root/GameSettings")
+		settings.set_sea_condition(settings.sea_condition + 1))
 	_realism_help = _help_label("")
 	column.add_child(_realism_help)
 	_reduced_motion_button = _option_button(column, "Reduced motion", _toggle_reduced_motion)
@@ -1015,6 +1019,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	var keyboard_hints := _tutorial_device == "keyboard_mouse"
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
 	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
+	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")

@@ -240,6 +240,7 @@ func _test_wind_surfer_integration() -> void:
 	surfer.trick_controller.update_airborne(0.3, 1.0, 0.0, false, false, false)
 	surfer.is_airborne = true
 	surfer._landing_air_time = 0.5
+	surfer._intentional_air = true
 	surfer.velocity = Vector3(8.0, 0.0, 0.0)
 	surfer._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true)
 	_expect(not surfer.trick_controller.opportunity_active, "wipeout recovery must clear active trick state")

@@ -1,0 +1,17 @@
+{
+  "regression_scripts": 47,
+  "main_scene_smoke": true,
+  "validator_seconds": 30.56,
+  "gpu_height_readback_max_error_m": 0.00742856188295,
+  "gpu_comparisons": 1944,
+  "cell_spacing_m": 0.625,
+  "sailing_trials": 84,
+  "trial_seconds": 12,
+  "matrix_wall_seconds": 106.87,
+  "airborne_ticks": 0,
+  "contact_replay_wall_seconds": 59.733,
+  "cpu_before_median_us": 265,
+  "cpu_before_p95_us": 657,
+  "cpu_after_median_us": 293,
+  "cpu_after_p95_us": 763
+}
