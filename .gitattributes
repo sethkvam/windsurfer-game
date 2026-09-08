@@ -1,3 +1,4 @@
+docs/playtests/rider-motion/live-final.mp4 filter=lfs diff=lfs merge=lfs -text
 docs/playtests/**/*.png filter=lfs diff=lfs merge=lfs -text
 docs/playtests/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 docs/playtests/**/*.mp4 filter=lfs diff=lfs merge=lfs -text

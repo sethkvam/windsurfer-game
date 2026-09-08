@@ -111,19 +111,24 @@ func _test_live_clock_and_rig() -> void:
 	for sheet in [-1.32, -0.66, 0.0, 0.66, 1.32]:
 		frame.sail_rotation_angle = sheet
 		frame.steering = signf(sheet) * 0.8
-		visual.advance(frame, 1.0)
+		# Give released contacts time to step and regrip before inspecting a steady stance.
+		for tick in 480:
+			visual.advance(frame, DT)
+		_expect(visual._transfer_hand.is_empty(), "steady wide-angle rig must finish transferring sheet=%s hand=%s stage=%s" % [sheet, visual._transfer_hand, visual._transfer_stage])
 		for side in ["Left", "Right"]:
 			# Inspect actual mesh endpoints after posing, not just target metadata.
+			_expect(visual._hand_gripping.get(side, false), "settled wide-angle stance must regrip both hands")
 			var shin: Node3D = visual._sailing_parts[side + "Shin"]
 			var foot: Vector3 = visual._sailing_joints[side + "Foot"]
 			var shin_base: Transform3D = visual._rider_part_base_rig_transforms[shin]
 			var posed_foot := shin.to_global(shin_base.affine_inverse() * foot)
-			_expect(posed_foot.distance_to(visual.to_global(foot)) < 0.002, "posed shin must keep the foot planted while torso shifts")
+			_expect(bool(visual._foot_support[side]) and posed_foot.distance_to(visual.to_global(visual._foot_targets[side])) < 0.002, "settled shin must reach its supported deck contact")
 			var hand: Node3D = visual._sailing_parts[side + "Hand"]
 			var hand_base: Transform3D = visual._rider_part_base_rig_transforms[hand]
 			var hand_joint: Vector3 = visual._sailing_joints[side + "Hand"]
 			var posed_hand := hand.to_global(hand_base.affine_inverse() * hand_joint)
-			_expect(posed_hand.distance_to(visual._grip_target(side, frame)) < 0.002, "posed hand mesh must follow its boom grip")
+			if visual._hand_gripping.get(side, false):
+				_expect(posed_hand.distance_to(visual._rail_target(side, visual._hand_rails[side])) < 0.002, "gripping hand mesh must follow its actual boom anchor (sheet=%s side=%s error=%s target_error=%s transfer=%s)" % [sheet, side, posed_hand.distance_to(visual._rail_target(side, visual._hand_rails[side])), posed_hand.distance_to(visual._grip_target(side, frame)), visual._transfer_hand])
 	var sock := visual.find_child("MastWindsock", true, false) as MastWindsock
 	_expect(sock.display_direction.dot(Vector3.LEFT) > 0.80, "moving masthead sock must trail apparent wind even when it opposes true wind")
 	var material := visual.get_sail_surface_material()

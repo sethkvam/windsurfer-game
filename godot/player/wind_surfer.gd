@@ -239,7 +239,7 @@ func _begin_wipeout(
 		return
 	if trick_controller != null:
 		trick_controller.bail("Wipeout")
-	presentation.clear_trick_pose(heel_angle)
+	presentation.clear_trick_pose(heel_angle, true)
 	var push_world := resolved_push_world if resolved_push_world.length_squared() >= 0.1 else _sailing_output.sail_force
 	push_world.y = 0.0
 	if push_world.length_squared() < 0.1:
@@ -346,8 +346,8 @@ func _finish_recovery() -> void:
 	_wipeout_sail_force_n = 0.0
 	if trick_controller != null:
 		trick_controller.clear_active_state()
-	presentation.reset_pose(heel_angle, sail_rotation_angle)
-	presentation.rotation.x = contact.pitch
+	# Keep the final climb pose. The next authoritative riding frame blends
+	# contacts toward the current rig without a visible rest-pose teleport.
 	recovery_phase = RecoveryPhase.NONE
 	is_wiped_out = false
 	_announce_recovery_phase()

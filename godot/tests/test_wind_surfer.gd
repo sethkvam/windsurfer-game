@@ -223,12 +223,22 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	surfer.heel_angle = failed_result.heel_angle_rad
 	surfer._roll_rate_rps = failed_result.roll_rate_rps
 	surfer._yaw_rate_rps = failed_result.yaw_rate_rps
+	var transfer_frame := RiderPresentation.Frame.new()
+	transfer_frame.maneuver = &"tack"
+	transfer_frame.maneuver_progress = 0.55
+	transfer_frame.sail_rotation_angle = -0.3
+	for pose_tick in 18:
+		surfer.presentation.advance(transfer_frame, 1.0 / 60.0)
+	var entry_pose := rider.transform
+	var entry_arm := rider.find_child("RiderLeftForearm", true, false) as Node3D
+	var entry_arm_pose := entry_arm.transform
 	surfer._begin_wipeout(
 		failed_result.apparent_wind,
 		failed_result.wipeout_sail_force_n,
 		true,
 		failed_result.wipeout_push_world
 	)
+	_expect(rider.transform.is_equal_approx(entry_pose) and entry_arm.transform.is_equal_approx(entry_arm_pose), "wipeout entry must preserve the in-flight rider and limb pose")
 	_expect(surfer.is_wiped_out, "the physical wipeout request must start the player recovery lifecycle")
 	_expect(wipeout_count == 1, "the failed tack must publish one wipeout event")
 	_expect(surfer.recovery_phase == WindSurfer.RecoveryPhase.CATAPULT, "a failed tack must begin with the catapult phase")
@@ -269,10 +279,12 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 
 	var completion_position := surfer.global_position
 	var recovery_completed := false
+	var last_climb_pose := rider.transform
 	for frame in 120:
 		var sample := field.sample_at(surfer.global_position, float(frame) / 60.0)
 		var apparent := sample.velocity - surfer.velocity
 		var position_before_step := surfer.global_position
+		last_climb_pose = rider.transform
 		surfer._update_wipeout(1.0 / 60.0, sample, apparent)
 		if surfer.recovery_phase == WindSurfer.RecoveryPhase.NONE:
 			recovery_completed = true
@@ -285,7 +297,7 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	_expect(surfer.global_position.distance_to(completion_position) < 0.15, "recovery completion must preserve the current world position")
 	_expect(surfer.global_position.distance_to(surfer._spawn_transform.origin) > 1.0, "automatic recovery must not teleport the board to spawn")
 	_expect(surfer.velocity.length() < 0.25, "completed recovery must leave velocity safe and near zero")
-	_expect(not _rider_pose_changed(rider, rider_start), "completed recovery must restore the authored rider pose")
+	_expect(rider.transform.is_equal_approx(last_climb_pose), "recovery completion must retain the last climb pose instead of teleporting to the authored rest pose")
 	_expect(last_telemetry.get("recovery_phase", "") == "riding", "completed recovery telemetry must return to riding")
 
 func _simulate_failed_tack_risk(

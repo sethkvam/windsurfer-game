@@ -85,8 +85,8 @@
     ]
   },
   "board_triangle_count": 10334,
-  "generator_sha256": "b568e74073b058ecdd98596adfb20bb42d4e32421ca868ba0bdc5cded7580483",
-  "glb_sha256": "c5bc5886ddba9a8ee9337949ab3ba650ce55f1e331d54749d1214a488824ce6a",
+  "generator_sha256": "7e5a693c6bcc34d3d1704219a5a370e56569b2207f2aa48a3fc5de14a7072ceb",
+  "glb_sha256": "caddb226abb1eb92c713dd5d9eb68ba13c9aea960760f147739bfc1170b52f85",
   "godot_forward_axis": "-Z",
   "godot_up_axis": "+Y",
   "materials": [
@@ -166,12 +166,14 @@
     "Mast",
     "RiderHead",
     "RiderHelmet",
+    "RiderLeftFoot",
     "RiderLeftForearm",
     "RiderLeftHand",
     "RiderLeftShin",
     "RiderLeftThigh",
     "RiderLeftUpperArm",
     "RiderNeck",
+    "RiderRightFoot",
     "RiderRightForearm",
     "RiderRightHand",
     "RiderRightShin",
@@ -189,20 +191,20 @@
   "texture_manifest": "godot/assets/textures/models/model_texture_manifest.json",
   "texture_manifest_schema": 1,
   "triangle_budget": 20000,
-  "triangle_count": 12222,
+  "triangle_count": 12462,
   "units": "meters",
   "uv_coverage": {
     "atlas_mesh_counts": {
       "hero_board": 44,
-      "hero_rider": 14,
+      "hero_rider": 16,
       "hero_sail": 11
     },
-    "mesh_count": 69,
-    "meshes_with_finite_uv0": 69,
-    "meshes_with_nonzero_uv_area": 69,
-    "meshes_with_uv0": 69,
+    "mesh_count": 71,
+    "meshes_with_finite_uv0": 71,
+    "meshes_with_nonzero_uv_area": 71,
+    "meshes_with_uv0": 71,
     "tangent_basis": "MikkTSpace-compatible UV0",
-    "total_uv_area": 134.47283,
+    "total_uv_area": 136.217763,
     "uv_layer": "UVMap"
   }
 }

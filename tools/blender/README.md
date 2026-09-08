@@ -76,3 +76,12 @@ and let `RiderPresentation` pose connected limbs without stretching the geometry
 The shorter rider arms and lower boom are authored together; keep these anchors
 aligned when refining either. The existing board geometry and collision owner
 are retained.
+
+The rider's visible boots are `RiderLeftFoot` and `RiderRightFoot`, using the
+`RiderWetsuit` material. Their centers sit 0.02 m below `PoseLeftFoot` and
+`PoseRightFoot`, with 0.09 m lateral, 0.16 m fore/aft, and 0.07 m vertical
+half-extents so the soles rest just above the deck. Blender +Y maps to Godot -Z:
+the authored foot anchors are staggered at Blender Y -0.32 and -0.78 (Godot Z
+0.32 and 0.78). Both leg chains are approximately 0.78 m and both arm chains
+approximately 0.75 m; preserve these equal lengths and all twelve pose-anchor
+names when refining the rider.

@@ -1,0 +1,721 @@
+{
+	"captures": [
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0000.png",
+			"phase": "reach",
+			"seconds": 0.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0030.png",
+			"phase": "reach",
+			"seconds": 0.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0060.png",
+			"phase": "port-tack",
+			"seconds": 1.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0090.png",
+			"phase": "port-tack",
+			"seconds": 1.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0120.png",
+			"phase": "port-tack",
+			"seconds": 2.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0150.png",
+			"phase": "port-tack",
+			"seconds": 2.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0180.png",
+			"phase": "port-tack",
+			"seconds": 3.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0210.png",
+			"phase": "port-tack",
+			"seconds": 3.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0240.png",
+			"phase": "reach",
+			"seconds": 4.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0270.png",
+			"phase": "reach",
+			"seconds": 4.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0300.png",
+			"phase": "starboard-tack",
+			"seconds": 5.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0330.png",
+			"phase": "starboard-tack",
+			"seconds": 5.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0360.png",
+			"phase": "starboard-tack",
+			"seconds": 6.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0390.png",
+			"phase": "starboard-tack",
+			"seconds": 6.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0420.png",
+			"phase": "starboard-tack",
+			"seconds": 7.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0450.png",
+			"phase": "starboard-tack",
+			"seconds": 7.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0480.png",
+			"phase": "reach",
+			"seconds": 8.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0510.png",
+			"phase": "port-gybe",
+			"seconds": 8.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0540.png",
+			"phase": "port-gybe",
+			"seconds": 9.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0570.png",
+			"phase": "port-gybe",
+			"seconds": 9.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0600.png",
+			"phase": "port-gybe",
+			"seconds": 10.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0630.png",
+			"phase": "reach",
+			"seconds": 10.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0660.png",
+			"phase": "reach",
+			"seconds": 11.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0690.png",
+			"phase": "starboard-gybe",
+			"seconds": 11.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0720.png",
+			"phase": "starboard-gybe",
+			"seconds": 12.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0750.png",
+			"phase": "starboard-gybe",
+			"seconds": 12.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0780.png",
+			"phase": "starboard-gybe",
+			"seconds": 13.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0810.png",
+			"phase": "catapult",
+			"seconds": 13.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0840.png",
+			"phase": "catapult",
+			"seconds": 14.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0870.png",
+			"phase": "treading",
+			"seconds": 14.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0900.png",
+			"phase": "treading",
+			"seconds": 15.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0930.png",
+			"phase": "treading",
+			"seconds": 15.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0960.png",
+			"phase": "climbing",
+			"seconds": 16.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-0990.png",
+			"phase": "climbing",
+			"seconds": 16.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1020.png",
+			"phase": "climbing",
+			"seconds": 17.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1050.png",
+			"phase": "resumed",
+			"seconds": 17.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1080.png",
+			"phase": "resumed",
+			"seconds": 18.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1110.png",
+			"phase": "resumed",
+			"seconds": 18.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1140.png",
+			"phase": "reversed-tack",
+			"seconds": 19.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1170.png",
+			"phase": "reversed-tack",
+			"seconds": 19.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1200.png",
+			"phase": "reversed-tack",
+			"seconds": 20.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1230.png",
+			"phase": "reversed-tack",
+			"seconds": 20.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1260.png",
+			"phase": "reversed-tack",
+			"seconds": 21.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1290.png",
+			"phase": "reversed-tack",
+			"seconds": 21.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1320.png",
+			"phase": "reach",
+			"seconds": 22.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1350.png",
+			"phase": "reach",
+			"seconds": 22.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1380.png",
+			"phase": "reach",
+			"seconds": 23.0,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-normal-1410.png",
+			"phase": "reach",
+			"seconds": 23.5,
+			"view": "normal"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0000.png",
+			"phase": "reach",
+			"seconds": 24.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0030.png",
+			"phase": "reach",
+			"seconds": 24.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0060.png",
+			"phase": "port-tack",
+			"seconds": 25.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0090.png",
+			"phase": "port-tack",
+			"seconds": 25.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0120.png",
+			"phase": "port-tack",
+			"seconds": 26.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0150.png",
+			"phase": "port-tack",
+			"seconds": 26.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0180.png",
+			"phase": "port-tack",
+			"seconds": 27.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0210.png",
+			"phase": "port-tack",
+			"seconds": 27.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0240.png",
+			"phase": "reach",
+			"seconds": 28.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0270.png",
+			"phase": "reach",
+			"seconds": 28.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0300.png",
+			"phase": "starboard-tack",
+			"seconds": 29.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0330.png",
+			"phase": "starboard-tack",
+			"seconds": 29.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0360.png",
+			"phase": "starboard-tack",
+			"seconds": 30.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0390.png",
+			"phase": "starboard-tack",
+			"seconds": 30.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0420.png",
+			"phase": "starboard-tack",
+			"seconds": 31.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0450.png",
+			"phase": "starboard-tack",
+			"seconds": 31.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0480.png",
+			"phase": "reach",
+			"seconds": 32.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0510.png",
+			"phase": "port-gybe",
+			"seconds": 32.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0540.png",
+			"phase": "port-gybe",
+			"seconds": 33.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0570.png",
+			"phase": "port-gybe",
+			"seconds": 33.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0600.png",
+			"phase": "port-gybe",
+			"seconds": 34.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0630.png",
+			"phase": "reach",
+			"seconds": 34.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0660.png",
+			"phase": "reach",
+			"seconds": 35.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0690.png",
+			"phase": "starboard-gybe",
+			"seconds": 35.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0720.png",
+			"phase": "starboard-gybe",
+			"seconds": 36.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0750.png",
+			"phase": "starboard-gybe",
+			"seconds": 36.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0780.png",
+			"phase": "starboard-gybe",
+			"seconds": 37.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0810.png",
+			"phase": "catapult",
+			"seconds": 37.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0840.png",
+			"phase": "catapult",
+			"seconds": 38.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0870.png",
+			"phase": "treading",
+			"seconds": 38.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0900.png",
+			"phase": "treading",
+			"seconds": 39.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0930.png",
+			"phase": "treading",
+			"seconds": 39.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0960.png",
+			"phase": "climbing",
+			"seconds": 40.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-0990.png",
+			"phase": "climbing",
+			"seconds": 40.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1020.png",
+			"phase": "climbing",
+			"seconds": 41.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1050.png",
+			"phase": "resumed",
+			"seconds": 41.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1080.png",
+			"phase": "resumed",
+			"seconds": 42.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1110.png",
+			"phase": "resumed",
+			"seconds": 42.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1140.png",
+			"phase": "reversed-tack",
+			"seconds": 43.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1170.png",
+			"phase": "reversed-tack",
+			"seconds": 43.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1200.png",
+			"phase": "reversed-tack",
+			"seconds": 44.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1230.png",
+			"phase": "reversed-tack",
+			"seconds": 44.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1260.png",
+			"phase": "reversed-tack",
+			"seconds": 45.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1290.png",
+			"phase": "reversed-tack",
+			"seconds": 45.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1320.png",
+			"phase": "reach",
+			"seconds": 46.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1350.png",
+			"phase": "reach",
+			"seconds": 46.5,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1380.png",
+			"phase": "reach",
+			"seconds": 47.0,
+			"view": "close"
+		},
+		{
+			"path": "res://../docs/playtests/rider-motion/before-close-1410.png",
+			"phase": "reach",
+			"seconds": 47.5,
+			"view": "close"
+		}
+	],
+	"claim": "deterministic native pose replay, not input physics",
+	"duration_seconds": 48.0,
+	"events": [
+		{
+			"phase": "reach",
+			"seconds": 0.0,
+			"view": "normal"
+		},
+		{
+			"phase": "port-tack",
+			"seconds": 0.8,
+			"view": "normal"
+		},
+		{
+			"phase": "reach",
+			"seconds": 3.8,
+			"view": "normal"
+		},
+		{
+			"phase": "starboard-tack",
+			"seconds": 4.6,
+			"view": "normal"
+		},
+		{
+			"phase": "reach",
+			"seconds": 7.6,
+			"view": "normal"
+		},
+		{
+			"phase": "port-gybe",
+			"seconds": 8.4,
+			"view": "normal"
+		},
+		{
+			"phase": "reach",
+			"seconds": 10.4,
+			"view": "normal"
+		},
+		{
+			"phase": "starboard-gybe",
+			"seconds": 11.2,
+			"view": "normal"
+		},
+		{
+			"phase": "catapult",
+			"seconds": 13.2,
+			"view": "normal"
+		},
+		{
+			"phase": "treading",
+			"seconds": 14.35,
+			"view": "normal"
+		},
+		{
+			"phase": "climbing",
+			"seconds": 16.0,
+			"view": "normal"
+		},
+		{
+			"phase": "resumed",
+			"seconds": 17.35,
+			"view": "normal"
+		},
+		{
+			"phase": "reversed-tack",
+			"seconds": 19.0,
+			"view": "normal"
+		},
+		{
+			"phase": "reach",
+			"seconds": 22.0,
+			"view": "normal"
+		},
+		{
+			"phase": "port-tack",
+			"seconds": 24.8,
+			"view": "close"
+		},
+		{
+			"phase": "reach",
+			"seconds": 27.8,
+			"view": "close"
+		},
+		{
+			"phase": "starboard-tack",
+			"seconds": 28.6166666666667,
+			"view": "close"
+		},
+		{
+			"phase": "reach",
+			"seconds": 31.6166666666667,
+			"view": "close"
+		},
+		{
+			"phase": "port-gybe",
+			"seconds": 32.4166666666667,
+			"view": "close"
+		},
+		{
+			"phase": "reach",
+			"seconds": 34.4166666666667,
+			"view": "close"
+		},
+		{
+			"phase": "starboard-gybe",
+			"seconds": 35.2,
+			"view": "close"
+		},
+		{
+			"phase": "catapult",
+			"seconds": 37.2,
+			"view": "close"
+		},
+		{
+			"phase": "treading",
+			"seconds": 38.35,
+			"view": "close"
+		},
+		{
+			"phase": "climbing",
+			"seconds": 40.0,
+			"view": "close"
+		},
+		{
+			"phase": "resumed",
+			"seconds": 41.35,
+			"view": "close"
+		},
+		{
+			"phase": "reversed-tack",
+			"seconds": 43.0,
+			"view": "close"
+		},
+		{
+			"phase": "reach",
+			"seconds": 46.0,
+			"view": "close"
+		}
+	],
+	"fps": 60,
+	"wall_seconds": 80.966
+}

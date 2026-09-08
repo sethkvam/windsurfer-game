@@ -872,10 +872,14 @@ def build_sail(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) ->
 def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
     # Athletic counter-lean: feet on the aft straps, hips low, shoulders away
     # from the mast, hands reaching forward to the boom.
-    left_foot = Vector((-0.20, -0.55, 0.19))
-    right_foot = Vector((0.20, -0.55, 0.19))
-    left_knee = Vector((-0.28, -0.62, 0.53))
-    right_knee = Vector((0.28, -0.60, 0.55))
+    # Feet are staggered fore/aft for a windsurfing stance.  Blender +Y maps
+    # to Godot -Z, so the two authored contacts become Godot z ~= 0.32/.78.
+    left_foot = Vector((-0.20, -0.32, 0.19))
+    right_foot = Vector((0.20, -0.78, 0.19))
+    # Keep both leg chains at the same authored length while retaining a
+    # readable, symmetric bent stance around the unchanged hips.
+    left_knee = Vector((-0.28, -0.46, 0.52))
+    right_knee = Vector((0.28, -0.64, 0.52))
     left_hip = Vector((-0.12, -0.55, 0.91))
     right_hip = Vector((0.12, -0.55, 0.91))
     chest = Vector((0.0, -0.65, 1.44))
@@ -934,10 +938,12 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
 
     left_shoulder = chest + Vector((-0.18, 0.0, -0.01))
     right_shoulder = chest + Vector((0.18, 0.0, -0.01))
-    left_elbow = Vector((-0.30, -0.46, 1.16))
-    right_elbow = Vector((0.30, -0.70, 1.14))
-    left_hand = Vector((-0.22, -0.12, 1.45))
-    right_hand = Vector((0.22, -0.60, 1.42))
+    # Match arm segment lengths so runtime IK does not visually stretch one
+    # side while both hands follow the alternating boom targets.
+    left_elbow = Vector((-0.30, -0.54, 1.18))
+    right_elbow = Vector((0.30, -0.54, 1.18))
+    left_hand = Vector((-0.22, -0.18, 1.44))
+    right_hand = Vector((0.22, -0.18, 1.44))
     for name, start, end, mat in (
         ("RiderLeftUpperArm", left_shoulder, left_elbow, mats["wetsuit"]),
         ("RiderRightUpperArm", right_shoulder, right_elbow, mats["wetsuit"]),
@@ -951,6 +957,20 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
             tuple(hand),
             (0.065, 0.075, 0.055),
             mats["skin"],
+            parent,
+            segments=12,
+            rings=6,
+        )
+
+    # Visible ankle-centered boots make planted contacts readable at gameplay
+    # scale.  The centre sits 2 cm below the ankle anchor; the sole therefore
+    # rests just above the deck while preserving Pose*Foot as the IK contact.
+    for side, foot in (("Left", left_foot), ("Right", right_foot)):
+        uv_ellipsoid(
+            f"Rider{side}Foot",
+            tuple(foot + Vector((0.0, 0.0, -0.02))),
+            (0.09, 0.16, 0.07),
+            mats["wetsuit"],
             parent,
             segments=12,
             rings=6,

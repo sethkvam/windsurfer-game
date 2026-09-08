@@ -1,0 +1,6481 @@
+{
+	"cases": [
+		{
+			"control_response": {
+				"input_ticks": 448,
+				"max_heading_or_sheet_delta": 0.308602427225013,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 2.36856197729563,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.0152530670166,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.13060904376368,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.1944942059846,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.30587840080261,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.13012797693588,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.19576032936853,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.275066614151,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 419,
+				"max_heading_or_sheet_delta": 2.48094537779026,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 244,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 68,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.80343917794165,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.6030011177063,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 417,
+				"max_heading_or_sheet_delta": 2.48454442545108,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 264,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 75,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.60322098220333,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.55291509628296,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 1.22574033390669,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.6473699625223,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.68096661567688,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 4.16669932794366,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.31456729986979,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.25190222263336,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 397,
+				"max_heading_or_sheet_delta": 0.719265251600072,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 4.50573975432835,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.04026103019714,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 393,
+				"max_heading_or_sheet_delta": 0.499340355025632,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.21808308632416,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96101188659668,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 458,
+				"max_heading_or_sheet_delta": 2.74917325302295,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 202,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 5.95734806813869,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96324729919434,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 459,
+				"max_heading_or_sheet_delta": 2.75703492685489,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 201,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 6.10110683487054,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97392892837524,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 305,
+				"max_heading_or_sheet_delta": 2.40067651792698,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 163,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 3.94550197891664,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98426246643066,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 281,
+				"max_heading_or_sheet_delta": 2.41133759289774,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 182,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 3.76057028573274,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97680234909058,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 438,
+				"max_heading_or_sheet_delta": 1.29175176980391,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 15.7459727975731,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96324729919434,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 448,
+				"max_heading_or_sheet_delta": 3.91759746482494,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 113,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.3324117403517,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96101188659668,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 431,
+				"max_heading_or_sheet_delta": 0.702268510305211,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 3.93864708715471,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.9606351852417,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 379,
+				"max_heading_or_sheet_delta": 0.412203725818647,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 10.2336139678955,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.00265480299313,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 300,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 46,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 20.1279678414838,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.44222211837769,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 478,
+				"max_heading_or_sheet_delta": 2.00187783323674,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 301,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 45,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 20.2226093304385,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.19447612762451,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 279,
+				"max_heading_or_sheet_delta": 2.4370794586771,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 169,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 11,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.88098832810112,
+				"max_planing_factor": 0.734216354994529,
+				"max_speed_mps": 7.15940380096436,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 266,
+				"max_heading_or_sheet_delta": 2.44476374908619,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 186,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 73,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.9091353235434,
+				"max_planing_factor": 0.744535497967769,
+				"max_speed_mps": 7.18106317520142,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 1.33190699463043,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 179,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 14.6560840929927,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.35636496543884,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 1.07238891755837,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 108,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				},
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 20,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.9427640008672,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.65992784500122,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 390,
+				"max_heading_or_sheet_delta": 0.872317471106979,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 10.7447488610233,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.28492379188538,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 68,
+				"max_heading_or_sheet_delta": 0.425321040504312,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.6737194061279,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 466,
+				"max_heading_or_sheet_delta": 2.69421967788868,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 207,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 7.18911421854743,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98269605636597,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 466,
+				"max_heading_or_sheet_delta": 2.71283325477771,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 205,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 33,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 12.7678684470764,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.23783397674561,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 246,
+				"max_heading_or_sheet_delta": 2.3975856594675,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 162,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 2.86322134662977,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.58261680603027,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 226,
+				"max_heading_or_sheet_delta": 2.42165276333027,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 3.37090923899106,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.44569110870361,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 441,
+				"max_heading_or_sheet_delta": 1.29293886462921,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 16.28913652821,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98269605636597,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 418,
+				"max_heading_or_sheet_delta": 3.85818527961647,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 114,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 29.4859066922049,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.4019508361816,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 455,
+				"max_heading_or_sheet_delta": 0.795718230803939,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 12.2200169110339,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97187376022339,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 0.29369351639511,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 10.1915521621704,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 455,
+				"max_heading_or_sheet_delta": 2.4311425527516,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 259,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 36,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.7275743484497,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 443,
+				"max_heading_or_sheet_delta": 2.43878099994347,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 255,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 32,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.0364923477173,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 323,
+				"max_heading_or_sheet_delta": 2.38178910745185,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 161,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 9,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 15.1689872741699,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 261,
+				"max_heading_or_sheet_delta": 2.40201750322513,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 67,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 13.8863582611084,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 1.34114010710359,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 169,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 28,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 19.2918790075204,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.67189741134644,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 1.32108641173353,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 81,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				},
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 10.5245046615601,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 356,
+				"max_heading_or_sheet_delta": 1.03229627807948,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.23354339599609,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 182,
+				"max_heading_or_sheet_delta": 0.289592408560771,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.5160045623779,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding",
+					"catapult"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 443,
+				"max_heading_or_sheet_delta": 2.51441034599476,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 228,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 33,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.9661931991577,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 432,
+				"max_heading_or_sheet_delta": 2.55393955036335,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 223,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 32,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.1676425933838,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 344,
+				"max_heading_or_sheet_delta": 2.36653140112095,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 163,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.05174087540988,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 15.3467226028442,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 282,
+				"max_heading_or_sheet_delta": 2.40112414702079,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 182,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 15.1012123291754,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 14.0009775161743,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 459,
+				"max_heading_or_sheet_delta": 1.29151599318709,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 17.3550505527481,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.29278087615967,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 2.63660928582647,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 114,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 0,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.99222782250997,
+				"max_speed_mps": 8.77334117889404,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 410,
+				"max_heading_or_sheet_delta": 0.958132721980545,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 0,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.989620330515975,
+				"max_speed_mps": 8.01430130004883,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 447,
+				"max_heading_or_sheet_delta": 0.271371927761685,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.11648848844833,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.77494859695435,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.20439149137893,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.25778846335,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.30269420146942,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.20290733386825,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.2724380260879,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.27130365371704,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 423,
+				"max_heading_or_sheet_delta": 2.47973778768711,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 246,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 68,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.56666628741779,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.55652737617493,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 422,
+				"max_heading_or_sheet_delta": 2.48331364914112,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 269,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 79,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.21406232526115,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.48663926124573,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 1.11461195044214,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.5248614087738,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.64273917675018,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 3.0563838907347,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.59443313951213,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.21013641357422,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 397,
+				"max_heading_or_sheet_delta": 0.718813060962483,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 6.04227565950927,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.03960061073303,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 355,
+				"max_heading_or_sheet_delta": 0.416942195294934,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 7.8279131288292,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95961618423462,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 455,
+				"max_heading_or_sheet_delta": 2.72048219963245,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 205,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 35,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 7.79383710228822,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96183729171753,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 454,
+				"max_heading_or_sheet_delta": 2.72957447096042,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 204,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 6.96884832538578,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97273683547974,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 295,
+				"max_heading_or_sheet_delta": 2.39472487493686,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 164,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.24000389264844,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98293828964233,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 286,
+				"max_heading_or_sheet_delta": 2.40544831974256,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 183,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.02233875199351,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97551488876343,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 442,
+				"max_heading_or_sheet_delta": 1.22164649000092,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 16.7292875619124,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96183729171753,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 447,
+				"max_heading_or_sheet_delta": 3.95197836041734,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 117,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 15.057831125426,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95961618423462,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 416,
+				"max_heading_or_sheet_delta": 0.701647727929875,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 8.3309747030048,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95932674407959,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 403,
+				"max_heading_or_sheet_delta": 0.326499520316537,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 14.6784787372552,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.3782205581665,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.22200797817293,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 348,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 46,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 15.1135053178454,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.72960066795349,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 478,
+				"max_heading_or_sheet_delta": 2.03744965672092,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 347,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 45,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 20.6026782549158,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.21493911743164,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 272,
+				"max_heading_or_sheet_delta": 2.43723776861362,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 171,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 11,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 14.6133672490022,
+				"max_planing_factor": 0.491626133834982,
+				"max_speed_mps": 6.6367974281311,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 271,
+				"max_heading_or_sheet_delta": 2.44785770698719,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 191,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 78,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 14.0878060351547,
+				"max_planing_factor": 0.60208179899143,
+				"max_speed_mps": 6.86751651763916,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 1.21229427638952,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 175,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 7.14485845566563,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.34871554374695,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 0.907248408416693,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 109,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				},
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 20,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 18.1959283675627,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.27140426635742,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 389,
+				"max_heading_or_sheet_delta": 0.861994840701553,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 16.8818639177839,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.27479720115662,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 229,
+				"max_heading_or_sheet_delta": 0.434903450812036,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.9893207550049,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 464,
+				"max_heading_or_sheet_delta": 2.81894863008447,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 213,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.58136926446591,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98128366470337,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 464,
+				"max_heading_or_sheet_delta": 2.84704151653726,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 210,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 12.6584127535149,
+				"max_planing_factor": 0.999363057042143,
+				"max_speed_mps": 8.17477989196777,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 237,
+				"max_heading_or_sheet_delta": 2.40827154556086,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 162,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 3.79716029530088,
+				"max_planing_factor": 0.999756099271557,
+				"max_speed_mps": 8.17837238311768,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 221,
+				"max_heading_or_sheet_delta": 2.4216928772562,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 5.44136892917154,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.32754611968994,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 441,
+				"max_heading_or_sheet_delta": 1.21205496234302,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 16.4101391588348,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98128366470337,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 411,
+				"max_heading_or_sheet_delta": 3.89642078398246,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 118,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 27.4570280403078,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.2959594726562,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 454,
+				"max_heading_or_sheet_delta": 0.793897428115341,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 17.9761831233579,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97056579589844,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 171,
+				"max_heading_or_sheet_delta": 0.20738737992598,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.4703102111816,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 451,
+				"max_heading_or_sheet_delta": 2.52251680770183,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 254,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 36,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 27.7042488677269,
+				"max_planing_factor": 0.31941537485935,
+				"max_speed_mps": 6.32044553756714,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 458,
+				"max_heading_or_sheet_delta": 2.54710567296391,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 253,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 32,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.298642188836498,
+				"max_speed_mps": 6.27312898635864,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 329,
+				"max_heading_or_sheet_delta": 2.388001876637,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 162,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 9,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 13.7352600097656,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 274,
+				"max_heading_or_sheet_delta": 2.40202054306202,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 72,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 13.2979869842529,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 476,
+				"max_heading_or_sheet_delta": 1.22067328700114,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 166,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 28,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 23.0376053818306,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.69035506248474,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 1.15301156639122,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 82,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				},
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 9.78013610839844,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 355,
+				"max_heading_or_sheet_delta": 0.990133025248977,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.20789098739624,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 366,
+				"max_heading_or_sheet_delta": 0.257066096993547,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.5635843276978,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 478,
+				"max_heading_or_sheet_delta": 2.45284374991214,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 247,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 18.1163427030792,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.60991764068604,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 478,
+				"max_heading_or_sheet_delta": 2.48219842332098,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 242,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 9.04430389404297,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 346,
+				"max_heading_or_sheet_delta": 2.37269272305679,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 164,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.55508187847765,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 13.8647880554199,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 294,
+				"max_heading_or_sheet_delta": 2.40175436359866,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 183,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 20.420258137943,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 13.3622436523438,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 432,
+				"max_heading_or_sheet_delta": 1.20623868628244,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 16.0672574763185,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.24691009521484,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 2.54397720790595,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 119,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.990784159864409,
+				"max_speed_mps": 8.02877426147461,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 413,
+				"max_heading_or_sheet_delta": 0.796381502591893,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 1,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.989252923289792,
+				"max_speed_mps": 8.010817527771,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 446,
+				"max_heading_or_sheet_delta": 0.0295690894126892,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 3.16838713359067,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.84990620613098,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.81280144973926,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.958410795856,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.30240964889526,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 479,
+				"max_heading_or_sheet_delta": 2.80938491150074,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.989721022331,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.27075469493866,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 426,
+				"max_heading_or_sheet_delta": 2.47897413297825,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 249,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 68,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.0020847457678,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.52600073814392,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 429,
+				"max_heading_or_sheet_delta": 2.4823732666605,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 274,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 85,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.6328915024837,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.44130420684814,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 0.766241218249003,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 11.5887168449321,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.57035970687866,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 2.16160571575165,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.91405269708246,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.17943978309631,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 396,
+				"max_heading_or_sheet_delta": 0.71849486156635,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 6.87233549048635,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 1.03919410705566,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 57,
+				"max_heading_or_sheet_delta": 0.010739266872406,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.04897479245044,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95874166488647,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 476,
+				"max_heading_or_sheet_delta": 3.09493097587757,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 207,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 35,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 12.9291870244548,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96095323562622,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 3.08928987308674,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 206,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 35,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.7694980817813,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97199440002441,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 292,
+				"max_heading_or_sheet_delta": 2.44573333784275,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 165,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.5522601667849,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98210954666138,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 290,
+				"max_heading_or_sheet_delta": 2.44445916935138,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 184,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 4.34959018200926,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97471046447754,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 447,
+				"max_heading_or_sheet_delta": 0.805329203605652,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 18.1408013562929,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96095323562622,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 454,
+				"max_heading_or_sheet_delta": 3.65998017787933,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 120,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 12.0733064649243,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95874166488647,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 404,
+				"max_heading_or_sheet_delta": 0.701067446910664,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 11.3796703717137,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.95850944519043,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 5.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 470,
+				"max_heading_or_sheet_delta": 0.0619894862174988,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 13.1755282654557,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.15862083435059,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 473,
+				"max_heading_or_sheet_delta": 2.99752363487415,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 343,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 46,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.3290049259672,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.50460958480835,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 472,
+				"max_heading_or_sheet_delta": 2.9999501995676,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 345,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 45,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 10.1563977732659,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.25437235832214,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 268,
+				"max_heading_or_sheet_delta": 2.43835070654087,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 174,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 11,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 22.9456101786448,
+				"max_planing_factor": 0.333131304421469,
+				"max_speed_mps": 6.29999828338623,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 279,
+				"max_heading_or_sheet_delta": 2.44763383194141,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 197,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 84,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 22.3035906003291,
+				"max_planing_factor": 0.501934693259747,
+				"max_speed_mps": 6.65874099731445,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 0.862711455027262,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 14.3205065799583,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.36822485923767,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 0.909179355303446,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 136,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 20,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 21.7589836889699,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.79495072364807,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 387,
+				"max_heading_or_sheet_delta": 0.853563048442337,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 21.302405294854,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 2.26910066604614,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 296,
+				"max_heading_or_sheet_delta": 0.010556697845459,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 6.56072584331787,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.97046804428101,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 476,
+				"max_heading_or_sheet_delta": 3.10829743667774,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 220,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 9.90174018828047,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98039722442627,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 475,
+				"max_heading_or_sheet_delta": 3.13364998921089,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 217,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 35,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 12.1251629020752,
+				"max_planing_factor": 0.998175969146609,
+				"max_speed_mps": 8.14646244049072,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 235,
+				"max_heading_or_sheet_delta": 2.42167833372287,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 163,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 17,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 5.52916289993237,
+				"max_planing_factor": 0.993863488039361,
+				"max_speed_mps": 8.05854034423828,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 220,
+				"max_heading_or_sheet_delta": 2.42173275276355,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 181,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 7.33150888367587,
+				"max_planing_factor": 0.994679560023494,
+				"max_speed_mps": 8.08108520507812,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 456,
+				"max_heading_or_sheet_delta": 0.807488322257996,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 17.9575932892772,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.98039722442627,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 435,
+				"max_heading_or_sheet_delta": 3.65561354160309,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 122,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 26.5214162636426,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 9.53135395050049,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 453,
+				"max_heading_or_sheet_delta": 0.793017723163101,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 22.4796811360323,
+				"max_planing_factor": 0.988050082239603,
+				"max_speed_mps": 7.96974849700928,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 162,
+				"max_heading_or_sheet_delta": 0.0454664826393127,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.999489223928934,
+				"max_speed_mps": 8.16544342041016,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 412,
+				"max_heading_or_sheet_delta": 2.99712118431263,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 253,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 36,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.22892475128174,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 413,
+				"max_heading_or_sheet_delta": 3.0004444710844,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 252,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 32,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.84611344337463,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 306,
+				"max_heading_or_sheet_delta": 2.40194848104648,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 162,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 9,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.6360597610474,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 278,
+				"max_heading_or_sheet_delta": 2.40201064869098,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 181,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 78,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.8056621551514,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 476,
+				"max_heading_or_sheet_delta": 0.878020524978638,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 28,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 26.1640218738531,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 3.73329877853394,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 480,
+				"max_heading_or_sheet_delta": 0.86122324625651,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 96,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				},
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 9.44303798675537,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 357,
+				"max_heading_or_sheet_delta": 0.719421177350804,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 1.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.0,
+				"max_speed_mps": 4.19773197174072,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 83,
+				"max_heading_or_sheet_delta": 0.00994366407394409,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 8.94544100504174,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.44756031036377,
+				"reversal_applied": false
+			},
+			"scenario": "reach",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 420,
+				"max_heading_or_sheet_delta": 2.98634132667713,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 263,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 34,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 16.7230099353662,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.45860958099365,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 416,
+				"max_heading_or_sheet_delta": 2.98519337102108,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 260,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 35,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.89893817901611,
+				"reversal_applied": false
+			},
+			"scenario": "tack_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 315,
+				"max_heading_or_sheet_delta": 2.40194752737217,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 165,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 16,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 17.2582514119626,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 11.6367254257202,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_port",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 300,
+				"max_heading_or_sheet_delta": 2.4019619516962,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "gybe",
+					"side": "port tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 183,
+			"maneuver_started": [
+				{
+					"kind": "gybe",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_started_tick": 37,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 27.3841439314128,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 12.8089294433594,
+				"reversal_applied": false
+			},
+			"scenario": "gybe_starboard",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 465,
+				"max_heading_or_sheet_delta": 0.805004000663757,
+				"post_recovery_input_ticks": 6,
+				"post_recovery_response_observed": true,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": 180,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 15,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 17.5399599140491,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 8.22298717498779,
+				"reversal_applied": false
+			},
+			"scenario": "interruption",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": 4.13333333333333,
+				"forced": true,
+				"forced_reason": "interruption during actual steering trial",
+				"natural": false,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing",
+					"riding"
+				],
+				"recovered": true,
+				"recovery_events": 2
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 398,
+				"max_heading_or_sheet_delta": 3.65294325351715,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 123,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 8,
+			"mode": 2,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 15.426962852478,
+				"reversal_applied": true
+			},
+			"scenario": "reversal",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		},
+		{
+			"control_response": {
+				"input_ticks": 412,
+				"max_heading_or_sheet_delta": 0.788309394561574,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [],
+			"maneuver_completed_authoritative": false,
+			"maneuver_completed_tick": -1,
+			"maneuver_started": [],
+			"maneuver_started_tick": -1,
+			"mode": 2,
+			"physical": {
+				"easing_applied": true,
+				"max_heel_degrees": 31.0,
+				"max_planing_factor": 0.989071736119586,
+				"max_speed_mps": 8.00919723510742,
+				"reversal_applied": false
+			},
+			"scenario": "easing",
+			"wind_mps": 18.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": true,
+				"phases": [
+					"catapult",
+					"treading",
+					"climbing"
+				],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		}
+	],
+	"coverage": {
+		"cases": 144,
+		"completed_by_direction": {
+			"port": [
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_starboard",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_starboard",
+					"wind_mps": 18.0
+				}
+			],
+			"starboard": [
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "reversal",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "reversal",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 0,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 0,
+					"scenario": "reversal",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "reversal",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "reversal",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 1,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "reversal",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "reversal",
+					"wind_mps": 5.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "reversal",
+					"wind_mps": 11.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 1.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "tack_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "gybe",
+					"mode": 2,
+					"scenario": "gybe_port",
+					"wind_mps": 18.0
+				},
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 2,
+					"scenario": "reversal",
+					"wind_mps": 18.0
+				}
+			]
+		},
+		"input_response_cases": 144,
+		"maneuver_completed_cases": 72,
+		"maneuver_started_cases": 96,
+		"post_recovery_response_cases": 30,
+		"recovery_cases": 30
+	},
+	"engine_physics_ticks_per_second": 600,
+	"honest_limits": [
+		"Rendered camera evidence is present only when rendered=true; hardware and independent human feedback are not covered.",
+		"A forced wipeout is labeled with its reason and is not counted as a naturally triggered wipeout."
+	],
+	"invariant_errors": [],
+	"label": "final",
+	"realtime_subset": false,
+	"rendered": true,
+	"runtime_ms": 134919,
+	"schema": "rider-input-trials/v1",
+	"time_scale": 10.0
+}

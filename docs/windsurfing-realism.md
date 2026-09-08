@@ -34,8 +34,9 @@ half a metre above the waterline, and a nose-facing sail with overlong rider arm
   also removes near-parallel vector-rotation errors in changing winds.
 - **Rider/assets:** rebuilt the Blender source and GLB with an aft-facing sail,
   lower boom, shorter arms, shared canopy subdivisions, and joint/grip anchors.
-  The torso shifts with load and steering, knees and elbows bend, feet stay
-  planted, and hands follow the boom through transfers without stretching limbs.
+  The torso shifts with load and steering, knees and elbows bend. The later
+  [rider animation pass](rider-animation.md) adds supported steps, explicit
+  release/regrip transfers and recovery handholds without stretching limbs.
   Removed the fabric's inverted-hull outline, which obscured its back face.
 
 Existing WindField, SailingDynamics, WindSurfer and RiderPresentation ownership
