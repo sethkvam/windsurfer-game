@@ -16,6 +16,10 @@ var maneuver_completed: Array = []
 var wipeout_events := 0
 var recovery_events := 0
 var invariant_errors: Array[String] = []
+var sea_condition := 0
+var output_dir := "res://../docs/playtests/rider-motion"
+var trial_view := ""
+var selected_case := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -25,14 +29,29 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var label := args[0] if not args.is_empty() else "baseline"
 	var realtime := args.size() > 1 and args[1] == "realtime"
+	for arg in args:
+		if arg.begins_with("--sea="):
+			sea_condition = clampi(arg.trim_prefix("--sea=").to_int(), 0, 2)
+		elif arg.begins_with("--output-dir="):
+			output_dir = arg.trim_prefix("--output-dir=")
+		elif arg.begins_with("--view="):
+			trial_view = arg.trim_prefix("--view=")
+		elif arg.begins_with("--case="):
+			selected_case = arg.trim_prefix("--case=")
 	Engine.physics_ticks_per_second = 60 if realtime else 600
 	Engine.time_scale = 1.0 if realtime else 10.0
-	var output_path := "res://../docs/playtests/rider-motion/input-%s.json" % label
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../docs/playtests/rider-motion"))
+	if not realtime and DisplayServer.get_name() == "headless":
+		# Keep 1/60 simulation seconds per real engine tick while running the
+		# expanded numerical matrix faster without rendering or wall-time waits.
+		Engine.physics_ticks_per_second = 2400
+		Engine.time_scale = 40.0
+		Engine.max_physics_steps_per_frame = 64
+	var output_path := output_dir.path_join("input-%s.json" % label)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output_dir))
 
 	var settings := root.get_node("GameSettings")
 	settings.graphics_quality = 1
-	settings.sea_condition = 0
+	settings.sea_condition = sea_condition
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
@@ -40,6 +59,8 @@ func _run() -> void:
 	game.profile_director._persistence_enabled = false
 	game.profile_director.profile._autosave = false
 	game.input_director._persistence_enabled = false
+	# Profile initialization can replace the settings supplied before _ready.
+	settings.sea_condition = sea_condition
 	for child in game.get_children():
 		_freeze(child)
 		if child is CanvasLayer:
@@ -64,10 +85,11 @@ func _run() -> void:
 	)
 	events.wipeout_started.connect(func(_reason: String, _force: float): wipeout_events += 1)
 
-	if realtime:
+	settings.set_camera_view(1 if trial_view == "first-person" else 0)
+	if realtime or "--subset" in args:
 		settings.sailing_realism = 1
-		for camera_mode in ["normal", "close"]:
-			for scenario in ["tack_port", "tack_starboard", "gybe_port", "gybe_starboard", "interruption"]:
+		for camera_mode in ([trial_view] if not trial_view.is_empty() else ["normal", "close"]):
+			for scenario in ["tack_port", "tack_starboard", "gybe_port", "gybe_starboard", "interruption", "reversal"]:
 				await _run_case(player, field, settings.sailing_realism, 11.0, 8.0, scenario, camera_mode, label, rendered, caption)
 	else:
 		for mode in MODES:
@@ -79,10 +101,13 @@ func _run() -> void:
 
 	for action in ACTIONS:
 		Input.action_release(action)
+	if rows.is_empty():
+		invariant_errors.append("No trial matched the selected case")
 	var file := FileAccess.open(output_path, FileAccess.WRITE)
 	var report := {
 		"schema": "rider-input-trials/v1",
 		"label": label,
+		"sea_condition": sea_condition,
 		"engine_physics_ticks_per_second": Engine.physics_ticks_per_second,
 		"time_scale": Engine.time_scale,
 		"rendered": rendered,
@@ -104,6 +129,8 @@ func _run() -> void:
 	quit(1 if not invariant_errors.is_empty() else 0)
 
 func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: float, initial_speed: float, scenario: String, camera_mode: String, label: String, rendered: bool, caption: Label) -> void:
+	if not selected_case.is_empty() and selected_case != "%d,%d,%d,%s" % [mode, int(wind_speed), int(initial_speed), scenario]:
+		return
 	for action in ACTIONS:
 		Input.action_release(action)
 	maneuver_started.clear()
@@ -114,7 +141,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	field._has_sample_time = false
 	field._latest_sample_time = 0.0
 	field.simulation_time_seconds = 1200.0
-	field.waves.set_condition(false, 1200.0, true)
+	field.waves.set_sea_state(sea_condition, 1200.0, true)
 	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
 	field.base_speed_mps = wind_speed
 	field.prevailing_direction = Vector3.RIGHT
@@ -130,6 +157,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	player.rotation.y = deg_to_rad(start_heading)
 	# Keep the probe away from authored shore/course collisions.
 	player.global_position = Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0)
+	player.global_position.y += field.waves.sample_at(player.global_position, player.simulation_time).height
 	player.velocity = -player.global_basis.z * initial_speed
 	var initial_yaw := player.rotation.y
 	var initial_sheet := player.sail_sheet_angle
@@ -153,6 +181,8 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	var post_recovery_sheet := 0.0
 	var previous_wiped_out := false
 	var recovery_phases: Array[String] = []
+	var contact_metrics := {"supported_foot_drift_m": 0.0, "boom_grip_error_m": 0.0, "limb_frame_travel_m": 0.0, "pitch_degrees": 0.0, "min_clearance_m": INF, "max_clearance_m": -INF, "wave_gain_min": INF, "wave_gain_max": -INF, "contact_frames": 0}
+	var previous_contacts: Dictionary = {}
 	var camera := player.get_node("SpringFollowCamera") as SpringFollowCamera
 	for tick in TRIAL_TICKS:
 		await physics_frame
@@ -203,6 +233,8 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 			forced_wipeout = true
 		field._physics_process(DT)
 		player._physics_process(DT)
+		if tick >= 60:
+			_measure_contacts(player, contact_metrics, previous_contacts, tick)
 		if rendered:
 			_update_trial_camera(camera, player, camera_mode, scenario)
 			caption.text = "%s  /  %s  /  %s  /  %s" % [scenario, camera_mode, player._maneuver_status(), player._recovery_phase_name()]
@@ -239,7 +271,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		max_input_response = maxf(max_input_response, absf(player.rotation.y - initial_yaw) + absf(player.sail_sheet_angle - initial_sheet))
 		if rendered and tick in [180, 420]:
 			await RenderingServer.frame_post_draw
-			var screenshot_path := ProjectSettings.globalize_path("res://../docs/playtests/rider-motion/input-%s-mode%d-wind%s-speed%s-%s-%s-%d.png" % [label, mode, wind_speed, initial_speed, scenario, camera_mode, tick])
+			var screenshot_path := ProjectSettings.globalize_path(output_dir.path_join("input-%s-mode%d-wind%s-speed%s-%s-%s-%d.png" % [label, mode, wind_speed, initial_speed, scenario, camera_mode, tick]))
 			root.get_texture().get_image().save_png(screenshot_path)
 	var recovery_seconds := -1.0
 	if forced_wipeout and recovery_start_tick >= 0 and recovery_end_tick >= 0:
@@ -249,7 +281,17 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		if not recovery_input_response:
 			invariant_errors.append("no immediate post-recovery input response mode=%d wind=%s speed=%s scenario=%s" % [mode, wind_speed, initial_speed, scenario])
 	var observed_maneuvers := maneuver_completed.duplicate()
+	var expected_gain: float = WaveSurface.SEA_GAINS[sea_condition]
+	if not is_equal_approx(contact_metrics.wave_gain_min, expected_gain) or not is_equal_approx(contact_metrics.wave_gain_max, expected_gain):
+		invariant_errors.append("trial sea gain differs from requested sea condition")
+	for metric in ["supported_foot_drift_m", "boom_grip_error_m"]:
+		if contact_metrics[metric] > 0.003:
+			invariant_errors.append("%s %.6fm mode=%d wind=%s speed=%s scenario=%s" % [metric, contact_metrics[metric], mode, wind_speed, initial_speed, scenario])
+	if contact_metrics.limb_frame_travel_m > 0.20:
+		invariant_errors.append("limb frame travel %.6fm at %s mode=%d wind=%s speed=%s scenario=%s" % [contact_metrics.limb_frame_travel_m, contact_metrics.get("limb_peak", ""), mode, wind_speed, initial_speed, scenario])
 	rows.append({
+		"sea_condition": sea_condition,
+		"contact": contact_metrics,
 		"mode": mode,
 		"wind_mps": wind_speed,
 		"initial_speed_mps": initial_speed,
@@ -265,12 +307,56 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	})
 
 func _update_trial_camera(camera: SpringFollowCamera, player: WindSurfer, camera_mode: String, scenario: String) -> void:
-	if camera_mode == "normal":
+	if camera_mode in ["normal", "first-person"]:
 		camera._process(DT)
 		return
 	var side_sign := 1.0 if scenario.contains("starboard") else -1.0
-	camera.global_position = player.global_position + player.global_basis.x * (3.3 * side_sign) + Vector3.UP * 2.7 - player.global_basis.z * 4.6
+	camera.global_position = player.global_position + player.global_basis.x * (3.3 * side_sign) + Vector3.UP * 2.7 + player.global_basis.z * 4.6
 	camera.look_at(player.global_position + Vector3.UP * 1.35, Vector3.UP)
+
+# Observe visible mesh endpoints and imported anchors, not just solver targets.
+func _mesh_point(visual: RiderPresentation, part_key: String, joint_key: String) -> Vector3:
+	var part: Node3D = visual._sailing_parts[part_key]
+	var rest: Transform3D = visual._rider_part_base_rig_transforms[part]
+	return part.to_global(rest.affine_inverse() * visual._sailing_joints[joint_key])
+
+func _measure_contacts(player: WindSurfer, metrics: Dictionary, previous: Dictionary, tick: int) -> void:
+	var visual := player.presentation
+	var gain := player.wind_field.waves.gain_at(player.simulation_time).x
+	metrics.wave_gain_min = minf(metrics.wave_gain_min, gain)
+	metrics.wave_gain_max = maxf(metrics.wave_gain_max, gain)
+	metrics.pitch_degrees = maxf(metrics.pitch_degrees, absf(rad_to_deg(player.contact.pitch)))
+	var clearance: float = player.position.y - player.wind_field.waves.sample_at(player.position, player.simulation_time).height
+	metrics.min_clearance_m = minf(metrics.min_clearance_m, clearance)
+	metrics.max_clearance_m = maxf(metrics.max_clearance_m, clearance)
+	if not visual.uses_authored_visuals():
+		return
+	metrics.contact_frames += 1
+	for side in ["Left", "Right"]:
+		var foot := visual.to_local(_mesh_point(visual, side + "Foot", side + "Foot"))
+		var hand := _mesh_point(visual, side + "Hand", side + "Hand")
+		var supported: bool = visual._foot_support.get(side, false)
+		if supported and previous.get(side + "Supported", false):
+			metrics.supported_foot_drift_m = maxf(metrics.supported_foot_drift_m, foot.distance_to(previous[side + "Foot"]))
+		if visual._hand_gripping.get(side, false) and not player.is_wiped_out:
+			var rail: float = visual._hand_rails[side]
+			var grip := ("Front" if side == "Left" else "Back") if rail > 0 else ("Back" if side == "Left" else "Front")
+			var anchor := visual.find_child("Boom" + ("Port" if rail > 0 else "Starboard") + grip + "Target", true, false) as Node3D
+			metrics.boom_grip_error_m = maxf(metrics.boom_grip_error_m, hand.distance_to(anchor.global_position))
+		for part in ["Foot", "Hand", "Shin", "Forearm"]:
+			var joint: String = {"Foot": "Foot", "Hand": "Hand", "Shin": "Knee", "Forearm": "Elbow"}[part]
+			var point := visual.to_local(_mesh_point(visual, side + part, side + joint))
+			var key: String = side + part + "Point"
+			if previous.has(key):
+				var travel: float = point.distance_to(previous[key])
+				if travel > metrics.limb_frame_travel_m:
+					metrics.limb_frame_travel_m = travel
+					metrics.limb_peak = "%s tick %d %s" % [key, tick, player._recovery_phase_name()]
+					metrics.limb_peak_from = str(previous[key])
+					metrics.limb_peak_to = str(point)
+			previous[key] = point
+		previous[side + "Foot"] = foot
+		previous[side + "Supported"] = supported
 
 func _coverage() -> Dictionary:
 	var started := 0

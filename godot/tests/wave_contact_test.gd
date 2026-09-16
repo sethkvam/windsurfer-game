@@ -83,6 +83,11 @@ func run() -> void:
 		step_input.roll_rate_rps = step_output.roll_rate_rps
 	check(absf(contact.pitch + atan(0.05)) < 0.005, "bow and stern forces converge to the sloping surface")
 	check(absf(step_output.heel_angle_rad - atan(0.1)) < 0.005 and absf(step_output.roll_rate_rps) < 0.001, "rail restoring response converges without a second roll spring")
+	# Rotating probe locations cross different water heights even when the board
+	# centre is still. Compare target rates against independently moved samples.
+	for yaw_rate in [-0.8, 0.0, 0.8]:
+		check_turning_surface_rates(slope, yaw_rate)
+		check_turning_surface_rates(waves, yaw_rate)
 	var sea_before: Dictionary = waves.sample_at(p, 30.0)
 	waves.set_wind_direction(Vector3.LEFT, 30.0)
 	var sea_after: Dictionary = waves.sample_at(p, 30.0)
@@ -98,3 +103,20 @@ func run() -> void:
 	check(waves.sample_at(p, 1.7).height == 0.0, "network flat lock overrides chop")
 	print("Wave contact: failures=%d late_flat_error=%f five_minute_max_clearance=%f" % [failures, peak_late, max_error])
 	quit(1 if failures else 0)
+
+func check_turning_surface_rates(water, yaw_rate: float) -> void:
+	var epsilon := 0.002
+	var targets: Array[Vector2] = []
+	var centre := Contact.new()
+	for offset in [-epsilon, 0.0, epsilon]:
+		var probe := Contact.new()
+		probe.pitch = 0.16 + 0.15 * offset
+		probe.pitch_rate = 0.15
+		var transform := Transform3D(Basis(Vector3.UP, 0.7 + yaw_rate * offset), Vector3(2, 0.1, 7) + Vector3(3, 0, -2) * offset)
+		probe.sample(water, 1.7 + offset, transform, Vector3(3, 0, -2), 0.12 - 0.1 * offset, -0.1, 0.045, yaw_rate)
+		targets.append(Vector2(probe._pitch_target, probe.surface_roll))
+		if offset == 0.0:
+			centre = probe
+	var numerical := (targets[2] - targets[0]) / (2.0 * epsilon)
+	check(absf(centre._pitch_surface_rate - numerical.x) < 0.0001, "pitch target rate follows translating and rotating bow/stern probes")
+	check(absf(centre.surface_roll_rate - numerical.y) < 0.0001, "roll target rate follows translating and rotating rail probes")

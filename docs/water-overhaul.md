@@ -1,5 +1,8 @@
 # Water overhaul and first person — 12 September 2026
 
+For subsequent turning-probe and rough-water rider improvements, see
+[Rough-water board contact and rider motion](rough-water-rider.md).
+
 Inspired by [Thomas Ricouard's Sunwake video](https://x.com/Dimillian/status/2096863961203220741/video/1): overlapping swells, uneven crests, reflected light across the sea, water contact, and an immersive low viewpoint. The reference was inspected in the browser, including its chase and first-person views. This is an original implementation in Windfall's existing Godot simulation.
 
 ## Play

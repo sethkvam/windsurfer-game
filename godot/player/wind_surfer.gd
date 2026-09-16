@@ -122,7 +122,7 @@ func _physics_process(delta: float) -> void:
 	# SailingDynamics combines those choices with the live wind and water forces.
 	var board_pivot_input := Input.get_axis("steer_left", "steer_right")
 	var sail_distance_input := Input.get_axis("sail_in", "sail_out")
-	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor)
+	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor, _yaw_rate_rps)
 	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -global_transform.basis.z.normalized()
@@ -623,6 +623,8 @@ func _update_presentation(delta: float, apparent: Vector3, true_wind: Vector3, g
 	frame.sail_rotation_angle = sail_rotation_angle
 	frame.heel_angle = heel_angle
 	frame.water_pitch = contact.pitch
+	frame.water_pitch_rate = contact.pitch_rate
+	frame.water_acceleration = contact.acceleration if contact.touching and not is_airborne else 0.0
 	frame.landing_compression = _water_impact_load
 	frame.rider_lean_ratio = _sailing_output.rider_lean_ratio
 	frame.steering = _sailing_input.steering

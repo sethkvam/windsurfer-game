@@ -1,5 +1,8 @@
 # Rider animation — 7 September 2026
 
+For the subsequent rough-water contact, stepping and recovery improvements, see
+[Rough-water board contact and rider motion](rough-water-rider.md).
+
 The Blender rider and native Godot presentation now use staggered boots, supported steps, sequential boom transfers, and deck handholds during recovery. `RiderPresentation` owns all contact and pose timing; `WindSurfer` retains control, sailing forces, maneuver decisions, and recovery duration.
 
 ## What changed and why

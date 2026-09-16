@@ -83,7 +83,7 @@ func _exercise(loaded: bool, wind_side: float, maneuver: StringName, turn_ticks:
 		_inspect(visual, hands, obstacles, label + " settle%d" % tick)
 	for side in SIDES:
 		if not bool(visual.get_meta(side.to_lower() + "_hand_gripping", false)):
-			_failures.append(label + " " + side + " hand must finish its transfer and regrip")
+			_failures.append(label + " " + side + " hand must finish its transfer and regrip (active=%s stage=%d)" % [visual._transfer_hand, visual._transfer_stage])
 	visual.queue_free()
 	await process_frame
 

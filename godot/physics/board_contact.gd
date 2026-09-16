@@ -15,10 +15,13 @@ var mean_height := 0.0
 var water_velocity := Vector3.ZERO
 var slope_acceleration := Vector3.ZERO
 
-func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel: float, roll_rate: float, ride_height: float) -> void:
+func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel: float, roll_rate: float, ride_height: float, yaw_rate := 0.0) -> void:
 	var heights: Array[float] = []
 	var speeds: Array[float] = []
 	var attitude := Basis.from_euler(Vector3(pitch, 0, heel))
+	# Godot's YXZ attitude applies pitch before the local roll axis. Include
+	# yaw so turning probes feel their own velocity relative to the water.
+	var angular_velocity := Vector3.UP * yaw_rate + transform.basis * (Vector3.RIGHT * pitch_rate + Basis(Vector3.RIGHT, pitch) * Vector3.BACK * roll_rate)
 	var support := 0.0
 	mean_height = 0.0
 	water_velocity = Vector3.ZERO
@@ -29,7 +32,7 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 		var offset := transform.basis * (attitude * point)
 		var location := transform.origin + offset
 		var water: Dictionary = waves.sample_at(location, time)
-		var point_velocity := velocity + transform.basis * Vector3(pitch_rate, 0, roll_rate).cross(attitude * point)
+		var point_velocity := velocity + angular_velocity.cross(offset)
 		var relative: Vector3 = point_velocity - Vector3(water.velocity)
 		var error: float = water.height + ride_height - location.y
 		# Gravity preload gives exact equilibrium at the authored waterline.
@@ -40,7 +43,7 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 			closing_speed = maxf(closing_speed, -relative.dot(water.normal))
 		heights.append(water.height)
 		var gradient: Vector2 = water.gradient
-		speeds.append(float(water.get("elevation_rate", water.velocity.y)) + gradient.dot(Vector2(velocity.x, velocity.z)))
+		speeds.append(float(water.get("elevation_rate", water.velocity.y)) + gradient.dot(Vector2(point_velocity.x, point_velocity.z)))
 		mean_height += water.height / 4.0
 		water_velocity += Vector3(water.velocity) / 4.0
 		# Gravity projected onto the surface gives a downhill push on wave faces.
@@ -48,11 +51,11 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 		slope_acceleration += Vector3(downhill.x, 0.0, downhill.y) / 4.0
 	acceleration = support / 4.0 - GameConfig.GRAVITY
 	surface_roll = atan2(heights[3] - heights[2], 0.86)
-	surface_roll_rate = (speeds[3] - speeds[2]) / 0.86
+	surface_roll_rate = (speeds[3] - speeds[2]) * 0.86 / (0.86 * 0.86 + pow(heights[3] - heights[2], 2))
 	var target_pitch := atan2(heights[0] - heights[1], 2.7)
 	# Damped restoring moment around the sampled bow/stern waterline.
 	_pitch_target = target_pitch
-	_pitch_surface_rate = (speeds[0] - speeds[1]) / 2.7
+	_pitch_surface_rate = (speeds[0] - speeds[1]) * 2.7 / (2.7 * 2.7 + pow(heights[0] - heights[1], 2))
 
 var _pitch_target := 0.0
 var _pitch_surface_rate := 0.0

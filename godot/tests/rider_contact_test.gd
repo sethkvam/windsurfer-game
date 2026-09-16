@@ -13,6 +13,7 @@ var _previous: Dictionary = {}
 var _lifted: Dictionary = {}
 var _replanted: Dictionary = {}
 var _released: Dictionary = {}
+var _wave_time := 0.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -139,7 +140,14 @@ func _point(visual: Presentation, part_key: String, joint_key: String) -> Vector
 	return part.to_global(rest.affine_inverse() * visual._sailing_joints[joint_key])
 
 func _advance(visual: Presentation, frame: Presentation.Frame, label: String) -> void:
+	# Keep the sea moving throughout transfers, reversals and recovery, not just
+	# during steady sailing. Exercise the full-swell pitch envelope and support.
+	_wave_time += DT
+	frame.water_pitch = sin(_wave_time * 1.6) * 0.24
+	frame.water_pitch_rate = cos(_wave_time * 1.6) * 0.384
+	frame.water_acceleration = sin(_wave_time * 2.0) * 4.0
 	visual.advance(frame, DT)
+	_bound("board pitch follows water", absf(visual.rotation.x - frame.water_pitch), 0.00001, label)
 	var current: Dictionary = {}
 	for side in ["Left", "Right"]:
 		var foot := _point(visual, side + "Foot", side + "Foot")

@@ -16,6 +16,8 @@ class Frame extends RefCounted:
 	var sail_rotation_angle := 0.66
 	var landing_compression := 0.0
 	var water_pitch := 0.0
+	var water_pitch_rate := 0.0
+	var water_acceleration := 0.0
 	var heel_angle := 0.0
 	var rider_lean_ratio := 0.0
 	var steering := 0.0
@@ -59,7 +61,10 @@ var _sailing_joints: Dictionary = {}
 var _sailing_parts: Dictionary = {}
 var _sailing_grips: Dictionary = {}
 var _joint_bends: Dictionary = {}
+var _joint_offsets: Dictionary = {}
+var _joint_points: Dictionary = {}
 var _pose_delta := 1.0 / 60.0
+var _pose_entry_position := Vector3.ZERO
 # Presentation-only contacts; none of these clocks gate the controller.
 var _foot_targets: Dictionary = {}
 var _foot_support: Dictionary = {}
@@ -80,6 +85,8 @@ var _last_recovery_phase: StringName = &"riding"
 var _recovery_entry := Transform3D.IDENTITY
 var _recovery_hand_entry: Dictionary = {}
 var _recovery_foot_entry: Dictionary = {}
+var _recovery_contact_blend := false
+var _recovery_settle_seconds := 0.0
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -126,6 +133,8 @@ func clear_trick_pose(heel_angle: float, preserve_rider_pose := false) -> void:
 func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_foot_targets.clear()
 	_joint_bends.clear()
+	_joint_offsets.clear()
+	_joint_points.clear()
 	_hand_rails.clear()
 	_hand_targets.clear()
 	_hand_gripping.clear()
@@ -137,6 +146,8 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_step_side = ""
 	_transfer_hand = ""
 	_last_recovery_phase = &"riding"
+	_recovery_contact_blend = false
+	_recovery_settle_seconds = 0.0
 	clear_trick_pose(heel_angle)
 	if _sail_pivot != null:
 		_sail_pivot.rotation.y = sail_rotation_angle
@@ -226,12 +237,17 @@ func advance(frame: Frame, delta: float) -> void:
 func _update_rider_pose(delta: float, _apparent: Vector3, frame: Frame) -> void:
 	if _rider_rig == null:
 		return
+	_pose_entry_position = _rider_rig.position
 	_rider_rig.scale = _rider_base_scale
 	if frame.recovery_phase != _last_recovery_phase:
+		_recovery_contact_blend = frame.recovery_phase == &"riding"
+		_recovery_settle_seconds = 0.5 if _recovery_contact_blend else 0.0
 		_recovery_entry = _rider_rig.transform
 		for side in ["Left", "Right"]:
-			_recovery_hand_entry[side] = to_local(get_meta(side.to_lower() + "_hand_world", _rider_rig.global_position))
-			_recovery_foot_entry[side] = to_local(get_meta(side.to_lower() + "_foot_world", _rider_rig.global_position))
+			# The board has moved since last frame. Capture the posed meshes in
+			# its current space rather than pulling old world contacts backwards.
+			_recovery_hand_entry[side] = _posed_joint_on_board(side + "Hand")
+			_recovery_foot_entry[side] = _posed_joint_on_board(side + "Foot")
 		_last_recovery_phase = frame.recovery_phase
 		_step_side = ""
 		_transfer_hand = ""
@@ -250,6 +266,12 @@ func _update_rider_pose(delta: float, _apparent: Vector3, frame: Frame) -> void:
 	var target_position := _rider_base_position
 	target_position.x += physical_lean * 0.20 - _stance_side * 0.10
 	target_position.y -= frame.landing_compression * 0.14
+	# Flex into upward water support and brace against rising/falling chop.
+	# These are borrowed physical facts; posing never changes board forces.
+	var wave_brace := clampf(maxf(frame.water_acceleration, 0.0) / GameConfig.GRAVITY, 0.0, 1.0)
+	# Give the transfer stance priority while a hand is reaching around the mast.
+	var wave_balance := 1.0 - transfer_pose if _transfer_hand.is_empty() else 0.0
+	target_position.y -= (wave_brace * 0.065 + minf(absf(frame.water_pitch_rate), 0.8) * 0.025) * wave_balance
 	target_position.y -= absf(physical_lean) * 0.08 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
 	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= 0.06 + transfer_pose * 0.10
@@ -258,15 +280,28 @@ func _update_rider_pose(delta: float, _apparent: Vector3, frame: Frame) -> void:
 		target_position.z -= sin(_transfer_progress * PI) * 0.18
 	_rider_rig.position = _rider_rig.position.lerp(target_position, 1.0 - exp(-7.0 * delta))
 	var target_rotation := _rider_base_rotation
+	# Let the legs absorb part of board pitch while the upper body stays steadier.
+	# Contacts are refitted below, so hands and planted boots retain their anchors.
+	target_rotation.x -= clampf(frame.water_pitch * 0.45 + frame.water_pitch_rate * 0.06, -0.14, 0.14) * wave_balance
 	target_rotation.z -= physical_lean * deg_to_rad(12.0)
 	target_rotation.y += transfer_pose * deg_to_rad(12.0 if frame.maneuver == &"tack" else 30.0) * frame.maneuver_start_wind_side
 	_rider_rig.rotation.x = lerp_angle(_rider_rig.rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.y = lerp_angle(_rider_rig.rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
 	_rider_rig.rotation.z = lerp_angle(_rider_rig.rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
 
-	_settle_free_hands()
+	_settle_free_hands(_recovery_contact_blend)
 	_fit_sailing_stance(frame)
 	_pose_sailing_limbs(frame)
+	_recovery_settle_seconds = maxf(0.0, _recovery_settle_seconds - delta)
+	if _recovery_settle_seconds <= 0.0 and _hand_gripping.get("Left", false) and _hand_gripping.get("Right", false):
+		_recovery_contact_blend = false
+
+func _posed_joint_on_board(key: String) -> Vector3:
+	if not _sailing_parts.has(key):
+		return to_local(_rider_rig.global_position)
+	var part: Node3D = _sailing_parts[key]
+	var rest: Transform3D = _rider_part_base_rig_transforms[part]
+	return to_local(part.to_global(rest.affine_inverse() * _sailing_joints[key]))
 
 func _cache_sailing_joints() -> void:
 	for rail in ["Port", "Starboard"]:
@@ -330,7 +365,10 @@ func _prepare_contacts(frame: Frame, delta: float) -> void:
 	for side in ["Left", "Right"]:
 		_foot_support[side] = side != _step_side
 	if not _step_side.is_empty():
-		_step_progress = minf(1.0, _step_progress + maxf(delta, 0.0) / 0.28)
+		# Long steps around the mast take longer than a small stance adjustment;
+		# the presentation clock never delays steering or maneuver completion.
+		var step_seconds := maxf(0.28, _step_from.distance_to(_step_to) / 1.8)
+		_step_progress = minf(1.0, _step_progress + maxf(delta, 0.0) / step_seconds)
 		var foot := _step_from.lerp(_step_to, smoothstep(0.0, 1.0, _step_progress))
 		foot.y += sin(_step_progress * PI) * 0.14
 		_foot_targets[_step_side] = foot
@@ -370,16 +408,22 @@ func _prepare_contacts(frame: Frame, delta: float) -> void:
 					_transfer_hand = ""
 			_hand_targets[side] = _sail_pivot.to_global(waypoints[_transfer_stage])
 
-func _settle_free_hands() -> void:
+func _settle_free_hands(recovering := false) -> void:
 	for side in ["Left", "Right"]:
 		if not _hand_targets.has(side) or not has_meta(side.to_lower() + "_hand_world"):
 			continue
 		var previous: Vector3 = get_meta(side.to_lower() + "_hand_world")
 		var was_gripping: bool = get_meta(side.to_lower() + "_hand_gripping", false)
-		if not was_gripping and previous.distance_to(_hand_targets[side]) > 0.07:
+		var regrip_distance := 0.015 if recovering else 0.07
+		if not was_gripping and previous.distance_to(_hand_targets[side]) > regrip_distance:
 			_hand_gripping[side] = false
 		if not _hand_gripping.get(side, false):
-			_hand_targets[side] = _outside_torso(previous.move_toward(_hand_targets[side], 4.5 * _pose_delta))
+			if recovering:
+				# A held glove can begin inside the conservative torso envelope.
+				# Release toward its boundary at hand speed instead of teleporting.
+				_hand_targets[side] = previous.move_toward(_outside_torso(_hand_targets[side]), 4.5 * _pose_delta)
+			else:
+				_hand_targets[side] = _outside_torso(previous.move_toward(_hand_targets[side], 4.5 * _pose_delta))
 
 func _outside_torso(world_target: Vector3) -> Vector3:
 	# A glove-sized clearance around the authored vest; free reaches slide
@@ -408,14 +452,32 @@ func _fit_sailing_stance(frame: Frame) -> void:
 			var hand: Vector3 = _sailing_joints[side + "Hand"]
 			var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
 			if _hand_gripping.get(side, false) or frame.recovery_phase in [&"riding", &"climbing"]:
-				_fit_contact(_rider_rig.to_global(shoulder), _grip_target(side, frame), reach * 0.98, absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025)
+				_fit_contact(_rider_rig.to_global(shoulder), _grip_target(side, frame), reach * 0.98, maxf(reach * 0.35, absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025))
 		for side in ["Left", "Right"]:
 			var hip: Vector3 = _sailing_joints[side + "Hip"]
 			var knee: Vector3 = _sailing_joints[side + "Knee"]
 			var foot: Vector3 = _sailing_joints[side + "Foot"]
 			var reach := hip.distance_to(knee) + knee.distance_to(foot)
-			if _foot_support.get(side, false) or frame.recovery_phase == &"riding":
-				_fit_contact(_rider_rig.to_global(hip), to_global(_foot_targets.get(side, foot)), reach * 0.98)
+			if _foot_support.get(side, false) or frame.recovery_phase in [&"riding", &"climbing"]:
+				# Keep a lifted foot from pulling the hip into a fully folded knee.
+				# Moving the pelvis preserves both segment lengths and deck contacts.
+				var fold_room := 0.35
+				if frame.recovery_phase == &"climbing":
+					fold_room = 0.45 * smoothstep(0.10, 0.55, frame.recovery_progress)
+				_fit_contact(_rider_rig.to_global(hip), to_global(_foot_targets.get(side, foot)), reach * 0.98, reach * fold_room)
+	# Reaching a new handhold must not teleport the pelvis. Supported feet get
+	# the final correction below; free hands release when they cannot yet reach.
+	if _recovery_contact_blend:
+		_rider_rig.position = _pose_entry_position.move_toward(_rider_rig.position, 3.0 * _pose_delta)
+	# Planted contacts win when the preferred crouch and a lifted foot compete.
+	# Finish with support reach only; free limbs can adapt to the resulting pose.
+	for side in ["Left", "Right"]:
+		if _foot_support.get(side, false):
+			var hip: Vector3 = _sailing_joints[side + "Hip"]
+			var knee: Vector3 = _sailing_joints[side + "Knee"]
+			var foot: Vector3 = _sailing_joints[side + "Foot"]
+			var reach := hip.distance_to(knee) + knee.distance_to(foot)
+			_fit_contact(_rider_rig.to_global(hip), to_global(_foot_targets[side]), reach - 0.003)
 
 func _fit_contact(start: Vector3, target: Vector3, reach: float, minimum := 0.0) -> void:
 	var offset := target - start
@@ -446,6 +508,15 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		var elbow: Vector3 = _sailing_joints[side + "Elbow"]
 		var hand: Vector3 = _sailing_joints[side + "Hand"]
 		var hand_target := _rider_rig.to_local(_grip_target(side, frame))
+		if (frame.recovery_phase != &"riding" or _recovery_contact_blend) and _joint_offsets.has(side + "Elbow"):
+			# Bound motion relative to the moving shoulder too. A wrist moving
+			# smoothly in world space can still cross a tumbling shoulder in one
+			# frame and flip a nearly folded arm's IK solution.
+			var previous_offset: Vector3 = _joint_offsets[side + "Elbow"]
+			var reachable_target := shoulder + previous_offset.move_toward(hand_target - shoulder, 1.5 * _pose_delta)
+			if reachable_target.distance_to(hand_target) > 0.003:
+				_hand_gripping[side] = false
+			hand_target = reachable_target
 		var reachable_hand := _within_reach(shoulder, hand_target, shoulder.distance_to(elbow), elbow.distance_to(hand))
 		# A sudden wide rig swing can move a rail beyond physical arm reach.
 		# Release that contact; the existing free reach settles back before regrip.
@@ -490,6 +561,21 @@ func _two_bone_joint(start: Vector3, end: Vector3, upper: float, lower: float, p
 		bend = direction.cross(Vector3.RIGHT).normalized()
 	if _joint_bends.has(key):
 		var previous: Vector3 = _joint_bends[key]
+		var old_direction: Vector3 = (_joint_offsets.get(key, direction) as Vector3).normalized()
+		# Rotate the whole bend plane by the shortest change in limb direction.
+		# Projection alone can reverse a folded elbow as the wrist passes the
+		# shoulder. At an exact reversal retain the existing bend as the axis.
+		if old_direction.dot(direction) >= -0.9999:
+			previous = Quaternion(old_direction, direction) * previous
+		if _joint_points.has(key) and (_last_recovery_phase != &"riding" or _recovery_contact_blend):
+			# The torso also translates and rotates during recovery. Choose the
+			# elbow/knee solution closest to its last board-space position, rather
+			# than carrying a bend direction in the old torso coordinate system.
+			var old_point := _rider_rig.to_local(to_global(_joint_points[key]))
+			var radial := old_point - (start + direction * along)
+			var projected := radial - direction * radial.dot(direction)
+			if projected.length_squared() > 0.000001:
+				previous = projected.normalized()
 		previous = (previous - direction * previous.dot(direction)).normalized()
 		if previous.length_squared() > 0.1:
 			# Parallel transport the bend plane across near-folded/straight limbs.
@@ -497,7 +583,10 @@ func _two_bone_joint(start: Vector3, end: Vector3, upper: float, lower: float, p
 			var turn := previous.signed_angle_to(bend, direction)
 			bend = previous.rotated(direction, clampf(turn, -3.0 * _pose_delta, 3.0 * _pose_delta))
 	_joint_bends[key] = bend
-	return start + direction * along + bend * height
+	_joint_offsets[key] = end - start
+	var joint := start + direction * along + bend * height
+	_joint_points[key] = to_local(_rider_rig.to_global(joint))
+	return joint
 
 func _pose_segment(key: String, base_start: Vector3, base_end: Vector3, start: Vector3, end: Vector3) -> void:
 	var part: Node3D = _sailing_parts[key]
@@ -515,7 +604,7 @@ func _apply_trick_visual_pose(delta: float, frame: Frame) -> void:
 	var trick_rotation := frame.trick_rotation if active else Vector3.ZERO
 	# Water pitch is physical; the rig must not add a separate decorative bow lift.
 	var trim_pitch := frame.water_pitch
-	var target_x := trick_rotation.x + (trim_pitch if not active and frame.recovery_phase == &"riding" else 0.0)
+	var target_x := trick_rotation.x + (trim_pitch if not active else 0.0)
 	var target_y := trick_rotation.y + _visual_snap_yaw_offset
 	var target_z := frame.heel_angle + trick_rotation.z
 	if frame.grinding:
@@ -675,7 +764,8 @@ func _update_contact_recovery(delta: float, frame: Frame) -> void:
 			var foot := _stance_foot(side, _stance_side)
 			var water_foot: Vector3 = _recovery_foot_entry.get(side, foot + edge + push * 0.12 - Vector3.UP * 1.02)
 			_foot_targets[side] = water_foot.lerp(foot, plant)
-			_foot_targets[side].y += sin(plant * PI) * 0.18
+			# A small deck-clearance arc leaves room for the knee under the torso.
+			_foot_targets[side].y += sin(plant * PI) * 0.08
 			_foot_support[side] = plant >= 1.0
 			var hold := Vector3(edge.x * 0.78, 0.13, 0.24 if side == "Left" else 0.65)
 			if absf(edge.x) < 0.20:
@@ -691,7 +781,7 @@ func _update_contact_recovery(delta: float, frame: Frame) -> void:
 			_hand_gripping[side] = (pickup <= 0.0 and reach >= 1.0) or pickup >= 1.0
 			_hand_rails[side] = _stance_side
 			set_meta(side.to_lower() + "_hand_hold", "deck" if pickup <= 0.0 else ("boom" if pickup >= 1.0 else "free"))
-	_settle_free_hands()
+	_settle_free_hands(true)
 	_fit_sailing_stance(frame)
 	_pose_sailing_limbs(frame)
 
