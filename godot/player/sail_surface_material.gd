@@ -139,8 +139,12 @@ uniform float normal_strength : hint_range(0.0, 1.0) = 0.18;
 uniform vec4 equipment_condition = vec4(0.0);
 
 varying float visual_strain;
+varying vec2 sail_position;
 
 void vertex() {
+	// Local metres keep the clear viewing panel independent of texture UVs,
+	// livery, camera mode, and pressure deformation on both sides of the sail.
+	sail_position = VERTEX.zy;
 	// Both authored and fallback sails use +Y height, +Z aft chord, and force-signed camber.
 	float height = clamp((VERTEX.y - 0.18) / 4.08, 0.0, 1.0);
 	float chord = clamp((VERTEX.z - 0.02) / 2.18, 0.0, 1.0);
@@ -197,6 +201,10 @@ void fragment() {
 	}
 	SPECULAR = 0.42;
 	EMISSION = accent_color.rgb * seam * 0.035;
-	ALPHA = clamp(surface_alpha * base_sample.a, 0.0, 1.0);
+	// Clear monofilm between the boom and upper panels. A narrow fabric border
+	// retains the sail outline; mast, battens and boom remain separate geometry.
+	float window = smoothstep(0.12, 0.18, sail_position.x) * (1.0 - smoothstep(1.60, 1.70, sail_position.x));
+	window *= smoothstep(1.02, 1.10, sail_position.y) * (1.0 - smoothstep(2.26, 2.34, sail_position.y));
+	ALPHA = clamp(mix(surface_alpha * base_sample.a, 0.16, window), 0.0, 1.0);
 }
 """

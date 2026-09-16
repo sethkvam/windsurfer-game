@@ -1,0 +1,96 @@
+{
+	"cases": [
+		{
+			"contact": {
+				"boom_grip_error_m": 0.00001573020745127,
+				"contact_frames": 420,
+				"limb_frame_travel_m": 0.149392634630203,
+				"limb_peak": "LeftShinPoint tick 197 riding",
+				"limb_peak_from": "(-0.259724, 0.189632, -0.199254)",
+				"limb_peak_to": "(-0.317028, 0.107909, -0.088098)",
+				"max_clearance_m": 0.107147998160179,
+				"min_clearance_m": -0.00279147140447206,
+				"pitch_degrees": 11.5906576316387,
+				"supported_foot_drift_m": 0.000030910854547983,
+				"wave_gain_max": 1.0,
+				"wave_gain_min": 1.0
+			},
+			"control_response": {
+				"input_ticks": 465,
+				"max_heading_or_sheet_delta": 2.79852069947656,
+				"post_recovery_input_ticks": 0,
+				"post_recovery_response_observed": false,
+				"response_observed": true
+			},
+			"initial_speed_mps": 8.0,
+			"maneuver_completed": [
+				{
+					"kind": "tack",
+					"side": "starboard tack"
+				}
+			],
+			"maneuver_completed_authoritative": true,
+			"maneuver_completed_tick": 214,
+			"maneuver_started": [
+				{
+					"kind": "tack",
+					"side": "port tack"
+				}
+			],
+			"maneuver_started_tick": 33,
+			"mode": 1,
+			"physical": {
+				"easing_applied": false,
+				"max_heel_degrees": 18.0489005644281,
+				"max_planing_factor": 1.0,
+				"max_speed_mps": 7.9965033531189,
+				"reversal_applied": false
+			},
+			"scenario": "tack_port",
+			"sea_condition": 2,
+			"wind_mps": 11.0,
+			"wipeout": {
+				"duration_seconds": -1.0,
+				"forced": false,
+				"forced_reason": "",
+				"natural": false,
+				"phases": [],
+				"recovered": false,
+				"recovery_events": 1
+			}
+		}
+	],
+	"coverage": {
+		"cases": 1,
+		"completed_by_direction": {
+			"port": [],
+			"starboard": [
+				{
+					"initial_speed_mps": 8.0,
+					"kind": "tack",
+					"mode": 1,
+					"scenario": "tack_port",
+					"wind_mps": 11.0
+				}
+			]
+		},
+		"input_response_cases": 1,
+		"maneuver_completed_cases": 1,
+		"maneuver_started_cases": 1,
+		"post_recovery_response_cases": 0,
+		"recovery_cases": 0
+	},
+	"engine_physics_ticks_per_second": 60,
+	"honest_limits": [
+		"Rendered camera evidence is present only when rendered=true; hardware and independent human feedback are not covered.",
+		"A forced wipeout is labeled with its reason and is not counted as a naturally triggered wipeout."
+	],
+	"invariant_errors": [],
+	"label": "baseline",
+	"realtime_subset": true,
+	"rendered": true,
+	"runtime_ms": 9490,
+	"schema": "rider-input-trials/v1",
+	"sea_condition": 2,
+	"time_scale": 1.0
+}

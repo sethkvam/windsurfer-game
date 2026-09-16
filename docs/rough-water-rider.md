@@ -1,5 +1,8 @@
 # Rough-water board contact and rider motion — 15 September 2026
 
+The subsequent [first-person visibility pass](first-person-framing.md) addresses
+the sail/boom obstruction documented below.
+
 This pass joins the existing physical sea and supported rider animation. It
 starts from local `main` at `d729494`. The implementation uses the existing
 Blender-authored rig and its contact anchors; no asset rebuild is required.

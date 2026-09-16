@@ -9,6 +9,9 @@ const MAX_FOV := 79.0
 const REDUCED_MOTION_MAX_FOV := 68.5
 const MAX_BANK_DEGREES := 5.5
 const FIRST_PERSON_FOV := 82.0
+# A small, fixed comfort offset keeps the boom below the horizon during the
+# supported transfer crouch, without adding a side-switch or a moving zoom.
+const FIRST_PERSON_EYE_LIFT := 0.30
 var first_person := false
 var first_person_active := false
 
@@ -115,7 +118,7 @@ func _eye_position() -> Vector3:
 
 func _process_first_person(delta: float) -> void:
 	var forward := -target.global_basis.z.normalized()
-	var desired := _eye_position() + forward * 0.10
+	var desired := _eye_position() + forward * 0.10 + Vector3.UP * FIRST_PERSON_EYE_LIFT
 	# Horizontal attachment is exact so turning never drags the eye through the
 	# sail. Vertical damping softens chop while retaining the actual wave scale.
 	global_position.x = desired.x
@@ -268,7 +271,7 @@ func _snap_to_target() -> void:
 		_camera.position = Vector3.ZERO
 		_camera.set_cull_mask_value(20, not first_person_active)
 	if first_person_active:
-		global_position = _eye_position() + forward * 0.10
+		global_position = _eye_position() + forward * 0.10 + Vector3.UP * FIRST_PERSON_EYE_LIFT
 		current_impulse_magnitude = 0.0
 		_impulse_time = 0.0
 		_process_first_person(0.0)

@@ -55,7 +55,7 @@ func run() -> void:
 	check(rig.current_impulse_magnitude == 0.0 and camera.position == Vector3.ZERO and rig.bank_degrees == 0.0, "reduced motion removes first-person impact and bank")
 	var location := player.position
 	player.reset_to_spawn()
-	check(rig.global_position.distance_to(player.presentation.eye_position()) < 0.2, "reset snaps first person to the new rider location")
+	check(rig.global_position.distance_to(player.presentation.eye_position() + Vector3.UP * 0.30) < 0.15, "reset snaps first person to the new rider location and comfort height")
 	settings.set_camera_view(0)
 	rig._process(0.1)
 	check(not rig.first_person_active and camera.position == Vector3.ZERO, "chase restores after first person")

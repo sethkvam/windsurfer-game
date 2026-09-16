@@ -1,0 +1,23 @@
+{
+  "base_commit": "810147f",
+  "engine": "4.7.2.stable.mono.official.ed1daf0bf",
+  "validation": {
+    "regression_scripts": 51,
+    "main_scene_smoke": "passed",
+    "runtime_seconds": 30.26,
+    "note": "macOS system CA lookup diagnostics were emitted; no script/test failures"
+  },
+  "sail_window_gpu": {
+    "renderer": "Compatibility",
+    "gpu": "Apple M3 Pro",
+    "styles": 3,
+    "sides_per_style": 2,
+    "failures": 0,
+    "background_contrast": {
+      "clear_panel": 0.843,
+      "upper_fabric": 0.071
+    }
+  },
+  "baseline_final_tack_identical": true,
+  "camera_modes_gameplay_results_identical": true
+}
