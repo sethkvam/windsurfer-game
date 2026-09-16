@@ -1,0 +1,56 @@
+[
+  {
+    "file": "water-overhaul-mode0-sea0.json",
+    "trials": 14,
+    "peak_pitch_deg": 0.0,
+    "airborne_ticks": 0,
+    "peak_clearance_m": 0.117116622626781,
+    "min_clearance_m": 0.0420828238129616,
+    "beam_speed_mps": 13.4970712661743
+  },
+  {
+    "file": "water-overhaul-mode0-sea2.json",
+    "trials": 14,
+    "peak_pitch_deg": 14.3220243901259,
+    "airborne_ticks": 32,
+    "peak_clearance_m": 0.727330269347657,
+    "min_clearance_m": -0.121212461145449,
+    "beam_speed_mps": 13.0430345535278
+  },
+  {
+    "file": "water-overhaul-mode1-sea0.json",
+    "trials": 14,
+    "peak_pitch_deg": 0.0,
+    "airborne_ticks": 0,
+    "peak_clearance_m": 0.11620420217514,
+    "min_clearance_m": 0.0420830436050892,
+    "beam_speed_mps": 11.8683767318726
+  },
+  {
+    "file": "water-overhaul-mode1-sea2.json",
+    "trials": 14,
+    "peak_pitch_deg": 13.9312293846757,
+    "airborne_ticks": 27,
+    "peak_clearance_m": 0.679552703967171,
+    "min_clearance_m": -0.107077227075929,
+    "beam_speed_mps": 11.6245365142822
+  },
+  {
+    "file": "water-overhaul-mode2-sea0.json",
+    "trials": 14,
+    "peak_pitch_deg": 0.0,
+    "airborne_ticks": 0,
+    "peak_clearance_m": 0.11795000731945,
+    "min_clearance_m": 0.0420831926167011,
+    "beam_speed_mps": 9.97264671325684
+  },
+  {
+    "file": "water-overhaul-mode2-sea2.json",
+    "trials": 14,
+    "peak_pitch_deg": 12.8672755585461,
+    "airborne_ticks": 6,
+    "peak_clearance_m": 0.476543682661306,
+    "min_clearance_m": -0.0549283776581991,
+    "beam_speed_mps": 9.43177509307861
+  }
+]

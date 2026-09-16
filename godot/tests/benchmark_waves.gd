@@ -15,6 +15,8 @@ func run() -> void:
 	settings.set_graphics_quality(1)
 	settings.set_art_style(1)
 	settings.set_reduced_motion(false)
+	if "camera_view" in settings:
+		settings.set_camera_view(0)
 	var args := OS.get_cmdline_user_args()
 	if "sea_condition" in settings:
 		settings.sea_condition = int(args[0]) if args.size() else 1
@@ -27,6 +29,9 @@ func run() -> void:
 	var camera_rig: Node3D = player.get_node("SpringFollowCamera")
 	camera_rig.global_position = Vector3(36,4,48)
 	camera_rig.look_at(player.position+Vector3.UP*1.8)
+	var camera: Camera3D = camera_rig.get_node("ChaseCamera")
+	camera.fov = 67.0
+	camera.set_cull_mask_value(20, true)
 	var times: Array[int] = []
 	var previous := Time.get_ticks_usec()
 	for frame in 720:

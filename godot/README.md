@@ -40,6 +40,7 @@ Controls:
 | Shift | Boost while charge remains |
 | C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
+| V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
 | Escape | Pause and open settings |
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
@@ -52,10 +53,20 @@ The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, LB/RB for grabs, X for a signature trick or reload
 in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
-cancel, Start for Settings, and Back for Rider Lab. D-pad/left-stick navigation,
+cancel, right-stick click for Chase / First Person, Start for Settings, and Back for Rider Lab. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
 most recently used device.
+
+Settings → **Sea condition** offers Flat Water, Gentle Chop, and **Rolling Swell**.
+Rolling Swell is the default for new profiles; existing saved sea choices remain
+available. Six traveling waves drive the rendered ocean, buoyancy, downhill
+wave-face acceleration, and water-relative drag. The wake follows that same sea.
+Settings → **View** also selects First Person, and both choices persist locally.
+Recovery temporarily uses chase view, then restores the selected view. Reduced
+motion steadies first person and removes impact shake. See the
+[water overhaul evidence](../docs/water-overhaul.md) for captures, measurements,
+and the existing flat-water multiplayer boundary.
 
 Open **Remap controls and analog dead zones** from Settings to replace any
 curated keyboard, mouse, gamepad-button, stick, or trigger binding, tune paired

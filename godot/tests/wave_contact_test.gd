@@ -24,7 +24,8 @@ func run() -> void:
 	check(a == waves.sample_at(p, 10.0), "deterministic")
 	var e := 0.001
 	var dh: float = (waves.sample_at(p, 10.0 + e).height - waves.sample_at(p, 10.0 - e).height) / (2.0 * e)
-	check(absf(dh - a.velocity.y) < 0.0001, "analytic surface velocity")
+	check(absf(dh - a.elevation_rate) < 0.0001, "analytic surface elevation rate")
+	check(absf(a.velocity.y - a.elevation_rate - Vector2(a.velocity.x, a.velocity.z).dot(a.gradient)) < 0.0001, "fluid velocity satisfies moving surface boundary")
 	var dx: float = (waves.sample_at(p + Vector3.RIGHT * e, 10.0).height - waves.sample_at(p - Vector3.RIGHT * e, 10.0).height) / (2.0 * e)
 	check(absf(dx - a.gradient.x) < 0.0001, "analytic normal")
 	waves.set_condition(false, 10.0)
@@ -89,7 +90,7 @@ func run() -> void:
 	var turn_time := 70.0
 	var turning: Dictionary = waves.sample_at(p, turn_time)
 	var turning_dh: float = (waves.sample_at(p, turn_time + e).height - waves.sample_at(p, turn_time - e).height) / (2.0 * e)
-	check(absf(turning_dh - turning.velocity.y) < 0.0001, "surface velocity includes changing wave direction")
+	check(absf(turning_dh - turning.elevation_rate) < 0.0001, "surface velocity includes changing wave direction")
 	check(absf(waves.direction_at(31.0).x) < 0.001, "gust-scale time cannot swing sea direction")
 	waves.set_wind_direction(Vector3.FORWARD, turn_time)
 	check(Vector3(waves.sample_at(p, turn_time).velocity).is_equal_approx(turning.velocity), "interrupted weather turn preserves surface motion")

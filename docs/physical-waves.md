@@ -1,5 +1,8 @@
 # Physical waves and board contact — 7 September 2026
 
+This is the historical first wave implementation. The current sea model,
+first-person camera, and validation are documented in [Water overhaul](water-overhaul.md).
+
 The board now follows the rendered sea with four-point support, pitch, and
 rail-relative heel. Flat Water remains the default comparison condition;
 Gentle Chop is available in Settings → Sea condition and persists in the local

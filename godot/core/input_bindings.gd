@@ -19,6 +19,7 @@ const ACTION_CATALOG := [
 	{"action": &"boost", "label": "Boost", "group": "Sailing"},
 	{"action": &"reset_board", "label": "Reset Board", "group": "Sailing"},
 	{"action": &"interact", "label": "Interact", "group": "Sailing"},
+	{"action": &"toggle_camera", "label": "Chase / First Person", "group": "Sailing"},
 	{"action": &"trick_grab_left", "label": "Left Grab", "group": "Tricks"},
 	{"action": &"trick_grab_right", "label": "Right Grab", "group": "Tricks"},
 	{"action": &"trick_signature", "label": "Signature Trick", "group": "Tricks"},
@@ -33,7 +34,7 @@ const REQUIRED_ACTIONS := [
 	&"steer_left", &"steer_right", &"sail_in", &"sail_out", &"jump", &"boost",
 	&"reset_board", &"interact", &"trick_grab_left", &"trick_grab_right",
 	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
-	&"toggle_settings", &"toggle_customization",
+	&"toggle_settings", &"toggle_customization", &"toggle_camera",
 ]
 
 const STEERING_ACTIONS := [&"steer_left", &"steer_right"]
@@ -260,6 +261,11 @@ func load_bindings() -> bool:
 		var action: StringName = item.action
 		var action_key := String(action)
 		var encoded_events = bindings.get(action_key, null)
+		# Profiles written before the camera action keep all existing remaps.
+		if action == &"toggle_camera" and not bindings.has(action_key):
+			encoded_events = []
+			for event in _project_action_record(action).get("events", []):
+				encoded_events.append(_event_to_dictionary(event))
 		if not encoded_events is Array or encoded_events.is_empty():
 			reset_to_defaults()
 			return false

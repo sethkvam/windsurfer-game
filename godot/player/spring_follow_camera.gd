@@ -1,13 +1,16 @@
 class_name SpringFollowCamera
 extends Node3D
 
-## Presentation-only chase camera. Public diagnostics make its accessibility and
+## Presentation-only chase / rider-eye camera. Public diagnostics make accessibility and
 ## event response observable without coupling gameplay to camera state.
 
 const REST_FOV := 67.0
 const MAX_FOV := 79.0
 const REDUCED_MOTION_MAX_FOV := 68.5
 const MAX_BANK_DEGREES := 5.5
+const FIRST_PERSON_FOV := 82.0
+var first_person := false
+var first_person_active := false
 
 var target: Node3D
 var follow_distance := 10.5
@@ -43,6 +46,7 @@ func _ready() -> void:
 		_camera.name = "ChaseCamera"
 		add_child(_camera)
 	_camera.fov = REST_FOV
+	_camera.near = 0.06
 	_camera.current = true
 	_connect_runtime_services()
 	if is_instance_valid(target):
@@ -59,6 +63,13 @@ func _process(delta: float) -> void:
 		target = null
 		return
 	_connect_runtime_services()
+	var use_first_person: bool = first_person and not (target is WindSurfer and target.is_wiped_out)
+	if use_first_person != first_person_active:
+		first_person_active = use_first_person
+		_snap_to_target()
+	if first_person_active:
+		_process_first_person(delta)
+		return
 	var forward := -target.global_transform.basis.z.normalized()
 	var right := target.global_transform.basis.x.normalized()
 	var horizontal_velocity := _horizontal_velocity()
@@ -90,6 +101,40 @@ func _process(delta: float) -> void:
 	var max_fov := REDUCED_MOTION_MAX_FOV if _reduced_motion else MAX_FOV
 	target_fov = lerpf(REST_FOV, max_fov, speed_ratio * speed_ratio)
 	_camera.fov = lerpf(_camera.fov, target_fov, _response_weight(6.0, delta))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_camera") and not event.is_echo():
+		if is_instance_valid(_settings):
+			_settings.set_camera_view(0 if first_person else 1)
+		get_viewport().set_input_as_handled()
+
+func _eye_position() -> Vector3:
+	if target is WindSurfer and is_instance_valid(target.presentation):
+		return target.presentation.eye_position()
+	return target.global_position + Vector3.UP * 1.85
+
+func _process_first_person(delta: float) -> void:
+	var forward := -target.global_basis.z.normalized()
+	var desired := _eye_position() + forward * 0.10
+	# Horizontal attachment is exact so turning never drags the eye through the
+	# sail. Vertical damping softens chop while retaining the actual wave scale.
+	global_position.x = desired.x
+	global_position.z = desired.z
+	global_position.y = lerpf(global_position.y, desired.y, _response_weight(7.0 if _reduced_motion else 16.0, delta))
+	if target is WindSurfer:
+		var sea: Dictionary = target.wind_field.waves.sample_at(global_position, target.simulation_time)
+		global_position.y = maxf(global_position.y, float(sea.height) + 0.40)
+	var pitch: float = target.contact.pitch * 0.22 if target is WindSurfer and not _reduced_motion else 0.0
+	_look_point = global_position + forward * 24.0 + Vector3.UP * (pitch * 24.0 - 1.0)
+	look_at(_look_point, Vector3.UP)
+	# A stable horizon is deliberate. Board/rider roll remains visible below it.
+	bank_degrees = 0.0
+	_bank_degrees = 0.0
+	velocity_look_blend = 0.0
+	lateral_framing = 0.0
+	_camera.position = _update_impulse(delta) * 0.25
+	target_fov = FIRST_PERSON_FOV
+	_camera.fov = lerpf(_camera.fov, target_fov, _response_weight(8.0, delta))
 
 func _horizontal_velocity() -> Vector3:
 	if target is CharacterBody3D:
@@ -174,6 +219,7 @@ func _disconnect_event(signal_name: StringName, callback: Callable) -> void:
 		_events.disconnect(signal_name, callback)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
+	first_person = int(snapshot.get("camera_view", 0)) == 1
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
 	_camera_shake_enabled = bool(snapshot.get("camera_shake", true))
 	if not _motion_feedback_enabled():
@@ -217,6 +263,17 @@ func _snap_to_target() -> void:
 		target = null
 		return
 	var forward := -target.global_transform.basis.z.normalized()
+	first_person_active = first_person and not (target is WindSurfer and target.is_wiped_out)
+	if _camera != null:
+		_camera.position = Vector3.ZERO
+		_camera.set_cull_mask_value(20, not first_person_active)
+	if first_person_active:
+		global_position = _eye_position() + forward * 0.10
+		current_impulse_magnitude = 0.0
+		_impulse_time = 0.0
+		_process_first_person(0.0)
+		_camera.fov = FIRST_PERSON_FOV
+		return
 	global_position = target.global_position - forward * follow_distance + Vector3.UP * follow_height
 	_look_point = target.global_position + forward * look_ahead + Vector3.UP * 0.8
 	_bank_degrees = 0.0

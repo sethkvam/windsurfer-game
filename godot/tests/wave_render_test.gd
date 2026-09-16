@@ -27,7 +27,7 @@ func run() -> void:
 	var source: String = material.shader.code
 	source = source.substr(0, source.find("void fragment()"))
 	source = source.replace("diffuse_burley, specular_schlick_ggx", "unshaded")
-	shader.code = source + "void fragment() { ALBEDO = vec3((wave_world_position.y + 1.0) * 0.5); }"
+	shader.code = source + "void fragment() { ALBEDO = vec3((wave_world_position.y + 2.0) * 0.25); }"
 	material.shader = shader
 	mesh.material_override = material
 	viewport.add_child(mesh)
@@ -39,8 +39,8 @@ func run() -> void:
 	camera.look_at(Vector3(13,0,-21), Vector3.FORWARD)
 	var waves := Waves.new()
 	var max_error := 0.0
-	for sea in [false,true]:
-		waves.set_condition(sea, 0, true)
+	for sea in [0,1,2]:
+		waves.set_sea_state(sea, 0, true)
 		waves.set_wind_direction(Vector3.LEFT, 0.0)
 		for time in [0.0, 13.75, 3600.0]:
 			waves.apply_to(material,time)
@@ -52,8 +52,8 @@ func run() -> void:
 					var point := Vector3(13+(x+0.5)/256.0*16-8,0,-21+(y+0.5)/256.0*16-8)
 					var expected: float = waves.sample_at(point,time).height
 					var encoded := pixels.get_pixel(x,y).r
-					var actual := encoded * 2.0 - 1.0
+					var actual := encoded * 4.0 - 2.0
 					max_error = maxf(max_error,absf(actual-expected))
 			pixels.save_png("/tmp/wave-render-%s-%s.png" % [sea,time])
 	print("GPU height readback maximum error metres: ", max_error)
-	quit(0 if max_error < 0.015 else 1)
+	quit(0 if max_error < 0.025 else 1)

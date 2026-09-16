@@ -274,8 +274,12 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 	# WorldBuilder's water shader deliberately exposes these semantic knobs.
 	# Unknown parameters are harmless, allowing authored water shaders to opt in.
 	var water_color: Color = profile.water
-	shader_material.set_shader_parameter("shallow_color", water_color.lightened(0.18))
-	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.44))
+	shader_material.set_shader_parameter("shallow_color", water_color.darkened(0.22))
+	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.83))
+	shader_material.set_shader_parameter("stylization", 1.0 if art_style == 0 else 0.0)
+	shader_material.set_shader_parameter("sky_horizon", profile.sky.lightened(0.12).darkened(0.20))
+	shader_material.set_shader_parameter("sky_zenith", profile.sky.darkened(0.40))
+	shader_material.set_shader_parameter("sun_color", profile.sun)
 	shader_material.set_shader_parameter("shore_foam_color", Color(profile.wind, 1.0))
 	shader_material.set_shader_parameter("shore_foam_strength", float([0.82, 0.66, 1.02][clampi(art_style, 0, 2)]))
 	# Clear a previous StandardMaterial override while preserving the authored shader.

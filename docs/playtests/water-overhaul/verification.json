@@ -1,0 +1,20 @@
+{
+  "baseline_commit": "92afa39",
+  "regression_scripts": 51,
+  "main_scene_smoke": "passed",
+  "final_regression_wall_seconds": 80.18,
+  "gpu_height_comparisons": 2916,
+  "gpu_max_error_m": 0.01590033446667,
+  "sailing_trials": 84,
+  "first_matrix_wall_seconds": 107.2,
+  "final_full_swell_matrix_wall_seconds": 62.53,
+  "native_replay_cases": 12,
+  "native_replay_wall_seconds": 78.282,
+  "final_chase_replay_wall_seconds": 10.435,
+  "first_person_recording_wall_seconds": 73.411,
+  "first_person_video_frames": 180,
+  "first_person_video_fps": 30,
+  "human_playtest": false,
+  "physical_gamepad_test": false,
+  "multiplayer_wave_replication": false
+}

@@ -14,18 +14,18 @@ func run() -> void:
 	Engine.physics_ticks_per_second = 600
 	Engine.time_scale = 10
 	var settings := root.get_node("GameSettings")
-	settings.sea_condition = 1
+	settings.sea_condition = 2
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	settings.sea_condition = 1
+	settings.sea_condition = 2
 	var field: WindField = game.wind_field
 	var player: WindSurfer = game.player
 	for node in game.get_children():
 		freeze(node)
 	player.set_physics_process(false)
 	player.set_freestyle_enabled(true)
-	field.waves.set_condition(true,0,true)
+	field.waves.set_sea_state(2,0,true)
 	field.waves.set_wind_direction(Vector3(0.3,0,0.1),0,true)
 	field.base_speed_mps = 0
 	field.gust_delta_mps = 0
@@ -39,7 +39,7 @@ func run() -> void:
 		await physics_frame
 		field._physics_process(DT)
 		player._physics_process(DT)
-	check(impacts.is_empty() and scores == 0 and player.trick_controller.total_score == 0, "ordinary chop never farms score or landing feedback")
+	check(impacts.is_empty() and scores == 0 and player.trick_controller.total_score == 0, "ordinary rolling swell never farms score or landing feedback")
 	for jump in 3:
 		var count := impacts.size()
 		var min_clearance := 100.0

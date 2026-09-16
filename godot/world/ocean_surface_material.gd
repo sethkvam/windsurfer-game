@@ -35,11 +35,11 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec4 shallow_color : source_color = vec4(0.09, 0.52, 0.62, 1.0);
 uniform vec4 deep_color : source_color = vec4(0.012, 0.12, 0.24, 1.0);
-uniform float wave_time = 0.0;
-uniform float wave_gain = 0.0;
-uniform vec4 wave_0;
-uniform vec4 wave_1;
-uniform vec4 wave_2;
+""" + preload("res://physics/wave_surface.gd").shader_code() + """
+uniform float stylization = 0.0;
+uniform vec4 sky_horizon : source_color = vec4(0.39, 0.55, 0.64, 1.0);
+uniform vec4 sky_zenith : source_color = vec4(0.13, 0.29, 0.46, 1.0);
+uniform vec4 sun_color : source_color = vec4(1.0, 0.84, 0.60, 1.0);
 uniform float foam_strength : hint_range(0.0, 2.0) = 0.46;
 uniform float specular_strength : hint_range(0.0, 2.0) = 0.62;
 uniform vec4 shore_foam_color : source_color = vec4(0.86, 0.97, 1.0, 1.0);
@@ -49,54 +49,83 @@ uniform float shore_flow_speed : hint_range(0.0, 2.0) = 0.46;
 uniform vec3 sun_direction = vec3(-0.42, 0.78, -0.46);
 
 varying float wave_crest;
-varying float flow_pattern;
 varying vec3 wave_world_position;
 
+float noise(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(cell, vec2(127.1, 311.7)),
+        dot(cell + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+        dot(cell + vec2(0.0, 1.0), vec2(127.1, 311.7)),
+        dot(cell + vec2(1.0), vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
 void vertex() {
-	vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-	vec4 waves[3] = vec4[3](wave_0, wave_1, wave_2);
-	float height = 0.0;
-	vec2 gradient = vec2(0.0);
-	for (int i = 0; i < 3; i++) {
-		float phase = dot(p, waves[i].xy) - waves[i].z * wave_time;
-		height += sin(phase) * waves[i].w * wave_gain;
-		gradient += cos(phase) * waves[i].w * waves[i].xy * wave_gain;
-	}
-	VERTEX.y += height;
-	NORMAL = normalize(vec3(-gradient.x, 1.0, -gradient.y));
-	wave_crest = clamp(0.5 + height / 0.46, 0.0, 1.0);
-	flow_pattern = 0.5 + 0.5 * sin(dot(p, vec2(1.2, 0.7)) - wave_time);
-	wave_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+    vec3 sample = surface(p);
+    VERTEX.y += sample.x;
+    NORMAL = normalize(vec3(-sample.y, 1.0, -sample.z));
+    wave_crest = sample.x;
+    wave_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec3 normal = normalize(NORMAL);
-	vec3 view_dir = normalize(VIEW);
-	float fresnel = pow(1.0 - max(dot(normal, view_dir), 0.0), 3.2);
-	float depth_mix = clamp(0.18 + fresnel * 0.72 + wave_crest * 0.12, 0.0, 1.0);
-	vec3 water = mix(deep_color.rgb, shallow_color.rgb, depth_mix);
-	float crest_mask = smoothstep(0.73, 0.98, wave_crest) * smoothstep(0.54, 0.9, flow_pattern);
-	float raw_scene_depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
-	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-		vec3 depth_ndc = vec3(SCREEN_UV, raw_scene_depth) * 2.0 - 1.0;
-	#else
-		vec3 depth_ndc = vec3(SCREEN_UV * 2.0 - 1.0, raw_scene_depth);
-	#endif
-	vec4 reconstructed = INV_PROJECTION_MATRIX * vec4(depth_ndc, 1.0);
-	vec3 scene_position = reconstructed.xyz / reconstructed.w;
-	float water_to_scene = max(0.0, VERTEX.z - scene_position.z);
-	float geometry_mask = 1.0 - step(0.9999, raw_scene_depth);
-	float shoreline = (1.0 - smoothstep(0.16, shore_foam_width, water_to_scene)) * geometry_mask;
-	float shore_breakup = 0.66 + 0.34 * sin((wave_world_position.x + wave_world_position.z) * 2.8 + TIME * shore_flow_speed * 7.0 + flow_pattern * 5.0);
-	shoreline *= smoothstep(0.28, 0.82, shore_breakup) * shore_foam_strength;
-	vec3 reflected_sun = reflect(-normalize(sun_direction), normal);
-	float sun_glint = pow(max(dot(reflected_sun, view_dir), 0.0), 72.0) * specular_strength;
-	vec3 foam = mix(water, vec3(0.86, 0.97, 1.0), crest_mask * foam_strength);
-	foam = mix(foam, shore_foam_color.rgb, clamp(shoreline, 0.0, 1.0));
-	ALBEDO = foam;
-	ROUGHNESS = mix(0.28, 0.08, fresnel);
-	METALLIC = 0.06;
-	SPECULAR = 0.72;
-	EMISSION = vec3(1.0, 0.91, 0.72) * sun_glint * 0.22 + vec3(0.12, 0.25, 0.28) * crest_mask * 0.04 + shore_foam_color.rgb * shoreline * 0.025;
+    vec2 p = wave_world_position.xz;
+    vec3 sample = surface(p);
+    // Small capillary ripples perturb lighting only. Fade subpixel detail at
+    // distance so the horizon does not sparkle or alias in first person.
+    float distance_fade = 1.0 - smoothstep(18.0, 95.0, length(VERTEX));
+    float ripple_warp = noise(p * 0.43 + wave_time * 0.04) * 6.0;
+    vec2 ripples = vec2(
+        sin(dot(p, vec2(7.1, 2.3)) - wave_time * 3.6 + ripple_warp) + 0.45 * sin(dot(p, vec2(-4.8, 8.2)) - wave_time * 4.2),
+        cos(dot(p, vec2(3.7, 6.1)) - wave_time * 3.1 + ripple_warp) + 0.4 * cos(dot(p, vec2(9.2, -3.4)) - wave_time * 4.8)
+    ) * 0.012 * wave_gain * distance_fade;
+    vec3 world_normal = normalize(vec3(-sample.y - ripples.x, 1.0, -sample.z - ripples.y));
+    vec3 facet = normalize(cross(dFdx(wave_world_position), dFdy(wave_world_position)));
+    facet *= sign(facet.y);
+    world_normal = normalize(mix(world_normal, facet, stylization * 0.65));
+    NORMAL = normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz);
+    vec3 world_view = normalize(CAMERA_POSITION_WORLD - wave_world_position);
+    float facing = max(dot(world_normal, world_view), 0.0);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+
+    float raw_scene_depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
+    #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+        vec3 depth_ndc = vec3(SCREEN_UV, raw_scene_depth) * 2.0 - 1.0;
+        float geometry_mask = 1.0 - step(0.9999, raw_scene_depth);
+    #else
+        vec3 depth_ndc = vec3(SCREEN_UV * 2.0 - 1.0, raw_scene_depth);
+        float geometry_mask = step(0.0001, raw_scene_depth);
+    #endif
+    vec4 reconstructed = INV_PROJECTION_MATRIX * vec4(depth_ndc, 1.0);
+    vec3 scene_position = reconstructed.xyz / reconstructed.w;
+    float water_to_scene = max(0.0, VERTEX.z - scene_position.z);
+    float shallows = exp(-water_to_scene * 0.32) * geometry_mask;
+    float crest_light = smoothstep(-0.25, 0.85, sample.x);
+    vec3 water = mix(deep_color.rgb, shallow_color.rgb, clamp(shallows * 0.7 + crest_light * 0.24, 0.0, 1.0));
+    // Broad sky response plus a narrow warm glint. All directions are world
+    // space: turning the camera must not rotate the sun on the ocean.
+    vec3 reflected = reflect(-world_view, world_normal);
+    float sky_height = smoothstep(-0.1, 0.65, reflected.y);
+    vec3 sky = mix(sky_horizon.rgb, sky_zenith.rgb, sky_height);
+    water = mix(water, sky, fresnel * 0.72);
+    vec3 half_vector = normalize(world_view + normalize(sun_direction));
+    float sun_glint = pow(max(dot(world_normal, half_vector), 0.0), 240.0);
+    float broad_glint = pow(max(dot(world_normal, half_vector), 0.0), 28.0);
+
+    vec2 foam_uv = p * 0.85 + vec2(-wave_time * 0.22, wave_time * 0.09);
+    float breakup = noise(foam_uv) * 0.7 + noise(foam_uv * 3.1) * 0.3;
+    float crest_mask = smoothstep(0.32, 0.85, sample.x) * smoothstep(0.48, 0.73, breakup);
+    crest_mask *= smoothstep(0.08, 0.28, length(sample.yz)) * wave_gain;
+    float shoreline = (1.0 - smoothstep(0.06, shore_foam_width * 0.28, water_to_scene)) * geometry_mask;
+    shoreline *= smoothstep(0.28, 0.70, breakup + 0.12 * sin(wave_time * shore_flow_speed + p.x)) * shore_foam_strength;
+    float foam = clamp(crest_mask * foam_strength + shoreline, 0.0, 0.92);
+    ALBEDO = mix(water, shore_foam_color.rgb * 0.7, foam);
+    ROUGHNESS = mix(0.30, 0.48, foam);
+    METALLIC = 0.0;
+    SPECULAR = 0.24;
+    EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);
 }
 """

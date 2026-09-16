@@ -145,6 +145,8 @@ func _physics_process(delta: float) -> void:
 	_update_sail_rotation(apparent, board_right, delta)
 	_sailing_input.delta_seconds = delta
 	_sailing_input.horizontal_velocity = Vector3(velocity.x, 0.0, velocity.z)
+	_sailing_input.water_velocity = contact.water_velocity
+	_sailing_input.surface_acceleration = contact.slope_acceleration
 	_sailing_input.board_forward = board_forward
 	_sailing_input.sail_chord = board_forward.rotated(Vector3.UP, sail_rotation_angle)
 	_sailing_input.sail_sheet_angle_rad = sail_sheet_angle
@@ -269,9 +271,10 @@ func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -
 	_bad_turn_risk = 0.0
 	_roll_rate_rps *= exp(-3.0 * delta)
 	_yaw_rate_rps *= exp(-3.0 * delta)
-	velocity.x *= exp(-1.25 * delta)
-	velocity.z *= exp(-1.25 * delta)
 	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT)
+	var drift_blend := 1.0 - exp(-1.25 * delta)
+	velocity.x = lerpf(velocity.x, contact.water_velocity.x, drift_blend)
+	velocity.z = lerpf(velocity.z, contact.water_velocity.z, drift_blend)
 	velocity.y += contact.acceleration * delta
 	contact.advance(delta)
 	heel_angle = lerpf(heel_angle, 0.0, 1.0 - exp(-2.3 * delta))

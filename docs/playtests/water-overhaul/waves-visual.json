@@ -1,0 +1,86 @@
+[
+	{
+		"airborne": false,
+		"case": "head",
+		"max_pitch_deg": 13.1674096196787,
+		"position": "(11.6548, 0.233711, 28.90041)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "following",
+		"max_pitch_deg": 5.72856390197159,
+		"position": "(57.1479, -0.20747, 42.72384)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "beam",
+		"max_pitch_deg": 6.68373732641276,
+		"position": "(49.24144, -0.094546, -19.69022)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "jump",
+		"max_pitch_deg": 11.4982547277042,
+		"position": "(34.30152, 0.589906, -25.75163)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "recovery",
+		"max_pitch_deg": 6.76494981694561,
+		"position": "(31.72372, 0.050181, 16.09257)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "ink",
+		"max_pitch_deg": 7.61480757808961,
+		"position": "(32.79791, 0.533512, -21.74672)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "stormglass",
+		"max_pitch_deg": 7.61480757808961,
+		"position": "(32.79791, 0.533512, -21.74672)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "gameplay",
+		"max_pitch_deg": 7.61480757808961,
+		"position": "(32.79791, 0.533512, -21.74672)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "first-person",
+		"max_pitch_deg": 7.61480757808961,
+		"position": "(32.79791, 0.533512, -21.74672)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "first-person-reduced",
+		"max_pitch_deg": 7.61480757808961,
+		"position": "(32.79791, 0.533512, -21.74672)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "first-person-recovery",
+		"max_pitch_deg": 6.76494981694561,
+		"position": "(31.72372, 0.050181, 16.09257)",
+		"wiped_out": false
+	},
+	{
+		"airborne": false,
+		"case": "flat",
+		"max_pitch_deg": 0.0,
+		"position": "(32.00903, 0.1, -21.48902)",
+		"wiped_out": false
+	}
+]

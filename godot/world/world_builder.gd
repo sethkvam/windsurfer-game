@@ -132,15 +132,15 @@ func _build_atmosphere() -> void:
 func _build_water() -> void:
 	var water := MeshInstance3D.new()
 	water.name = "AnimatedWater"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(WATER_SIZE, WATER_SIZE)
-	plane.subdivide_width = 559
-	plane.subdivide_depth = 559
-	plane.material = _water_material()
+	var plane := _ocean_mesh()
+	var material := _water_material()
+	plane.surface_set_material(0, material)
+	material.set_shader_parameter("sun_direction", get_node("WarmSun").basis.z.normalized())
 	if _wind_field is WindField:
-		_wind_field.ocean_material = plane.material
-		_wind_field.waves.apply_to(plane.material, _wind_field.simulation_time_seconds)
+		_wind_field.ocean_material = material
+		_wind_field.waves.apply_to(material, _wind_field.simulation_time_seconds)
 	water.mesh = plane
+	water.extra_cull_margin = 3.0
 	water.position.y = GameConfig.WATER_LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mark_style(water, "style_water", "water")
@@ -155,6 +155,50 @@ func _build_water() -> void:
 	seabed.position.y = -7.0
 	_mark_style(seabed, "style_seabed", "water")
 	add_child(seabed)
+
+
+func _ocean_mesh() -> ArrayMesh:
+	# Preserve the 0.625 m contact grid across the playable arena. Outside it,
+	# gradually larger cells extend to the horizon without a visible tile seam.
+	var positive: Array[float] = []
+	for i in range(281):
+		positive.append(float(i) * 0.625)
+	var spacing := 0.625
+	while positive.back() < 1600.0:
+		spacing *= 1.32
+		positive.append(positive.back() + spacing)
+	var coordinates: Array[float] = []
+	for i in range(positive.size() - 1, 0, -1):
+		coordinates.append(-positive[i])
+	coordinates.append_array(positive)
+	var width := coordinates.size()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	vertices.resize(width * width)
+	normals.resize(width * width)
+	indices.resize((width - 1) * (width - 1) * 6)
+	for z in width:
+		for x in width:
+			var index := z * width + x
+			vertices[index] = Vector3(coordinates[x], 0.0, coordinates[z])
+			normals[index] = Vector3.UP
+			if x < width - 1 and z < width - 1:
+				var offset := (z * (width - 1) + x) * 6
+				indices[offset] = index
+				indices[offset + 1] = index + 1
+				indices[offset + 2] = index + width
+				indices[offset + 3] = index + 1
+				indices[offset + 4] = index + width + 1
+				indices[offset + 5] = index + width
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _build_islands() -> void:

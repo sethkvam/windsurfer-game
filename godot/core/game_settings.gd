@@ -35,8 +35,10 @@ const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultra
 var art_style: ArtStyle = ArtStyle.COASTAL_INK
 var graphics_quality: GraphicsQuality = GraphicsQuality.BALANCED
 var sailing_realism: SailingRealism = SailingRealism.BALANCED
-const SEA_NAMES := ["Flat Water", "Gentle Chop"]
-var sea_condition := 0
+const SEA_NAMES := ["Flat Water", "Gentle Chop", "Rolling Swell"]
+const CAMERA_NAMES := ["Chase", "First Person"]
+var sea_condition := 2
+var camera_view := 0
 var reduced_motion := false
 var camera_shake := true
 var high_readability := true
@@ -50,6 +52,8 @@ var sail_livery := 0
 
 func snapshot() -> Dictionary:
 	return {
+		"camera_view": camera_view,
+		"camera_view_name": CAMERA_NAMES[camera_view],
 		"sea_condition": sea_condition,
 		"sea_condition_name": SEA_NAMES[sea_condition],
 		"art_style": art_style,
@@ -90,7 +94,11 @@ func set_sailing_realism(value: int) -> void:
 	_emit_change()
 
 func set_sea_condition(value: int) -> void:
-	sea_condition = wrapi(value, 0, 2)
+	sea_condition = wrapi(value, 0, SEA_NAMES.size())
+	_emit_change()
+
+func set_camera_view(value: int) -> void:
+	camera_view = wrapi(value, 0, CAMERA_NAMES.size())
 	_emit_change()
 
 func set_reduced_motion(value: bool) -> void:
@@ -136,7 +144,8 @@ func set_sail_livery(value: int) -> void:
 ## Applies one detached persisted settings record and emits exactly one update.
 ## Unknown or malformed values fall back to the current safe value.
 func apply_persisted(values: Dictionary) -> void:
-	sea_condition = clampi(int(values.get("sea_condition", sea_condition)), 0, 1)
+	sea_condition = clampi(int(values.get("sea_condition", sea_condition)), 0, SEA_NAMES.size() - 1)
+	camera_view = clampi(int(values.get("camera_view", camera_view)), 0, CAMERA_NAMES.size() - 1)
 	art_style = clampi(int(values.get("art_style", art_style)), 0, ART_STYLE_NAMES.size() - 1) as ArtStyle
 	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
 	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism

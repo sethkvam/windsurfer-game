@@ -24,6 +24,7 @@ var _settings_title: Label
 var _art_button: Button
 var _graphics_button: Button
 var _sea_button: Button
+var _camera_button: Button
 var _realism_button: Button
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
@@ -256,6 +257,7 @@ func _build_interface() -> void:
 	_add_control_hint(controls, "sail_in", "S", "PULL SAIL TOWARD YOU")
 	_add_control_hint(controls, "steer_left", "A", "PIVOT BOARD LEFT")
 	_add_control_hint(controls, "steer_right", "D", "PIVOT BOARD RIGHT")
+	_add_control_hint(controls, "toggle_camera", "V", "CHASE / FIRST PERSON")
 
 	_style_chip = Label.new()
 	_style_chip.name = "StyleChip"
@@ -486,9 +488,16 @@ func _build_settings_panel(parent: Control) -> void:
 	_settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_panel.visible = false
 	parent.add_child(_settings_panel)
+	var scroll := ScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.custom_minimum_size = Vector2(550.0, 680.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_settings_panel.add_child(scroll)
 	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 10)
-	_settings_panel.add_child(column)
+	scroll.add_child(column)
 	_settings_title = Label.new()
 	_settings_title.text = "SETTINGS  /  ESC TO CLOSE"
 	_settings_title.add_theme_font_size_override("font_size", 22)
@@ -506,6 +515,9 @@ func _build_settings_panel(parent: Control) -> void:
 	_sea_button = _option_button(column, "Sea condition", func():
 		var settings := get_node("/root/GameSettings")
 		settings.set_sea_condition(settings.sea_condition + 1))
+	_camera_button = _option_button(column, "View", func():
+		var settings := get_node("/root/GameSettings")
+		settings.set_camera_view(settings.camera_view + 1))
 	_realism_help = _help_label("")
 	column.add_child(_realism_help)
 	_reduced_motion_button = _option_button(column, "Reduced motion", _toggle_reduced_motion)
@@ -910,12 +922,14 @@ func _refresh_control_key_labels() -> void:
 			"sail_in": "S",
 			"steer_left": "A",
 			"steer_right": "D",
+			"toggle_camera": "V",
 		},
 		"controller": {
 			"sail_out": "RIGHT STICK ↑",
 			"sail_in": "RIGHT STICK ↓",
 			"steer_left": "LEFT STICK ←",
 			"steer_right": "LEFT STICK →",
+			"toggle_camera": "RS",
 		},
 	}
 	var active_fallbacks: Dictionary = fallbacks[_tutorial_device]
@@ -1020,6 +1034,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
 	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
 	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
+	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")

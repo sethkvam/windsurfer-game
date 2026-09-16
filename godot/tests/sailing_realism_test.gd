@@ -82,6 +82,8 @@ func _test_old_session_weather_transition() -> void:
 	field.free()
 
 func _test_live_clock_and_rig() -> void:
+	# This fixture isolates rig/contact transfer from the sea-state playtests.
+	root.get_node("GameSettings").set_sea_condition(0)
 	var field := WindField.new()
 	root.add_child(field)
 	field.set_physics_process(false)

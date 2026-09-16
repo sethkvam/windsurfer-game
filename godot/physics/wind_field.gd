@@ -31,7 +31,7 @@ func _physics_process(delta: float) -> void:
 	simulation_time_seconds += maxf(delta, 0.0)
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null:
-		waves.set_condition(settings.sea_condition == 1, simulation_time_seconds)
+		waves.set_sea_state(settings.sea_condition, simulation_time_seconds)
 	if ocean_material != null:
 		waves.apply_to(ocean_material, simulation_time_seconds)
 

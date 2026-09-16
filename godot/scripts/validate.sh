@@ -24,6 +24,7 @@ tests=(
   sailing_dynamics_test.gd
   sailing_realism_test.gd
   wave_contact_test.gd
+  water_overhaul_test.gd
   wave_runtime_test.gd
   weather_sailing_integration_test.gd
   telemetry_observation_test.gd
@@ -55,6 +56,7 @@ tests=(
   course_director_test.gd
   grind_rail_course_test.gd
   camera_polish_test.gd
+  first_person_test.gd
   recovery_feedback_test.gd
   world_structure_test.gd
   asset_import_test.gd

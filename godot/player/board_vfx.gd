@@ -91,16 +91,22 @@ func _make_wake_material() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque;
+render_mode unshaded, cull_disabled, depth_draw_opaque, world_vertex_coords;
+""" + preload("res://physics/wave_surface.gd").shader_code() + """
 
 uniform vec4 foam_color : source_color = vec4(0.82, 0.96, 1.0, 0.82);
 uniform float wake_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float flow_speed = 0.72;
+uniform float water_level = 0.0;
+
+void vertex() {
+	VERTEX.y = water_level + surface(VERTEX.xz).x + 0.028;
+}
 
 void fragment() {
 	float along = UV.y;
 	float edge = smoothstep(0.0, 0.22, UV.x) * smoothstep(0.0, 0.22, 1.0 - UV.x);
-	float broken = 0.68 + 0.32 * sin(UV.y * 54.0 - TIME * flow_speed * 9.0 + UV.x * 13.0);
+	float broken = 0.68 + 0.32 * sin(UV.y * 54.0 - wave_time * flow_speed * 9.0 + UV.x * 13.0);
 	float tail = pow(1.0 - along, 0.62);
 	float alpha = edge * tail * broken * wake_strength * foam_color.a;
 	ALBEDO = foam_color.rgb;
@@ -164,6 +170,9 @@ func _apply_state(speed_mps: float, planing_factor: float, boost_active: bool, a
 		wake.position.z = length * 0.5 + 0.42
 		if wake.material_override is ShaderMaterial:
 			(wake.material_override as ShaderMaterial).set_shader_parameter("wake_strength", intensity)
+			if _player is WindSurfer and _player.wind_field != null:
+				_player.wind_field.waves.apply_to(wake.material_override, _player.simulation_time)
+				wake.material_override.set_shader_parameter("water_level", GameConfig.WATER_LEVEL)
 
 	_spray.amount = _effective_spray_budget()
 	_spray.emitting = not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)

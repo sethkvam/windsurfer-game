@@ -30,6 +30,8 @@ class StepInput:
 
 	var delta_seconds := 1.0 / GameConfig.PHYSICS_HZ
 	var horizontal_velocity := Vector3.ZERO
+	var water_velocity := Vector3.ZERO
+	var surface_acceleration := Vector3.ZERO
 	var board_forward := Vector3.FORWARD
 	var sail_chord := Vector3.FORWARD
 	var sail_sheet_angle_rad := 0.66
@@ -129,8 +131,9 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		no_go_softening,
 		output
 	)
+	var water_relative_velocity := velocity - _horizontal(input.water_velocity)
 	var hydrodynamic_force := _calculate_hydrodynamics(
-		velocity,
+		water_relative_velocity,
 		board_forward,
 		input.on_water,
 		drag_scale,
@@ -161,10 +164,10 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var roll_acceleration_rps2 := roll_moment_nm / _ROLL_INERTIA_KGM2
 
 	var sail_yaw_moment_nm := lateral_sail_force_n * _SAIL_YAW_ARM_M
-	var speed_mps := velocity.length()
+	var speed_mps := water_relative_velocity.length()
 	output.fin_load_n = absf(hydrodynamic_force.dot(board_right))
 	var fin_yaw_damping := 75.0 + speed_mps * 35.0
-	var physical_lateral_speed := velocity.dot(board_right)
+	var physical_lateral_speed := water_relative_velocity.dot(board_right)
 	var leeway_yaw_moment := -physical_lateral_speed * speed_mps * 18.0
 	var fin_yaw_moment_nm := 0.0
 	if input.on_water:
@@ -209,6 +212,8 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		and output.no_go_efficiency > _BOOST_NO_GO_EFFICIENCY
 	)
 	var net_force := output.sail_force + hydrodynamic_force
+	if input.on_water:
+		net_force += _horizontal(input.surface_acceleration).limit_length(4.0) * GameConfig.TOTAL_MASS_KG
 	if output.boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
 		boost_charge = maxf(0.0, boost_charge - delta * 0.24)

@@ -12,6 +12,8 @@ var surface_roll_rate := 0.0
 var touching := true
 var closing_speed := 0.0
 var mean_height := 0.0
+var water_velocity := Vector3.ZERO
+var slope_acceleration := Vector3.ZERO
 
 func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel: float, roll_rate: float, ride_height: float) -> void:
 	var heights: Array[float] = []
@@ -19,6 +21,8 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 	var attitude := Basis.from_euler(Vector3(pitch, 0, heel))
 	var support := 0.0
 	mean_height = 0.0
+	water_velocity = Vector3.ZERO
+	slope_acceleration = Vector3.ZERO
 	touching = false
 	closing_speed = 0.0
 	for point: Vector3 in POINTS:
@@ -36,8 +40,12 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 			closing_speed = maxf(closing_speed, -relative.dot(water.normal))
 		heights.append(water.height)
 		var gradient: Vector2 = water.gradient
-		speeds.append(water.velocity.y + gradient.dot(Vector2(velocity.x, velocity.z)))
+		speeds.append(float(water.get("elevation_rate", water.velocity.y)) + gradient.dot(Vector2(velocity.x, velocity.z)))
 		mean_height += water.height / 4.0
+		water_velocity += Vector3(water.velocity) / 4.0
+		# Gravity projected onto the surface gives a downhill push on wave faces.
+		var downhill := -GameConfig.GRAVITY * gradient / (1.0 + gradient.length_squared())
+		slope_acceleration += Vector3(downhill.x, 0.0, downhill.y) / 4.0
 	acceleration = support / 4.0 - GameConfig.GRAVITY
 	surface_roll = atan2(heights[3] - heights[2], 0.86)
 	surface_roll_rate = (speeds[3] - speeds[2]) / 0.86
@@ -55,7 +63,7 @@ func advance(delta: float) -> void:
 	else:
 		pitch_rate *= exp(-2.0 * delta)
 	pitch_rate = clampf(pitch_rate, -1.0, 1.0)
-	pitch = clampf(pitch + pitch_rate * delta, -0.3, 0.3)
+	pitch = clampf(pitch + pitch_rate * delta, -0.42, 0.42)
 
 func reset() -> void:
 	pitch = 0.0

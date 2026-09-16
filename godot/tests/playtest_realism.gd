@@ -62,7 +62,7 @@ func _run() -> void:
 		field._has_sample_time = false
 		field._latest_sample_time = 0.0
 		field.simulation_time_seconds = 1200.0
-		field.waves.set_condition(settings.sea_condition == 1, 1200.0, true)
+		field.waves.set_sea_state(settings.sea_condition, 1200.0, true)
 		field.waves.set_wind_direction(Vector3(0.3, 0, 0.1), 1200.0, true)
 		field.base_speed_mps = trial[1]
 		field.prevailing_direction = Vector3.RIGHT

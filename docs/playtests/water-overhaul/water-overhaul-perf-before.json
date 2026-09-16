@@ -1,0 +1,7 @@
+{
+	"draw_calls": 480.0,
+	"mean_frame_ms": 13.1916866666667,
+	"median_frame_ms": 13.574,
+	"p95_frame_ms": 17.731,
+	"primitives": 704384.0
+}

@@ -41,6 +41,8 @@ var _hero_asset_path: String
 var _sail_pivot: Node3D
 var _mast_windsock: MastWindsockScript
 var _rider_rig: Node3D
+const FIRST_PERSON_HIDDEN_LAYER := 1 << 19
+var _eye_anchor: MeshInstance3D
 var _sail_surface_material: ShaderMaterial
 var _visual_wind_pressure := 0.0
 var _visual_gust_strength := 0.0
@@ -95,6 +97,14 @@ func _ready() -> void:
 		_rider_base_scale = _rider_rig.scale
 		_cache_rider_part_transforms()
 		_cache_sailing_joints()
+		# Keep the body and rig visible, while the local first-person camera
+		# excludes the inside of the rider's head. Other cameras retain it.
+		for part_name in ["RiderHead", "RiderHelmet", "RiderNeck"]:
+			var part := _rider_rig.find_child(part_name, true, false) as MeshInstance3D
+			if part != null:
+				part.layers = FIRST_PERSON_HIDDEN_LAYER
+				if part_name == "RiderHead":
+					_eye_anchor = part
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_visual_settings_changed):
 		settings.settings_changed.connect(_on_visual_settings_changed)
@@ -151,6 +161,12 @@ func water_contact_position() -> Vector3:
 
 func uses_authored_visuals() -> bool:
 	return _uses_authored_visuals
+
+## World-space eye follows the authored rider pose; it never drives gameplay.
+func eye_position() -> Vector3:
+	if is_instance_valid(_eye_anchor):
+		return _eye_anchor.to_global(_eye_anchor.get_aabb().get_center())
+	return to_global(Vector3(0.0, 1.85, 0.35))
 
 
 func get_sail_surface_material() -> ShaderMaterial:
