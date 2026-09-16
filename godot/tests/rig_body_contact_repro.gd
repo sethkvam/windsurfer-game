@@ -1,12 +1,13 @@
 extends "res://tests/rider_transfer_clearance_test.gd"
 
-## Diagnostic for the known rig/body collision gap, deliberately outside validate.sh.
-## Exit 1 means imported torso/head geometry intersects the rig. This is not fixed.
+## Regression for imported torso/head versus rig geometry. Also observes the
+## supported transfer settling and the complete recovery sequence.
 func _run() -> void:
 	var started := Time.get_ticks_msec()
-	for wind_side in [-1.0, 1.0]:
-		for maneuver in [&"tack", &"gybe"]:
-			await _exercise(false, wind_side, maneuver, 180)
+	for loaded in [false, true]:
+		for wind_side in [-1.0, 1.0]:
+			for maneuver in [&"tack", &"gybe"]:
+				await _exercise(loaded, wind_side, maneuver, 180)
 	var counts: Dictionary = {}
 	for key in _collisions:
 		counts[String(key).trim_suffix(" free")] = _collisions[key]
@@ -21,7 +22,7 @@ func _run() -> void:
 	}))
 	quit(0 if _collisions.is_empty() and _failures.is_empty() else 1)
 
-func _exercise(_loaded: bool, wind_side: float, maneuver: StringName, turn_ticks: int) -> void:
+func _exercise(loaded: bool, wind_side: float, maneuver: StringName, turn_ticks: int) -> void:
 	var visual := Presentation.new()
 	root.add_child(visual)
 	await process_frame
@@ -46,10 +47,32 @@ func _exercise(_loaded: bool, wind_side: float, maneuver: StringName, turn_ticks
 		visual.advance(frame, DT)
 	frame.maneuver = maneuver
 	for tick in range(turn_ticks + 1):
+		if loaded:
+			frame.rider_lean_ratio = sin(tick * DT * 2.0) * 0.8
+			frame.heel_angle = sin(tick * DT) * 0.16
+			frame.water_pitch = cos(tick * DT * 1.2) * 0.06
 		frame.maneuver_progress = float(tick) / turn_ticks
 		frame.sail_rotation_angle = lerpf(wind_side * 0.66, -wind_side * 0.66, smoothstep(0.2, 0.8, frame.maneuver_progress))
 		visual.advance(frame, DT)
 		# Reuse the existing triangle-edge and closed-mesh containment checks.
 		_inspect(visual, bodies, obstacles, "%s side%+.0f tick%d" % [maneuver, wind_side, tick])
+	frame.maneuver = &"none"
+	for tick in 420:
+		visual.advance(frame, DT)
+		_inspect(visual, bodies, obstacles, "settle %d side%+.0f" % [tick,wind_side])
+	if absf(angle_difference(visual._sail_pivot.rotation.y, frame.sail_rotation_angle)) > 0.03 or visual.rig_contact.stage != 0:
+		_failures.append("Maneuver must finish with the requested rig angle")
+	frame.wipeout_push_local = Vector3(wind_side,0,.25).normalized()
+	for phase in [&"catapult", &"treading", &"climbing"]:
+		frame.recovery_phase = phase
+		for tick in 120:
+			frame.recovery_progress = tick / 119.0
+			frame.recovery_elapsed_seconds = tick * DT
+			visual.advance(frame, DT)
+			_inspect(visual, bodies, obstacles, "%s %d side%+.0f" % [phase,tick,wind_side])
+	frame.recovery_phase = &"riding"
+	for tick in 180:
+		visual.advance(frame, DT)
+		_inspect(visual, bodies, obstacles, "return %d side%+.0f" % [tick,wind_side])
 	visual.queue_free()
 	await process_frame

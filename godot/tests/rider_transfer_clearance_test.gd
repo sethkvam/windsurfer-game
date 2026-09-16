@@ -78,7 +78,7 @@ func _exercise(loaded: bool, wind_side: float, maneuver: StringName, turn_ticks:
 		_inspect(visual, hands, obstacles, label + " tick%d p%.3f" % [tick, frame.maneuver_progress])
 	frame.maneuver = &"none"
 	# Keep observing after the turn: a hand can still be completing its transfer.
-	for tick in 120:
+	for tick in 300:
 		visual.advance(frame, DT)
 		_inspect(visual, hands, obstacles, label + " settle%d" % tick)
 	for side in SIDES:

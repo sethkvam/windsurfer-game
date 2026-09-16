@@ -50,6 +50,8 @@ tests=(
   multiplayer_hud_test.gd
   test_wind_surfer.gd
   rider_presentation_test.gd
+  rig_body_physics_test.gd
+  rig_body_contact_repro.gd
   rider_contact_test.gd
   rider_transfer_clearance_test.gd
   trick_system_test.gd
@@ -83,6 +85,17 @@ for test_script in "${tests[@]}"; do
     exit 1
   fi
 done
+
+echo "==> supported rig input replay (six rolling-swell cases)"
+"$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \
+  --log-file "$validation_log" --script res://tests/rider_input_trials.gd -- \
+  rig-contact-validation --subset --sea=2 --view=normal \
+  --output-dir="${TMPDIR:-/tmp}/windfall-rig-validation"
+if grep -Eq 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script' "$validation_log"; then
+  echo "Godot reported a script-load failure in the rig input replay." >&2
+  tail -80 "$validation_log" >&2
+  exit 1
+fi
 
 echo "==> main scene runtime smoke"
 "$godot_bin" --headless --audio-driver Dummy --path "$project_dir" \

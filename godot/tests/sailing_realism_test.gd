@@ -119,7 +119,7 @@ func _test_live_clock_and_rig() -> void:
 		_expect(visual._transfer_hand.is_empty(), "steady wide-angle rig must finish transferring sheet=%s hand=%s stage=%s" % [sheet, visual._transfer_hand, visual._transfer_stage])
 		for side in ["Left", "Right"]:
 			# Inspect actual mesh endpoints after posing, not just target metadata.
-			_expect(visual._hand_gripping.get(side, false), "settled wide-angle stance must regrip both hands")
+			_expect(visual._hand_gripping.get(side, false), "settled wide-angle stance must regrip both hands (sheet=%s side=%s)" % [sheet, side])
 			var shin: Node3D = visual._sailing_parts[side + "Shin"]
 			var foot: Vector3 = visual._sailing_joints[side + "Foot"]
 			var shin_base: Transform3D = visual._rider_part_base_rig_transforms[shin]

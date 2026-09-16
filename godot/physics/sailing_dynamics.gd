@@ -39,6 +39,7 @@ class StepInput:
 	var heel_angle_rad := 0.0
 	var roll_rate_rps := 0.0
 	var yaw_rate_rps := 0.0
+	var rig_contact_moment_nm := 0.0
 	var surface_roll := 0.0
 	var surface_roll_rate := 0.0
 	var on_water := true
@@ -160,6 +161,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		output.sail_heel_moment_nm
 		+ output.rider_righting_moment_nm
 		+ output.board_restoring_moment_nm
+		+ clampf(input.rig_contact_moment_nm, -1440.0, 1440.0)
 	)
 	var roll_acceleration_rps2 := roll_moment_nm / _ROLL_INERTIA_KGM2
 

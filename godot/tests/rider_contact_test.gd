@@ -81,7 +81,7 @@ func _exercise(wind_side: float, maneuver: StringName) -> void:
 		frame.sail_rotation_angle = lerpf(wind_side * 0.66, -wind_side * 0.66, smoothstep(0.2, 0.8, p))
 		_advance(visual, frame, label + " crossing %d" % tick)
 	frame.maneuver = &"none"
-	for tick in 100:
+	for tick in 300:
 		_advance(visual, frame, label + " settling %d" % tick)
 	for side in ["Left", "Right"]:
 		var settled_foot := visual.to_local(_point(visual, side + "Foot", side + "Foot"))

@@ -22,6 +22,7 @@ enum RecoveryPhase {
 	CLIMBING,
 }
 
+var rig_contact := preload("res://physics/rig_body_contact.gd").new()
 var presentation: RiderPresentationScript
 var _presentation_frame := RiderPresentationScript.Frame.new()
 
@@ -95,6 +96,7 @@ func _ready() -> void:
 		_owns_wind_field = true
 	_build_collision()
 	presentation = RiderPresentationScript.new()
+	presentation.rig_contact = rig_contact
 	presentation.name = "VisualRig"
 	add_child(presentation)
 	_board_vfx = BoardVFXScript.new()
@@ -143,6 +145,12 @@ func _physics_process(delta: float) -> void:
 	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
 	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
+	# Resolve the supported rig before evaluating sail force. Rendering consumes
+	# the same accepted angle; a blocked swing cannot pass through the body.
+	_update_presentation(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
+	sail_rotation_angle = rig_contact.rig.basis.get_euler().y
+	rig_contact.load_support(delta, _sailing_output.sail_force_n, presentation.supported_feet())
+	_sailing_input.rig_contact_moment_nm = rig_contact.roll_moment_nm
 	_sailing_input.delta_seconds = delta
 	_sailing_input.horizontal_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	_sailing_input.water_velocity = contact.water_velocity
@@ -186,6 +194,7 @@ func _physics_process(delta: float) -> void:
 			true,
 			_sailing_output.wipeout_push_world
 		)
+	_apply_rig_contact(apparent, board_right)
 	_integrate_vertical(delta, on_water)
 	rotate_y(_sailing_output.yaw_delta_rad)
 	if freestyle_enabled and is_airborne and trick_controller != null:
@@ -200,7 +209,6 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if freestyle_enabled and is_airborne:
 		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
-	_update_presentation(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(
 			Vector2(velocity.x, velocity.z).length(),
@@ -211,6 +219,10 @@ func _physics_process(delta: float) -> void:
 		)
 	_emit_wind_events(wind_sample)
 	_emit_telemetry(wind_sample, apparent)
+
+func _apply_rig_contact(apparent: Vector3, board_right: Vector3) -> void:
+	if rig_contact.fall_requested and not is_wiped_out:
+		_begin_wipeout(apparent, rig_contact.force_n, false, board_right * signf(rig_contact.blocked_angle), "Rig contact")
 
 func _update_sail_trim(input_axis: float, apparent: Vector3, forward: Vector3, right: Vector3, auto_trim: float, delta: float) -> void:
 	sail_sheet_angle = clampf(sail_sheet_angle + input_axis * GameConfig.SAIL_TRIM_RATE * delta, MIN_SHEET_RAD, MAX_SHEET_RAD)
@@ -235,7 +247,8 @@ func _begin_wipeout(
 	apparent: Vector3,
 	sail_force_n: float,
 	physics_preapplied := false,
-	resolved_push_world := Vector3.ZERO
+	resolved_push_world := Vector3.ZERO,
+	reason := "Backwinded sail"
 ) -> void:
 	if is_wiped_out:
 		return
@@ -265,7 +278,7 @@ func _begin_wipeout(
 		var shove_mps := clampf(_wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
 		velocity += push_world * shove_mps
 		heel_angle -= clampf(_wipeout_push_local.x, -1.0, 1.0) * deg_to_rad(13.0)
-	_emit_event("wipeout_started", ["Backwinded sail", _wipeout_sail_force_n])
+	_emit_event("wipeout_started", [reason, _wipeout_sail_force_n])
 
 func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
 	_bad_turn_risk = 0.0

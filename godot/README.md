@@ -139,7 +139,7 @@ The active weather snapshot is the authoritative macro wind regime. It supplies 
 
 `WindSurfer` retains Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation coordination, and telemetry publication. It applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick, keeping engine and gameplay lifecycle knowledge outside the sailing module's seam.
 
-`RiderPresentation` owns the local visual rig and its authored/procedural fallback, poses, sail and windsock response, visual resets and water-contact placement. The player supplies a reusable typed frame of presentation facts; recovery effects consume its contact position without searching the rig. Presentation tests exercise both rig paths independently of movement.
+`WindSurfer` owns `RigBodyContact`, which resolves the supported rider and rig before sail forces are evaluated. The accepted rig angle drives both the force model and the visible sail. Contact loads enter `SailingDynamics` roll; excessive loads request the existing fall/recovery lifecycle. `RiderPresentation` adapts the authored joints into reachable foot/hand targets and applies that contact solution once per physics tick, alongside sail, windsock and recovery effects. See [rig/body contact](../docs/rig-body-contact.md) for the collision model and evidence.
 
 The 60 Hz sailing loop uses:
 

@@ -1,5 +1,9 @@
 # Rig/body contact review — 15 September 2026
 
+Update, 16 September: the contact implementation and current verification are
+recorded in [Rig/body contact](rig-body-contact.md). The review below preserves
+the original defect and its reproduction; its unfixed status is historical.
+
 The two screenshot opportunities have different current status. Shared physical
 waves and board support already exist; rider maneuver animation still lacks an
 essential physical constraint. The boom and sail can cross the rider's torso and

@@ -181,10 +181,13 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	var post_recovery_sheet := 0.0
 	var previous_wiped_out := false
 	var recovery_phases: Array[String] = []
+	var regained_two_foot_support := false
 	var contact_metrics := {"supported_foot_drift_m": 0.0, "boom_grip_error_m": 0.0, "limb_frame_travel_m": 0.0, "pitch_degrees": 0.0, "min_clearance_m": INF, "max_clearance_m": -INF, "wave_gain_min": INF, "wave_gain_max": -INF, "contact_frames": 0}
 	var previous_contacts: Dictionary = {}
 	var camera := player.get_node("SpringFollowCamera") as SpringFollowCamera
-	for tick in TRIAL_TICKS:
+	# Allow the interrupted stance to finish its supported return around the mast.
+	var trial_ticks := TRIAL_TICKS + (300 if scenario == "interruption" else 0)
+	for tick in trial_ticks:
 		await physics_frame
 		assert(Engine.is_in_physics_frame(), "rider trials must run inside engine physics ticks")
 		for action in ACTIONS:
@@ -250,6 +253,8 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		if recovery_end_tick >= 0 and tick <= recovery_end_tick + 5:
 			recovery_input_ticks += 1
 			recovery_input_response = recovery_input_response or absf(player.rotation.y - post_recovery_heading) + absf(player.sail_sheet_angle - post_recovery_sheet) > 0.001
+		if recovery_end_tick >= 0 and player.presentation.supported_feet() == 2:
+			regained_two_foot_support = true
 		previous_wiped_out = player.is_wiped_out
 		if player.is_wiped_out and recovery_start_tick >= 0:
 			var phase := player._recovery_phase_name()
@@ -269,10 +274,16 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		if tick == 90:
 			max_input_response = absf(player.rotation.y - initial_yaw) + absf(player.sail_sheet_angle - initial_sheet)
 		max_input_response = maxf(max_input_response, absf(player.rotation.y - initial_yaw) + absf(player.sail_sheet_angle - initial_sheet))
-		if rendered and tick in [180, 420]:
+		if rendered and (tick in [180, 420] or (scenario == "interruption" and tick == trial_ticks - 1)):
 			await RenderingServer.frame_post_draw
 			var screenshot_path := ProjectSettings.globalize_path(output_dir.path_join("input-%s-mode%d-wind%s-speed%s-%s-%s-%d.png" % [label, mode, wind_speed, initial_speed, scenario, camera_mode, tick]))
 			root.get_texture().get_image().save_png(screenshot_path)
+	if scenario == "interruption" and forced_wipeout:
+		var stance_ready := regained_two_foot_support and player.rig_contact.stage == 0 and player.rig_contact.body.origin.y > -0.3
+		for side in ["Left", "Right"]:
+			stance_ready = stance_ready and player.presentation._hand_gripping.get(side, false)
+		if not stance_ready:
+			invariant_errors.append("recovery failed to return a supported stance and both boom grips mode=%d wind=%s speed=%s" % [mode, wind_speed, initial_speed])
 	var recovery_seconds := -1.0
 	if forced_wipeout and recovery_start_tick >= 0 and recovery_end_tick >= 0:
 		recovery_seconds = float(recovery_end_tick - recovery_start_tick) * DT
@@ -301,7 +312,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		"maneuver_started_tick": started_tick,
 		"maneuver_completed_tick": completed_tick,
 		"maneuver_completed_authoritative": not observed_maneuvers.is_empty(),
-		"wipeout": {"natural": natural_wipeout, "forced": forced_wipeout, "forced_reason": "interruption during actual steering trial" if forced_wipeout else "", "recovered": recovered, "recovery_events": recovery_events, "phases": recovery_phases, "duration_seconds": recovery_seconds},
+		"wipeout": {"natural": natural_wipeout, "forced": forced_wipeout, "forced_reason": "interruption during actual steering trial" if forced_wipeout else "", "recovered": recovered, "recovery_events": recovery_events, "phases": recovery_phases, "duration_seconds": recovery_seconds, "regained_two_foot_support": regained_two_foot_support},
 		"control_response": {"input_ticks": input_ticks, "response_observed": max_input_response > 0.001, "max_heading_or_sheet_delta": max_input_response, "post_recovery_input_ticks": recovery_input_ticks, "post_recovery_response_observed": recovery_input_response},
 		"physical": {"max_speed_mps": max_speed, "max_planing_factor": max_planing, "max_heel_degrees": max_heel, "reversal_applied": reversal_applied, "easing_applied": eased_applied}
 	})

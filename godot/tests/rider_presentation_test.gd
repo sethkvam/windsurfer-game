@@ -89,13 +89,15 @@ func _exercise_rig(authored: bool) -> void:
 	frame.recovery_elapsed_seconds = 0.4
 	visual.advance(frame, 0.2)
 	var treading_pose := rider.transform
+	var treading_arm := arm.transform
 	_expect(not treading_pose.is_equal_approx(catapult_pose), "treading has a distinct pose")
 	var contact := visual.water_contact_position()
 	var rider_in_board := body.to_local(rider.global_position)
 	_expect(is_equal_approx(contact.x, rider_in_board.x) and is_equal_approx(contact.z, rider_in_board.z) and is_equal_approx(contact.y, 0.08), "water contact follows the displaced rider for both rig paths")
 	frame.recovery_elapsed_seconds = 0.8
 	visual.advance(frame, 0.2)
-	_expect(not rider.transform.is_equal_approx(treading_pose), "treading continues to animate")
+	# A blocked torso can remain still while the swimming limbs move.
+	_expect(not rider.transform.is_equal_approx(treading_pose) or not arm.transform.is_equal_approx(treading_arm), "treading continues to animate")
 	frame.recovery_phase = &"climbing"
 	frame.recovery_progress = 0.6
 	visual.advance(frame, 0.2)
