@@ -116,21 +116,21 @@ func _test_live_clock_and_rig() -> void:
 		# Give released contacts time to step and regrip before inspecting a steady stance.
 		for tick in 480:
 			visual.advance(frame, DT)
-		_expect(visual._transfer_hand.is_empty(), "steady wide-angle rig must finish transferring sheet=%s hand=%s stage=%s" % [sheet, visual._transfer_hand, visual._transfer_stage])
+		_expect(visual.stance.transfer_hand.is_empty(), "steady wide-angle rig must finish transferring sheet=%s hand=%s stage=%s" % [sheet, visual.stance.transfer_hand, visual.stance.transfer_stage])
 		for side in ["Left", "Right"]:
 			# Inspect actual mesh endpoints after posing, not just target metadata.
-			_expect(visual._hand_gripping.get(side, false), "settled wide-angle stance must regrip both hands (sheet=%s side=%s)" % [sheet, side])
+			_expect(visual.stance.hand_gripping.get(side, false), "settled wide-angle stance must regrip both hands (sheet=%s side=%s)" % [sheet, side])
 			var shin: Node3D = visual._sailing_parts[side + "Shin"]
 			var foot: Vector3 = visual._sailing_joints[side + "Foot"]
 			var shin_base: Transform3D = visual._rider_part_base_rig_transforms[shin]
 			var posed_foot := shin.to_global(shin_base.affine_inverse() * foot)
-			_expect(bool(visual._foot_support[side]) and posed_foot.distance_to(visual.to_global(visual._foot_targets[side])) < 0.002, "settled shin must reach its supported deck contact")
+			_expect(bool(visual.stance.foot_support[side]) and posed_foot.distance_to(visual.to_global(visual.stance.foot_targets[side])) < 0.002, "settled shin must reach its supported deck contact")
 			var hand: Node3D = visual._sailing_parts[side + "Hand"]
 			var hand_base: Transform3D = visual._rider_part_base_rig_transforms[hand]
 			var hand_joint: Vector3 = visual._sailing_joints[side + "Hand"]
 			var posed_hand := hand.to_global(hand_base.affine_inverse() * hand_joint)
-			if visual._hand_gripping.get(side, false):
-				_expect(posed_hand.distance_to(visual._rail_target(side, visual._hand_rails[side])) < 0.002, "gripping hand mesh must follow its actual boom anchor (sheet=%s side=%s error=%s target_error=%s transfer=%s)" % [sheet, side, posed_hand.distance_to(visual._rail_target(side, visual._hand_rails[side])), posed_hand.distance_to(visual._grip_target(side, frame)), visual._transfer_hand])
+			if visual.stance.hand_gripping.get(side, false):
+				_expect(posed_hand.distance_to(visual._rail_target(side, visual.stance.hand_rails[side])) < 0.002, "gripping hand mesh must follow its actual boom anchor (sheet=%s side=%s error=%s target_error=%s transfer=%s)" % [sheet, side, posed_hand.distance_to(visual._rail_target(side, visual.stance.hand_rails[side])), posed_hand.distance_to(visual._grip_target(side, frame)), visual.stance.transfer_hand])
 	var sock := visual.find_child("MastWindsock", true, false) as MastWindsock
 	_expect(sock.display_direction.dot(Vector3.LEFT) > 0.80, "moving masthead sock must trail apparent wind even when it opposes true wind")
 	var material := visual.get_sail_surface_material()

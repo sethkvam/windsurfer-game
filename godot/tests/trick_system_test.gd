@@ -182,14 +182,14 @@ func _test_wind_surfer_integration() -> void:
 	_expect(surfer.trick_controller != null, "WindSurfer must compose the deterministic TrickController")
 	var body_basis := surfer.global_transform.basis
 	var body_velocity := surfer.velocity
-	surfer.present_rider(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
+	surfer.sim._advance_stance(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "idle trick presentation must not rotate the CharacterBody collision basis")
 	_expect(surfer.velocity.is_equal_approx(body_velocity), "idle trick presentation must not change physical velocity")
 
 	var visual := surfer.find_child("VisualRig", true, false) as Node3D
 	surfer.trick_controller.begin_airborne()
 	surfer.trick_controller.update_airborne(0.50, 1.0, 0.5, true, false, false)
-	surfer.present_rider(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
+	surfer.sim._advance_stance(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(visual != null and (absf(visual.rotation.x) > 0.1 or absf(visual.rotation.y) > 0.1), "aerial rotation must be visible on VisualRig")
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "aerial presentation must leave the CharacterBody basis authoritative")
 	surfer.reset_to_spawn()

@@ -228,6 +228,7 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	transfer_frame.maneuver_progress = 0.55
 	transfer_frame.sail_rotation_angle = -0.3
 	for pose_tick in 18:
+		surfer.sim.stance.advance(transfer_frame, 1.0 / 60.0)
 		surfer.presentation.advance(transfer_frame, 1.0 / 60.0)
 	var entry_pose := rider.transform
 	var entry_arm := rider.find_child("RiderLeftForearm", true, false) as Node3D

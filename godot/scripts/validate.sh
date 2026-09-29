@@ -51,6 +51,7 @@ tests=(
   test_wind_surfer.gd
   rider_intent_test.gd
   rider_sim_test.gd
+  rider_stance_test.gd
   rider_presentation_test.gd
   rig_body_physics_test.gd
   rig_body_contact_repro.gd

@@ -29,7 +29,6 @@ var sim: RiderSimScript = RiderSimScript.new()
 var intent: RiderIntentScript = RiderIntentScript.new()
 var reads_local_input := true
 var presentation: RiderPresentationScript
-var _presentation_frame := RiderPresentationScript.Frame.new()
 
 var _camera_rig: SpringFollowCamera
 var _board_vfx: Node3D
@@ -100,7 +99,7 @@ func _ready() -> void:
 		_owns_wind_field = true
 	_build_collision()
 	presentation = RiderPresentationScript.new()
-	presentation.rig_contact = sim.rig_contact
+	presentation.bind_stance(sim.stance)
 	presentation.name = "VisualRig"
 	add_child(presentation)
 	_board_vfx = BoardVFXScript.new()
@@ -126,44 +125,8 @@ func _grind_rails() -> Array:
 
 # --- RiderSim presenter -------------------------------------------------------
 
-func present_rider(delta: float, apparent: Vector3, true_wind: Vector3, gust_factor: float) -> void:
-	var output := sim.sailing_output
-	var frame := _presentation_frame
-	frame.apparent_wind = apparent
-	frame.true_wind = true_wind
-	frame.gust_factor = gust_factor
-	frame.sail_force_n = output.sail_force_n
-	frame.sheet_tension = 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sim.sail_sheet_angle)
-	frame.sail_rotation_angle = sim.sail_rotation_angle
-	frame.heel_angle = sim.heel_angle
-	frame.water_pitch = sim.contact.pitch
-	frame.water_pitch_rate = sim.contact.pitch_rate
-	frame.water_acceleration = sim.contact.acceleration if sim.contact.touching and not sim.is_airborne else 0.0
-	frame.landing_compression = sim.water_impact_load
-	frame.rider_lean_ratio = output.rider_lean_ratio
-	frame.steering = sim.sailing_input.steering
-	frame.planing_factor = output.planing_factor
-	frame.forward_acceleration = (output.horizontal_velocity - sim.sailing_input.horizontal_velocity).dot(sim.sailing_input.board_forward) / maxf(delta, 0.001)
-	frame.sail_force_world = output.sail_force
-	frame.maneuver = &"none" if sim.maneuver == Maneuver.NONE else (&"tack" if sim.maneuver == Maneuver.TACK else &"gybe")
-	frame.maneuver_progress = sim.maneuver_progress
-	frame.maneuver_start_wind_side = sim.maneuver_start_wind_side
-	frame.recovery_phase = StringName(sim.recovery_phase_name())
-	frame.recovery_elapsed_seconds = sim.wipeout_elapsed
-	frame.recovery_progress = sim.recovery_progress()
-	frame.wipeout_push_local = sim.wipeout_push_local
-	var tricks := sim.trick_controller
-	frame.trick_active = tricks != null and (tricks.opportunity_active or tricks.grinding)
-	frame.trick_rotation = tricks.get_presentation_rotation() if frame.trick_active else Vector3.ZERO
-	frame.grinding = tricks != null and tricks.grinding
-	frame.grind_balance = tricks.grind_balance if tricks != null else 0.0
-	frame.signature_active = tricks != null and tricks.signature_active
-	frame.current_grab = tricks.current_grab if tricks != null else ""
-	frame.current_label = tricks.current_label if tricks != null else ""
+func present_rider(frame: RiderPresentationScript.Frame, delta: float) -> void:
 	presentation.advance(frame, delta)
-
-func supported_feet() -> int:
-	return presentation.supported_feet()
 
 func clear_trick_pose(pose_heel_angle: float, preserve_rider_pose := false) -> void:
 	presentation.clear_trick_pose(pose_heel_angle, preserve_rider_pose)

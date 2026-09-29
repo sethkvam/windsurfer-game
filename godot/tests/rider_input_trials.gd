@@ -281,7 +281,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	if scenario == "interruption" and forced_wipeout:
 		var stance_ready := regained_two_foot_support and player.rig_contact.stage == 0 and player.rig_contact.body.origin.y > -0.3
 		for side in ["Left", "Right"]:
-			stance_ready = stance_ready and player.presentation._hand_gripping.get(side, false)
+			stance_ready = stance_ready and player.presentation.stance.hand_gripping.get(side, false)
 		if not stance_ready:
 			invariant_errors.append("recovery failed to return a supported stance and both boom grips mode=%d wind=%s speed=%s" % [mode, wind_speed, initial_speed])
 	var recovery_seconds := -1.0
@@ -346,11 +346,11 @@ func _measure_contacts(player: WindSurfer, metrics: Dictionary, previous: Dictio
 	for side in ["Left", "Right"]:
 		var foot := visual.to_local(_mesh_point(visual, side + "Foot", side + "Foot"))
 		var hand := _mesh_point(visual, side + "Hand", side + "Hand")
-		var supported: bool = visual._foot_support.get(side, false)
+		var supported: bool = visual.stance.foot_support.get(side, false)
 		if supported and previous.get(side + "Supported", false):
 			metrics.supported_foot_drift_m = maxf(metrics.supported_foot_drift_m, foot.distance_to(previous[side + "Foot"]))
-		if visual._hand_gripping.get(side, false) and not player.is_wiped_out:
-			var rail: float = visual._hand_rails[side]
+		if visual.stance.hand_gripping.get(side, false) and not player.is_wiped_out:
+			var rail: float = visual.stance.hand_rails[side]
 			var grip := ("Front" if side == "Left" else "Back") if rail > 0 else ("Back" if side == "Left" else "Front")
 			var anchor := visual.find_child("Boom" + ("Port" if rail > 0 else "Starboard") + grip + "Target", true, false) as Node3D
 			metrics.boom_grip_error_m = maxf(metrics.boom_grip_error_m, hand.distance_to(anchor.global_position))

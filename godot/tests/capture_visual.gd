@@ -326,7 +326,7 @@ func _prepare_trick_capture(player: WindSurfer) -> void:
 	player.trick_controller.begin_airborne()
 	player.trick_controller.update_airborne(0.50, 1.0, 0.0, true, true, false)
 	var wind := player.wind_field.sample_at(player.global_position, player.simulation_time)
-	player.present_rider(1.0, wind.velocity - player.velocity, wind.velocity, wind.gust_factor)
+	player.sim._advance_stance(1.0, wind.velocity - player.velocity, wind.velocity, wind.gust_factor)
 	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
 	if camera_rig == null:
 		return

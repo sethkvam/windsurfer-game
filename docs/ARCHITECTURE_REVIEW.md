@@ -98,6 +98,8 @@ intent)` needs no `Input`, scene tree or autoloads:
   forwards them to `GameEvents`.
 - An optional presenter handles presentation, VFX, telemetry, trick poses and
   grind snaps. `WindSurfer` is the presenter; headless riders have none.
+  (Since A20 the rider's body model lives in `RiderStance`, which runs with or
+  without a presenter.)
 - Grind rails come from an optional `rail_source` callable, and tuning from a
   `tuning` dictionary that the owner sets.
 
@@ -129,6 +131,73 @@ locally presented rider does. For A10, either give host-side riders a
 lightweight contact model that doesn't need the authored rig, or accept and
 document the difference. Otherwise client prediction and host authority can
 diverge during tacks and gybes.
+
+**Measured (2026-09-29).** Identical open-loop intents drove a presented
+`WindSurfer` and a headless `RiderSim` through the same wind. There were 14
+runs: reach, carve up, bear away and slalom scripts at 8 and 13 m/s, 15 s each.
+The presentation feeds three things back into physics, not one:
+
+1. **Sail smoothing, every tick.** The visual sail pivot eases toward the
+   requested angle at 10/s, and physics reads back that eased angle. On a plain
+   reach with no contact at all, the riders drift 0.7–1.7 m apart in 15 s, and
+   the sail differs by 3–4° on average.
+2. **Tack/gybe route hold.** In route stages 1–2 the rig stays on the entry side
+   until the animated rider has walked around the mast (foot steps and hand
+   transfers). A headless rig swings at once. Sail angle differs by up to
+   100–130°, and the riders are more than 1 m apart within 1–2.5 s of a turn.
+3. **Collision.** In 13 m/s tacks the rig was blocked by the body in about 55%
+   of ticks (up to 2.9° per tick), giving roll moments up to about 470 Nm. One
+   rig-contact fall occurred in 14 runs.
+
+Event sequences differed in 4 of 14 runs (an extra tack and wipeout, or a
+wipeout on one side only). A presented rider step costs about 0.34 ms per tick
+(including telemetry), against 0.047 ms headless (7×). The presentation
+advances rig state only inside the physics step, with no `_process` or
+randomness, so it is deterministic.
+
+Options considered:
+
+| Option | Summary | Tradeoff |
+| --- | --- | --- |
+| A | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) into a headless module; presentation only displays it | Right long-term; high effort; handling changes and needs retuning plus playtests |
+| B | Accept and document the gap | No work; maneuver rubber-banding returns; ghosts drift |
+| C | Make the presentation purely visual everywhere, dropping the feedback | Little code; removes tuned behavior players feel |
+| D | Host runs the full presented rider for every rider | No behavior change; about 2.7 ms/tick for 8 riders at 60 Hz; physics stays tied to the animation rig and server needs rider assets |
+
+**Decision (2026-09-29): option A.** Any resulting handling change counts as a
+handling revision under `TASKS.md` task 5 and needs fresh playtest evidence.
+
+**Resolution (A20 done, 2026-09-29).** `godot/physics/rider_stance.gd` now
+holds the rider's body on the board: torso pose, foot steps, boom grips, hand
+transfers around the mast, trick and recovery torso poses, and the swept
+body/rig contact. It is a faithful port of the presentation's solver into
+board-rig space, driven by an authored skeleton table (12 joints, 4 boom grips,
+rig bases, 4 limb anchors). `rider_stance_test` checks that table against the
+imported hero. `RiderSim` advances the stance every tick; `RiderPresentation`
+only places meshes on the result and bends elbows and knees. A standalone
+presentation (as in the rig tests) owns and advances its own stance.
+
+Results:
+
+- **Presented = headless.** Across the same 14 scenarios, a displayed rider and
+  a headless rider now show zero position gap, zero sail-angle gap and
+  identical event sequences. `rider_stance_test` keeps a 13 m/s tack with
+  about 200 contact-blocked ticks as the regression check.
+- **Handling unchanged.** Against the pre-port build, a 1,500-tick ride kept
+  identical stages, foot support, grips and rails on every tick, with numeric
+  differences around 1e-4 (0.02 at worst, just after a forced wipeout). The
+  six-case rig replay kept its invariants; its metrics moved by under 1 mm and
+  0.002° of heel, and boom-grip error fell from about 0.2 mm to 0.01 mm. The
+  handling did not change, so no new playtest evidence is needed.
+- **Cost.** In a tight loop a headless rider step is now 0.26 ms (was 0.047 ms
+  without the stance; the stance alone is 0.19 ms), and a displayed one is 0.38
+  ms (was 0.34). Interleaved with engine frames, headless steps measured 0.75 to
+  1.4 ms. Eight host-side riders fit comfortably at 60 Hz, but the stance's
+  hot loops (string-keyed joint lookups inside 24 fit iterations and the 1 cm
+  sweeps) are the obvious target if the host gets tight.
+- **Procedural fallback.** Without the authored GLB, the fallback rider now
+  follows the same stance motion; its limbs keep the old suggestive
+  steering/treading/climbing rotations.
 
 ### F3. `GameHUD` is too large
 
@@ -191,7 +260,7 @@ Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 | A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
 | A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Open |
 | A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Open |
-| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (after A20 decision) |
+| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (unblocked) |
 | A11 | F1 | Sync weather snapshot + simulation clock; drop the multiplayer flat-water lock | Open (after A10) |
 | A12 | F4 | Cache the grind-rail list; cache sailing tuning until settings change | Open |
 | A13 | F4 | Drop the second telemetry deep copy; publish HUD telemetry at 20–30 Hz | Open |
@@ -201,4 +270,4 @@ Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 | A17 | Ideas | Ghost replays from recorded `RiderIntent` streams | Open (after A7) |
 | A18 | Ideas | Real-physics bots | Open (after A10) |
 | A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
-| A20 | F7 | Decide how presenter-less riders model rig-body contact (lightweight solver vs. documented difference) | Open (needs decision) |
+| A20 | F7 | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) out of the presentation into a headless module (option A) | Done |

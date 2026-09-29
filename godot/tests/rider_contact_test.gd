@@ -89,7 +89,7 @@ func _exercise(wind_side: float, maneuver: StringName) -> void:
 		_expect(_lifted.get(side, false), label + " " + side + " foot visibly lifts while released")
 		_expect(_replanted.get(side, false), label + " " + side + " foot replants after stepping")
 		_expect(_released.get(side, false), label + " " + side + " hand releases during boom transfer")
-		_expect(bool(visual._foot_support[side]) and bool(visual._hand_gripping[side]), label + " ends with both feet and hands supported")
+		_expect(bool(visual.stance.foot_support[side]) and bool(visual.stance.hand_gripping[side]), label + " ends with both feet and hands supported")
 	# Cross the side-selection region, cancel while a transfer is in flight,
 	# then immediately reverse. Include the exact cancellation frame in metrics.
 	for cancel_progress in [0.42, 0.54, 0.66]:
@@ -117,7 +117,7 @@ func _exercise(wind_side: float, maneuver: StringName) -> void:
 	for tick in 120:
 		_advance(visual, frame, label + " recovery return %d" % tick)
 	for side in ["Left", "Right"]:
-		_expect(bool(visual._foot_support[side]) and bool(visual._hand_gripping[side]), label + " recovery settles into supported sailing")
+		_expect(bool(visual.stance.foot_support[side]) and bool(visual.stance.hand_gripping[side]), label + " recovery settles into supported sailing")
 	_expect(body.transform.is_equal_approx(original_transform) and body.velocity == original_velocity, label + " presentation preserves body transform and velocity")
 	# Respawn during a released reach must discard old world-space contacts.
 	frame.sail_rotation_angle *= -1.0
@@ -153,7 +153,7 @@ func _advance(visual: Presentation, frame: Presentation.Frame, label: String) ->
 		var foot := _point(visual, side + "Foot", side + "Foot")
 		var hand := _point(visual, side + "Hand", side + "Hand")
 		var deck_foot := visual.to_local(foot)
-		var supported: bool = visual._foot_support[side]
+		var supported: bool = visual.stance.foot_support[side]
 		current[side + "Foot"] = deck_foot
 		current[side + "Supported"] = supported
 		current[side + "Hand"] = visual.to_local(hand)
@@ -171,13 +171,13 @@ func _advance(visual: Presentation, frame: Presentation.Frame, label: String) ->
 			_bound("sole height error", absf(sole - 0.10), 0.015, label + side)
 		elif frame.recovery_phase == &"riding" and deck_foot.y > 0.24:
 			_lifted[side] = true
-		var gripping: bool = visual._hand_gripping[side]
+		var gripping: bool = visual.stance.hand_gripping[side]
 		if not gripping and frame.recovery_phase == &"riding":
 			_released[side] = true
 		if gripping and (frame.recovery_phase == &"riding" or visual.get_meta(side.to_lower() + "_hand_hold", "") == "boom"):
 			# Independent imported boom anchors; never compare with _grip_target,
 			# which could agree with a misplaced hand by construction.
-			var rail: float = visual._hand_rails[side]
+			var rail: float = visual.stance.hand_rails[side]
 			var grip := ("Front" if side == "Left" else "Back") if rail > 0.0 else ("Back" if side == "Left" else "Front")
 			var anchor := visual.find_child("Boom" + ("Port" if rail > 0.0 else "Starboard") + grip + "Target", true, false) as Node3D
 			_bound("boom grip error", hand.distance_to(anchor.global_position), CONTACT_EPS, label + side)
