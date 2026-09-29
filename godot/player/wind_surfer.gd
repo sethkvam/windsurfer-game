@@ -5,9 +5,11 @@ const RiderPresentationScript := preload("res://player/rider_presentation.gd")
 const BoardVFXScript := preload("res://player/board_vfx.gd")
 const TrickControllerScript := preload("res://player/trick_controller.gd")
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
+const RiderIntentScript := preload("res://player/rider_intent.gd")
 
 ## Physical windsurfer controller: SI-unit force integration, water handling,
-## presentation coordination, VFX, camera, and telemetry.
+## presentation coordination, VFX, camera, and telemetry. All control arrives
+## through one `RiderIntent` per physics tick.
 
 enum Maneuver {
 	NONE,
@@ -43,6 +45,11 @@ var maneuver_progress := 0.0
 var recovery_phase: int = RecoveryPhase.NONE
 var trick_controller: TrickController
 var freestyle_enabled := true
+## Control for the next physics tick. When `reads_local_input` is false the
+## owner (bot, replay, network authority) fills it before each tick; one-shot
+## presses are cleared once the tick consumes them.
+var intent: RiderIntentScript = RiderIntentScript.new()
+var reads_local_input := true
 
 var _spawn_transform := Transform3D.IDENTITY
 var _camera_rig: SpringFollowCamera
@@ -111,10 +118,16 @@ func _ready() -> void:
 	add_to_group("player")
 
 func _physics_process(delta: float) -> void:
+	if reads_local_input:
+		intent.sample_local_input()
+	_advance(delta, intent)
+	intent.clear_edges()
+
+func _advance(delta: float, tick_intent: RiderIntentScript) -> void:
 	simulation_time = wind_field.simulation_time_seconds
 	_water_impact_load *= exp(-6.0 * delta)
 	_grind_reacquire_cooldown = maxf(0.0, _grind_reacquire_cooldown - maxf(delta, 0.0))
-	if Input.is_action_just_pressed("reset_board"):
+	if tick_intent.reset:
 		reset_to_spawn()
 		return
 
@@ -122,8 +135,8 @@ func _physics_process(delta: float) -> void:
 	# These axes describe the rider's physical choices, not a requested velocity:
 	# A/D pivot the board underfoot; W/S move the sail away/toward the rider.
 	# SailingDynamics combines those choices with the live wind and water forces.
-	var board_pivot_input := Input.get_axis("steer_left", "steer_right")
-	var sail_distance_input := Input.get_axis("sail_in", "sail_out")
+	var board_pivot_input := tick_intent.steer
+	var sail_distance_input := tick_intent.sail
 	contact.sample(wind_field.waves, simulation_time, global_transform, velocity, heel_angle, _roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * _sailing_output.planing_factor, _yaw_rate_rps)
 	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
@@ -136,7 +149,7 @@ func _physics_process(delta: float) -> void:
 		_update_wipeout(delta, wind_sample, apparent)
 		return
 	if trick_controller != null and trick_controller.grinding:
-		_update_grinding_state(delta, board_pivot_input, Input.is_action_just_pressed("jump"), wind_sample, apparent)
+		_update_grinding_state(delta, board_pivot_input, tick_intent.jump, wind_sample, apparent)
 		return
 	# Air controls rotate the presentation rig for tricks. They never rotate the
 	# CharacterBody basis or change sail trim while the board is off the water.
@@ -170,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	_sailing_input.tack_in_progress = maneuver == Maneuver.TACK
 	_sailing_input.maneuver_crossed = _maneuver_crossed
 	_sailing_input.bad_turn_risk = _bad_turn_risk
-	_sailing_input.boost_requested = Input.is_action_pressed("boost")
+	_sailing_input.boost_requested = tick_intent.boost
 	_sailing_input.boost_charge = boost_charge
 	_sailing_input.effective_true_wind = effective_wind
 	_sailing_input.stability_assist = float(tuning.stability_assist)
@@ -195,20 +208,20 @@ func _physics_process(delta: float) -> void:
 			_sailing_output.wipeout_push_world
 		)
 	_apply_rig_contact(apparent, board_right)
-	_integrate_vertical(delta, on_water)
+	_integrate_vertical(delta, on_water, tick_intent.jump)
 	rotate_y(_sailing_output.yaw_delta_rad)
 	if freestyle_enabled and is_airborne and trick_controller != null:
 		trick_controller.update_airborne(
 			delta,
 			board_pivot_input,
 			sail_distance_input,
-			Input.is_action_pressed("trick_grab_left"),
-			Input.is_action_pressed("trick_grab_right"),
-			Input.is_action_just_pressed("trick_signature")
+			tick_intent.grab_left,
+			tick_intent.grab_right,
+			tick_intent.signature
 		)
 	move_and_slide()
 	if freestyle_enabled and is_airborne:
-		_try_attach_to_grind_rail(Input.is_action_just_pressed("jump"))
+		_try_attach_to_grind_rail(tick_intent.jump)
 	if _board_vfx != null:
 		_board_vfx.update_from_state(
 			Vector2(velocity.x, velocity.z).length(),
@@ -501,8 +514,8 @@ func _maneuver_status() -> String:
 		_:
 			return _tack_name(_stable_wind_side)
 
-func _integrate_vertical(delta: float, on_water: bool) -> void:
-	if Input.is_action_just_pressed("jump") and on_water:
+func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> void:
+	if jump_pressed and on_water:
 		_intentional_air = true
 		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * _sailing_output.planing_factor)
 		is_airborne = true

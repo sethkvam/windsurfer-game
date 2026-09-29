@@ -242,7 +242,7 @@ func _test_wind_surfer_integration() -> void:
 	surfer._landing_air_time = 0.5
 	surfer._intentional_air = true
 	surfer.velocity = Vector3(8.0, 0.0, 0.0)
-	surfer._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true)
+	surfer._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true, false)
 	_expect(not surfer.trick_controller.opportunity_active, "wipeout recovery must clear active trick state")
 	_expect(trick_bail_events[0] == 1, "an unsafe trick landing must publish one bail")
 	_expect(clean_landing_events[0] == 0, "an unsafe trick landing must not publish conflicting clean-landing feedback")

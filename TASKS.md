@@ -135,3 +135,10 @@ Acceptance criteria:
 
 See `godot/docs/FIRST_SESSION_PLAYTEST.md` for the exact local protocol and
 evidence boundary.
+
+## Engineering backlog
+
+The 2026-09 architecture review and its numbered action list live in
+`docs/ARCHITECTURE_REVIEW.md`. Its networking actions (A8–A11) wait until this
+milestone is complete. Refactors that keep behavior unchanged (A6, A7) may go
+ahead now.
