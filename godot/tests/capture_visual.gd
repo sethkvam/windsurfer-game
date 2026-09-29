@@ -171,7 +171,7 @@ func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void
 	# Advance the real deterministic recovery controller instead of setting a
 	# presentation-only pose, so these frames also exercise phase integration.
 	player.set_physics_process(false)
-	player._begin_wipeout(Vector3(12.0, 0.0, 2.0), 750.0)
+	player.sim.begin_wipeout(Vector3(12.0, 0.0, 2.0), 750.0)
 	var target_seconds := 0.58
 	if capture_mode == "treading":
 		target_seconds = WindSurfer.CATAPULT_DURATION_SECONDS + 0.72
@@ -186,7 +186,7 @@ func _prepare_recovery_capture(player: WindSurfer, capture_mode: String) -> void
 		var sample := player.wind_field.sample_at(player.global_position, player.simulation_time)
 		var apparent := sample.velocity - player.velocity
 		player.simulation_time += fixed_delta
-		player._update_wipeout(fixed_delta, sample, apparent)
+		player.sim._update_wipeout(fixed_delta, sample, apparent)
 	# The selector pauses normal processing; place contact effects at the final
 	# deterministic recovery pose before the renderer takes its snapshot.
 	var feedback := player.get_node_or_null("RecoveryFeedback")
@@ -326,7 +326,7 @@ func _prepare_trick_capture(player: WindSurfer) -> void:
 	player.trick_controller.begin_airborne()
 	player.trick_controller.update_airborne(0.50, 1.0, 0.0, true, true, false)
 	var wind := player.wind_field.sample_at(player.global_position, player.simulation_time)
-	player._update_presentation(1.0, wind.velocity - player.velocity, wind.velocity, wind.gust_factor)
+	player.present_rider(1.0, wind.velocity - player.velocity, wind.velocity, wind.gust_factor)
 	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
 	if camera_rig == null:
 		return

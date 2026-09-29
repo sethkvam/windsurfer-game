@@ -72,7 +72,7 @@ and the ghost/bot features below.
 
 **A6 (done).** `godot/player/rider_intent.gd` holds one tick of control.
 `WindSurfer._physics_process` samples local input into `intent` (unless
-`reads_local_input` is false), runs `_advance(delta, intent)`, then clears the
+`reads_local_input` is false), advances the rider with it, then clears the
 one-shot presses. `WindSurfer` no longer calls `Input` anywhere.
 `tests/rider_intent_test.gd` checks the binding sign conventions and edge
 handling. It also checks that a ride driven by filling `intent` directly, with
@@ -84,6 +84,51 @@ Testing note: when a test calls `Input.action_press` inside a physics tick, the
 press reports as `just_pressed` on the next tick. Replays that use `Input` are
 therefore one tick late on one-shot presses; replays that fill `RiderIntent`
 directly are not.
+
+**A7 (done).** `godot/player/rider_sim.gd` now owns the rider state machine:
+sail trim, maneuvers, sailing forces, vertical motion, jumps and landing
+scores, grinding, wipeout and recovery, and reset. `RiderSim.step(delta,
+intent)` needs no `Input`, scene tree or autoloads:
+
+- It moves a duck-typed body (`global_transform`, `velocity`,
+  `move_and_slide()`). `WindSurfer` passes itself, so world collisions still
+  apply. Headless owners use `RiderSim.FreeBody`, which just integrates
+  position.
+- Gameplay events leave through the `event_emitted` signal. `WindSurfer`
+  forwards them to `GameEvents`.
+- An optional presenter handles presentation, VFX, telemetry, trick poses and
+  grind snaps. `WindSurfer` is the presenter; headless riders have none.
+- Grind rails come from an optional `rail_source` callable, and tuning from a
+  `tuning` dictionary that the owner sets.
+
+`WindSurfer` (now ~290 lines, down from ~830) is the scene-tree adapter. It
+still exposes `heel_angle`, `is_wiped_out`, `trick_controller` and similar
+properties, which now forward to `sim`, so the camera, VFX, network bridge and
+HUD are unchanged. Tests that reached into private internals now go through
+`surfer.sim`.
+
+How behavior was checked: a 1,500-tick scripted ride (sailing, tack start,
+jump, trick landing, wipeout, all recovery phases) produced a bit-identical
+transform/velocity/trim trace and event log before and after the extraction.
+The six-case rig input replay report is also identical to the pre-refactor
+run. `tests/rider_sim_test.gd` runs the sim with no scene tree: an unparented
+`WindField`, a `FreeBody` and scripted intents. It covers a beam reach
+(7.4 m/s), a jump and landing, determinism, the no-go limit (a head-to-wind
+rider drifts backward at 1.14 m/s rather than sailing upwind), wipeout recovery
+through every phase, and reset.
+
+### F7. Rig-body contact depends on the presentation rig
+
+Found during A7. The swept body/rig collision (`RigBodyContact.resolve`) runs
+inside `RiderPresentation.advance`, against the authored rider pose, foot
+support and hand rails. Its results feed back into physics: the accepted sail
+rotation, a roll moment, and rig-contact falls. So a rider with no presentation
+(`RiderSim` without a presenter, as a host would run remote riders or bots)
+keeps its requested sail rotation and never gets a rig-contact fall, while a
+locally presented rider does. For A10, either give host-side riders a
+lightweight contact model that doesn't need the authored rig, or accept and
+document the difference. Otherwise client prediction and host authority can
+diverge during tacks and gybes.
 
 ### F3. `GameHUD` is too large
 
@@ -133,7 +178,7 @@ next step. After that:
 
 ## Action list
 
-Suggested order: A1 → A2–A5 → A6–A7 → A8–A11 → rest.
+Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 
 | ID | Finding | Action | Status |
 | --- | --- | --- | --- |
@@ -143,10 +188,10 @@ Suggested order: A1 → A2–A5 → A6–A7 → A8–A11 → rest.
 | A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Open |
 | A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Open |
 | A6 | F2 | Add `RiderIntent`; `WindSurfer` consumes one intent per tick and no longer reads `Input` | Done |
-| A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Open |
+| A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
 | A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Open |
 | A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Open |
-| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (after A7) |
+| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (after A20 decision) |
 | A11 | F1 | Sync weather snapshot + simulation clock; drop the multiplayer flat-water lock | Open (after A10) |
 | A12 | F4 | Cache the grind-rail list; cache sailing tuning until settings change | Open |
 | A13 | F4 | Drop the second telemetry deep copy; publish HUD telemetry at 20–30 Hz | Open |
@@ -156,3 +201,4 @@ Suggested order: A1 → A2–A5 → A6–A7 → A8–A11 → rest.
 | A17 | Ideas | Ghost replays from recorded `RiderIntent` streams | Open (after A7) |
 | A18 | Ideas | Real-physics bots | Open (after A10) |
 | A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
+| A20 | F7 | Decide how presenter-less riders model rig-body contact (lightweight solver vs. documented difference) | Open (needs decision) |

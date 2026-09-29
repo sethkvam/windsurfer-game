@@ -1,0 +1,727 @@
+class_name RiderSim
+extends RefCounted
+
+const TrickControllerScript := preload("res://player/trick_controller.gd")
+const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
+const RiderIntentScript := preload("res://player/rider_intent.gd")
+const BoardContactScript := preload("res://physics/board_contact.gd")
+const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
+
+## Headless rider state machine: sail trim, maneuvers, sailing forces, vertical
+## motion, jumps and landing scores, grinding, wipeout and recovery. It advances
+## from one `RiderIntent` per tick and never reads `Input`, the scene tree or
+## autoloads, so the local player, bots, replays and network authority can all
+## run the same rider.
+##
+## `body` is any object with `global_transform: Transform3D`,
+## `velocity: Vector3` and `move_and_slide()`. `WindSurfer` passes itself so
+## world collisions apply; headless owners use `FreeBody`.
+##
+## `presenter` is optional. When set it must implement:
+## - `present_rider(delta, apparent_wind, true_wind, gust_factor)`, which also
+##   resolves `rig_contact` against the authored rider pose;
+## - `supported_feet() -> int`;
+## - `clear_trick_pose(heel_angle, preserve_rider_pose)`;
+## - `smooth_snap(local_offset, yaw_offset)`;
+## - `reset_presentation()`;
+## - `publish_rider_step(delta, wind_sample, apparent_wind, planing_factor,
+##   boost_active, airborne)` for VFX, wind cues and telemetry.
+## Without a presenter the rig-body contact solve is skipped: the sail follows
+## its requested rotation and no rig-contact fall or roll moment occurs.
+##
+## `rail_source` optionally returns the grind rails eligible this tick.
+## Gameplay events are emitted through `event_emitted`.
+
+signal event_emitted(event_name: StringName, arguments: Array)
+
+enum Maneuver {
+	NONE,
+	TACK,
+	GYBE,
+}
+
+enum RecoveryPhase {
+	NONE,
+	CATAPULT,
+	TREADING,
+	CLIMBING,
+}
+
+const WATER_RIDE_HEIGHT := 0.045
+const MAX_SHEET_RAD := deg_to_rad(76.0)
+const MIN_SHEET_RAD := deg_to_rad(9.0)
+const TACK_ENTRY_RAD := deg_to_rad(58.0)
+const TACK_EXIT_RAD := deg_to_rad(44.0)
+const GYBE_ENTRY_RAD := deg_to_rad(132.0)
+const GYBE_EXIT_RAD := deg_to_rad(150.0)
+const MIN_MANEUVER_SPEED_MPS := 1.4
+const CATAPULT_DURATION_SECONDS := 1.15
+const TREADING_DURATION_SECONDS := 1.65
+const CLIMB_DURATION_SECONDS := 1.35
+const DEFAULT_TUNING := {
+	"auto_trim": 0.32,
+	"stability_assist": 0.32,
+	"no_go_softening": 0.12,
+	"drag_scale": 1.0,
+}
+
+## Kinematic stand-in for a CharacterBody3D when no collision world exists.
+class FreeBody:
+	extends RefCounted
+	var global_transform := Transform3D.IDENTITY
+	var velocity := Vector3.ZERO
+	var step_seconds := 1.0 / 60.0
+
+	func move_and_slide() -> bool:
+		global_transform.origin += velocity * step_seconds
+		return false
+
+var body: Object = FreeBody.new()
+var presenter: Object = null
+var rail_source := Callable()
+var wind_field: WindField
+var tuning: Dictionary = DEFAULT_TUNING
+
+var contact: BoardContactScript = BoardContactScript.new()
+var rig_contact: RigBodyContactScript = RigBodyContactScript.new()
+var trick_controller: TrickController
+var sailing_input := SailingDynamicsScript.StepInput.new()
+var sailing_output := SailingDynamicsScript.StepOutput.new()
+
+var spawn_transform := Transform3D.IDENTITY
+var simulation_time := 0.0
+var freestyle_enabled := true
+var sail_sheet_angle := 0.66
+var sail_rotation_angle := 0.66
+var boost_charge := 1.0
+var heel_angle := 0.0
+var roll_rate_rps := 0.0
+var yaw_rate_rps := 0.0
+var is_airborne := false
+var is_wiped_out := false
+var intentional_air := false
+var landing_air_time := 0.0
+var water_impact_load := 0.0
+var maneuver: int = Maneuver.NONE
+var maneuver_progress := 0.0
+var maneuver_crossed := false
+var maneuver_start_wind_side := 1.0
+var stable_wind_side := 1.0
+var recovery_phase: int = RecoveryPhase.NONE
+var wipeout_elapsed := 0.0
+var wipeout_push_local := Vector3.RIGHT
+var wipeout_sail_force_n := 0.0
+
+var _dry_time := 0.0
+var _maneuver_elapsed := 0.0
+var _bad_turn_risk := 0.0
+var _grind_reacquire_cooldown := 0.0
+
+func _init() -> void:
+	trick_controller = TrickControllerScript.new()
+	trick_controller.state_updated.connect(_on_trick_state_updated)
+	trick_controller.landed.connect(_on_trick_landed)
+	trick_controller.bailed.connect(_on_trick_bailed)
+	trick_controller.grind_started.connect(_on_grind_started)
+	trick_controller.grind_ended.connect(_on_grind_ended)
+	trick_controller.signature_started.connect(_on_signature_started)
+	trick_controller.boost_reward_requested.connect(_on_trick_boost_reward)
+
+func step(delta: float, intent: RiderIntentScript) -> void:
+	simulation_time = wind_field.simulation_time_seconds
+	water_impact_load *= exp(-6.0 * delta)
+	_grind_reacquire_cooldown = maxf(0.0, _grind_reacquire_cooldown - maxf(delta, 0.0))
+	if intent.reset:
+		reset_to_spawn()
+		return
+
+	# These axes describe the rider's physical choices, not a requested velocity:
+	# A/D pivot the board underfoot; W/S move the sail away/toward the rider.
+	# SailingDynamics combines those choices with the live wind and water forces.
+	var board_pivot_input := intent.steer
+	var sail_distance_input := intent.sail
+	var transform: Transform3D = body.global_transform
+	var velocity: Vector3 = body.velocity
+	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor, yaw_rate_rps)
+	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var board_forward := -transform.basis.z.normalized()
+	var board_right := transform.basis.x.normalized()
+	var wind_sample := wind_field.sample_at(transform.origin, simulation_time)
+	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample)
+	var apparent := effective_wind - velocity
+	if is_wiped_out:
+		_update_wipeout(delta, wind_sample, apparent)
+		return
+	if trick_controller != null and trick_controller.grinding:
+		_update_grinding_state(delta, board_pivot_input, intent.jump, wind_sample, apparent)
+		return
+	# Air controls rotate the presentation rig for tricks. They never rotate the
+	# body basis or change sail trim while the board is off the water.
+	var physical_steering := 0.0 if is_airborne else board_pivot_input
+	var physical_sheet_input := 0.0 if is_airborne else sail_distance_input
+	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
+	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
+	_update_sail_rotation(apparent, board_right, delta)
+	if presenter != null:
+		# Resolve the supported rig before evaluating sail force. Rendering
+		# consumes the same accepted angle; a blocked swing cannot pass through
+		# the body.
+		presenter.present_rider(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
+		sail_rotation_angle = rig_contact.rig.basis.get_euler().y
+		rig_contact.load_support(delta, sailing_output.sail_force_n, presenter.supported_feet())
+	sailing_input.rig_contact_moment_nm = rig_contact.roll_moment_nm
+	sailing_input.delta_seconds = delta
+	sailing_input.horizontal_velocity = Vector3(velocity.x, 0.0, velocity.z)
+	sailing_input.water_velocity = contact.water_velocity
+	sailing_input.surface_acceleration = contact.slope_acceleration
+	sailing_input.board_forward = board_forward
+	sailing_input.sail_chord = board_forward.rotated(Vector3.UP, sail_rotation_angle)
+	sailing_input.sail_sheet_angle_rad = sail_sheet_angle
+	sailing_input.sail_rotation_angle_rad = sail_rotation_angle
+	sailing_input.heel_angle_rad = heel_angle
+	sailing_input.roll_rate_rps = roll_rate_rps
+	sailing_input.yaw_rate_rps = yaw_rate_rps
+	sailing_input.on_water = on_water
+	sailing_input.surface_roll = contact.surface_roll
+	sailing_input.surface_roll_rate = contact.surface_roll_rate
+	sailing_input.steering = physical_steering
+	sailing_input.air_balance = board_pivot_input
+	sailing_input.tack_in_progress = maneuver == Maneuver.TACK
+	sailing_input.maneuver_crossed = maneuver_crossed
+	sailing_input.bad_turn_risk = _bad_turn_risk
+	sailing_input.boost_requested = intent.boost
+	sailing_input.boost_charge = boost_charge
+	sailing_input.effective_true_wind = effective_wind
+	sailing_input.stability_assist = float(tuning.stability_assist)
+	sailing_input.no_go_softening = float(tuning.no_go_softening)
+	sailing_input.drag_scale = float(tuning.drag_scale)
+	SailingDynamicsScript.step(sailing_input, sailing_output)
+
+	velocity.x = sailing_output.horizontal_velocity.x
+	velocity.z = sailing_output.horizontal_velocity.z
+	body.velocity = velocity
+	boost_charge = sailing_output.boost_charge
+	heel_angle = sailing_output.heel_angle_rad
+	roll_rate_rps = sailing_output.roll_rate_rps
+	yaw_rate_rps = sailing_output.yaw_rate_rps
+	_bad_turn_risk = sailing_output.bad_turn_risk
+	effective_wind = sailing_output.effective_true_wind
+	apparent = sailing_output.apparent_wind
+	if sailing_output.wipeout_requested:
+		begin_wipeout(
+			apparent,
+			sailing_output.wipeout_sail_force_n,
+			true,
+			sailing_output.wipeout_push_world
+		)
+	_apply_rig_contact(apparent, board_right)
+	_integrate_vertical(delta, on_water, intent.jump)
+	_rotate_body_yaw(sailing_output.yaw_delta_rad)
+	if freestyle_enabled and is_airborne and trick_controller != null:
+		trick_controller.update_airborne(
+			delta,
+			board_pivot_input,
+			sail_distance_input,
+			intent.grab_left,
+			intent.grab_right,
+			intent.signature
+		)
+	_move_body(delta)
+	if freestyle_enabled and is_airborne:
+		_try_attach_to_grind_rail(intent.jump)
+	if presenter != null:
+		presenter.publish_rider_step(delta, wind_sample, apparent, sailing_output.planing_factor, sailing_output.boost_active, is_airborne)
+
+func _apply_rig_contact(apparent: Vector3, board_right: Vector3) -> void:
+	if rig_contact.fall_requested and not is_wiped_out:
+		begin_wipeout(apparent, rig_contact.force_n, false, board_right * signf(rig_contact.blocked_angle), "Rig contact")
+
+func _update_sail_trim(input_axis: float, apparent: Vector3, forward: Vector3, right: Vector3, auto_trim: float, delta: float) -> void:
+	sail_sheet_angle = clampf(sail_sheet_angle + input_axis * GameConfig.SAIL_TRIM_RATE * delta, MIN_SHEET_RAD, MAX_SHEET_RAD)
+	if absf(input_axis) > 0.05 or auto_trim <= 0.001 or apparent.length_squared() < 0.1:
+		return
+	var incoming := -Vector3(apparent.x, 0.0, apparent.z).normalized()
+	var wind_angle := absf(forward.signed_angle_to(incoming, Vector3.UP))
+	# Trim to attached flow relative to apparent wind. Scaling the wind angle
+	# leaves the sail deeply stalled on reaches, loading the rider with drag.
+	var target := clampf(wind_angle - deg_to_rad(15.0), MIN_SHEET_RAD, MAX_SHEET_RAD)
+	var assist_weight := 1.0 - exp(-auto_trim * 2.4 * delta)
+	sail_sheet_angle = lerpf(sail_sheet_angle, target, assist_weight)
+
+func _signed_sheet_angle(apparent: Vector3, board_right: Vector3) -> float:
+	var incoming := -Vector3(apparent.x, 0.0, apparent.z)
+	var tack_sign := -signf(incoming.dot(board_right))
+	if is_zero_approx(tack_sign):
+		tack_sign = 1.0
+	return sail_sheet_angle * tack_sign
+
+func begin_wipeout(
+	apparent: Vector3,
+	sail_force_n: float,
+	physics_preapplied := false,
+	resolved_push_world := Vector3.ZERO,
+	reason := "Backwinded sail"
+) -> void:
+	if is_wiped_out:
+		return
+	if trick_controller != null:
+		trick_controller.bail("Wipeout")
+	if presenter != null:
+		presenter.clear_trick_pose(heel_angle, true)
+	var basis: Basis = body.global_transform.basis
+	var push_world := resolved_push_world if resolved_push_world.length_squared() >= 0.1 else sailing_output.sail_force
+	push_world.y = 0.0
+	if push_world.length_squared() < 0.1:
+		push_world = Vector3(apparent.x, 0.0, apparent.z)
+	if push_world.length_squared() < 0.1:
+		push_world = basis.x
+	push_world = push_world.normalized()
+	wipeout_push_local = basis.inverse() * push_world
+	wipeout_push_local.y = 0.0
+	wipeout_push_local = wipeout_push_local.normalized()
+	wipeout_sail_force_n = maxf(sail_force_n, 1.0)
+	wipeout_elapsed = 0.0
+	_bad_turn_risk = 0.0
+	is_wiped_out = true
+	recovery_phase = RecoveryPhase.CATAPULT
+	_announce_recovery_phase()
+	maneuver = Maneuver.NONE
+	maneuver_progress = 0.0
+	maneuver_crossed = false
+	if not physics_preapplied:
+		var shove_mps := clampf(wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
+		body.velocity += push_world * shove_mps
+		heel_angle -= clampf(wipeout_push_local.x, -1.0, 1.0) * deg_to_rad(13.0)
+	_emit_event("wipeout_started", [reason, wipeout_sail_force_n])
+
+func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
+	_bad_turn_risk = 0.0
+	roll_rate_rps *= exp(-3.0 * delta)
+	yaw_rate_rps *= exp(-3.0 * delta)
+	var velocity: Vector3 = body.velocity
+	contact.sample(wind_field.waves, simulation_time, body.global_transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT)
+	var drift_blend := 1.0 - exp(-1.25 * delta)
+	velocity.x = lerpf(velocity.x, contact.water_velocity.x, drift_blend)
+	velocity.z = lerpf(velocity.z, contact.water_velocity.z, drift_blend)
+	velocity.y += contact.acceleration * delta
+	body.velocity = velocity
+	contact.advance(delta)
+	heel_angle = lerpf(heel_angle, 0.0, 1.0 - exp(-2.3 * delta))
+	_move_body(delta)
+	_advance_recovery_clock(delta)
+	if presenter != null:
+		if is_wiped_out:
+			presenter.present_rider(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
+		presenter.publish_rider_step(delta, wind_sample, apparent, 0.0, false, false)
+
+func _advance_recovery_clock(delta: float) -> void:
+	var remaining := maxf(delta, 0.0)
+	var transitions := 0
+	while is_wiped_out and transitions < 4:
+		var duration := recovery_phase_duration(recovery_phase)
+		if duration <= 0.0:
+			_finish_recovery()
+			break
+		var phase_remaining := maxf(0.0, duration - wipeout_elapsed)
+		if remaining < phase_remaining:
+			wipeout_elapsed += remaining
+			break
+		wipeout_elapsed = duration
+		remaining = maxf(0.0, remaining - phase_remaining)
+		transitions += 1
+		match recovery_phase:
+			RecoveryPhase.CATAPULT:
+				recovery_phase = RecoveryPhase.TREADING
+				wipeout_elapsed = 0.0
+				_announce_recovery_phase()
+			RecoveryPhase.TREADING:
+				recovery_phase = RecoveryPhase.CLIMBING
+				wipeout_elapsed = 0.0
+				_announce_recovery_phase()
+			RecoveryPhase.CLIMBING:
+				_finish_recovery()
+			_:
+				_finish_recovery()
+		if remaining <= 0.0:
+			break
+
+func recovery_phase_duration(phase: int) -> float:
+	match phase:
+		RecoveryPhase.CATAPULT:
+			return CATAPULT_DURATION_SECONDS
+		RecoveryPhase.TREADING:
+			return TREADING_DURATION_SECONDS
+		RecoveryPhase.CLIMBING:
+			return CLIMB_DURATION_SECONDS
+		_:
+			return 0.0
+
+func _finish_recovery() -> void:
+	# Recovery happens wherever the drifting board came to rest. Only the
+	# presentation and velocities are settled; the body transform is untouched.
+	body.velocity = Vector3.ZERO
+	heel_angle = 0.0
+	roll_rate_rps = 0.0
+	yaw_rate_rps = 0.0
+	is_airborne = false
+	intentional_air = false
+	_dry_time = 0.0
+	landing_air_time = 0.0
+	maneuver = Maneuver.NONE
+	maneuver_progress = 0.0
+	_maneuver_elapsed = 0.0
+	maneuver_crossed = false
+	_bad_turn_risk = 0.0
+	wipeout_elapsed = 0.0
+	wipeout_sail_force_n = 0.0
+	if trick_controller != null:
+		trick_controller.clear_active_state()
+	# Keep the final climb pose. The next authoritative riding frame blends
+	# contacts toward the current rig without a visible rest-pose teleport.
+	recovery_phase = RecoveryPhase.NONE
+	is_wiped_out = false
+	_announce_recovery_phase()
+
+func _update_maneuver_state(
+	steering: float,
+	true_wind: Vector3,
+	forward: Vector3,
+	right: Vector3,
+	horizontal_speed: float,
+	on_water: bool,
+	delta: float
+) -> void:
+	# Point-of-sail crossings are defined by true wind. Apparent wind continues
+	# to drive the sail itself and can remain well forward on a fast board.
+	var incoming := -Vector3(true_wind.x, 0.0, true_wind.z)
+	if incoming.length_squared() < 0.1:
+		return
+	incoming = incoming.normalized()
+	var flat_forward := Vector3(forward.x, 0.0, forward.z).normalized()
+	var flat_right := Vector3(right.x, 0.0, right.z).normalized()
+	var wind_angle := flat_forward.angle_to(incoming)
+	var wind_side_component := incoming.dot(flat_right)
+	var current_wind_side := signf(wind_side_component)
+
+	if maneuver == Maneuver.NONE:
+		maneuver_progress = 0.0
+		if absf(wind_side_component) > 0.08:
+			stable_wind_side = current_wind_side
+		if not on_water or horizontal_speed < MIN_MANEUVER_SPEED_MPS or absf(steering) < 0.35:
+			return
+		var trial_forward := flat_forward.rotated(Vector3.UP, -steering * 0.08)
+		var trial_angle := trial_forward.angle_to(incoming)
+		if wind_angle <= TACK_ENTRY_RAD and trial_angle < wind_angle:
+			_begin_maneuver(Maneuver.TACK, current_wind_side)
+		elif wind_angle >= GYBE_ENTRY_RAD and trial_angle > wind_angle:
+			_begin_maneuver(Maneuver.GYBE, current_wind_side)
+		return
+
+	_maneuver_elapsed += delta
+	var entry_angle := TACK_ENTRY_RAD if maneuver == Maneuver.TACK else PI - GYBE_ENTRY_RAD
+	var span := maxf(sin(entry_angle), 0.1)
+	var travel := clampf(wind_side_component * maneuver_start_wind_side, -span, span)
+	maneuver_progress = clampf(inverse_lerp(span, -span, travel), 0.0, 1.0)
+	if (
+		absf(wind_side_component) > 0.035
+		and current_wind_side != maneuver_start_wind_side
+	):
+		maneuver_crossed = true
+	if not maneuver_crossed and _maneuver_elapsed > 3.5:
+		_cancel_maneuver()
+		return
+	var exited := (
+		wind_angle >= TACK_EXIT_RAD
+		if maneuver == Maneuver.TACK
+		else wind_angle <= GYBE_EXIT_RAD
+	)
+	if maneuver_crossed and exited and _maneuver_elapsed >= 0.20:
+		_complete_maneuver(current_wind_side)
+
+func _begin_maneuver(kind: int, wind_side: float) -> void:
+	if is_zero_approx(wind_side):
+		wind_side = stable_wind_side
+	maneuver = kind
+	maneuver_progress = 0.0
+	_maneuver_elapsed = 0.0
+	maneuver_crossed = false
+	maneuver_start_wind_side = wind_side
+	_emit_event("maneuver_started", [_maneuver_kind_name(kind), tack_name(wind_side)])
+
+func _complete_maneuver(wind_side: float) -> void:
+	var completed_kind := maneuver
+	stable_wind_side = wind_side if not is_zero_approx(wind_side) else -maneuver_start_wind_side
+	maneuver = Maneuver.NONE
+	maneuver_progress = 1.0
+	_maneuver_elapsed = 0.0
+	maneuver_crossed = false
+	_emit_event("maneuver_completed", [_maneuver_kind_name(completed_kind), tack_name(stable_wind_side)])
+
+func _cancel_maneuver() -> void:
+	maneuver = Maneuver.NONE
+	maneuver_progress = 0.0
+	_maneuver_elapsed = 0.0
+	maneuver_crossed = false
+
+func _update_sail_rotation(apparent: Vector3, board_right: Vector3, delta: float) -> void:
+	var desired := _signed_sheet_angle(apparent, board_right)
+	var response := 8.0
+	if maneuver != Maneuver.NONE:
+		# The rig luffs through the bow during a tack and the boom crosses more
+		# decisively through a gybe. This is also the chord used by the force model,
+		# so the visible hand-over and the loss/recovery of drive stay synchronized.
+		var sail_side := -maneuver_start_wind_side
+		var transfer := smoothstep(0.14, 0.86, maneuver_progress)
+		desired = lerpf(sail_side * sail_sheet_angle, -sail_side * sail_sheet_angle, transfer)
+		response = 5.4 if maneuver == Maneuver.TACK else 9.0
+	sail_rotation_angle = lerp_angle(sail_rotation_angle, desired, 1.0 - exp(-response * delta))
+
+func _maneuver_kind_name(kind: int) -> String:
+	return "tack" if kind == Maneuver.TACK else "gybe"
+
+func tack_name(wind_side: float) -> String:
+	return "starboard tack" if wind_side > 0.0 else "port tack"
+
+func recovery_phase_name() -> String:
+	match recovery_phase:
+		RecoveryPhase.CATAPULT:
+			return "catapult"
+		RecoveryPhase.TREADING:
+			return "treading"
+		RecoveryPhase.CLIMBING:
+			return "climbing"
+		_:
+			return "riding"
+
+func recovery_progress() -> float:
+	var duration := recovery_phase_duration(recovery_phase)
+	return clampf(wipeout_elapsed / duration, 0.0, 1.0) if duration > 0.0 else 0.0
+
+func _announce_recovery_phase() -> void:
+	_emit_event("recovery_phase_changed", [recovery_phase_name()])
+
+func maneuver_status() -> String:
+	if is_wiped_out:
+		match recovery_phase:
+			RecoveryPhase.CATAPULT:
+				return "CATAPULT — RECOVERING (R TO RESET)"
+			RecoveryPhase.TREADING:
+				return "TREADING WATER — RECOVERING (R TO RESET)"
+			RecoveryPhase.CLIMBING:
+				return "CLIMBING ABOARD — RECOVERING (R TO RESET)"
+			_:
+				return "CATAPULT — RECOVERING (R TO RESET)"
+	match maneuver:
+		Maneuver.TACK:
+			return "tacking"
+		Maneuver.GYBE:
+			return "gybing"
+		_:
+			return tack_name(stable_wind_side)
+
+func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> void:
+	var velocity: Vector3 = body.velocity
+	if jump_pressed and on_water:
+		intentional_air = true
+		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * sailing_output.planing_factor)
+		body.velocity = velocity
+		is_airborne = true
+		landing_air_time = 0.0
+		if freestyle_enabled and trick_controller != null:
+			trick_controller.begin_airborne()
+		_emit_event("jump_started")
+	elif on_water:
+		if is_airborne and landing_air_time > 0.16:
+			water_impact_load = clampf(contact.closing_speed / 7.0, 0.0, 1.0)
+			_emit_event("water_impact", [contact.closing_speed])
+		if is_airborne and intentional_air and landing_air_time > 0.16:
+			var score := int(round(landing_air_time * 180.0 + velocity.length() * 7.0))
+			var trick_bailed := false
+			if freestyle_enabled and trick_controller != null:
+				var trick_result := trick_controller.resolve_landing()
+				if bool(trick_result.get("bailed", false)):
+					trick_bailed = true
+					SailingDynamicsScript.apply_external_wipeout(
+						sailing_input,
+						sailing_output,
+						Vector3(velocity.x, 0.0, velocity.z),
+						320.0
+					)
+					velocity.x = sailing_output.horizontal_velocity.x
+					velocity.z = sailing_output.horizontal_velocity.z
+					body.velocity = velocity
+					heel_angle = sailing_output.heel_angle_rad
+					begin_wipeout(
+						sailing_output.apparent_wind,
+						sailing_output.wipeout_sail_force_n,
+						true,
+						sailing_output.wipeout_push_world
+					)
+					velocity = body.velocity
+			if not trick_bailed:
+				_emit_event("landing_scored", ["Clean landing", score])
+			if presenter != null:
+				presenter.clear_trick_pose(heel_angle, false)
+		is_airborne = false
+		intentional_air = false
+		_dry_time = 0.0
+		landing_air_time = 0.0
+		velocity.y += contact.acceleration * delta
+		body.velocity = velocity
+	else:
+		_dry_time += delta
+		landing_air_time += delta
+		# Brief crest separation is chop, not a trick opportunity.
+		if _dry_time > 0.12:
+			is_airborne = true
+		if not intentional_air and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
+			intentional_air = true
+			if freestyle_enabled and trick_controller != null:
+				trick_controller.begin_airborne()
+		velocity.y -= GameConfig.GRAVITY * delta
+		body.velocity = velocity
+	contact.advance(delta)
+
+func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
+	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
+		return false
+	var velocity: Vector3 = body.velocity
+	var eligible := is_airborne and (velocity.y <= 1.0 or jump_pressed)
+	if not eligible or not rail_source.is_valid():
+		return false
+	var rails: Array = rail_source.call()
+	if rails.is_empty():
+		return false
+	var previous: Transform3D = body.global_transform
+	var result := trick_controller.try_begin_grind(previous.origin, velocity, rails, true)
+	if not bool(result.get("acquired", false)):
+		return false
+	_place_on_grind(result)
+	if presenter != null:
+		var placed: Transform3D = body.global_transform
+		presenter.smooth_snap(
+			placed.basis.inverse() * (previous.origin - placed.origin),
+			angle_difference(placed.basis.get_euler().y, previous.basis.get_euler().y)
+		)
+	is_airborne = false
+	landing_air_time = 0.0
+	return true
+
+func _update_grinding_state(
+	delta: float,
+	steering: float,
+	pop_pressed: bool,
+	wind_sample: WindSample,
+	apparent: Vector3
+) -> void:
+	var result := trick_controller.update_grind(delta, steering, pop_pressed)
+	if bool(result.get("active", false)):
+		_place_on_grind(result)
+		is_airborne = false
+	elif bool(result.get("ended", false)):
+		_place_on_grind(result)
+		is_airborne = true
+		intentional_air = true
+		_grind_reacquire_cooldown = 0.18
+		landing_air_time = 0.0
+		if presenter != null:
+			presenter.clear_trick_pose(heel_angle, false)
+		if bool(result.get("clean", false)):
+			trick_controller.begin_airborne(true)
+		_move_body(delta)
+	if presenter != null:
+		presenter.present_rider(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
+		presenter.publish_rider_step(delta, wind_sample, apparent, 0.0, false, is_airborne)
+
+## Applies a grind result's position, velocity and rail-aligned heading.
+func _place_on_grind(result: Dictionary) -> void:
+	var transform: Transform3D = body.global_transform
+	transform.origin = Vector3(result.position)
+	var direction := Vector3(result.direction)
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() >= 0.001:
+		flat = flat.normalized()
+		var euler := transform.basis.get_euler()
+		euler.y = atan2(-flat.x, -flat.z)
+		transform.basis = Basis.from_euler(euler)
+	body.global_transform = transform
+	body.velocity = Vector3(result.velocity)
+
+func _rotate_body_yaw(angle: float) -> void:
+	var transform: Transform3D = body.global_transform
+	transform.basis = transform.basis.rotated(Vector3.UP, angle)
+	body.global_transform = transform
+
+func _move_body(delta: float) -> void:
+	if body is FreeBody:
+		body.step_seconds = delta
+	body.move_and_slide()
+
+func _on_trick_state_updated(data: Dictionary) -> void:
+	_emit_event("trick_state_updated", [data])
+
+func _on_trick_landed(label: String, score: int, active_combo_count: int, active_total_score: int) -> void:
+	_emit_event("trick_landed", [label, score, active_combo_count, active_total_score])
+
+func _on_trick_bailed(reason: String, lost_score: int) -> void:
+	_emit_event("trick_bailed", [reason, lost_score])
+
+func _on_grind_started(label: String) -> void:
+	_emit_event("grind_started", [label])
+
+func _on_grind_ended(label: String, score: int) -> void:
+	_emit_event("grind_ended", [label, score])
+
+func _on_signature_started(label: String) -> void:
+	_emit_event("signature_trick_started", [label])
+
+func _on_trick_boost_reward(amount: float) -> void:
+	boost_charge = clampf(boost_charge + clampf(amount, 0.0, 0.32), 0.0, 1.0)
+
+func reset_to_spawn() -> void:
+	var transform := spawn_transform
+	transform.origin.y = wind_field.waves.sample_at(transform.origin, wind_field.simulation_time_seconds).height + WATER_RIDE_HEIGHT
+	body.global_transform = transform
+	contact.reset()
+	water_impact_load = 0.0
+	intentional_air = false
+	_dry_time = 0.0
+	body.velocity = Vector3.ZERO
+	sail_sheet_angle = 0.66
+	sail_rotation_angle = 0.66
+	boost_charge = 1.0
+	heel_angle = 0.0
+	roll_rate_rps = 0.0
+	yaw_rate_rps = 0.0
+	sailing_output = SailingDynamicsScript.StepOutput.new()
+	is_airborne = false
+	is_wiped_out = false
+	recovery_phase = RecoveryPhase.NONE
+	landing_air_time = 0.0
+	maneuver = Maneuver.NONE
+	maneuver_progress = 0.0
+	_maneuver_elapsed = 0.0
+	maneuver_crossed = false
+	_bad_turn_risk = 0.0
+	wipeout_elapsed = 0.0
+	wipeout_sail_force_n = 0.0
+	_grind_reacquire_cooldown = 0.0
+	if trick_controller != null:
+		trick_controller.reset()
+	if presenter != null:
+		presenter.reset_presentation()
+	_announce_recovery_phase()
+	_emit_event("run_reset")
+
+func set_freestyle_enabled(enabled: bool) -> void:
+	if freestyle_enabled == enabled:
+		return
+	freestyle_enabled = enabled
+	if not enabled and trick_controller != null:
+		trick_controller.reset()
+		if presenter != null:
+			presenter.clear_trick_pose(heel_angle, false)
+
+func _emit_event(event_name: StringName, arguments: Array = []) -> void:
+	event_emitted.emit(event_name, arguments)

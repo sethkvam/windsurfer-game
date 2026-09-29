@@ -57,14 +57,14 @@ func run() -> void:
 			assert(Engine.is_in_physics_frame())
 			Input.action_release("steer_left")
 			Input.action_release("steer_right")
-			var error:=clampf(wrapf(player.rotation.y-deg_to_rad(trial[1]),-PI,PI)*3+player._yaw_rate_rps*0.45,-1,1)
+			var error:=clampf(wrapf(player.rotation.y-deg_to_rad(trial[1]),-PI,PI)*3+player.sim.yaw_rate_rps*0.45,-1,1)
 			Input.action_press("steer_right" if error>0 else "steer_left",absf(error))
 			if trial[0]=="jump" and tick==90:
 				Input.action_press("jump")
 			if tick==91:
 				Input.action_release("jump")
 			if trial[0] in ["recovery", "first-person-recovery"] and tick==90:
-				player._begin_wipeout(Vector3.RIGHT*10,400)
+				player.sim.begin_wipeout(Vector3.RIGHT*10,400)
 			field._physics_process(DT)
 			player._physics_process(DT)
 			max_pitch=maxf(max_pitch,absf(rad_to_deg(player.contact.pitch)))

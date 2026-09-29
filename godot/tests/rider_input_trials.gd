@@ -212,7 +212,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 			target_heading = deg_to_rad(70.0) if tick < 150 else initial_yaw
 		elif scenario == "reversal":
 			target_heading = deg_to_rad(150.0) if tick < 260 else deg_to_rad(-70.0)
-		var correction := clampf(wrapf(player.rotation.y - target_heading, -PI, PI) * 3.0 + player._yaw_rate_rps * 0.45, -1.0, 1.0)
+		var correction := clampf(wrapf(player.rotation.y - target_heading, -PI, PI) * 3.0 + player.sim.yaw_rate_rps * 0.45, -1.0, 1.0)
 		if absf(correction) > 0.03:
 			Input.action_press("steer_right" if correction > 0.0 else "steer_left", absf(correction))
 			input_ticks += 1
@@ -232,7 +232,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		# Ensure the recovery state itself is exercised even when the current
 		# physics tuning does not naturally exceed its wipeout threshold.
 		if scenario == "interruption" and tick == 180 and not player.is_wiped_out:
-			player.call("_begin_wipeout", field.sample_at(player.global_position, player.simulation_time).velocity, 420.0, false, player.global_basis.x)
+			player.sim.begin_wipeout(field.sample_at(player.global_position, player.simulation_time).velocity, 420.0, false, player.global_basis.x)
 			forced_wipeout = true
 		field._physics_process(DT)
 		player._physics_process(DT)
@@ -240,7 +240,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 			_measure_contacts(player, contact_metrics, previous_contacts, tick)
 		if rendered:
 			_update_trial_camera(camera, player, camera_mode, scenario)
-			caption.text = "%s  /  %s  /  %s  /  %s" % [scenario, camera_mode, player._maneuver_status(), player._recovery_phase_name()]
+			caption.text = "%s  /  %s  /  %s  /  %s" % [scenario, camera_mode, player.sim.maneuver_status(), player.sim.recovery_phase_name()]
 		if not player.global_position.is_finite() or not player.velocity.is_finite() or is_nan(player.sail_sheet_angle):
 			invariant_errors.append("non-finite state mode=%d wind=%s speed=%s scenario=%s tick=%d" % [mode, wind_speed, initial_speed, scenario, tick])
 		if player.is_wiped_out and not previous_wiped_out:
@@ -257,7 +257,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 			regained_two_foot_support = true
 		previous_wiped_out = player.is_wiped_out
 		if player.is_wiped_out and recovery_start_tick >= 0:
-			var phase := player._recovery_phase_name()
+			var phase := player.sim.recovery_phase_name()
 			if recovery_phases.is_empty() or recovery_phases.back() != phase:
 				recovery_phases.append(phase)
 		if player.maneuver != WindSurfer.Maneuver.NONE and started_tick < 0:
@@ -269,7 +269,7 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 		if not player.is_wiped_out and (forced_wipeout or natural_wipeout) and tick > 180:
 			recovered = true
 		max_speed = maxf(max_speed, Vector2(player.velocity.x, player.velocity.z).length())
-		max_planing = maxf(max_planing, player._sailing_output.planing_factor)
+		max_planing = maxf(max_planing, player.sim.sailing_output.planing_factor)
 		max_heel = maxf(max_heel, absf(rad_to_deg(player.heel_angle)))
 		if tick == 90:
 			max_input_response = absf(player.rotation.y - initial_yaw) + absf(player.sail_sheet_angle - initial_sheet)
@@ -362,7 +362,7 @@ func _measure_contacts(player: WindSurfer, metrics: Dictionary, previous: Dictio
 				var travel: float = point.distance_to(previous[key])
 				if travel > metrics.limb_frame_travel_m:
 					metrics.limb_frame_travel_m = travel
-					metrics.limb_peak = "%s tick %d %s" % [key, tick, player._recovery_phase_name()]
+					metrics.limb_peak = "%s tick %d %s" % [key, tick, player.sim.recovery_phase_name()]
 					metrics.limb_peak_from = str(previous[key])
 					metrics.limb_peak_to = str(point)
 			previous[key] = point

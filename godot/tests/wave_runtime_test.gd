@@ -55,7 +55,7 @@ func run() -> void:
 		check(impacts.size() == count + 1, "exactly one impact per jump")
 		check(not player.is_airborne and not player.is_wiped_out, "clean jump returns to sailing")
 		print("jump=",jump," min_clearance=",min_clearance," impacts=",impacts)
-	player._begin_wipeout(Vector3.RIGHT*10,400)
+	player.sim.begin_wipeout(Vector3.RIGHT*10,400)
 	for tick in 360:
 		await physics_frame
 		field._physics_process(DT)
@@ -69,7 +69,7 @@ func run() -> void:
 	player.position = start_point + Vector3.UP * (float(rail.get_meta("ride_height")) + 0.1)
 	player.velocity = direction * 8.0 + Vector3.DOWN
 	player.is_airborne = true
-	player._intentional_air = true
+	player.sim.intentional_air = true
 	player.trick_controller.begin_airborne()
 	var rail_ticks := 0
 	for tick in 240:

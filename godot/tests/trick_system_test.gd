@@ -182,14 +182,14 @@ func _test_wind_surfer_integration() -> void:
 	_expect(surfer.trick_controller != null, "WindSurfer must compose the deterministic TrickController")
 	var body_basis := surfer.global_transform.basis
 	var body_velocity := surfer.velocity
-	surfer._update_presentation(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
+	surfer.present_rider(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "idle trick presentation must not rotate the CharacterBody collision basis")
 	_expect(surfer.velocity.is_equal_approx(body_velocity), "idle trick presentation must not change physical velocity")
 
 	var visual := surfer.find_child("VisualRig", true, false) as Node3D
 	surfer.trick_controller.begin_airborne()
 	surfer.trick_controller.update_airborne(0.50, 1.0, 0.5, true, false, false)
-	surfer._update_presentation(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
+	surfer.present_rider(0.10, Vector3.ZERO, Vector3.ZERO, 0.0)
 	_expect(visual != null and (absf(visual.rotation.x) > 0.1 or absf(visual.rotation.y) > 0.1), "aerial rotation must be visible on VisualRig")
 	_expect(surfer.global_transform.basis.is_equal_approx(body_basis), "aerial presentation must leave the CharacterBody basis authoritative")
 	surfer.reset_to_spawn()
@@ -205,10 +205,10 @@ func _test_wind_surfer_integration() -> void:
 	surfer.velocity = Vector3(8.0, -1.0, 0.0)
 	surfer.is_airborne = true
 	surfer.trick_controller.begin_airborne()
-	_expect(surfer._try_attach_to_grind_rail(false), "WindSurfer must acquire a valid authored rail through the metadata adapter")
+	_expect(surfer.sim._try_attach_to_grind_rail(false), "WindSurfer must acquire a valid authored rail through the metadata adapter")
 	_expect(surfer.trick_controller.grinding and not surfer.is_airborne, "the physical player must enter rail-riding state after acquisition")
 	var rail_sample := field.sample_at(surfer.global_position, 0.0)
-	surfer._update_grinding_state(0.20, 0.0, true, rail_sample, rail_sample.velocity - surfer.velocity)
+	surfer.sim._update_grinding_state(0.20, 0.0, true, rail_sample, rail_sample.velocity - surfer.velocity)
 	_expect(not surfer.trick_controller.grinding and surfer.is_airborne and surfer.velocity.y > 0.0, "the physical rail adapter must pop back into airborne motion")
 	adapter_rail.queue_free()
 	surfer.reset_to_spawn()
@@ -239,14 +239,14 @@ func _test_wind_surfer_integration() -> void:
 	surfer.trick_controller.begin_airborne()
 	surfer.trick_controller.update_airborne(0.3, 1.0, 0.0, false, false, false)
 	surfer.is_airborne = true
-	surfer._landing_air_time = 0.5
-	surfer._intentional_air = true
+	surfer.sim.landing_air_time = 0.5
+	surfer.sim.intentional_air = true
 	surfer.velocity = Vector3(8.0, 0.0, 0.0)
-	surfer._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true, false)
+	surfer.sim._integrate_vertical(1.0 / GameConfig.PHYSICS_HZ, true, false)
 	_expect(not surfer.trick_controller.opportunity_active, "wipeout recovery must clear active trick state")
 	_expect(trick_bail_events[0] == 1, "an unsafe trick landing must publish one bail")
 	_expect(clean_landing_events[0] == 0, "an unsafe trick landing must not publish conflicting clean-landing feedback")
-	surfer._finish_recovery()
+	surfer.sim._finish_recovery()
 	_expect(visual != null and absf(visual.rotation.x) < 0.001 and absf(visual.rotation.y) < 0.001, "recovery must restore VisualRig trick offsets")
 	surfer.queue_free()
 	field.queue_free()

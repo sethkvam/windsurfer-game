@@ -97,7 +97,7 @@ func _run() -> void:
 				target_heading = deg_to_rad(25.0 + minf(tick / 200.0, 1.0) * 130.0)
 			if trial[0] == "gybe" and tick < 250:
 				target_heading = deg_to_rad(-45.0 - minf(tick / 180.0, 1.0) * 100.0)
-			var correction := clampf(wrapf(player.rotation.y - target_heading, -PI, PI) * 3.0 + player._yaw_rate_rps * 0.45, -1.0, 1.0)
+			var correction := clampf(wrapf(player.rotation.y - target_heading, -PI, PI) * 3.0 + player.sim.yaw_rate_rps * 0.45, -1.0, 1.0)
 			Input.action_press("steer_right" if correction > 0.0 else "steer_left", absf(correction))
 			if trial[0] in ["tack", "gybe"] and tick > 40 and tick < 160:
 				Input.action_press("sail_out")
@@ -150,7 +150,7 @@ func _run() -> void:
 				if tick in [299, 719]:
 					await RenderingServer.frame_post_draw
 					root.get_texture().get_image().save_png("/tmp/windfall-realism/%s-%s-%d.png" % [label, trial[0], tick])
-		observations.append({"max_pitch": max_pitch, "min_clearance": min_clearance, "max_clearance": max_clearance, "airborne_ticks": airborne_ticks, "sea": settings.sea_condition, "case": trial[0], "realism": int(settings.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player._sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
+		observations.append({"max_pitch": max_pitch, "min_clearance": min_clearance, "max_clearance": max_clearance, "airborne_ticks": airborne_ticks, "sea": settings.sea_condition, "case": trial[0], "realism": int(settings.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player.sim.sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
 		print(JSON.stringify(observations.back()))
 	for action in ["steer_left", "steer_right", "sail_in", "sail_out"]:
 		Input.action_release(action)

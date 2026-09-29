@@ -42,10 +42,10 @@ func run() -> void:
 	events.wipeout_started.connect(record)
 	surfer.rig_contact = contact
 	surfer.presentation.rig_contact = contact
-	surfer._apply_rig_contact(Vector3.RIGHT * 12, Vector3.RIGHT)
-	surfer._apply_rig_contact(Vector3.RIGHT * 12, Vector3.RIGHT)
+	surfer.sim._apply_rig_contact(Vector3.RIGHT * 12, Vector3.RIGHT)
+	surfer.sim._apply_rig_contact(Vector3.RIGHT * 12, Vector3.RIGHT)
 	check(surfer.is_wiped_out and falls == ["Rig contact"], "contact starts exactly one authoritative fall")
-	surfer._advance_recovery_clock(WindSurfer.CATAPULT_DURATION_SECONDS + WindSurfer.TREADING_DURATION_SECONDS + WindSurfer.CLIMB_DURATION_SECONDS + 0.01)
+	surfer.sim._advance_recovery_clock(WindSurfer.CATAPULT_DURATION_SECONDS + WindSurfer.TREADING_DURATION_SECONDS + WindSurfer.CLIMB_DURATION_SECONDS + 0.01)
 	check(not surfer.is_wiped_out, "contact fall completes existing recovery")
 	surfer.reset_to_spawn()
 	events.wipeout_started.disconnect(record)
