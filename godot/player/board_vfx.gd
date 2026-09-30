@@ -138,18 +138,34 @@ func _make_spray() -> GPUParticles3D:
 	process_material.initial_velocity_min = 2.8
 	process_material.initial_velocity_max = 6.4
 	process_material.gravity = Vector3(0.0, -8.2, 0.0)
-	process_material.scale_min = 0.035
-	process_material.scale_max = 0.11
+	process_material.scale_min = 0.05
+	process_material.scale_max = 0.16
+	# Droplets swell as they leave the rail, then shrink and fade into mist.
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.35))
+	scale_curve.add_point(Vector2(0.25, 1.0))
+	scale_curve.add_point(Vector2(1.0, 0.2))
+	var scale_texture := CurveTexture.new()
+	scale_texture.curve = scale_curve
+	process_material.scale_curve = scale_texture
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 1.0, 1.0, 0.95))
+	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var fade_texture := GradientTexture1D.new()
+	fade_texture.gradient = fade
+	process_material.color_ramp = fade_texture
 	spray.process_material = process_material
 
 	var droplet := QuadMesh.new()
 	droplet.size = Vector2(0.055, 0.14)
 	droplet.orientation = PlaneMesh.FACE_Z
 	var droplet_material := StandardMaterial3D.new()
-	droplet_material.albedo_color = Color(0.82, 0.96, 1.0, 0.72)
+	droplet_material.albedo_color = Color(0.90, 0.98, 1.0, 0.85)
+	droplet_material.albedo_texture = _droplet_texture()
+	droplet_material.vertex_color_use_as_albedo = true
 	droplet_material.emission_enabled = true
-	droplet_material.emission = Color(0.28, 0.52, 0.60)
-	droplet_material.emission_energy_multiplier = 0.26
+	droplet_material.emission = Color(0.34, 0.58, 0.66)
+	droplet_material.emission_energy_multiplier = 0.30
 	droplet_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	droplet_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	droplet_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -207,3 +223,21 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")
+
+## Soft round droplet sprite shared by every spray emitter.
+static var _droplet_sprite: GradientTexture2D
+
+static func _droplet_texture() -> GradientTexture2D:
+	if _droplet_sprite == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+		gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		gradient.add_point(0.45, Color(1.0, 1.0, 1.0, 0.85))
+		_droplet_sprite = GradientTexture2D.new()
+		_droplet_sprite.gradient = gradient
+		_droplet_sprite.fill = GradientTexture2D.FILL_RADIAL
+		_droplet_sprite.fill_from = Vector2(0.5, 0.5)
+		_droplet_sprite.fill_to = Vector2(0.5, 0.0)
+		_droplet_sprite.width = 32
+		_droplet_sprite.height = 32
+	return _droplet_sprite

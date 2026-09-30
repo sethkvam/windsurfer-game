@@ -10,6 +10,9 @@ const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.g
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
 const RiderCustomizationScript := preload("res://player/rider_customization.gd")
 const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
+const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
+const SkyMaterialScript := preload("res://world/sky_material.gd")
+const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 
 var _world_root: Node
@@ -180,7 +183,18 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	var humidity := clampf(float(weather.get("humidity", 0.52)), 0.0, 1.0)
 	var sunlight := clampf(float(weather.get("sunlight", 0.78)), 0.0, 1.0)
 	var cloud_dim := clampf(precipitation * 0.58 + (1.0 - sunlight) * 0.34, 0.0, 0.72)
-	if environment.sky != null and environment.sky.sky_material is ProceduralSkyMaterial:
+	if environment.sky != null and environment.sky.sky_material is ShaderMaterial:
+		SkyMaterialScript.apply_colors(
+			environment.sky.sky_material as ShaderMaterial,
+			profile.sky.darkened(0.22 + cloud_dim * 0.46),
+			profile.sky.lightened(0.30).darkened(cloud_dim * 0.30),
+			profile.water.lerp(profile.fog, 0.35).darkened(0.18 + cloud_dim * 0.2),
+			0.32 + cloud_dim * 0.9,
+			precipitation
+		)
+		environment.background_mode = Environment.BG_SKY
+		environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	elif environment.sky != null and environment.sky.sky_material is ProceduralSkyMaterial:
 		var sky_material := environment.sky.sky_material as ProceduralSkyMaterial
 		sky_material.sky_top_color = profile.sky.darkened(0.18 + cloud_dim * 0.46)
 		sky_material.sky_horizon_color = profile.sky.lightened(0.22).darkened(cloud_dim * 0.34)
@@ -197,10 +211,14 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	environment.ambient_light_energy = lerpf(0.48, 0.82, sunlight) * (1.0 - precipitation * 0.12)
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Headroom for sunlit white gear and glints: a white point of 1.0 clips
+	# bright colours to pale cream instead of rolling them off.
+	environment.tonemap_white = 5.0
+	environment.tonemap_exposure = 1.25
 	environment.fog_enabled = true
 	environment.fog_light_color = profile.fog.darkened(cloud_dim * 0.16)
 	environment.fog_density = clampf(float(profile.fog_density) + precipitation * 0.009 + maxf(0.0, humidity - 0.65) * 0.006, 0.0, 0.045)
-	environment.fog_sky_affect = lerpf(0.64, 0.88, precipitation)
+	environment.fog_sky_affect = lerpf(0.18, 0.70, precipitation)
 
 func _find_world_environment() -> WorldEnvironment:
 	if is_instance_valid(_environment_node):
@@ -248,7 +266,9 @@ func _apply_meshes(
 			continue
 		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			continue
-		if role == "board" and geometry is MeshInstance3D:
+		if role == "island" and geometry.material_override is ShaderMaterial:
+			IslandSurfaceMaterialScript.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
+		elif role == "board" and geometry is MeshInstance3D:
 			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)
 		elif _apply_textured_geometry(geometry, role, profile, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			pass
@@ -256,7 +276,7 @@ func _apply_meshes(
 			geometry.material_override = _make_surface_material(role, profile, geometry.name.to_lower())
 		if geometry is MeshInstance3D:
 			var mesh_instance := geometry as MeshInstance3D
-			if bool(profile.outline) and role in ["land", "foliage", "sail", "board", "landmark"]:
+			if bool(profile.outline) and role in ["land", "island", "foliage", "sail", "board", "landmark"]:
 				mesh_instance.material_overlay = _make_outline_material(profile)
 			else:
 				mesh_instance.material_overlay = null
@@ -335,6 +355,13 @@ func _apply_textured_geometry(
 		atlas = "reef"
 	if atlas.is_empty():
 		return false
+	var tint_strength := 0.54
+	var pack := ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality)
+	if atlas == "hero_sail":
+		# Carbon mast, alloy boom and dark battens frame the colour-blocked
+		# canopy; they keep their authored finish instead of the livery tint.
+		tint_strength = 0.0
+		pack = ModelSurfaceMaterialScript.condition_only_pack(pack)
 	if geometry is MeshInstance3D:
 		var mesh_instance := geometry as MeshInstance3D
 		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
@@ -342,15 +369,13 @@ func _apply_textured_geometry(
 		mesh_instance.material_override = null
 		if mesh_instance.mesh.get_surface_count() == 1:
 			var source := mesh_instance.mesh.surface_get_material(0)
-			mesh_instance.material_override = ModelSurfaceMaterialScript.create_for_style(
-				source, art_style, atlas, tint, condition, 0.54, graphics_quality
-			)
+			mesh_instance.material_override = ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
 			return true
 		for surface_index in mesh_instance.mesh.get_surface_count():
 			var source := mesh_instance.mesh.surface_get_material(surface_index)
 			mesh_instance.set_surface_override_material(
 				surface_index,
-				ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54, graphics_quality)
+				ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
 			)
 		return true
 	if geometry is MultiMeshInstance3D:
@@ -358,7 +383,7 @@ func _apply_textured_geometry(
 		if batch.multimesh == null or batch.multimesh.mesh == null or batch.multimesh.mesh.get_surface_count() == 0:
 			return false
 		var source := batch.multimesh.mesh.surface_get_material(0)
-		batch.material_override = ModelSurfaceMaterialScript.create_for_style(source, art_style, atlas, tint, condition, 0.54, graphics_quality)
+		batch.material_override = ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
 		return true
 	return false
 

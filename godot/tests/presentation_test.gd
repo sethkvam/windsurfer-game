@@ -156,14 +156,16 @@ func _run() -> void:
 	settings.set_art_style(GameSettingsScript.ArtStyle.STORMGLASS)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.HIGH)
 	_check(root.msaa_3d == Viewport.MSAA_4X and root.use_debanding, "High keeps fine board silhouettes crisp with 4x MSAA")
+	# Hero gear uses shared baked maps at every tier; High still opts the
+	# course and reef atlases into their 2x texture tier.
+	var high_course: Dictionary = preload("res://styles/model_texture_library.gd").get_pack(2, "course_trim", 2)
+	_check(str(high_course.get("effective_tier", "")) == "high", "High selects the optional 2x course texture tier")
 	var high_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
-	var high_sail := reactive_sail_material.get_shader_parameter("basecolor_texture") as Texture2D
-	_check(high_board != null and high_board.get_meta("model_texture_tier", "none") == "high" and high_board.albedo_texture.get_width() == 2048 and high_board.albedo_texture.get_height() == 2048, "High selects the optional 2x board texture tier")
-	_check(high_sail != null and "/high/stormglass/" in high_sail.resource_path and high_sail.get_width() == 2048 and high_sail.get_height() == 2048, "High selects the optional 2x reactive-sail texture tier")
+	_check(high_board != null and not high_board.detail_enabled, "High keeps analytic atlas art off hero board parts")
 	_check(sail.material_overlay == null, "Stormglass removes ink outline")
 	var storm_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_storm: Color = reactive_sail_material.get_shader_parameter("sail_color")
-	_check(not natural_color.is_equal_approx(storm_color), "all three art profiles are materially distinct")
+	_check(natural_color.is_equal_approx(storm_color), "sail hardware keeps its authored finish instead of the livery tint")
 	_check(not reactive_natural.is_equal_approx(reactive_storm), "reactive sail follows the Stormglass palette")
 	_check(wind_particles.amount == 110, "High uses the wind-streak budget")
 	_check(multimesh.visible_instance_count == 110, "High restores MultiMesh wind cues")

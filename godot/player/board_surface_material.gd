@@ -9,6 +9,11 @@ const ModelTextureLibraryScript := preload("res://styles/model_texture_library.g
 const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
 
 const BASELINE_META := "_board_surface_material_baseline_v1"
+const SHELL_GRAPHICS_MAPS := {
+	"basecolor": "res://assets/textures/models/baked/hero_board_basecolor.png",
+	"customization": "res://assets/textures/models/baked/hero_board_customization.png",
+	"orm": "res://assets/textures/models/baked/hero_board_orm.png",
+}
 
 ## Compatible style entry point. snapshot may provide art_style; condition is a
 ## provider-neutral WeatherContract condition dictionary. Both are optional so
@@ -42,6 +47,13 @@ static func apply_texture_pack(
 	# A broad override flattens every imported surface. Surface overrides retain
 	# the shell, grip, fin, and hardware distinctions in one mesh instance.
 	mesh_instance.material_override = null
+	var surface_pack := ModelSurfaceMaterialScript.condition_only_pack(texture_pack)
+	# The shell carries baked, UV-mapped deck and bottom graphics: grayscale art
+	# multiplies the livery, and the accent mask takes the sail colour.
+	var accent_tint: Color = profile.get("sail_accent", profile.get("sail", profile.get("board", Color("d6d1c4"))))
+	var is_shell := mesh_instance.name == "Board"
+	if is_shell:
+		surface_pack = _shell_graphics_pack(surface_pack)
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
 		var subtype := classify_surface(mesh_instance, baseline)
@@ -50,10 +62,11 @@ static func apply_texture_pack(
 			surface_index,
 			ModelSurfaceMaterialScript.create(
 				response,
-				texture_pack,
-				profile.get("board", Color("d6d1c4")),
+				surface_pack,
+				accent_tint if is_shell else profile.get("board", Color("d6d1c4")),
 				condition,
-				0.0
+				0.0,
+				1.0 if is_shell else 0.78
 			)
 		)
 	return true
@@ -67,11 +80,21 @@ static func update_condition(
 ) -> bool:
 	return apply_style(mesh_instance, profile, snapshot, condition)
 
+static func _shell_graphics_pack(base_pack: Dictionary) -> Dictionary:
+	var pack := base_pack.duplicate()
+	var textures: Dictionary = (pack.get("textures", {}) as Dictionary).duplicate()
+	for role in SHELL_GRAPHICS_MAPS:
+		var path: String = SHELL_GRAPHICS_MAPS[role]
+		if ResourceLoader.exists(path):
+			textures[role] = load(path)
+	pack["textures"] = textures
+	return pack
+
 static func classify_surface(mesh_instance: MeshInstance3D, source: Material = null) -> String:
 	var hint := mesh_instance.name.to_lower()
 	if source != null:
 		hint += " " + source.resource_name.to_lower()
-	if _contains_any(hint, ["deckpad", "deck_pad", "deckgrip", "deck_grip", "eva", "grip"]):
+	if _contains_any(hint, ["deckpad", "deck_pad", "deckgrip", "deck_grip", "deckgroove", "eva", "grip", "recess"]):
 		return "eva_deck_pad"
 	if _contains_any(hint, ["footstrap", "foot_strap", "strap"]):
 		return "padded_strap"
@@ -112,7 +135,7 @@ static func _make_styled_material(baseline: Material, subtype: String, profile: 
 	var board_color: Color = profile.get("board", Color("d6d1c4"))
 	var profile_roughness := clampf(float(profile.get("roughness", 0.52)), 0.08, 0.96)
 	var profile_metallic := clampf(float(profile.get("metallic", 0.04)), 0.0, 0.85)
-	var tint := _profile_tint(authored_color, board_color, subtype)
+	var tint := _profile_tint(authored_color, board_color, subtype, profile.get("sail_accent", profile.get("sail", board_color)))
 	styled.albedo_color = Color(tint.r, tint.g, tint.b, authored_color.a)
 
 	match subtype:
@@ -158,25 +181,25 @@ static func _make_styled_material(baseline: Material, subtype: String, profile: 
 	# and profile tinting cannot turn board parts into glowing effects.
 	return styled
 
-static func _profile_tint(authored_color: Color, board_color: Color, subtype: String) -> Color:
+static func _profile_tint(authored_color: Color, board_color: Color, subtype: String, accent_color := Color.WHITE) -> Color:
 	var base := Color(authored_color.r, authored_color.g, authored_color.b, 1.0)
 	var target := Color(board_color.r, board_color.g, board_color.b, 1.0)
+	# Dark contact surfaces frame a clean shell; the accent inlays pick up the
+	# sail livery so board and rig read as one design.
+	var charcoal := Color("1b2228")
 	match subtype:
 		"eva_deck_pad":
-			target = target.darkened(0.28)
-			return _bounded_color(base.lerp(target, 0.58))
+			return _bounded_color(charcoal.lerp(target, 0.10))
 		"carbon_fin":
-			var carbon := Color(0.045, 0.060, 0.075, 1.0).lerp(target.darkened(0.42), 0.22)
-			return _bounded_color(base.lerp(carbon, 0.78))
+			return _bounded_color(Color(0.045, 0.060, 0.075, 1.0))
 		"padded_strap":
-			return _bounded_color(base.lerp(target.darkened(0.38), 0.60))
+			return _bounded_color(charcoal.darkened(0.2).lerp(Color(accent_color.r, accent_color.g, accent_color.b), 0.12))
 		"metal_hardware":
-			var neutral := Color(target.get_luminance(), target.get_luminance(), target.get_luminance(), 1.0)
-			return _bounded_color(base.lerp(neutral.darkened(0.24), 0.70))
+			return _bounded_color(Color(0.34, 0.37, 0.40, 1.0))
 		"accent_decal":
-			return _bounded_color(base.lerp(target, 0.82))
+			return _bounded_color(Color(accent_color.r, accent_color.g, accent_color.b, 1.0))
 		_:
-			return _bounded_color(base.lerp(target, 0.66))
+			return _bounded_color(base.lerp(target, 0.90))
 
 static func _bounded_color(color: Color) -> Color:
 	return Color(

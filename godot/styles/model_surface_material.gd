@@ -46,7 +46,8 @@ static func create(
 	texture_pack: Dictionary,
 	tint: Color,
 	condition: Dictionary = {},
-	tint_strength := 0.64
+	tint_strength := 0.64,
+	detail_opacity := 0.78
 ) -> StandardMaterial3D:
 	var material: StandardMaterial3D
 	if source is StandardMaterial3D:
@@ -82,7 +83,7 @@ static func create(
 		material.detail_enabled = true
 		material.detail_mask = customization
 		material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-		material.detail_albedo = _solid_tint_texture(tint)
+		material.detail_albedo = _solid_tint_texture(tint, detail_opacity)
 	material.set_meta(CONDITION_TEXTURE_META, condition_texture)
 	material.set_meta(TEXTURE_AVAILABILITY_META, str(texture_pack.get("availability", "none")))
 	material.set_meta(TEXTURE_TIER_META, str(texture_pack.get("effective_tier", "none")))
@@ -103,6 +104,16 @@ static func create(
 	material.set_meta(PRISTINE_ROUGHNESS_META, material.roughness)
 	update_condition(material, condition)
 	return material
+
+## Keeps only a pack's condition mask. Hero gear reads as clean colour blocks,
+## so the analytic atlas art (stripes, marks) is not printed onto it.
+static func condition_only_pack(texture_pack: Dictionary) -> Dictionary:
+	var textures: Dictionary = texture_pack.get("textures", {})
+	if textures.is_empty():
+		return texture_pack
+	var trimmed := texture_pack.duplicate()
+	trimmed["textures"] = {"condition": textures.get("condition")}
+	return trimmed
 
 static func update_condition(material: StandardMaterial3D, condition: Dictionary) -> void:
 	if material == null:
@@ -142,12 +153,12 @@ static func _fallback_material() -> StandardMaterial3D:
 	material.metallic_specular = 0.42
 	return material
 
-static func _solid_tint_texture(tint: Color) -> Texture2D:
+static func _solid_tint_texture(tint: Color, opacity := 0.78) -> Texture2D:
 	var bounded := Color(
 		clampf(tint.r, 0.0, 1.0),
 		clampf(tint.g, 0.0, 1.0),
 		clampf(tint.b, 0.0, 1.0),
-		0.78
+		clampf(opacity, 0.0, 1.0)
 	)
 	var key := bounded.to_html(true)
 	if _solid_tint_cache.has(key):

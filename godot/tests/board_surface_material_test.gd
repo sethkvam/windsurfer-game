@@ -1,7 +1,6 @@
 extends SceneTree
 
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 
 var _failures := 0
 
@@ -27,13 +26,11 @@ func _run() -> void:
 	var fin := board.get_surface_override_material(2) as StandardMaterial3D
 	_check(shell != null and deck != null and fin != null, "creates per-surface material overrides")
 	_check(shell != deck and deck != fin, "keeps surface materials distinct")
-	var coastal_albedo := ModelTextureLibraryScript.get_texture(0, "hero_board", "basecolor")
-	var coastal_normal := ModelTextureLibraryScript.get_texture(0, "hero_board", "normal")
-	var coastal_orm := ModelTextureLibraryScript.get_texture(0, "hero_board", "orm")
-	var expected_shell_albedo: Texture2D = coastal_albedo if coastal_albedo != null else shell_source.albedo_texture
-	var expected_shell_normal: Texture2D = coastal_normal if coastal_normal != null else shell_source.normal_texture
-	_check(shell.albedo_texture == expected_shell_albedo and shell.normal_texture == expected_shell_normal, "uses style basecolor/normal maps when available and authored maps as fallback")
-	_check((coastal_orm != null and shell.roughness_texture == coastal_orm and shell.metallic_texture == coastal_orm and shell.ao_texture == coastal_orm) or (coastal_orm == null and shell.roughness_texture == shell_source.roughness_texture and shell.metallic_texture == shell_source.metallic_texture and shell.ao_texture == shell_source.ao_texture), "uses style ORM when available and authored PBR channels as fallback")
+	# Hero gear reads as clean colour blocks: the analytic atlas art is never
+	# printed onto board parts, so authored maps stay in place.
+	var expected_shell_albedo: Texture2D = shell_source.albedo_texture
+	_check(shell.albedo_texture == shell_source.albedo_texture and shell.normal_texture == shell_source.normal_texture, "keeps authored basecolor/normal maps instead of analytic atlas art")
+	_check(shell.roughness_texture == shell_source.roughness_texture and shell.metallic_texture == shell_source.metallic_texture and shell.ao_texture == shell_source.ao_texture, "keeps authored PBR channels")
 	_check(shell_source.albedo_color.is_equal_approx(Color("d9d2bf")) and is_equal_approx(shell_source.roughness, 0.47) and not shell_source.clearcoat_enabled, "does not mutate the authored shell material")
 	_check(BoardSurfaceMaterialScript.classify_surface(board, shell_source) == "composite_shell", "classifies a composite shell")
 	var deck_part := _named_board_part("BoardDeckPad")
@@ -58,9 +55,8 @@ func _run() -> void:
 	var texture_pack := _texture_pack()
 	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {}), "board accepts an explicit hero texture pack")
 	var textured_shell := board.get_surface_override_material(0) as StandardMaterial3D
-	_check(textured_shell.albedo_texture == texture_pack.textures.basecolor and textured_shell.normal_texture == texture_pack.textures.normal, "hero board maps replace authored basecolor and normal maps")
-	_check(textured_shell.ao_texture == texture_pack.textures.orm and textured_shell.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN and textured_shell.metallic_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_BLUE, "hero board uses packed ORM channels")
-	_check(textured_shell.detail_mask == texture_pack.textures.customization and textured_shell.detail_enabled, "board livery retains the authored customization mask")
+	_check(textured_shell.albedo_texture == shell_source.albedo_texture and textured_shell.normal_texture == shell_source.normal_texture, "hero pack art does not replace authored board maps")
+	_check(not textured_shell.detail_enabled, "board parts carry no analytic customization mask")
 	var pristine_color := textured_shell.albedo_color
 	var pristine_roughness := textured_shell.roughness
 	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {"wetness": 1.0}), "board condition can be updated through the public seam")
@@ -72,6 +68,8 @@ func _run() -> void:
 	var repeated_wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
 	_check(repeated_wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(repeated_wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
 	_check(shell_source.albedo_texture != texture_pack.textures.basecolor and shell_source.albedo_color.is_equal_approx(Color("d9d2bf")), "texture-pack application leaves authored board resources unchanged")
+
+	_check_baked_shell(shell_source)
 
 	for surface_index in mesh.get_surface_count():
 		board.set_surface_override_material(surface_index, null)
@@ -123,6 +121,26 @@ func _texture_pack() -> Dictionary:
 		},
 	}
 
+## The real shell mesh ("Board") carries baked, UV-mapped deck/bottom art:
+## grayscale ink multiplies the livery and the accent mask takes the sail colour.
+func _check_baked_shell(shell_source: StandardMaterial3D) -> void:
+	var shell_mesh := MeshInstance3D.new()
+	shell_mesh.name = "Board"
+	shell_mesh.mesh = _three_surface_mesh([shell_source])
+	var profile := _profile(Color("fff5d6"), 0.78, 0.0)
+	profile["sail_accent"] = Color("ff6256")
+	_check(BoardSurfaceMaterialScript.apply_texture_pack(shell_mesh, profile, _texture_pack(), {}), "styles the baked board shell")
+	var styled := shell_mesh.get_surface_override_material(0) as StandardMaterial3D
+	var maps: Dictionary = BoardSurfaceMaterialScript.SHELL_GRAPHICS_MAPS
+	_check(styled.albedo_texture != null and styled.albedo_texture.resource_path == maps.basecolor, "shell uses the baked deck/bottom graphics")
+	_check(styled.detail_enabled and styled.detail_mask != null and styled.detail_mask.resource_path == maps.customization, "shell accent graphics use the baked mask")
+	var accent := (styled.detail_albedo as ImageTexture).get_image().get_pixel(0, 0)
+	_check(accent.is_equal_approx(Color("ff6256")) , "shell accent is the opaque pure sail livery colour")
+	_check(styled.ao_texture != null and styled.ao_texture.resource_path == maps.orm, "shell uses baked contact occlusion")
+	shell_mesh.set_surface_override_material(0, null)
+	shell_mesh.remove_meta("_board_surface_material_baseline_v1")
+	shell_mesh.free()
+
 func _named_board_part(node_name: String) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = node_name
@@ -132,7 +150,7 @@ func _profile(board: Color, roughness: float, metallic: float) -> Dictionary:
 	return {"board": board, "roughness": roughness, "metallic": metallic}
 
 func _expected_shell_color(authored: Color, board: Color) -> Color:
-	var color := authored.lerp(board, 0.66)
+	var color := authored.lerp(board, 0.90)
 	return Color(clampf(color.r, 0.035, 0.94), clampf(color.g, 0.035, 0.94), clampf(color.b, 0.035, 0.94), authored.a)
 
 func _check(condition: bool, message: String) -> void:

@@ -111,6 +111,13 @@ void fragment() {
     float sky_height = smoothstep(-0.1, 0.65, reflected.y);
     vec3 sky = mix(sky_horizon.rgb, sky_zenith.rgb, sky_height);
     water = mix(water, sky, fresnel * 0.72);
+    // Sunlight scattering through thin wave crests: turquoise glow when the
+    // camera looks toward the sun across the swell.
+    vec3 sun_level = normalize(vec3(sun_direction.x, sun_direction.y * 0.35, sun_direction.z));
+    float backlit = pow(clamp(dot(-world_view, sun_level), 0.0, 1.0), 3.0);
+    float crest_thin = smoothstep(-0.1, 0.9, sample.x) * (1.0 - facing * 0.6);
+    vec3 scatter_color = mix(shallow_color.rgb, vec3(0.22, 0.86, 0.80), 0.55);
+    water += scatter_color * (backlit * 0.55 + 0.12) * crest_thin * wave_gain;
     vec3 half_vector = normalize(world_view + normalize(sun_direction));
     float sun_glint = pow(max(dot(world_normal, half_vector), 0.0), 240.0);
     float broad_glint = pow(max(dot(world_normal, half_vector), 0.0), 28.0);

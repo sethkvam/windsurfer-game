@@ -28,7 +28,7 @@ static func create(
 	material.set_shader_parameter("motion_scale", REDUCED_MOTION_SCALE if reduced_motion else NORMAL_MOTION_SCALE)
 	material.set_shader_parameter("surface_roughness", 0.46)
 	material.set_shader_parameter("surface_metallic", 0.02)
-	material.set_shader_parameter("surface_alpha", 0.93)
+	material.set_shader_parameter("surface_alpha", 0.98)
 	material.set_shader_parameter("normal_strength", FABRIC_NORMAL_STRENGTH)
 	material.set_shader_parameter("has_basecolor_texture", false)
 	material.set_shader_parameter("has_normal_texture", false)
@@ -112,7 +112,7 @@ static func _set_texture_role(
 static func _shader_code() -> String:
 	return """
 shader_type spatial;
-render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
 uniform vec4 sail_color : source_color = vec4(0.95, 0.27, 0.16, 1.0);
 uniform vec4 accent_color : source_color = vec4(1.0, 0.72, 0.30, 1.0);
@@ -157,24 +157,36 @@ void vertex() {
 	visual_strain = clamp(wind_pressure * anchored + abs(flutter) * 7.0, 0.0, 1.0);
 }
 
+// Panel layout radiates from the clew like a real laminated sail: the angle
+// from the clew runs 0 at the foot to 1 at the head.
+vec3 sail_design(vec2 p, out float panel_seam) {
+	vec2 from_clew = vec2(2.2 - p.x, p.y - 0.76);
+	float s = clamp((atan(from_clew.y, from_clew.x) + 0.25) / 1.26, 0.0, 1.0);
+	vec3 ink = vec3(0.075, 0.095, 0.125);
+	vec3 film = vec3(0.93, 0.94, 0.92);
+	float aa = fwidth(s) * 1.5;
+	float lower = 1.0 - smoothstep(0.34 - aa, 0.34 + aa, s);
+	float pinstripe = smoothstep(0.345 - aa, 0.345 + aa, s) * (1.0 - smoothstep(0.375 - aa, 0.375 + aa, s));
+	float upper = smoothstep(0.66 - aa, 0.66 + aa, s);
+	float head_stripe = smoothstep(0.66 - aa, 0.66 + aa, s) * (1.0 - smoothstep(0.705 - aa, 0.705 + aa, s));
+	vec3 color = film;
+	color = mix(color, sail_color.rgb, lower);
+	color = mix(color, ink, pinstripe);
+	color = mix(color, ink, upper);
+	color = mix(color, sail_color.rgb, head_stripe);
+	// Fine radial seams between laminated panels.
+	float seam_coord = s * 11.0;
+	float seam_width = fwidth(seam_coord) * 0.9;
+	panel_seam = 1.0 - smoothstep(0.0, seam_width, abs(fract(seam_coord + 0.5) - 0.5));
+	return color;
+}
+
 void fragment() {
 	vec4 base_sample = vec4(1.0);
-	vec3 surface_color = sail_color.rgb;
-	if (has_basecolor_texture) {
-		base_sample = texture(basecolor_texture, UV);
-		// Preserve each style's authored palette while allowing livery masks to
-		// recolour designated regions below.
-		surface_color = base_sample.rgb;
-	}
-	if (has_customization_texture) {
-		vec4 customization = texture(customization_texture, UV);
-		surface_color = mix(surface_color, sail_color.rgb, customization.r * 0.84);
-		surface_color = mix(surface_color, accent_color.rgb, customization.g * 0.72);
-	}
+	float panel_seam = 0.0;
+	vec3 surface_color = sail_design(sail_position, panel_seam);
+	surface_color *= 1.0 - panel_seam * 0.16;
 	vec3 orm = vec3(1.0, surface_roughness, surface_metallic);
-	if (has_orm_texture) {
-		orm = texture(orm_texture, UV).rgb;
-	}
 	vec4 coverage = vec4(1.0);
 	if (has_condition_texture) {
 		coverage = texture(condition_texture, UV);
@@ -192,14 +204,11 @@ void fragment() {
 	surface_color = mix(surface_color, vec3(1.0), sun_fade * 0.12);
 	float seam = smoothstep(0.72, 1.0, visual_strain);
 	ALBEDO = mix(surface_color, accent_color.rgb, seam * 0.24);
-	ROUGHNESS = clamp(mix(surface_roughness, orm.g, float(has_orm_texture)) - wetness * 0.16 + salt * 0.15 + abrasion * 0.10, 0.08, 0.96);
-	METALLIC = clamp(mix(surface_metallic, orm.b, float(has_orm_texture)), 0.0, 0.85);
-	AO = mix(1.0, orm.r, float(has_orm_texture));
-	if (has_normal_texture) {
-		NORMAL_MAP = texture(normal_texture, UV).rgb;
-		NORMAL_MAP_DEPTH = normal_strength;
-	}
-	SPECULAR = 0.42;
+	// Monofilm is smooth and a little glossy; the sun glows through it.
+	ROUGHNESS = clamp(orm.g - wetness * 0.16 + salt * 0.15 + abrasion * 0.10, 0.08, 0.96);
+	METALLIC = clamp(orm.b, 0.0, 0.85);
+	BACKLIGHT = ALBEDO * 0.45;
+	SPECULAR = 0.5;
 	EMISSION = accent_color.rgb * seam * 0.035;
 	// Clear monofilm between the boom and upper panels. A narrow fabric border
 	// retains the sail outline; mast, battens and boom remain separate geometry.
