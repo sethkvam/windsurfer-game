@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Art-direction showcase capture: a frozen, UI-free rider on the live ocean.
-## Usage: Godot --path godot --script res://tests/capture_showcase.gd -- /abs/out.png [style 0-2] [hero|chase|wide|back|rider|rider-zoom|board|island|gate]
+## Usage: Godot --path godot --script res://tests/capture_showcase.gd -- /abs/out.png [style 0-2] [hero|chase|wide|back|rider|rider-zoom|board|island|gate|wake]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -43,6 +43,14 @@ func _capture() -> void:
 	if effects != null:
 		effects.update_from_state(9.0, 1.0, true, false, 1.0)
 
+	if shot == "wake" and effects != null:
+		# Carve a gentle arc so the world-space trail has a real path to follow.
+		var step := 1.0 / 60.0
+		for _frame in 150:
+			player.rotation.y += deg_to_rad(10.0) * step
+			player.global_position += -player.global_transform.basis.z * 9.0 * step
+			effects.update_from_state(9.0, 1.0, false, false, step)
+			await process_frame
 	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
 	var camera := camera_rig.get_node("ChaseCamera") as Camera3D
 	camera_rig.set_process(false)
@@ -70,6 +78,10 @@ func _capture() -> void:
 			camera_rig.global_position = focus - right * 2.4 + forward * 1.2 + Vector3.UP * 0.45
 			camera_rig.look_at(focus - Vector3.UP * 0.15, Vector3.UP)
 			camera.fov = 18.0
+		"wake":
+			camera_rig.global_position = base + forward * 3.0 + right * 5.0 + Vector3.UP * 7.0
+			camera_rig.look_at(base - forward * 6.0 + Vector3.UP * 0.5, Vector3.UP)
+			camera.fov = 58.0
 		"gate":
 			var gate := get_nodes_in_group("course_gate")[1] as Node3D
 			var gate_basis := gate.global_transform.basis

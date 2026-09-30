@@ -240,7 +240,7 @@ static func _prune_baseline_cache() -> void:
 			_baseline_cache.erase(cache_key)
 
 static func _source_material(mesh_instance: MeshInstance3D, surface_index: int) -> Material:
-	if mesh_instance == null or mesh_instance.mesh == null:
+	if mesh_instance == null or mesh_instance.mesh == null or surface_index >= mesh_instance.mesh.get_surface_count():
 		return null
 	var source := mesh_instance.get_surface_override_material(surface_index)
 	if source == null:
