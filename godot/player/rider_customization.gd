@@ -11,6 +11,10 @@ const OUTFIT_NAMES := ["Ocean Pro", "Sunset Heat", "Storm Tech", "Retro Wave"]
 const HELMET_NAMES := ["Solar", "Aqua", "Carbon", "No helmet"]
 const SKIN_TONE_NAMES := ["Deep", "Warm", "Tan", "Light"]
 const BOARD_LIVERY_NAMES := ["Pearl Current", "Coral Flash", "Aqua Circuit", "Night Voltage"]
+const RIDER_DETAIL_MAPS := {
+	"normal": "res://assets/textures/models/baked/hero_rider_normal.png",
+	"orm": "res://assets/textures/models/baked/hero_rider_orm.png",
+}
 const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultraviolet"]
 
 # Kept outside scene metadata so cosmetics never alter asset metadata, groups,
@@ -26,6 +30,9 @@ static func customize_profile(base_profile: Dictionary, snapshot: Dictionary) ->
 		_board_livery(_selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size())),
 		0.68
 	)
+	# Graphic accents (board art, rail inlays) use the pure sail livery so they
+	# stay saturated even where an art style mutes the sail itself.
+	customized["sail_accent"] = _sail_livery(_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size()))
 	customized["sail"] = _livery_blend(
 		sail_base,
 		_sail_livery(_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())),
@@ -75,9 +82,9 @@ static func apply_texture_pack_to_root(
 				mesh_instance.visible = helmet_index != 3
 				_apply_role_materials(mesh_instance, role, helmet_color, helmet_index, texture_pack, condition)
 			elif role == "skin":
-				_apply_role_materials(mesh_instance, role, skin_color, helmet_index, texture_pack, condition)
+				_apply_role_materials(mesh_instance, role, skin_color, helmet_index, texture_pack, condition, outfit, skin_color)
 			else:
-				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, texture_pack, condition)
+				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, texture_pack, condition, outfit, skin_color)
 			rider_meshes_styled += 1
 	return {
 		"outfit_name": _display_name(snapshot, "outfit_name", OUTFIT_NAMES[outfit_index]),
@@ -137,7 +144,9 @@ static func _apply_role_materials(
 	color: Color,
 	helmet_index: int,
 	texture_pack: Dictionary,
-	condition: Dictionary
+	condition: Dictionary,
+	outfit: Dictionary = {},
+	skin_color := Color.WHITE
 ) -> void:
 	if mesh_instance.mesh == null:
 		return
@@ -148,16 +157,65 @@ static func _apply_role_materials(
 	# Per-surface overrides preserve imported PBR texture identity. Clearing a
 	# broad override is intentionally limited to rider meshes classified above.
 	mesh_instance.material_override = null
+	# Clothing reads as clean colour blocks; the analytic atlas pattern is kept
+	# for its surface response only, never its printed colour art.
+	var clothing_pack := _rider_detail_pack(texture_pack)
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
-		var response := _make_role_material(baseline, role, color, helmet_index)
+		# Multi-material garments (shorts over leggings, vest side panels) keep
+		# a distinct colour role per surface.
+		var surface_role := role
+		var surface_color := color
+		var garment := _garment_role(baseline)
+		if not garment.is_empty() and garment != role and role != "helmet":
+			surface_role = garment
+			surface_color = skin_color if garment == "skin" else outfit.get(garment, _fixed_garment_color(garment))
+		var response := _make_role_material(baseline, surface_role, surface_color, helmet_index)
 		# Weathering represents equipment wear; selected skin tones remain skin
 		# tones while the packed condition mask still stays available on gear.
-		var role_condition := {} if role == "skin" else condition
-		mesh_instance.set_surface_override_material(
-			surface_index,
-			ModelSurfaceMaterialScript.create(response, texture_pack, color, role_condition, 0.0)
-		)
+		var role_condition := {} if surface_role == "skin" else condition
+		var styled := ModelSurfaceMaterialScript.create(response, clothing_pack, surface_color, role_condition, 0.0)
+		# Baked crease occlusion should also read in direct sun, not only ambient.
+		styled.ao_light_affect = 0.45
+		mesh_instance.set_surface_override_material(surface_index, styled)
+
+## Colour stays material-driven; surface detail comes from the rider's baked,
+## UV-mapped normal and occlusion maps shared by every art style.
+static func _rider_detail_pack(texture_pack: Dictionary) -> Dictionary:
+	var pack := ModelSurfaceMaterialScript.condition_only_pack(texture_pack).duplicate()
+	var textures: Dictionary = (pack.get("textures", {}) as Dictionary).duplicate()
+	for role in RIDER_DETAIL_MAPS:
+		var path: String = RIDER_DETAIL_MAPS[role]
+		if ResourceLoader.exists(path):
+			textures[role] = load(path)
+	pack["textures"] = textures
+	return pack
+
+## Garment role named by an authored rider material, or empty for legacy assets.
+static func _garment_role(material: Material) -> String:
+	if material == null:
+		return ""
+	match material.resource_name.to_lower():
+		"riderskin": return "skin"
+		"riderimpactvest": return "vest"
+		"riderrashaccent": return "accent"
+		"riderboardshorts": return "shorts"
+		"riderharness": return "harness"
+		"riderglove": return "glove"
+		"riderbootie": return "bootie"
+		"riderbootiesole": return "sole"
+		"ridereyewear": return "eyewear"
+		"riderhair": return "hair"
+		"riderwetsuit": return "wetsuit_secondary"
+	return ""
+
+static func _fixed_garment_color(garment: String) -> Color:
+	match garment:
+		"harness": return Color("1c2129")
+		"sole": return Color("3a4046")
+		"eyewear": return Color("0a0e14")
+		"hair": return Color("2e1f16")
+	return Color("1c2129")
 
 static func _baseline_materials(mesh_instance: MeshInstance3D, surface_count: int) -> Array:
 	var cache_key := mesh_instance.get_instance_id()
@@ -182,7 +240,7 @@ static func _prune_baseline_cache() -> void:
 			_baseline_cache.erase(cache_key)
 
 static func _source_material(mesh_instance: MeshInstance3D, surface_index: int) -> Material:
-	if mesh_instance == null or mesh_instance.mesh == null:
+	if mesh_instance == null or mesh_instance.mesh == null or surface_index >= mesh_instance.mesh.get_surface_count():
 		return null
 	var source := mesh_instance.get_surface_override_material(surface_index)
 	if source == null:
@@ -217,6 +275,20 @@ static func _make_role_material(baseline: Material, role: String, color: Color, 
 			styled.clearcoat_enabled = false
 		"helmet":
 			_apply_helmet_response(styled, helmet_index)
+		"eyewear":
+			styled.metallic = 0.55
+			styled.roughness = 0.06
+			styled.clearcoat_enabled = true
+			styled.clearcoat = 0.8
+			styled.clearcoat_roughness = 0.04
+		"harness", "sole", "bootie":
+			styled.metallic = 0.0
+			styled.roughness = 0.58
+			styled.clearcoat_enabled = false
+		"hair":
+			styled.metallic = 0.0
+			styled.roughness = 0.74
+			styled.clearcoat_enabled = false
 		_:
 			styled.metallic = minf(styled.metallic, 0.12)
 			styled.roughness = clampf(lerpf(styled.roughness, 0.50, 0.46), 0.34, 0.68)
@@ -246,14 +318,14 @@ static func _apply_helmet_response(material: StandardMaterial3D, helmet_index: i
 
 static func _outfit_palette(index: int) -> Dictionary:
 	match index:
-		1:
-			return {"wetsuit_primary": Color("f06a58"), "wetsuit_secondary": Color("542b45"), "vest": Color("ff9b58"), "glove": Color("3d2539")}
-		2:
-			return {"wetsuit_primary": Color("273042"), "wetsuit_secondary": Color("171c2a"), "vest": Color("9169c9"), "glove": Color("131927")}
-		3:
-			return {"wetsuit_primary": Color("26a9a8"), "wetsuit_secondary": Color("254c70"), "vest": Color("dc4d9b"), "glove": Color("1d3656")}
-		_:
-			return {"wetsuit_primary": Color("165a78"), "wetsuit_secondary": Color("163149"), "vest": Color("41c3cf"), "glove": Color("102a3d")}
+		1: # Sunset Heat: coral rash vest, plum shorts, sand accents.
+			return {"wetsuit_primary": Color("f06a58"), "wetsuit_secondary": Color("2a1c28"), "vest": Color("ff6f59"), "accent": Color("ffd9a0"), "shorts": Color("5a2a4f"), "glove": Color("2a1c28"), "bootie": Color("2a1c28")}
+		2: # Storm Tech: graphite with a violet signal flank.
+			return {"wetsuit_primary": Color("273042"), "wetsuit_secondary": Color("141923"), "vest": Color("2c3446"), "accent": Color("9d7bff"), "shorts": Color("1b2130"), "glove": Color("11151d"), "bootie": Color("11151d")}
+		3: # Retro Wave: teal and hot pink.
+			return {"wetsuit_primary": Color("26a9a8"), "wetsuit_secondary": Color("1b2b45"), "vest": Color("f2f0e6"), "accent": Color("ff4fa3"), "shorts": Color("20b3b0"), "glove": Color("1b2b45"), "bootie": Color("1b2b45")}
+		_: # Ocean Pro: white rash vest, aqua flanks, deep-teal shorts.
+			return {"wetsuit_primary": Color("165a78"), "wetsuit_secondary": Color("13222f"), "vest": Color("eef3f2"), "accent": Color("2ec4cf"), "shorts": Color("0f5d7a"), "glove": Color("13222f"), "bootie": Color("13222f")}
 
 static func _helmet_color(index: int) -> Color:
 	return [Color("ffb33d"), Color("35c9d2"), Color("1d2432"), Color("1d2432")][index]

@@ -8,6 +8,8 @@ const BEACON_ASSET_PATH := "res://assets/models/windward_beacon.glb"
 const GATE_ASSET_PATH := "res://assets/models/course_gate.glb"
 const BUOY_ASSET_PATH := "res://assets/models/course_buoy.glb"
 const ROCK_ASSET_PATH := "res://assets/models/reef_rock.glb"
+const ISLAND_ASSET_PATH := "res://assets/models/islands.glb"
+const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
 
 ## Authors Windfall's complete 350 m coastal arena at runtime. Course layout,
 ## collision, and fallbacks stay deterministic in code while compact Blender
@@ -21,6 +23,7 @@ var _built := false
 var _spawn_transform := Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.0)), GameConfig.START_POSITION)
 var _wind_visualizer: WindVisualizer
 
+var _island_material: ShaderMaterial
 var _sand_material: StandardMaterial3D
 var _rock_material: StandardMaterial3D
 var _foliage_material: StandardMaterial3D
@@ -99,13 +102,7 @@ func _build_atmosphere() -> void:
 	environment.fog_height = -1.5
 	environment.fog_height_density = 0.055
 
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("377f9f")
-	sky_material.sky_horizon_color = Color("a8d8d2")
-	sky_material.ground_bottom_color = Color("24434b")
-	sky_material.ground_horizon_color = Color("91b7ad")
-	sky_material.sun_angle_max = 8.0
-	sky_material.sun_curve = 0.08
+	var sky_material := preload("res://world/sky_material.gd").create()
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	environment.sky = sky
@@ -228,6 +225,8 @@ func _create_island(label: String, position: Vector3, radius: float, height: flo
 	shape.height = height
 	collision.shape = shape
 	body.add_child(collision)
+	if _add_authored_island(body, label):
+		return
 
 	var beach := MeshInstance3D.new()
 	var beach_mesh := CylinderMesh.new()
@@ -497,7 +496,7 @@ func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index
 		_prop_batcher.queue_mesh_instance(
 			"CourseBuoyProxy",
 			_buoy_proxy_mesh(),
-			_relative_to_world(parent, Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.55)),
+			_relative_to_world(parent, Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.9)),
 			"landmark",
 			cluster,
 			110.0
@@ -595,6 +594,42 @@ func _create_landmark_tower(position: Vector3) -> void:
 	landmark.add_child(lamp)
 
 
+## Sculpted Blender terrain and palms for one island, placed so the authored
+## waterline meets the ocean. Collision stays the cylinder built above.
+func _add_authored_island(body: Node3D, label: String) -> bool:
+	if not ResourceLoader.exists(ISLAND_ASSET_PATH):
+		return false
+	if not _asset_cache.has(ISLAND_ASSET_PATH):
+		_asset_cache[ISLAND_ASSET_PATH] = load(ISLAND_ASSET_PATH) as PackedScene
+	var packed: PackedScene = _asset_cache[ISLAND_ASSET_PATH]
+	if packed == null:
+		return false
+	var scene := packed.instantiate()
+	var terrain := scene.find_child(label + "Terrain", true, false) as MeshInstance3D
+	if terrain == null:
+		scene.free()
+		return false
+	terrain.get_parent().remove_child(terrain)
+	scene.free()
+	terrain.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, GameConfig.WATER_LEVEL - body.position.y, 0.0))
+	body.add_child(terrain)
+	if _island_material == null:
+		_island_material = IslandSurfaceMaterialScript.create()
+	terrain.material_override = _island_material
+	terrain.add_to_group("blender_authored_art")
+	_mark_style(terrain, "style_island", "island")
+	for child in terrain.get_children():
+		if not child is MeshInstance3D:
+			continue
+		if "Fronds" in child.name:
+			_mark_style(child, "style_foliage", "foliage")
+		else:
+			# Trunks and headland boulders keep their authored colour in every
+			# art style rather than taking the sand tint.
+			child.set_meta("presentation_effect", "island_detail")
+	return true
+
+
 func _create_rock_visual(parent: Node3D, position: Vector3, size: Vector3) -> void:
 	var cluster := parent.name
 	var authored_scale := Vector3(size.x / 1.55, size.y / 1.05, size.z / 1.055)
@@ -667,9 +702,9 @@ func _relative_to_world(parent: Node3D, local_transform: Transform3D) -> Transfo
 func _buoy_proxy_mesh() -> CylinderMesh:
 	if _buoy_proxy == null:
 		_buoy_proxy = CylinderMesh.new()
-		_buoy_proxy.top_radius = 0.20
-		_buoy_proxy.bottom_radius = 0.34
-		_buoy_proxy.height = 1.10
+		_buoy_proxy.top_radius = 0.40
+		_buoy_proxy.bottom_radius = 0.52
+		_buoy_proxy.height = 1.80
 		_buoy_proxy.radial_segments = 6
 	return _buoy_proxy
 

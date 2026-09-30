@@ -1,7 +1,6 @@
 extends SceneTree
 
 const RiderCustomizationScript := preload("res://player/rider_customization.gd")
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 
 var _failures := 0
 
@@ -81,11 +80,11 @@ func _run() -> void:
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 0}))
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 3}))
 	_check(_surface_color(arm).is_equal_approx(retro_arm), "repeated rider application retints from an immutable baseline without drift")
-	var runtime_albedo := ModelTextureLibraryScript.get_texture(0, "hero_rider", "basecolor")
-	var runtime_normal := ModelTextureLibraryScript.get_texture(0, "hero_rider", "normal")
-	var expected_albedo: Texture2D = runtime_albedo if runtime_albedo != null else wet_source.albedo_texture
-	var expected_normal: Texture2D = runtime_normal if runtime_normal != null else wet_source.normal_texture
-	_check(first_arm_texture == expected_albedo and (arm.get_surface_override_material(0) as StandardMaterial3D).normal_texture == expected_normal, "shallow rider copies use style maps when available and retain authored maps as fallback")
+	# Colour stays material-driven: authored albedo is kept (no analytic atlas
+	# art), while shared baked rider detail supplies the normal map.
+	var baked_normal: String = RiderCustomizationScript.RIDER_DETAIL_MAPS.normal
+	var styled_arm := arm.get_surface_override_material(0) as StandardMaterial3D
+	_check(first_arm_texture == wet_source.albedo_texture and styled_arm.normal_texture != null and styled_arm.normal_texture.resource_path == baked_normal, "rider keeps authored colour art and uses the baked detail normal map")
 	_check(wet_source.albedo_color.is_equal_approx(Color("253b50")) and is_equal_approx(wet_source.roughness, 0.57) and vest_source.albedo_color.is_equal_approx(Color("2d5267")), "source rider materials remain unchanged")
 	_check(not first_arm.is_equal_approx(retro_arm), "outfit changes are visibly material")
 
@@ -115,8 +114,9 @@ func _run() -> void:
 	var texture_pack := _texture_pack()
 	var packed_diagnostics := RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {})
 	var packed_arm := arm.get_surface_override_material(0) as StandardMaterial3D
-	_check(packed_diagnostics.rider_meshes_styled == 8 and packed_arm.albedo_texture == texture_pack.textures.basecolor and packed_arm.normal_texture == texture_pack.textures.normal, "explicit hero rider pack styles only rider meshes")
-	_check(packed_arm.detail_enabled and packed_arm.detail_mask == texture_pack.textures.customization, "outfit colours preserve the rider customization mask")
+	_check(packed_diagnostics.rider_meshes_styled == 8 and packed_arm.albedo_texture == wet_source.albedo_texture and packed_arm.normal_texture != texture_pack.textures.normal, "explicit hero rider pack styles only rider meshes without printing atlas art")
+	_check(not packed_arm.detail_enabled, "outfit colours come from garment materials, not an analytic mask")
+	_check_garment_surfaces()
 	var dry_arm_color := packed_arm.albedo_color
 	var dry_arm_roughness := packed_arm.roughness
 	RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {"wetness": 1.0})
@@ -133,6 +133,28 @@ func _run() -> void:
 	if _failures == 0:
 		print("PASS rider_customization_test")
 	quit(_failures)
+
+## Multi-material garments (board shorts over wetsuit leggings) take a distinct
+## outfit colour per surface.
+func _check_garment_surfaces() -> void:
+	var holder := Node3D.new()
+	holder.name = "Rider"
+	var mesh := ArrayMesh.new()
+	var box := BoxMesh.new()
+	for material in [_material("RiderWetsuit", Color("253b50")), _material("RiderBoardShorts", Color("1d5d7a"))]:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	var thigh := MeshInstance3D.new()
+	thigh.name = "RiderRightThigh"
+	thigh.mesh = mesh
+	holder.add_child(thigh)
+	var diagnostics := RiderCustomizationScript.apply_to_root(holder, _snapshot({"outfit_style": 1}))
+	var leggings := (thigh.get_surface_override_material(0) as StandardMaterial3D).albedo_color
+	var shorts := (thigh.get_surface_override_material(1) as StandardMaterial3D).albedo_color
+	_check(diagnostics.rider_meshes_styled == 1 and not leggings.is_equal_approx(shorts), "garment surfaces take distinct outfit colours")
+	for surface_index in mesh.get_surface_count():
+		thigh.set_surface_override_material(surface_index, null)
+	holder.free()
 
 func _mesh(node_name: String, material: StandardMaterial3D) -> MeshInstance3D:
 	var mesh := BoxMesh.new()

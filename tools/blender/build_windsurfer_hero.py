@@ -47,12 +47,103 @@ BOARD_DETAIL_FEATURES = [
     "clear-coated composite shell with painted rail inlays",
     "segmented EVA deck pad with raised transverse grooves",
     "anodized mast track, base plate, and rubber universal joint",
-    "padded neoprene foot straps with metal attachment hardware",
     "swept carbon foil fin with reinforced fin box",
-    "carry-handle recess, pressure vent, and deck graphics",
+    "carry-handle recess, pressure vent, and baked deck/bottom graphics",
 ]
 
 TEXTURE_MANIFEST_PATH = "godot/assets/textures/models/model_texture_manifest.json"
+RIDER_BAKE_DIR = REPO_ROOT / "godot/assets/textures/models/baked"
+RIDER_BAKE_SIZE = 2048
+RIDER_RELIEF_M = 0.0024
+
+# Garment surface families for the rider detail bake.
+RIDER_FABRICS = {
+    "RiderWetsuit": 0,
+    "RiderGlove": 0,
+    "RiderBootie": 0,
+    "RiderImpactVest": 1,
+    "RiderRashAccent": 1,
+    "RiderSkin": 2,
+    "RiderHarness": 3,
+    "RiderBoardShorts": 4,
+    "RiderBootieSole": 5,
+    "RiderEyewear": 6,
+    "RiderHelmet": 6,
+    "RiderHair": 7,
+}
+
+# Height field for the detail bake (one unit = RIDER_RELIEF_M of relief); P is
+# in metres. Cycles has no surface derivatives while baking, so the height is
+# baked to an image and converted to a tangent-space normal map in numpy. Seams sit on garment edges (hem), stitching runs a
+# few millimetres inside them, and folds gather near knees and elbows.
+RIDER_DETAIL_OSL = """
+shader rider_detail(
+    float Fabric = 0.0,
+    float Hem = 1.0,
+    float Circ = 0.3,
+    float Fold = 0.0,
+    float Panels = 0.0,
+    vector Loft = vector(0.0),
+    output float Height = 0.0)
+{
+    float hem = Hem;
+    float circ = Circ;
+    float fold = Fold;
+    float panels = Panels;
+    vector loft = Loft;
+    float around = loft[0] * circ;
+    float along = loft[1];
+    float h = 0.0;
+    int garment = (Fabric < 1.5) || (Fabric > 3.5 && Fabric < 4.5);
+
+    if (Fabric < 5.5) {
+        // Welted seam where two garments or colours meet.
+        h -= 0.70 * (1.0 - smoothstep(0.002, 0.007, hem));
+        // Topstitching 12 mm inside the edge.
+        float stitch_line = 1.0 - smoothstep(0.0012, 0.0024, abs(hem - 0.012));
+        float dash = step(0.35, mod(around * 140.0, 1.0));
+        if (Fabric != 2.0)
+            h -= 0.30 * stitch_line * dash;
+    }
+    if (panels > 0.5) {
+        // Flatlock side seams along the colour-panel edges of the vest.
+        float edge = abs(abs(sin(loft[0] * M_2PI)) - 0.82);
+        float seam = 1.0 - smoothstep(0.01, 0.035, edge);
+        h -= 0.45 * seam;
+        float flatlock = step(0.5, mod(along * 220.0, 1.0));
+        h += 0.20 * seam * flatlock * (1.0 - smoothstep(0.0, 0.008, edge));
+    }
+    if (garment) {
+        // Compression folds that wrap around the limb near the joint.
+        float wobble = noise("perlin", point(around * 9.0, along * 4.0, Fabric));
+        float folds = sin((along + 0.012 * wobble) * M_2PI / 0.030);
+        h += 0.55 * fold * fold * folds * (0.6 + 0.4 * noise("perlin", point(around * 22.0, 0.5, 1.0)));
+    }
+    if (Fabric < 0.5) {
+        // Neoprene: fine closed-cell orange peel.
+        h += 0.08 * noise("perlin", P * 420.0);
+    } else if (Fabric < 1.5) {
+        // Rash knit: fine vertical ribs.
+        h += 0.07 * sin(around * M_2PI * 260.0) + 0.03 * noise("perlin", P * 600.0);
+    } else if (Fabric < 2.5) {
+        // Skin: very soft pore breakup.
+        h += 0.035 * noise("perlin", P * 520.0);
+    } else if (Fabric < 3.5) {
+        // Harness webbing: horizontal weave bands.
+        h += 0.10 * sin(along * M_2PI * 180.0) + 0.05 * sin(around * M_2PI * 340.0);
+    } else if (Fabric < 4.5) {
+        // Board-short twill: diagonal weave.
+        h += 0.06 * sin((around + along) * M_2PI * 240.0);
+    } else if (Fabric < 5.5) {
+        // Bootie sole tread.
+        h += 0.35 * step(0.5, mod(along * 45.0, 1.0));
+    } else if (Fabric > 6.5) {
+        // Hair: strands along the scalp.
+        h += 0.30 * noise("perlin", point(around * 180.0, along * 12.0, 3.0));
+    }
+    Height = h;
+}
+"""
 
 
 def texture_atlas_for_object(name: str) -> str:
@@ -446,63 +537,6 @@ def deck_surface_patch(
     return custom_mesh(name, vertices, [tuple(range(len(vertices)))], [mat], parent, smooth=False)
 
 
-def padded_strap(
-    name: str,
-    center_x: float,
-    mat: bpy.types.Material,
-    pad_mat: bpy.types.Material,
-    parent: bpy.types.Object,
-) -> bpy.types.Object:
-    path: list[Vector] = []
-    steps = 11
-    for index in range(steps):
-        t = index / (steps - 1)
-        x = center_x + (t - 0.5) * 0.24
-        y = -0.53 + 0.012 * math.cos((t - 0.5) * math.pi)
-        deck = board_deck_z(x, y)
-        arch = math.sin(math.pi * t) ** 0.72
-        path.append(Vector((x, y, deck + 0.035 + arch * 0.160)))
-
-    ring_points = 12
-    vertices: list[tuple[float, float, float]] = []
-    for index, centre in enumerate(path):
-        previous = path[max(0, index - 1)]
-        following = path[min(len(path) - 1, index + 1)]
-        tangent = (following - previous).normalized()
-        normal = Vector((-tangent.z, 0.0, tangent.x)).normalized()
-        for ring in range(ring_points):
-            angle = 2.0 * math.pi * ring / ring_points
-            vertex = centre + Vector((0.0, 0.052, 0.0)) * math.cos(angle) + normal * 0.021 * math.sin(angle)
-            vertices.append(tuple(vertex))
-
-    faces: list[tuple[int, ...]] = []
-    material_indices: list[int] = []
-    for section in range(steps - 1):
-        for ring in range(ring_points):
-            following = (ring + 1) % ring_points
-            a = section * ring_points + ring
-            b = section * ring_points + following
-            c = (section + 1) * ring_points + following
-            d = (section + 1) * ring_points + ring
-            faces.append((a, b, c, d))
-            mid_angle = 2.0 * math.pi * (ring + 0.5) / ring_points
-            material_indices.append(1 if math.sin(mid_angle) > 0.25 else 0)
-    faces.append(tuple(range(ring_points - 1, -1, -1)))
-    material_indices.append(0)
-    final = (steps - 1) * ring_points
-    faces.append(tuple(final + ring for ring in range(ring_points)))
-    material_indices.append(0)
-    return custom_mesh(
-        name,
-        vertices,
-        faces,
-        [mat, pad_mat],
-        parent,
-        material_indices=material_indices,
-        smooth=True,
-    )
-
-
 def swept_carbon_fin(parent: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Object:
     stations = 10
     chord_points = 15
@@ -547,6 +581,30 @@ def swept_carbon_fin(parent: bpy.types.Object, mat: bpy.types.Material) -> bpy.t
     return custom_mesh("BoardFin", vertices, faces, [mat], parent, smooth=True)
 
 
+def set_board_shell_uvs(shell: bpy.types.Object) -> None:
+    """Plan-view UVs in metres: one deck island and one bottom island.
+
+    Board graphics are designed top-down like a real deck/bottom print, so a
+    planar (x, y) projection keeps artwork undistorted where it is seen most.
+    """
+    mesh = shell.data
+    uv = mesh.uv_layers["UVMap"]
+    for polygon in mesh.polygons:
+        offset = 0.0 if polygon.normal.z >= 0.0 else 1.4
+        for loop_index in polygon.loop_indices:
+            co = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            uv.data[loop_index].uv = (co.x + offset, co.y)
+    bpy.ops.object.select_all(action="DESELECT")
+    shell.select_set(True)
+    bpy.context.view_layer.objects.active = shell
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    shell.select_set(False)
+
+
 def build_board(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
     before_meshes = {obj.name for obj in bpy.context.scene.objects if obj.type == "MESH"}
 
@@ -576,7 +634,8 @@ def build_board(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
     faces.append(tuple(range(ring_points - 1, -1, -1)))
     final = (len(sections) - 1) * ring_points
     faces.append(tuple(final + ring for ring in range(ring_points)))
-    custom_mesh("Board", vertices, faces, [mats["board"]], parent)
+    shell = custom_mesh("Board", vertices, faces, [mats["board"]], parent)
+    set_board_shell_uvs(shell)
 
     # Thin, geometry-backed paint inlays hug both rails and stay legible under
     # runtime recolouring because their semantic names still map to board style.
@@ -685,31 +744,6 @@ def build_board(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
         vertices=20,
     )
 
-    for side, x in (("Port", -0.21), ("Starboard", 0.21)):
-        padded_strap(f"BoardFootStrap{side}", x, mats["strap"], mats["strap_pad"], parent)
-        for mount_name, mount_x in (("Inboard", x + 0.12), ("Outboard", x - 0.12)):
-            rounded_deck_prism(
-                f"BoardFootStrapMount{side}{mount_name}",
-                (mount_x, -0.53),
-                0.065,
-                0.085,
-                0.012,
-                0.018,
-                mats["hardware"],
-                parent,
-                base_offset=0.022,
-            )
-            screw_deck = board_deck_z(mount_x, -0.53)
-            cylinder_between(
-                f"BoardFootStrapScrew{side}{mount_name}",
-                (mount_x, -0.53, screw_deck + 0.032),
-                (mount_x, -0.53, screw_deck + 0.043),
-                0.014,
-                mats["hardware_dark"],
-                parent,
-                vertices=16,
-            )
-
     uv_ellipsoid(
         "BoardFinBox",
         (0.0, -0.96, -0.145),
@@ -738,7 +772,7 @@ def build_board(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
         (0.0, 0.60, handle_deck + 0.018),
         (0.0, 0.72, handle_deck + 0.021),
         0.014,
-        mats["strap"],
+        mats["handle"],
         parent,
         vertices=16,
     )
@@ -761,25 +795,6 @@ def build_board(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
         mats["recess"],
         parent,
         vertices=16,
-    )
-
-    deck_surface_patch(
-        "BoardNoseDecalPort",
-        [(-0.32, 0.91), (-0.10, 1.29), (-0.16, 1.33), (-0.39, 0.98)],
-        mats["decal"],
-        parent,
-    )
-    deck_surface_patch(
-        "BoardNoseDecalStarboard",
-        [(0.32, 0.91), (0.39, 0.98), (0.16, 1.33), (0.10, 1.29)],
-        mats["decal"],
-        parent,
-    )
-    deck_surface_patch(
-        "BoardModelMark",
-        [(-0.105, 0.90), (0.105, 0.90), (0.075, 1.02), (-0.075, 1.02)],
-        mats["accent"],
-        parent,
     )
 
     for obj in bpy.context.scene.objects:
@@ -869,111 +884,513 @@ def build_sail(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) ->
             anchor.location = (x, -distance, 1.48 - (distance - 0.05) / 1.30 * 0.10)
 
 
+def loft_segment(
+    name: str,
+    start: tuple[float, float, float] | Vector,
+    end: tuple[float, float, float] | Vector,
+    sections: list[tuple],
+    materials: list[bpy.types.Material],
+    parent: bpy.types.Object,
+    *,
+    segments: int = 16,
+    reference: tuple[float, float, float] = (0.0, 1.0, 0.0),
+    face_material=None,
+    folds: tuple[float, ...] = (),
+    panels: bool = False,
+) -> bpy.types.Object:
+    """Loft closed elliptical sections along a straight segment axis.
+
+    Each section is ``(t, rx, ry, material_index[, ox, oy])``: ``t`` is the
+    fraction from ``start`` to ``end`` (overshoot builds rounded joint caps),
+    ``rx``/``ry`` are the side/front radii and ``ox``/``oy`` offset the centre.
+    The band from section *i* to *i + 1* uses section *i*'s material unless
+    ``face_material(material_index, angle)`` overrides it. Both ends close to a
+    pole, so the mesh is watertight and needs no separate cap geometry.
+    """
+    start_v = Vector(start)
+    end_v = Vector(end)
+    axis = end_v - start_v
+    length = axis.length
+    axis.normalize()
+    ref = Vector(reference)
+    if abs(ref.dot(axis)) > 0.94:
+        ref = Vector((0.0, 0.0, 1.0)) if abs(axis.z) < 0.94 else Vector((0.0, 1.0, 0.0))
+    front = (ref - axis * ref.dot(axis)).normalized()
+    side = front.cross(axis).normalized()
+
+    def centre(section: tuple) -> Vector:
+        ox = section[4] if len(section) > 4 else 0.0
+        oy = section[5] if len(section) > 5 else 0.0
+        return start_v + axis * (section[0] * length) + side * ox + front * oy
+
+    vertices: list[tuple[float, float, float]] = [tuple(centre(sections[0]))]
+    for section in sections:
+        c = centre(section)
+        for index in range(segments):
+            angle = 2.0 * math.pi * index / segments
+            point = c + side * (math.sin(angle) * section[1]) + front * (math.cos(angle) * section[2])
+            vertices.append(tuple(point))
+    tip = len(vertices)
+    vertices.append(tuple(centre(sections[-1])))
+
+    faces: list[tuple[int, ...]] = []
+    indices: list[int] = []
+
+    def material_for(section_index: int, segment_index: int) -> int:
+        base = sections[section_index][3]
+        if face_material is None:
+            return base
+        return face_material(base, 2.0 * math.pi * (segment_index + 0.5) / segments)
+
+    for index in range(segments):
+        following = (index + 1) % segments
+        faces.append((0, 1 + following, 1 + index))
+        indices.append(material_for(0, index))
+    for ring in range(len(sections) - 1):
+        lower = 1 + ring * segments
+        upper = lower + segments
+        for index in range(segments):
+            following = (index + 1) % segments
+            faces.append((lower + index, lower + following, upper + following, upper + index))
+            indices.append(material_for(ring, index))
+    last = 1 + (len(sections) - 1) * segments
+    for index in range(segments):
+        following = (index + 1) % segments
+        faces.append((tip, last + index, last + following))
+        indices.append(material_for(len(sections) - 1, index))
+
+    obj = custom_mesh(name, vertices, faces, materials, parent, material_indices=indices)
+    fix = bmesh.new()
+    fix.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(fix, faces=list(fix.faces))
+    fix.to_mesh(obj.data)
+    fix.free()
+    set_loft_detail_uvs(obj, sections, segments, length, folds, panels)
+    # Like the v1 cylinders, each segment's origin sits at its joint midpoint.
+    midpoint = (start_v + end_v) * 0.5
+    obj.data.transform(Matrix.Translation(-midpoint))
+    obj.location = midpoint
+    obj.data.update()
+    return obj
+
+
+def ellipse_circumference(rx: float, ry: float) -> float:
+    return math.pi * (3.0 * (rx + ry) - math.sqrt(max((3.0 * rx + ry) * (rx + 3.0 * ry), 0.0)))
+
+
+def set_loft_detail_uvs(
+    obj: bpy.types.Object,
+    sections: list[tuple],
+    segments: int,
+    length: float,
+    folds: tuple[float, ...],
+    panels: bool,
+) -> None:
+    """Write metric UVs plus the semantic data the detail bake reads.
+
+    ``UVMap`` is unrolled in metres (circumference x length) so every island
+    has the same texel density before packing. ``Loft`` keeps the unpacked
+    (angle fraction, metres along the segment) coordinates, and corner
+    attributes carry the distance to the nearest garment edge (``hem``), the
+    local circumference, joint-fold weight and whether colour panels exist.
+    """
+    mesh = obj.data
+    circumferences = [ellipse_circumference(section[1], section[2]) for section in sections]
+    average_circumference = sum(circumferences) / len(circumferences)
+    boundaries = [
+        sections[index + 1][0]
+        for index in range(len(sections) - 1)
+        if sections[index][3] != sections[index + 1][3]
+    ]
+    tip = 1 + len(sections) * segments
+
+    def ring_of(vertex: int) -> tuple[int, int]:
+        if vertex == 0:
+            return 0, -1
+        if vertex == tip:
+            return len(sections) - 1, -1
+        return (vertex - 1) // segments, (vertex - 1) % segments
+
+    uv = mesh.uv_layers["UVMap"]
+    loft = mesh.uv_layers.new(name="Loft")
+    hem = mesh.attributes.new(name="hem", type="FLOAT", domain="CORNER")
+    circ = mesh.attributes.new(name="circ", type="FLOAT", domain="CORNER")
+    fold = mesh.attributes.new(name="fold", type="FLOAT", domain="CORNER")
+    panel = mesh.attributes.new(name="panels", type="FLOAT", domain="CORNER")
+    for polygon in mesh.polygons:
+        rings = [ring_of(mesh.loops[index].vertex_index) for index in polygon.loop_indices]
+        indices = [segment for _, segment in rings if segment >= 0]
+        wraps = segments - 1 in indices and 0 in indices
+        us = []
+        for _, segment in rings:
+            if segment < 0:
+                us.append(None)
+            else:
+                us.append((segments if wraps and segment == 0 else segment) / segments)
+        known = [value for value in us if value is not None]
+        pole_u = sum(known) / len(known)
+        for loop_index, (ring, _), u in zip(polygon.loop_indices, rings, us):
+            u = pole_u if u is None else u
+            t = sections[ring][0]
+            along = t * length
+            uv.data[loop_index].uv = (u * average_circumference, along)
+            loft.data[loop_index].uv = (u, along)
+            hem.data[loop_index].value = min((abs(t - b) * length for b in boundaries), default=1.0)
+            circ.data[loop_index].value = circumferences[ring]
+            fold.data[loop_index].value = max((max(0.0, 1.0 - abs(t - j) * length / 0.11) for j in folds), default=0.0)
+            panel.data[loop_index].value = 1.0 if panels else 0.0
+
+
+def set_planar_detail_uvs(obj: bpy.types.Object) -> None:
+    """Metric front projection for small rigid parts such as eyewear."""
+    mesh = obj.data
+    uv = mesh.uv_layers["UVMap"]
+    loft = mesh.uv_layers.new(name="Loft")
+    for name, value in (("hem", 1.0), ("circ", 0.3), ("fold", 0.0), ("panels", 0.0)):
+        attribute = mesh.attributes.new(name=name, type="FLOAT", domain="CORNER")
+        for item in attribute.data:
+            item.value = value
+    for loop in mesh.loops:
+        co = mesh.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (co.x, co.z)
+        loft.data[loop.index].uv = (0.0, 0.0)
+
+
+def pack_rider_uvs(objects: list[bpy.types.Object]) -> None:
+    """Pack every rider island into one shared 0-1 atlas at uniform density."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.data.uv_layers.active = obj.data.uv_layers["UVMap"]
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.004)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+
+
+def join_meshes(target: bpy.types.Object, others: list[bpy.types.Object]) -> bpy.types.Object:
+    bpy.ops.object.select_all(action="DESELECT")
+    for other in others:
+        other.select_set(True)
+    target.select_set(True)
+    bpy.context.view_layer.objects.active = target
+    bpy.ops.object.join()
+    target.select_set(False)
+    return target
+
+
 def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
-    # Athletic counter-lean: feet on the aft straps, hips low, shoulders away
-    # from the mast, hands reaching forward to the boom.
-    # Feet are staggered fore/aft for a windsurfing stance.  Blender +Y maps
-    # to Godot -Z, so the two authored contacts become Godot z ~= 0.32/.78.
+    # Athletic counter-lean: feet on the aft deck pad, hips low, shoulders away
+    # from the mast, hands reaching forward to the boom. The rider faces +Y.
+    # Joint anchors are unchanged from the v1 mannequin; runtime IK poses each
+    # lofted segment rigidly along its joint axis, so clothing is banded into
+    # the limb meshes rather than added as separate, unposed shells.
     left_foot = Vector((-0.20, -0.32, 0.19))
     right_foot = Vector((0.20, -0.78, 0.19))
-    # Keep both leg chains at the same authored length while retaining a
-    # readable, symmetric bent stance around the unchanged hips.
     left_knee = Vector((-0.28, -0.46, 0.52))
     right_knee = Vector((0.28, -0.64, 0.52))
     left_hip = Vector((-0.12, -0.55, 0.91))
     right_hip = Vector((0.12, -0.55, 0.91))
     chest = Vector((0.0, -0.65, 1.44))
-
-    for name, start, end in (
-        ("RiderLeftShin", left_foot, left_knee),
-        ("RiderRightShin", right_foot, right_knee),
-        ("RiderLeftThigh", left_knee, left_hip),
-        ("RiderRightThigh", right_knee, right_hip),
-    ):
-        cylinder_between(name, start, end, 0.075, mats["wetsuit"], parent, end_radius=0.095)
-
-    cylinder_between(
-        "RiderTorso",
-        (0.0, -0.55, 0.90),
-        chest,
-        0.19,
-        mats["vest"],
-        parent,
-        end_radius=0.245,
-        vertices=14,
-    )
-    cylinder_between(
-        "RiderNeck",
-        chest + Vector((0.0, -0.01, 0.02)),
-        (0.0, -0.67, 1.62),
-        0.072,
-        mats["skin"],
-        parent,
-        vertices=10,
-    )
-    uv_ellipsoid(
-        "RiderHead",
-        (0.0, -0.67, 1.77),
-        (0.145, 0.13, 0.18),
-        mats["skin"],
-        parent,
-        segments=18,
-        rings=10,
-    )
-    # Low, bright helmet improves player-direction recognition at gameplay scale.
-    helmet = uv_ellipsoid(
-        "RiderHelmet",
-        (0.0, -0.675, 1.83),
-        (0.157, 0.142, 0.13),
-        mats["helmet"],
-        parent,
-        segments=18,
-        rings=8,
-    )
-    helmet.scale.z = 0.72
-    bpy.context.view_layer.objects.active = helmet
-    helmet.select_set(True)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    helmet.select_set(False)
-
     left_shoulder = chest + Vector((-0.18, 0.0, -0.01))
     right_shoulder = chest + Vector((0.18, 0.0, -0.01))
-    # Match arm segment lengths so runtime IK does not visually stretch one
-    # side while both hands follow the alternating boom targets.
     left_elbow = Vector((-0.30, -0.54, 1.18))
     right_elbow = Vector((0.30, -0.54, 1.18))
     left_hand = Vector((-0.22, -0.18, 1.44))
     right_hand = Vector((0.22, -0.18, 1.44))
-    for name, start, end, mat in (
-        ("RiderLeftUpperArm", left_shoulder, left_elbow, mats["wetsuit"]),
-        ("RiderRightUpperArm", right_shoulder, right_elbow, mats["wetsuit"]),
-        ("RiderLeftForearm", left_elbow, left_hand, mats["skin"]),
-        ("RiderRightForearm", right_elbow, right_hand, mats["skin"]),
-    ):
-        cylinder_between(name, start, end, 0.055, mat, parent, end_radius=0.048, vertices=10)
-    for side, hand in (("Left", left_hand), ("Right", right_hand)):
-        uv_ellipsoid(
-            f"Rider{side}Hand",
-            tuple(hand),
-            (0.065, 0.075, 0.055),
-            mats["skin"],
-            parent,
-            segments=12,
-            rings=6,
-        )
 
-    # Visible ankle-centered boots make planted contacts readable at gameplay
-    # scale.  The centre sits 2 cm below the ankle anchor; the sole therefore
-    # rests just above the deck while preserving Pose*Foot as the IK contact.
-    for side, foot in (("Left", left_foot), ("Right", right_foot)):
-        uv_ellipsoid(
-            f"Rider{side}Foot",
-            tuple(foot + Vector((0.0, 0.0, -0.02))),
-            (0.09, 0.16, 0.07),
-            mats["wetsuit"],
+    SKIN, SUIT, RASH, ACCENT, SHORTS, HARNESS, GLOVE, BOOTIE, SOLE, EYEWEAR, HAIR = range(11)
+    palette = [
+        mats["skin"], mats["wetsuit"], mats["vest"], mats["rash_accent"], mats["shorts"],
+        mats["harness"], mats["glove"], mats["bootie"], mats["sole"], mats["eyewear"], mats["hair"],
+    ]
+
+    def side_panels(width: float, panel: int):
+        # Colour-blocked side panels: |sin| selects the flanks of the section.
+        def pick(base: int, angle: float) -> int:
+            return panel if base in (RASH, SHORTS) and abs(math.sin(angle)) > width else base
+        return pick
+
+    # Torso: pelvis in board shorts, a harness waist band, then a fitted rash
+    # vest through the ribs, chest and shoulder line.
+    torso_start = Vector((0.0, -0.545, 0.80))
+    torso_end = Vector((0.0, -0.675, 1.58))
+    loft_segment(
+        "RiderTorso",
+        torso_start,
+        torso_end,
+        [
+            (0.00, 0.070, 0.060, SHORTS),
+            (0.03, 0.135, 0.095, SHORTS),
+            (0.10, 0.168, 0.112, SHORTS),
+            (0.20, 0.165, 0.110, SHORTS, 0.0, 0.004),
+            (0.255, 0.156, 0.104, HARNESS),
+            (0.256, 0.170, 0.118, HARNESS),
+            (0.355, 0.166, 0.116, HARNESS),
+            (0.356, 0.150, 0.104, RASH),
+            (0.47, 0.158, 0.108, RASH, 0.0, 0.006),
+            (0.62, 0.180, 0.120, RASH, 0.0, 0.014),
+            (0.76, 0.198, 0.118, RASH, 0.0, 0.010),
+            (0.85, 0.192, 0.100, RASH),
+            (0.91, 0.140, 0.082, RASH),
+            (0.955, 0.072, 0.060, RASH),
+            (0.97, 0.050, 0.046, RASH),
+        ],
+        palette,
+        parent,
+        segments=24,
+        face_material=side_panels(0.82, ACCENT),
+        panels=True,
+    )
+    loft_segment(
+        "RiderNeck",
+        (0.0, -0.668, 1.49),
+        (0.0, -0.664, 1.69),
+        [(0.0, 0.050, 0.048, SKIN), (0.5, 0.047, 0.047, SKIN), (1.0, 0.044, 0.046, SKIN)],
+        palette,
+        parent,
+        segments=12,
+    )
+
+    # Head: jaw and chin push forward, wrap sunglasses sit at eye level and a
+    # short hair cap reads when the helmet is hidden. One mesh keeps the
+    # first-person head-hide layer covering all of it.
+    head_centre = Vector((0.0, -0.67, 1.60))
+    head_top = Vector((0.0, -0.67, 1.95))
+    head_sections = [
+        (0.10, 0.030, 0.028, SKIN, 0.0, 0.046),
+        (0.14, 0.060, 0.056, SKIN, 0.0, 0.042),
+        (0.24, 0.088, 0.088, SKIN, 0.0, 0.028),
+        (0.37, 0.101, 0.106, SKIN, 0.0, 0.014),
+        (0.50, 0.106, 0.116, SKIN, 0.0, 0.006),
+        (0.64, 0.108, 0.120, SKIN),
+        (0.78, 0.103, 0.116, SKIN, 0.0, -0.004),
+        (0.90, 0.082, 0.096, SKIN, 0.0, -0.008),
+        (0.97, 0.046, 0.056, SKIN, 0.0, -0.010),
+        (1.00, 0.010, 0.012, SKIN, 0.0, -0.010),
+    ]
+    head = loft_segment("RiderHead", head_centre, head_top, head_sections, palette, parent, segments=20)
+    hair = loft_segment(
+        "RiderHeadHair",
+        head_centre,
+        head_top,
+        [
+            (0.66, 0.111, 0.122, HAIR, 0.0, -0.004),
+            (0.78, 0.107, 0.120, HAIR, 0.0, -0.006),
+            (0.90, 0.087, 0.101, HAIR, 0.0, -0.012),
+            (0.98, 0.050, 0.060, HAIR, 0.0, -0.014),
+            (1.015, 0.010, 0.012, HAIR, 0.0, -0.014),
+        ],
+        palette,
+        parent,
+        segments=20,
+    )
+    # Wrap sunglasses: a thick curved strip around the front of the face.
+    lens_vertices: list[tuple[float, float, float]] = []
+    lens_faces: list[tuple[int, ...]] = []
+    eye_z = 1.60 + 0.35 * 0.60
+    arc = 24
+    for index in range(arc + 1):
+        angle = math.radians(-78.0 + 156.0 * index / arc)
+        for radius_scale, height in ((1.075, 0.0), (1.075, 0.036), (1.035, 0.036), (1.035, 0.0)):
+            x = math.sin(angle) * 0.106 * radius_scale
+            y = -0.67 + 0.006 + math.cos(angle) * 0.117 * radius_scale
+            lift = 0.006 * math.cos(angle)
+            lens_vertices.append((x, y, eye_z - 0.018 + height + lift))
+    for index in range(arc):
+        a = index * 4
+        b = a + 4
+        for corner in range(4):
+            following = (corner + 1) % 4
+            lens_faces.append((a + corner, a + following, b + following, b + corner))
+    lens_faces.append((0, 3, 2, 1))
+    lens_faces.append((arc * 4, arc * 4 + 1, arc * 4 + 2, arc * 4 + 3))
+    glasses = custom_mesh("RiderHeadEyewear", lens_vertices, lens_faces, [mats["eyewear"]], parent)
+    set_planar_detail_uvs(glasses)
+    join_meshes(head, [hair, glasses])
+
+    # Low-profile watersports helmet shell over the hair cap. Hidden entirely
+    # by the "No helmet" Rider Lab choice.
+    loft_segment(
+        "RiderHelmet",
+        head_centre,
+        head_top + Vector((0.0, 0.0, 0.03)),
+        [
+            (0.52, 0.112, 0.118, 0, 0.0, -0.018),
+            (0.53, 0.120, 0.128, 0, 0.0, -0.016),
+            (0.66, 0.126, 0.136, 0, 0.0, -0.010),
+            (0.80, 0.120, 0.132, 0, 0.0, -0.010),
+            (0.91, 0.098, 0.110, 0, 0.0, -0.014),
+            (0.98, 0.058, 0.068, 0, 0.0, -0.016),
+            (1.00, 0.016, 0.020, 0, 0.0, -0.016),
+        ],
+        [mats["helmet"]],
+        parent,
+        segments=22,
+    )
+
+    # Arms: short-sleeve rash vest over the deltoids, bare forearms and dark
+    # sailing gloves with a cuff.
+    for side, shoulder, elbow, hand in (
+        ("Left", left_shoulder, left_elbow, left_hand),
+        ("Right", right_shoulder, right_elbow, right_hand),
+    ):
+        loft_segment(
+            f"Rider{side}UpperArm",
+            shoulder,
+            elbow,
+            [
+                (-0.16, 0.012, 0.012, RASH),
+                (-0.12, 0.040, 0.042, RASH),
+                (-0.04, 0.060, 0.062, RASH),
+                (0.10, 0.064, 0.064, RASH),
+                (0.30, 0.058, 0.056, RASH),
+                (0.46, 0.056, 0.054, RASH),
+                (0.461, 0.047, 0.047, SKIN),
+                (0.62, 0.047, 0.050, SKIN, 0.0, 0.004),
+                (0.86, 0.043, 0.044, SKIN),
+                (1.00, 0.040, 0.040, SKIN),
+                (1.08, 0.030, 0.030, SKIN),
+                (1.12, 0.010, 0.010, SKIN),
+            ],
+            palette,
+            parent,
+            segments=14,
+            folds=(1.0,),
+        )
+        loft_segment(
+            f"Rider{side}Forearm",
+            elbow,
+            hand,
+            [
+                (-0.07, 0.010, 0.010, SKIN),
+                (-0.04, 0.032, 0.032, SKIN),
+                (0.00, 0.041, 0.041, SKIN),
+                (0.18, 0.046, 0.044, SKIN),
+                (0.42, 0.038, 0.036, SKIN),
+                (0.66, 0.030, 0.028, SKIN),
+                (0.74, 0.028, 0.027, GLOVE),
+                (0.741, 0.034, 0.033, GLOVE),
+                (0.80, 0.034, 0.033, GLOVE),
+                (0.84, 0.020, 0.020, GLOVE),
+            ],
+            palette,
             parent,
             segments=12,
-            rings=6,
+            folds=(0.0,),
+        )
+        # Closed fist around the boom: rounded mitt plus a wrapped thumb.
+        mirror = -1.0 if side == "Left" else 1.0
+        fist = loft_segment(
+            f"Rider{side}Hand",
+            hand + Vector((0.0, -0.055, 0.0)),
+            hand + Vector((0.0, 0.050, 0.0)),
+            [
+                (0.00, 0.020, 0.018, GLOVE),
+                (0.10, 0.036, 0.034, GLOVE),
+                (0.35, 0.046, 0.040, GLOVE),
+                (0.65, 0.047, 0.043, GLOVE, 0.0, 0.004),
+                (0.88, 0.042, 0.040, GLOVE, 0.0, 0.006),
+                (1.00, 0.020, 0.018, GLOVE, 0.0, 0.006),
+            ],
+            palette,
+            parent,
+            segments=12,
+            reference=(0.0, 0.0, 1.0),
+        )
+        thumb = loft_segment(
+            f"Rider{side}Thumb",
+            hand + Vector((-mirror * 0.030, -0.030, -0.018)),
+            hand + Vector((-mirror * 0.010, 0.030, -0.036)),
+            [(0.0, 0.012, 0.012, GLOVE), (0.2, 0.019, 0.017, GLOVE), (0.8, 0.017, 0.015, GLOVE), (1.0, 0.008, 0.008, GLOVE)],
+            palette,
+            parent,
+            segments=8,
+        )
+        join_meshes(fist, [thumb])
+
+    # Legs: wetsuit leggings under board shorts, neoprene booties.
+    def shorts_stripe(base: int, angle: float) -> int:
+        return ACCENT if base == SHORTS and abs(math.sin(angle)) > 0.93 else base
+
+    for side, foot, knee, hip in (
+        ("Left", left_foot, left_knee, left_hip),
+        ("Right", right_foot, right_knee, right_hip),
+    ):
+        outward = -1.0 if side == "Left" else 1.0
+        loft_segment(
+            f"Rider{side}Thigh",
+            knee,
+            hip,
+            [
+                (-0.11, 0.012, 0.012, SUIT),
+                (-0.06, 0.042, 0.042, SUIT),
+                (0.00, 0.056, 0.056, SUIT),
+                (0.16, 0.062, 0.064, SUIT, 0.0, 0.004),
+                (0.34, 0.070, 0.074, SUIT, 0.0, 0.006),
+                (0.341, 0.086, 0.090, SHORTS, 0.0, 0.006),
+                (0.40, 0.086, 0.090, SHORTS, 0.0, 0.006),
+                (0.62, 0.090, 0.094, SHORTS, 0.0, 0.004),
+                (0.86, 0.094, 0.096, SHORTS),
+                (1.02, 0.090, 0.090, SHORTS),
+                (1.12, 0.062, 0.062, SHORTS),
+                (1.17, 0.012, 0.012, SHORTS),
+            ],
+            palette,
+            parent,
+            segments=16,
+            reference=(outward * 0.0, 1.0, 0.0),
+            face_material=shorts_stripe,
+            folds=(0.0,),
+        )
+        loft_segment(
+            f"Rider{side}Shin",
+            foot,
+            knee,
+            [
+                (-0.04, 0.020, 0.020, BOOTIE),
+                (0.00, 0.044, 0.046, BOOTIE),
+                (0.16, 0.047, 0.049, BOOTIE),
+                (0.20, 0.050, 0.052, BOOTIE),
+                (0.201, 0.045, 0.047, SUIT),
+                (0.36, 0.052, 0.056, SUIT, 0.0, -0.008),
+                (0.56, 0.060, 0.064, SUIT, 0.0, -0.014),
+                (0.80, 0.055, 0.056, SUIT, 0.0, -0.006),
+                (1.00, 0.053, 0.053, SUIT),
+                (1.07, 0.036, 0.036, SUIT),
+                (1.11, 0.010, 0.010, SUIT),
+            ],
+            palette,
+            parent,
+            segments=14,
+            folds=(1.0,),
+        )
+        # Bootie: a lofted foot along +Y with a dark sole band beneath. Its
+        # centre sits just below the ankle anchor so the sole meets the deck.
+        def sole(base: int, angle: float) -> int:
+            return SOLE if math.cos(angle) < -0.55 else base
+
+        loft_segment(
+            f"Rider{side}Foot",
+            foot + Vector((0.0, -0.105, -0.035)),
+            foot + Vector((0.0, 0.165, -0.035)),
+            [
+                (0.00, 0.020, 0.030, BOOTIE, 0.0, 0.010),
+                (0.06, 0.042, 0.050, BOOTIE, 0.0, 0.012),
+                (0.22, 0.048, 0.060, BOOTIE, 0.0, 0.018),
+                (0.50, 0.050, 0.046, BOOTIE, 0.0, 0.008),
+                (0.78, 0.052, 0.034, BOOTIE, 0.0, 0.000),
+                (0.94, 0.040, 0.026, BOOTIE, 0.0, -0.004),
+                (1.00, 0.012, 0.010, BOOTIE, 0.0, -0.006),
+            ],
+            palette,
+            parent,
+            segments=14,
+            reference=(0.0, 0.0, 1.0),
+            face_material=sole,
         )
 
     # Explicit joint anchors keep procedural posing independent of mesh bounds.
@@ -982,6 +1399,311 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
         for joint, point in zip(("Foot", "Knee", "Hip", "Shoulder", "Elbow", "Hand"), points):
             anchor = add_empty(f"Pose{side}{joint}", parent)
             anchor.location = point
+
+
+BOARD_BAKE_SIZE = 2048
+
+
+def board_graphics_osl() -> str:
+    """Plan-view board graphics. Outputs Base (1 = livery, low = ink) and
+    Accent (1 = sail-colour graphic). Outline comes from BOARD_PROFILE."""
+    ys = ", ".join(f"{row[0]:.4f}" for row in BOARD_PROFILE)
+    widths = ", ".join(f"{row[1]:.4f}" for row in BOARD_PROFILE)
+    rails = ", ".join(f"{row[3]:.4f}" for row in BOARD_PROFILE)
+    count = len(BOARD_PROFILE)
+    return f"""
+float profile(float y, float values[{count}]) {{
+    float ys[{count}] = {{ {ys} }};
+    for (int i = 0; i < {count - 1}; i++) {{
+        if (y <= ys[i + 1]) {{
+            float t = clamp((y - ys[i]) / (ys[i + 1] - ys[i]), 0.0, 1.0);
+            t = t * t * (3.0 - 2.0 * t);
+            return mix(values[i], values[i + 1], t);
+        }}
+    }}
+    return values[{count - 1}];
+}}
+
+float band(float value, float low, float high) {{
+    return step(low, value) * (1.0 - step(high, value));
+}}
+
+shader board_graphics(output color Graphics = color(1.0, 0.0, 0.0))
+{{
+    float widths[{count}] = {{ {widths} }};
+    float rails[{count}] = {{ {rails} }};
+    float x = P[0];
+    float y = P[1];
+    float hw = max(profile(y, widths), 0.02);
+    // Deck/bottom by height against the rail line: independent of winding.
+    float above = P[2] - profile(y, rails);
+    float edge = hw - abs(x);
+    float ax = abs(x);
+    float ink = 0.0;
+    float accent = 0.0;
+    // Artwork stays 3 cm inside the rail, where the plan projection is clean.
+    float inside = step(0.03, edge);
+    if (above > 0.012) {{
+        // Deck: bold nose chevron with an ink trailing stripe, rail
+        // pinstripes and a solid accent tail block behind the pads.
+        float along = band(y, -1.45, 1.40);
+        accent = max(accent, band(edge, 0.035, 0.060) * along);
+        float chevron = y - 1.02 + 0.85 * ax;
+        accent = max(accent, band(chevron, 0.0, 0.17));
+        ink = max(ink, band(chevron, 0.21, 0.26));
+        accent = max(accent, 1.0 - step(-1.45, y));
+        ink = max(ink, band(y, -1.45, -1.41));
+    }} else if (above < -0.012) {{
+        // Bottom: diagonal two-tone with an accent split.
+        float split = y + 0.55 * x - 0.15;
+        ink = max(ink, 1.0 - step(0.0, split));
+        accent = max(accent, band(split, 0.0, 0.09));
+    }}
+    ink *= inside;
+    accent *= inside;
+    accent *= 1.0 - ink;
+    Graphics = color(mix(1.0, 0.14, ink), accent, 0.0);
+}}
+"""
+
+
+def bake_board_maps(shell: bpy.types.Object) -> None:
+    """Bake deck/bottom graphics, accent mask and contact occlusion for the
+    board shell. Pads and hardware occlude it; the rider and rig do not
+    because they move relative to the board."""
+    import numpy as np
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.shading_system = True
+    scene.render.bake.margin = 16
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("BakeWorld")
+    scene.world.light_settings.distance = 0.08
+
+    hidden = []
+    for obj in scene.objects:
+        if obj.type == "MESH" and obj.get("windfall_asset_part") != "board" and obj is not shell and not obj.hide_render:
+            obj.hide_render = True
+            hidden.append(obj)
+
+    script = bpy.data.texts.new("board_graphics.osl")
+    script.write(board_graphics_osl())
+    mat = shell.material_slots[0].material
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    output = next(node for node in nodes if node.type == "OUTPUT_MATERIAL")
+    principled = nodes.get("Principled BSDF")
+    graphics = nodes.new("ShaderNodeScript")
+    graphics.mode = "INTERNAL"
+    graphics.script = script
+    if "Graphics" not in graphics.outputs:
+        raise RuntimeError("OSL board graphics shader did not compile; Cycles OSL is required")
+    emission = nodes.new("ShaderNodeEmission")
+    links.new(graphics.outputs["Graphics"], emission.inputs["Color"])
+    target = bpy.data.images.new("BoardBakeTarget", BOARD_BAKE_SIZE, BOARD_BAKE_SIZE, alpha=False, float_buffer=True)
+    image_node = nodes.new("ShaderNodeTexImage")
+    image_node.image = target
+    nodes.active = image_node
+
+    bpy.ops.object.select_all(action="DESELECT")
+    shell.select_set(True)
+    bpy.context.view_layer.objects.active = shell
+    pixel_count = BOARD_BAKE_SIZE * BOARD_BAKE_SIZE * 4
+
+    links.new(emission.outputs["Emission"], output.inputs["Surface"])
+    target.generated_color = (1.0, 0.0, 0.0, 1.0)
+    scene.cycles.samples = 16
+    bpy.ops.object.bake(type="EMIT", use_clear=True, uv_layer="UVMap")
+    art = np.empty(pixel_count, dtype=np.float32)
+    target.pixels.foreach_get(art)
+
+    links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    target.generated_color = (1.0, 1.0, 1.0, 1.0)
+    scene.cycles.samples = 96
+    bpy.ops.object.bake(type="AO", use_clear=True, uv_layer="UVMap")
+    occlusion = np.empty(pixel_count, dtype=np.float32)
+    target.pixels.foreach_get(occlusion)
+
+    basecolor = np.ones(pixel_count, dtype=np.float32)
+    for channel in range(3):
+        basecolor[channel::4] = art[0::4]
+    customization = np.zeros(pixel_count, dtype=np.float32)
+    customization[0::4] = art[1::4]
+    customization[3::4] = 1.0
+    orm = np.ones(pixel_count, dtype=np.float32)
+    orm[0::4] = occlusion[0::4]
+    RIDER_BAKE_DIR.mkdir(parents=True, exist_ok=True)
+    for name, data, space in (
+        ("hero_board_basecolor.png", basecolor, "sRGB"),
+        ("hero_board_customization.png", customization, "Non-Color"),
+        ("hero_board_orm.png", orm, "Non-Color"),
+    ):
+        image = bpy.data.images.new(name, BOARD_BAKE_SIZE, BOARD_BAKE_SIZE, alpha=False)
+        image.colorspace_settings.name = space
+        image.pixels.foreach_set(data)
+        image.filepath_raw = str(RIDER_BAKE_DIR / name)
+        image.file_format = "PNG"
+        image.save()
+        bpy.data.images.remove(image)
+
+    for node in (graphics, emission, image_node):
+        nodes.remove(node)
+    bpy.data.images.remove(target)
+    bpy.data.texts.remove(script)
+    for obj in hidden:
+        obj.hide_render = False
+    shell.select_set(False)
+
+
+def bake_rider_maps(rider_objects: list[bpy.types.Object]) -> None:
+    """Bake shared rider detail maps into the packed UVMap atlas.
+
+    Writes a tangent-space OpenGL normal map and an ORM map whose R channel is
+    short-range local ambient occlusion. G and B stay white so the runtime
+    material roughness and metallic values pass through unchanged. Colour is
+    deliberately not baked: garment colours stay material-driven for Rider Lab
+    and all three art styles.
+    """
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.shading_system = True
+    scene.render.bake.margin = 12
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("BakeWorld")
+
+    hidden = []
+    for obj in scene.objects:
+        if obj.type == "MESH" and obj not in rider_objects and not obj.hide_render:
+            obj.hide_render = True
+            hidden.append(obj)
+
+    script = bpy.data.texts.new("rider_detail.osl")
+    script.write(RIDER_DETAIL_OSL)
+    materials = {slot.material for obj in rider_objects for slot in obj.material_slots if slot.material}
+    added: list[tuple[bpy.types.Material, list]] = []
+    target = bpy.data.images.new("RiderBakeTarget", RIDER_BAKE_SIZE, RIDER_BAKE_SIZE, alpha=False, float_buffer=True)
+    target.generated_color = (0.5, 0.5, 0.5, 1.0)
+    target.colorspace_settings.name = "Non-Color"
+    for mat in materials:
+        nodes = mat.node_tree.nodes
+        links = mat.node_tree.links
+        principled = nodes.get("Principled BSDF")
+        detail = nodes.new("ShaderNodeScript")
+        detail.mode = "INTERNAL"
+        detail.script = script
+        if "Fabric" not in detail.inputs:
+            raise RuntimeError("OSL rider detail shader did not compile; Cycles OSL is required")
+        detail.inputs["Fabric"].default_value = float(RIDER_FABRICS.get(mat.name, 0))
+        # Cycles exports mesh attributes only when a node requests them.
+        extra = []
+        for attribute in ("hem", "circ", "fold", "panels"):
+            reader = nodes.new("ShaderNodeAttribute")
+            reader.attribute_name = attribute
+            links.new(reader.outputs["Fac"], detail.inputs[attribute.capitalize()])
+            extra.append(reader)
+        loft_reader = nodes.new("ShaderNodeUVMap")
+        loft_reader.uv_map = "Loft"
+        links.new(loft_reader.outputs["UV"], detail.inputs["Loft"])
+        extra.append(loft_reader)
+        # Encode height into [0, 1] for an emission bake: h * 0.2 + 0.5.
+        encode = nodes.new("ShaderNodeMath")
+        encode.operation = "MULTIPLY_ADD"
+        encode.inputs[1].default_value = 0.2
+        encode.inputs[2].default_value = 0.5
+        links.new(detail.outputs["Height"], encode.inputs[0])
+        height_emission = nodes.new("ShaderNodeEmission")
+        links.new(encode.outputs["Value"], height_emission.inputs["Color"])
+        # Self-only occlusion: independent of pose and of the removable helmet.
+        occlusion = nodes.new("ShaderNodeAmbientOcclusion")
+        occlusion.only_local = True
+        occlusion.samples = 16
+        occlusion.inputs["Distance"].default_value = 0.05
+        emission = nodes.new("ShaderNodeEmission")
+        links.new(occlusion.outputs["AO"], emission.inputs["Color"])
+        output = next(node for node in nodes if node.type == "OUTPUT_MATERIAL")
+        image_node = nodes.new("ShaderNodeTexImage")
+        image_node.image = target
+        nodes.active = image_node
+        added.append((mat, [detail, encode, height_emission, occlusion, emission, image_node, *extra], (principled, height_emission, emission, output)))
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in rider_objects:
+        obj.select_set(True)
+        obj.data.uv_layers.active = obj.data.uv_layers["UVMap"]
+    bpy.context.view_layer.objects.active = rider_objects[0]
+
+    import numpy as np
+
+    RIDER_BAKE_DIR.mkdir(parents=True, exist_ok=True)
+    pixel_count = RIDER_BAKE_SIZE * RIDER_BAKE_SIZE * 4
+
+    for mat, _, (_, height_emission, _, output) in added:
+        mat.node_tree.links.new(height_emission.outputs["Emission"], output.inputs["Surface"])
+    scene.cycles.samples = 4
+    bpy.ops.object.bake(type="EMIT", use_clear=True, uv_layer="UVMap")
+    encoded = np.empty(pixel_count, dtype=np.float32)
+    target.pixels.foreach_get(encoded)
+    height = (encoded[0::4].reshape(RIDER_BAKE_SIZE, RIDER_BAKE_SIZE) - 0.5) / 0.2 * RIDER_RELIEF_M
+    # Pixel size in metres from the packed atlas density (area ratio).
+    surface_area = 0.0
+    uv_area = 0.0
+    for obj in rider_objects:
+        uv = obj.data.uv_layers["UVMap"].data
+        for polygon in obj.data.polygons:
+            surface_area += polygon.area
+            corners = [uv[index].uv for index in polygon.loop_indices]
+            uv_area += abs(sum(a.x * b.y - b.x * a.y for a, b in zip(corners, corners[1:] + corners[:1]))) * 0.5
+    pixel_m = math.sqrt(surface_area / max(uv_area, 1.0e-9)) / RIDER_BAKE_SIZE
+    # Image rows run bottom-to-top (+V), so this is the OpenGL (+Y) convention.
+    slope_u = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) / (2.0 * pixel_m)
+    slope_v = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) / (2.0 * pixel_m)
+    slope_u = np.clip(slope_u, -2.0, 2.0)
+    slope_v = np.clip(slope_v, -2.0, 2.0)
+    length = np.sqrt(slope_u * slope_u + slope_v * slope_v + 1.0)
+    normal = np.ones(pixel_count, dtype=np.float32)
+    normal[0::4] = (-slope_u / length * 0.5 + 0.5).ravel()
+    normal[1::4] = (-slope_v / length * 0.5 + 0.5).ravel()
+    normal[2::4] = (1.0 / length * 0.5 + 0.5).ravel()
+
+    for mat, _, (_, _, emission, output) in added:
+        mat.node_tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+    scene.cycles.samples = 64
+    target.generated_color = (1.0, 1.0, 1.0, 1.0)
+    bpy.ops.object.bake(type="EMIT", use_clear=True, uv_layer="UVMap")
+    occlusion = np.empty(pixel_count, dtype=np.float32)
+    target.pixels.foreach_get(occlusion)
+
+    orm = np.ones(pixel_count, dtype=np.float32)
+    orm[0::4] = occlusion[0::4]
+    for name, data in (("hero_rider_normal.png", normal), ("hero_rider_orm.png", orm)):
+        image = bpy.data.images.new(name, RIDER_BAKE_SIZE, RIDER_BAKE_SIZE, alpha=False)
+        image.colorspace_settings.name = "Non-Color"
+        image.pixels.foreach_set(data)
+        image.filepath_raw = str(RIDER_BAKE_DIR / name)
+        image.file_format = "PNG"
+        image.save()
+        bpy.data.images.remove(image)
+
+    for mat, nodes, (principled, _, _, output) in added:
+        for node in nodes:
+            mat.node_tree.nodes.remove(node)
+        mat.node_tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    bpy.data.images.remove(target)
+    bpy.data.texts.remove(script)
+    for obj in hidden:
+        obj.hide_render = False
+    # The bake-only semantic data is not part of the runtime asset.
+    for obj in rider_objects:
+        mesh = obj.data
+        if "Loft" in mesh.uv_layers:
+            mesh.uv_layers.remove(mesh.uv_layers["Loft"])
+        for name in ("hem", "circ", "fold", "panels"):
+            if name in mesh.attributes:
+                mesh.attributes.remove(mesh.attributes[name])
+    bpy.ops.object.select_all(action="DESELECT")
 
 
 def mesh_triangle_count(asset_part: str | None = None) -> int:
@@ -1131,8 +1853,7 @@ def main() -> None:
             coat_weight=0.30,
             coat_roughness=0.16,
         ),
-        "strap": material("BoardFootStrap", (0.025, 0.032, 0.038, 1.0), 0.90),
-        "strap_pad": material("BoardFootStrapPad", (0.075, 0.10, 0.115, 1.0), 0.82),
+        "handle": material("BoardHandleGrip", (0.025, 0.032, 0.038, 1.0), 0.90),
         "accent": material(
             "BoardRailAccentPaint",
             (0.98, 0.20, 0.035, 1.0),
@@ -1160,6 +1881,14 @@ def main() -> None:
         "sail_edge": material("SailPanelFrame", (0.04, 0.055, 0.075, 1.0), 0.43),
         "wetsuit": material("RiderWetsuit", (0.025, 0.065, 0.105, 1.0), 0.64),
         "vest": material("RiderImpactVest", (0.05, 0.28, 0.42, 1.0), 0.58),
+        "rash_accent": material("RiderRashAccent", (0.92, 0.94, 0.90, 1.0), 0.52),
+        "shorts": material("RiderBoardShorts", (0.07, 0.36, 0.52, 1.0), 0.62),
+        "harness": material("RiderHarness", (0.030, 0.034, 0.040, 1.0), 0.48),
+        "glove": material("RiderGlove", (0.030, 0.040, 0.050, 1.0), 0.70),
+        "bootie": material("RiderBootie", (0.030, 0.040, 0.050, 1.0), 0.66),
+        "sole": material("RiderBootieSole", (0.12, 0.13, 0.14, 1.0), 0.82),
+        "eyewear": material("RiderEyewear", (0.010, 0.014, 0.020, 1.0), 0.08, 0.35),
+        "hair": material("RiderHair", (0.070, 0.042, 0.028, 1.0), 0.72),
         "skin": material("RiderSkin", (0.50, 0.24, 0.13, 1.0), 0.68),
         "helmet": material("RiderHelmet", (1.0, 0.62, 0.04, 1.0), 0.26),
     }
@@ -1173,6 +1902,10 @@ def main() -> None:
     build_board(board_rig, mats)
     build_sail(sail_rig, mats)
     build_rider(rider_rig, mats)
+    rider_objects = [obj for obj in rider_rig.children_recursive if obj.type == "MESH"]
+    pack_rider_uvs(rider_objects)
+    bake_rider_maps(rider_objects)
+    bake_board_maps(bpy.data.objects["Board"])
 
     triangle_count = mesh_triangle_count()
     board_triangle_count = mesh_triangle_count("board")

@@ -36,6 +36,10 @@ ASSETS = {
     "ReefRock": MODEL_DIR / "reef_rock.glb",
 }
 TEXTURE_MANIFEST_PATH = "godot/assets/textures/models/model_texture_manifest.json"
+KIT_BAKE_DIR = REPO_ROOT / "godot" / "assets" / "textures" / "models" / "baked"
+KIT_BAKE_SIZE = 1024
+# Inflatable race-kit parts share one UV-mapped atlas of baked graphics.
+KIT_PARTS = {"CourseKitPylon": 0, "CourseKitBanner": 1, "CourseKitFlag": 2, "CourseKitBuoy": 3}
 
 
 def _texture_atlas_for_object(name: str) -> str:
@@ -123,6 +127,10 @@ def _materials() -> dict[str, bpy.types.Material]:
             transmission=0.18,
         ),
         "rock": _material("RockBasalt", (0.15, 0.22, 0.22, 1.0), roughness=0.94),
+        "kit_pylon": _material("CourseKitPylon", (0.92, 0.92, 0.90, 1.0), roughness=0.42),
+        "kit_banner": _material("CourseKitBanner", (0.92, 0.92, 0.90, 1.0), roughness=0.5),
+        "kit_flag": _material("CourseKitFlag", (0.92, 0.92, 0.90, 1.0), roughness=0.55),
+        "kit_buoy": _material("CourseKitBuoy", (0.92, 0.92, 0.90, 1.0), roughness=0.42),
         "lichen": _material("RockLichen", (0.30, 0.42, 0.28, 1.0), roughness=0.98),
     }
 
@@ -427,144 +435,253 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
     )
 
 
+def _kit_object(
+    name: str,
+    collection: bpy.types.Collection,
+    root: bpy.types.Object,
+    material: bpy.types.Material,
+    vertices: list[tuple[float, float, float]],
+    faces: list[tuple[int, ...]],
+    uvs: list[list[tuple[float, float]]],
+) -> bpy.types.Object:
+    """Mesh with explicit per-face-corner metric UVs for the baked kit atlas."""
+    mesh = bpy.data.meshes.new(f"{name}Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    layer = mesh.uv_layers.new(name="UVMap")
+    for polygon, face_uvs in zip(mesh.polygons, uvs):
+        for loop_index, uv in zip(polygon.loop_indices, face_uvs):
+            layer.data[loop_index].uv = uv
+    mesh.materials.append(material)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    obj.parent = root
+    obj["windfall_texture_atlas"] = "course_kit"
+    return obj
+
+
+def _lathe(
+    name: str,
+    collection: bpy.types.Collection,
+    root: bpy.types.Object,
+    material: bpy.types.Material,
+    profile: list[tuple[float, float]],
+    *,
+    centre_x: float = 0.0,
+    segments: int = 20,
+) -> bpy.types.Object:
+    """Surface of revolution from (z, radius) pairs; UV is circumference x height."""
+    circumference = 2.0 * math.pi * max(radius for _, radius in profile)
+    vertices = []
+    for z, radius in profile:
+        for index in range(segments + 1):
+            angle = 2.0 * math.pi * index / segments
+            vertices.append((centre_x + math.cos(angle) * radius, math.sin(angle) * radius, z))
+    faces = []
+    uvs = []
+    stride = segments + 1
+    for ring in range(len(profile) - 1):
+        for index in range(segments):
+            a = ring * stride + index
+            faces.append((a, a + 1, a + stride + 1, a + stride))
+            corners = []
+            for r, i in ((ring, index), (ring, index + 1), (ring + 1, index + 1), (ring + 1, index)):
+                corners.append((circumference * i / segments, profile[r][0]))
+            uvs.append(corners)
+    obj = _kit_object(name, collection, root, material, vertices, faces, uvs)
+    bpy.ops.object.select_all(action="DESELECT")
+    return obj
+
+
+def _banner(name: str, collection, root, material) -> bpy.types.Object:
+    """Softly arched double-sided banner between the pylons."""
+    columns = 40
+    half_width = 5.35
+    height = 0.85
+    thickness = 0.07
+    vertices = []
+    for side in (-1.0, 1.0):
+        for index in range(columns + 1):
+            x = -half_width + 2.0 * half_width * index / columns
+            base = 4.30 + 0.22 * math.cos(math.pi * x / (2.0 * half_width))
+            vertices.append((x, side * thickness, base))
+            vertices.append((x, side * thickness, base + height))
+    faces = []
+    uvs = []
+    back = (columns + 1) * 2
+    for index in range(columns):
+        a = index * 2
+        x0 = vertices[a][0]
+        x1 = vertices[a + 2][0]
+        z0 = vertices[a][2]
+        z1 = vertices[a + 2][2]
+        # Front (-Y) and back (+Y) faces; the back island is offset in UV space.
+        faces.append((a, a + 2, a + 3, a + 1))
+        uvs.append([(x0, z0), (x1, z1), (x1, z1 + height), (x0, z0 + height)])
+        faces.append((back + a, back + a + 1, back + a + 3, back + a + 2))
+        uvs.append([(x0 + 12.0, z0), (x0 + 12.0, z0 + height), (x1 + 12.0, z1 + height), (x1 + 12.0, z1)])
+        faces.append((a + 1, a + 3, back + a + 3, back + a + 1))
+        uvs.append([(x0, 7.0), (x1, 7.0), (x1, 7.14), (x0, 7.14)])
+        faces.append((a, back + a, back + a + 2, a + 2))
+        uvs.append([(x0, 7.4), (x0, 7.54), (x1, 7.54), (x1, 7.4)])
+    return _kit_object(name, collection, root, material, vertices, faces, uvs)
+
+
+def _flag(name: str, collection, root, material, x: float, direction: float) -> bpy.types.Object:
+    tip = x + direction * 1.9
+    vertices = [(x, -0.03, 5.25), (x, -0.03, 5.95), (tip, -0.03, 5.78), (x, 0.03, 5.25), (x, 0.03, 5.95), (tip, 0.03, 5.78)]
+    faces = [(0, 1, 2), (3, 5, 4)]
+    uvs = [[(x + 20.0, 5.25), (x + 20.0, 5.95), (tip + 20.0, 5.78)], [(x + 24.0, 5.25), (tip + 24.0, 5.78), (x + 24.0, 5.95)]]
+    return _kit_object(name, collection, root, material, vertices, faces, uvs)
+
+
 def _build_gate(materials: dict[str, bpy.types.Material]) -> None:
     collection, root = _new_asset("CourseGate")
     for side, x in (("Port", -5.72), ("Starboard", 5.72)):
-        _cylinder(
-            name=f"Gate{side}Foot",
-            collection=collection,
-            root=root,
-            material=materials["navy"],
-            radius=0.52,
-            depth=0.18,
-            z=0.09,
-            vertices=14,
-        ).location.x = x
-        for index in range(3):
-            z0 = 0.18 + index * 1.48
-            z1 = z0 + 1.48
-            radius0 = 0.39 - index * 0.045
-            radius1 = radius0 - 0.045
-            _cone(
-                name=f"Gate{side}PylonBand{index + 1:02d}",
-                collection=collection,
-                root=root,
-                material=materials["coral"] if (index + (0 if side == "Port" else 1)) % 2 == 0 else materials["gold"],
-                radius1=radius0,
-                radius2=radius1,
-                depth=1.50,
-                z=(z0 + z1) * 0.5,
-                vertices=14,
-                location_x=x,
-            )
-        _torus(
-            name=f"Gate{side}ShoulderRing",
-            collection=collection,
-            root=root,
-            material=materials["navy"],
-            major_radius=0.30,
-            minor_radius=0.055,
-            z=4.63,
-            location_x=x,
-            major_segments=14,
-            minor_segments=5,
-        )
-
-    _box(
-        name="GateHeader",
-        collection=collection,
-        root=root,
-        material=materials["navy"],
-        size=(11.66, 0.28, 0.30),
-        location=(0.0, 0.0, 4.72),
-    )
-    _box(
-        name="GateHeaderGoldInset",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        size=(8.2, 0.34, 0.12),
-        location=(0.0, 0.0, 4.72),
-    )
-    _wedge(
-        name="GatePortPennant",
-        collection=collection,
-        root=root,
-        material=materials["coral"],
-        points=((-5.70, 4.88), (-3.72, 5.42), (-5.70, 5.42)),
-        thickness=0.12,
-    )
-    _wedge(
-        name="GateStarboardPennant",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        points=((5.70, 4.88), (3.72, 5.42), (5.70, 5.42)),
-        thickness=0.12,
-    )
+        # Weighted float collar, then a tapered inflatable tube with a domed cap.
+        _lathe(f"Gate{side}Foot", collection, root, materials["kit_pylon"], [
+            (0.0, 0.0), (0.0, 0.50), (0.08, 0.58), (0.22, 0.60), (0.36, 0.56), (0.42, 0.46),
+        ], centre_x=x, segments=24)
+        _lathe(f"Gate{side}Pylon", collection, root, materials["kit_pylon"], [
+            (0.36, 0.44), (1.2, 0.43), (2.4, 0.41), (3.6, 0.38), (4.5, 0.36),
+            (4.78, 0.33), (4.95, 0.26), (5.07, 0.15), (5.12, 0.0),
+        ], centre_x=x, segments=24)
+        _lathe(f"Gate{side}FlagPole", collection, root, materials["kit_pylon"], [
+            (5.05, 0.035), (6.0, 0.03), (6.02, 0.0),
+        ], centre_x=x, segments=8)
+        _flag(f"Gate{side}Pennant", collection, root, materials["kit_flag"], x, 1.0 if side == "Port" else -1.0)
+    _banner("GateHeader", collection, root, materials["kit_banner"])
 
 
 def _build_buoy(materials: dict[str, bpy.types.Material]) -> None:
     collection, root = _new_asset("CourseBuoy")
-    _cone(
-        name="BuoyBody",
-        collection=collection,
-        root=root,
-        material=materials["coral"],
-        radius1=0.38,
-        radius2=0.28,
-        depth=0.58,
-        z=0.29,
-        vertices=14,
-    )
-    _torus(
-        name="BuoyLowerRing",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        major_radius=0.34,
-        minor_radius=0.055,
-        z=0.18,
-        major_segments=14,
-        minor_segments=5,
-    )
-    _torus(
-        name="BuoyUpperRing",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        major_radius=0.27,
-        minor_radius=0.045,
-        z=0.56,
-        major_segments=14,
-        minor_segments=5,
-    )
-    _cylinder(
-        name="BuoyTopStem",
-        collection=collection,
-        root=root,
-        material=materials["navy"],
-        radius=0.075,
-        depth=0.32,
-        z=0.74,
-        vertices=10,
-    )
-    _wedge(
-        name="BuoyDiamondTopmark",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        points=((0.0, 0.83), (-0.16, 1.00), (0.0, 1.18)),
-        thickness=0.11,
-    )
-    _wedge(
-        name="BuoyDiamondTopmarkMirror",
-        collection=collection,
-        root=root,
-        material=materials["gold"],
-        points=((0.0, 0.83), (0.16, 1.00), (0.0, 1.18)),
-        thickness=0.11,
-    )
+    # Inflatable cylinder race mark: much easier to spot than the old cone.
+    _lathe("BuoyBody", collection, root, materials["kit_buoy"], [
+        (0.0, 0.0), (0.0, 0.46), (0.06, 0.52), (0.2, 0.54), (0.8, 0.53), (1.35, 0.51),
+        (1.55, 0.47), (1.68, 0.36), (1.76, 0.2), (1.79, 0.0),
+    ], segments=24)
+    _lathe("BuoyTopStem", collection, root, materials["kit_buoy"], [
+        (1.74, 0.07), (2.02, 0.055), (2.08, 0.04), (2.1, 0.0),
+    ], segments=10)
+
+
+KIT_GRAPHICS_OSL = """
+shader course_graphics(float Part = 0.0, output color Graphics = color(1.0, 0.0, 0.0))
+{
+    float x = P[0];
+    float y = P[1];
+    float z = P[2];
+    float ink = 0.0;
+    float accent = 0.0;
+    if (Part < 0.5) {
+        // Pylon: navy float collar and cap, white spiral on the primary colour.
+        float cx = x > 0.0 ? 5.72 : -5.72;
+        float turn = atan2(y, x - cx) / M_2PI;
+        ink = max(1.0 - step(0.42, z), step(4.72, z));
+        float spiral = mod(turn + z * 0.30, 1.0);
+        accent = (1.0 - step(0.16, spiral)) * step(0.6, z) * (1.0 - step(4.5, z));
+        accent = max(accent, step(5.3, z));
+    } else if (Part < 1.5) {
+        // Banner: navy field, white checker borders, primary chevrons.
+        float base = 4.30 + 0.22 * cos(M_PI * x / 10.7);
+        float row = floor((z - base) / 0.2125);
+        ink = 1.0;
+        if (row < 0.5 || row > 2.5) {
+            accent = mod(floor(x / 0.2125) + row, 2.0);
+        } else {
+            float v = (z - base) / 0.85;
+            float chevron = mod((abs(x) - abs(v - 0.5) * 0.9) / 0.95, 1.0);
+            ink = step(0.42, chevron);
+        }
+    } else if (Part < 2.5) {
+        // Pennant: primary colour with a white trailing band.
+        accent = step(5.8, z);
+    } else {
+        // Buoy: navy base, white band, white top cap.
+        ink = 1.0 - step(0.2, z);
+        accent = max(step(0.78, z) * (1.0 - step(1.06, z)), step(1.62, z));
+    }
+    accent *= 1.0 - step(0.5, ink) * (1.0 - accent);
+    Graphics = color(mix(1.0, 0.12, ink * (1.0 - accent)), accent, 0.0);
+}
+"""
+
+
+def _bake_kit(objects: list[bpy.types.Object]) -> None:
+    """Pack the inflatable parts into one atlas and bake their graphics."""
+    import numpy as np
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.shading_system = True
+    scene.cycles.samples = 16
+    scene.render.bake.margin = 8
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.006)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    script = bpy.data.texts.new("course_graphics.osl")
+    script.write(KIT_GRAPHICS_OSL)
+    target = bpy.data.images.new("KitBakeTarget", KIT_BAKE_SIZE, KIT_BAKE_SIZE, alpha=False, float_buffer=True)
+    target.generated_color = (1.0, 0.0, 0.0, 1.0)
+    added = []
+    for name, part in KIT_PARTS.items():
+        mat = bpy.data.materials[name]
+        nodes = mat.node_tree.nodes
+        links = mat.node_tree.links
+        output = next(node for node in nodes if node.type == "OUTPUT_MATERIAL")
+        principled = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+        graphics = nodes.new("ShaderNodeScript")
+        graphics.mode = "INTERNAL"
+        graphics.script = script
+        if "Part" not in graphics.inputs:
+            raise RuntimeError("OSL course graphics did not compile; Cycles OSL is required")
+        graphics.inputs["Part"].default_value = float(part)
+        emission = nodes.new("ShaderNodeEmission")
+        links.new(graphics.outputs["Graphics"], emission.inputs["Color"])
+        links.new(emission.outputs["Emission"], output.inputs["Surface"])
+        image_node = nodes.new("ShaderNodeTexImage")
+        image_node.image = target
+        nodes.active = image_node
+        added.append((mat, [graphics, emission, image_node], principled, output))
+    bpy.ops.object.bake(type="EMIT", use_clear=True, uv_layer="UVMap")
+    pixels = KIT_BAKE_SIZE * KIT_BAKE_SIZE * 4
+    art = np.empty(pixels, dtype=np.float32)
+    target.pixels.foreach_get(art)
+    basecolor = np.ones(pixels, dtype=np.float32)
+    for channel in range(3):
+        basecolor[channel::4] = art[0::4]
+    customization = np.zeros(pixels, dtype=np.float32)
+    customization[0::4] = art[1::4]
+    customization[3::4] = 1.0
+    KIT_BAKE_DIR.mkdir(parents=True, exist_ok=True)
+    for file_name, data, space in (
+        ("course_kit_basecolor.png", basecolor, "sRGB"),
+        ("course_kit_customization.png", customization, "Non-Color"),
+    ):
+        image = bpy.data.images.new(file_name, KIT_BAKE_SIZE, KIT_BAKE_SIZE, alpha=False)
+        image.colorspace_settings.name = space
+        image.pixels.foreach_set(data)
+        image.filepath_raw = str(KIT_BAKE_DIR / file_name)
+        image.file_format = "PNG"
+        image.save()
+        bpy.data.images.remove(image)
+    for mat, nodes, principled, output in added:
+        for node in nodes:
+            mat.node_tree.nodes.remove(node)
+        mat.node_tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    bpy.data.images.remove(target)
+    bpy.data.texts.remove(script)
+    bpy.ops.object.select_all(action="DESELECT")
 
 
 def _build_rock(materials: dict[str, bpy.types.Material]) -> None:
@@ -732,6 +849,7 @@ def build() -> None:
     _build_gate(materials)
     _build_buoy(materials)
     _build_rock(materials)
+    _bake_kit([obj for obj in bpy.context.scene.objects if obj.get("windfall_texture_atlas") == "course_kit"])
     bpy.context.scene.unit_settings.system = "METRIC"
     bpy.context.scene.unit_settings.scale_length = 1.0
     bpy.context.scene.render.engine = "BLENDER_EEVEE"

@@ -27,17 +27,16 @@ func _run() -> void:
 	effects.configure(player)
 	await process_frame
 
-	var port_wake := effects.get_node_or_null("WakePort") as MeshInstance3D
-	var starboard_wake := effects.get_node_or_null("WakeStarboard") as MeshInstance3D
+	var wake := effects.get_node_or_null("WakeTrail") as MeshInstance3D
 	var spray := effects.get_node_or_null("BoardSpray") as GPUParticles3D
-	_check(port_wake != null and starboard_wake != null, "paired wake ribbons are constructed")
-	_check(port_wake != null and port_wake.is_in_group("board_wake"), "wake ribbons expose their semantic group")
+	_check(wake != null and wake.top_level and wake.mesh is ImmediateMesh, "a world-space wake trail is constructed")
+	_check(wake != null and wake.is_in_group("board_wake"), "wake trail exposes its semantic group")
 	_check(spray != null and spray.is_in_group("spray_particles"), "spray exposes StyleDirector's budget group")
 	_check(spray != null and spray.process_material is ParticleProcessMaterial, "spray has physical ballistic particle motion")
 
 	effects.update_from_state(11.0, 0.92, true, false, 1.0)
 	_check(effects.intensity > 0.8, "planing boost drives strong visual intensity")
-	_check(port_wake.visible and port_wake.scale.z > 3.0, "speed lengthens visible wakes")
+	_check(effects.laying_wake and effects.trail_lifetime() > 2.0, "speed lays a long-lived wake trail")
 	_check(spray.emitting and spray.amount_ratio > 0.7, "speed and boost drive spray emission")
 
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
@@ -50,9 +49,9 @@ func _run() -> void:
 	await process_frame
 	effects.update_from_state(11.0, 0.92, true, false, 1.0)
 	_check(spray.amount <= 51, "reduced motion sharply caps spray density")
-	_check(port_wake.scale.z < 4.2, "reduced motion shortens the wake animation footprint")
+	_check(effects.trail_lifetime() < 1.8, "reduced motion shortens the wake footprint")
 	effects.update_from_state(11.0, 1.0, true, true, 1.0)
-	_check(not spray.emitting and not port_wake.visible, "airborne state suppresses water contact effects")
+	_check(not spray.emitting and not effects.laying_wake, "airborne state suppresses water contact effects")
 
 	var sail_material := SailSurfaceMaterialScript.create(false)
 	_check(sail_material is ShaderMaterial and sail_material.shader != null, "sail factory creates a shader material")
@@ -79,9 +78,9 @@ func _run() -> void:
 	_check("basecolor_texture" in sail_shader_code and "normal_texture" in sail_shader_code and "orm_texture" in sail_shader_code and "customization_texture" in sail_shader_code and "condition_texture" in sail_shader_code, "sail shader samples every shipping texture-map role")
 	var sail_normal_strength: Variant = sail_material.get_shader_parameter("normal_strength")
 	_check(sail_normal_strength is float and float(sail_normal_strength) > 0.0 and float(sail_normal_strength) <= 0.25, "sail fabric normal detail stays shallow enough to avoid false shadow bands")
-	_check("NORMAL_MAP_DEPTH = normal_strength" in sail_shader_code, "sail shader applies the bounded fabric-normal strength")
+	_check("sail_design(sail_position" in sail_shader_code and "panel_seam" in sail_shader_code, "sail panels are colour-blocked procedurally in sail space")
 	_check("equipment_condition.w * coverage.b" in sail_shader_code and "equipment_condition.z" in sail_shader_code, "sail condition mask follows R wetness, G salt, B abrasion while sun fade stays global")
-	_check("NORMAL_MAP" in sail_shader_code and "AO =" in sail_shader_code and "ALPHA =" in sail_shader_code and "cull_disabled" in sail_shader_code, "sail shader retains two-sided transparent PBR output")
+	_check("BACKLIGHT" in sail_shader_code and "ALPHA =" in sail_shader_code and "cull_disabled" in sail_shader_code, "sail shader renders two-sided, backlit, transparent film")
 
 	var ocean := OceanSurfaceMaterialScript.create(false)
 	_check(ocean is ShaderMaterial and ocean.shader != null, "ocean factory creates a shader material")

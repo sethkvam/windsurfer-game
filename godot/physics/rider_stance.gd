@@ -70,10 +70,10 @@ const RIDER_BASE := Transform3D.IDENTITY
 const SAIL_BASE := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.28))
 # Proximal pivots that trick poses rotate each limb about, in rider-rig space.
 const LIMB_ANCHORS := {
-	&"left_arm": Vector3(-0.22351378, 1.3067038, 0.71628886),
-	&"right_arm": Vector3(0.22351377, 1.3067038, 0.71628886),
-	&"left_leg": Vector3(-0.16120999, 0.89919287, 0.5725393),
-	&"right_leg": Vector3(0.16120999, 0.89919287, 0.5274607),
+	&"left_arm": Vector3(-0.2073, 1.329764, 0.711329),
+	&"right_arm": Vector3(0.2073, 1.329764, 0.711329),
+	&"left_leg": Vector3(-0.151841, 0.909162, 0.580849),
+	&"right_leg": Vector3(0.151841, 0.909162, 0.51283),
 }
 
 var rig_contact := RigBodyContactScript.new()

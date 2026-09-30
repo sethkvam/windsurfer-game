@@ -68,7 +68,7 @@ func _run() -> void:
 	_expect(sail_material is ShaderMaterial, "wind-reactive sail material is missing")
 	_expect(float(sail_material.get_shader_parameter("wind_pressure")) > 0.0, "live apparent wind drives visual sail pressure")
 	_expect(surfer.find_child("BoardSpray", true, false) is GPUParticles3D, "speed-reactive board spray is missing")
-	_expect(surfer.find_child("WakePort", true, false) is MeshInstance3D, "paired wake visual is missing")
+	_expect(surfer.find_child("WakeTrail", true, false) is MeshInstance3D, "wake trail visual is missing")
 	_expect(surfer.find_child("ChaseCamera", true, false) is Camera3D, "spring follow camera is missing")
 	_expect(telemetry_count > 0, "player must publish telemetry during physics updates")
 	settings.call("set_sailing_realism", 0)

@@ -4,132 +4,112 @@
     "CourseBuoy": {
       "bounds_blender_xyz_m": {
         "max": [
-          0.395,
-          0.3851,
-          1.18
+          0.54,
+          0.54,
+          2.1
         ],
         "min": [
-          -0.395,
-          -0.3851,
+          -0.54,
+          -0.54,
           0.0
         ],
         "size": [
-          0.79,
-          0.7702,
-          1.18
+          1.08,
+          1.08,
+          2.1
         ]
       },
-      "bytes": 31084,
+      "bytes": 14532,
       "file": "godot/assets/models/course_buoy.glb",
       "materials": [
-        "CourseCoral",
-        "CourseGold",
-        "NauticalNavy"
+        "CourseKitBuoy"
       ],
       "mesh_objects": [
         "BuoyBody",
-        "BuoyDiamondTopmark",
-        "BuoyDiamondTopmarkMirror",
-        "BuoyLowerRing",
-        "BuoyTopStem",
-        "BuoyUpperRing"
+        "BuoyTopStem"
       ],
       "objects": [
         "CourseBuoy",
         "BuoyBody",
-        "BuoyDiamondTopmark",
-        "BuoyDiamondTopmarkMirror",
-        "BuoyLowerRing",
-        "BuoyTopStem",
-        "BuoyUpperRing"
+        "BuoyTopStem"
       ],
       "root": "CourseBuoy",
-      "sha256": "98c40f31df869014190991f18775e8ab75b517be5d51f946846bde1716e89957",
-      "triangles": 384,
+      "sha256": "9ed5e480fde7357d1773fa1b99a28ed86fd074444805059ede2acdf9d6e44429",
+      "triangles": 492,
       "uv_coverage": {
         "atlas_mesh_counts": {
-          "course_trim": 6
+          "course_kit": 2
         },
-        "mesh_count": 6,
-        "meshes_with_finite_uv0": 6,
-        "meshes_with_nonzero_uv_area": 6,
-        "meshes_with_uv0": 6,
+        "mesh_count": 2,
+        "meshes_with_finite_uv0": 2,
+        "meshes_with_nonzero_uv_area": 2,
+        "meshes_with_uv0": 2,
         "tangent_basis": "MikkTSpace-compatible UV0",
-        "total_uv_area": 13.953322,
+        "total_uv_area": 0.054097,
         "uv_layer": "UVMap"
       }
     },
     "CourseGate": {
       "bounds_blender_xyz_m": {
         "max": [
-          6.227,
-          0.52,
-          5.42
+          6.32,
+          0.6,
+          6.02
         ],
         "min": [
-          -6.227,
-          -0.52,
+          -6.32,
+          -0.6,
           0.0
         ],
         "size": [
-          12.4539,
-          1.04,
-          5.42
+          12.64,
+          1.2,
+          6.02
         ]
       },
-      "bytes": 55728,
+      "bytes": 50552,
       "file": "godot/assets/models/course_gate.glb",
       "materials": [
-        "CourseCoral",
-        "CourseGold",
-        "NauticalNavy"
+        "CourseKitBanner",
+        "CourseKitFlag",
+        "CourseKitPylon"
       ],
       "mesh_objects": [
         "GateHeader",
-        "GateHeaderGoldInset",
+        "GatePortFlagPole",
         "GatePortFoot",
         "GatePortPennant",
-        "GatePortPylonBand01",
-        "GatePortPylonBand02",
-        "GatePortPylonBand03",
-        "GatePortShoulderRing",
+        "GatePortPylon",
+        "GateStarboardFlagPole",
         "GateStarboardFoot",
         "GateStarboardPennant",
-        "GateStarboardPylonBand01",
-        "GateStarboardPylonBand02",
-        "GateStarboardPylonBand03",
-        "GateStarboardShoulderRing"
+        "GateStarboardPylon"
       ],
       "objects": [
         "CourseGate",
         "GateHeader",
-        "GateHeaderGoldInset",
+        "GatePortFlagPole",
         "GatePortFoot",
         "GatePortPennant",
-        "GatePortPylonBand01",
-        "GatePortPylonBand02",
-        "GatePortPylonBand03",
-        "GatePortShoulderRing",
+        "GatePortPylon",
+        "GateStarboardFlagPole",
         "GateStarboardFoot",
         "GateStarboardPennant",
-        "GateStarboardPylonBand01",
-        "GateStarboardPylonBand02",
-        "GateStarboardPylonBand03",
-        "GateStarboardShoulderRing"
+        "GateStarboardPylon"
       ],
       "root": "CourseGate",
-      "sha256": "2ded0555c2fb44392f7819c26b11d8f19f18a60716017e190ab803c33a48d882",
-      "triangles": 736,
+      "sha256": "cabb0479ae644cc61c4d489fc94563468aa16dd9067ac9e25e6283e17a6c0829",
+      "triangles": 1636,
       "uv_coverage": {
         "atlas_mesh_counts": {
-          "course_trim": 14
+          "course_kit": 9
         },
-        "mesh_count": 14,
-        "meshes_with_finite_uv0": 14,
-        "meshes_with_nonzero_uv_area": 14,
-        "meshes_with_uv0": 14,
+        "mesh_count": 9,
+        "meshes_with_finite_uv0": 9,
+        "meshes_with_nonzero_uv_area": 9,
+        "meshes_with_uv0": 9,
         "tangent_basis": "MikkTSpace-compatible UV0",
-        "total_uv_area": 37.594101,
+        "total_uv_area": 0.466675,
         "uv_layer": "UVMap"
       }
     },
@@ -295,7 +275,7 @@
       }
     }
   },
-  "combined_triangles": 2676,
+  "combined_triangles": 3684,
   "generator": "tools/blender/build_course_kit.py",
   "godot_import_up_axis": "+Y",
   "schema": 1,

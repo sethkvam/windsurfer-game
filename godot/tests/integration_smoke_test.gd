@@ -120,7 +120,7 @@ func _run() -> void:
 		return
 	if not _require(game.get_tree().get_nodes_in_group("grind_rail").size() == 7, "four authored freestyle lines expose seven grind segments"):
 		return
-	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 70, "authored hero and batched environment art are composed"):
+	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 40, "authored hero and batched environment art are composed (%d)" % game.get_tree().get_nodes_in_group("blender_authored_art").size()):
 		return
 	if not _require(game.find_child("BoardSpray", true, false) is GPUParticles3D, "board wake and spray VFX are composed"):
 		return
@@ -138,7 +138,7 @@ func _run() -> void:
 	var player := game.get_node("WindSurfer") as WindSurfer
 	var world := game.get_node("World") as WorldBuilder
 	var batch_stats: Dictionary = world.get_prop_batch_stats()
-	if not _require(int(batch_stats.get("logical_instances", 0)) == 67 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
+	if not _require(int(batch_stats.get("logical_instances", 0)) == 55 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
 		return
 	if not _require(player.get_sail_surface_material() is ShaderMaterial, "live wind-reactive sail material is composed"):
 		return
@@ -177,14 +177,16 @@ func _run() -> void:
 	var coastal_board_material := _surface_material(board_shell)
 	var coastal_rider_material := _surface_material(rider_torso)
 	var coastal_sail_material := player.get_sail_surface_material()
-	if not _require(_pack_is_complete(coastal_board_material, "coastal_ink", "hero_board", "standard", 1024), "live board owns the complete Coastal Ink Standard texture pack"):
+	var board_maps: Dictionary = preload("res://player/board_surface_material.gd").SHELL_GRAPHICS_MAPS
+	var rider_maps: Dictionary = preload("res://player/rider_customization.gd").RIDER_DETAIL_MAPS
+	if not _require(coastal_board_material.albedo_texture != null and coastal_board_material.albedo_texture.resource_path == board_maps.basecolor and coastal_board_material.detail_enabled, "live board shell carries the baked deck and bottom graphics"):
 		return
-	if not _require(_pack_is_complete(coastal_rider_material, "coastal_ink", "hero_rider", "standard", 1024), "live rider owns the complete Coastal Ink Standard texture pack"):
+	if not _require(coastal_rider_material.normal_texture != null and coastal_rider_material.normal_texture.resource_path == rider_maps.normal, "live rider carries the baked clothing detail"):
 		return
 	if not _require(_sail_pack_is_complete(coastal_sail_material, "coastal_ink", "standard", 1024), "reactive sail owns the complete Coastal Ink Standard texture pack"):
 		return
 	var coastal_board_texture := coastal_board_material.albedo_texture
-	var coastal_rider_texture := coastal_rider_material.albedo_texture
+	var coastal_rider_normal := coastal_rider_material.normal_texture
 	var coastal_sail_texture := coastal_sail_material.get_shader_parameter("basecolor_texture") as Texture2D
 	settings.set_art_style(int(settings.art_style) + 1)
 	settings.set_graphics_quality(int(settings.graphics_quality) + 1)
@@ -194,17 +196,13 @@ func _run() -> void:
 	var natural_board_material := _surface_material(board_shell)
 	var natural_rider_material := _surface_material(rider_torso)
 	var natural_sail_material := player.get_sail_surface_material()
-	if not _require(_pack_is_complete(natural_board_material, "natural_realism", "hero_board", "high", 2048), "High installs the complete Natural Realism board pack"):
-		return
-	if not _require(_pack_is_complete(natural_rider_material, "natural_realism", "hero_rider", "high", 2048), "High installs the complete Natural Realism rider pack"):
-		return
 	if not _require(_sail_pack_is_complete(natural_sail_material, "natural_realism", "high", 2048), "High installs the complete Natural Realism sail pack"):
 		return
 	if not _require(
-		coastal_board_texture != natural_board_material.albedo_texture
-		and coastal_rider_texture != natural_rider_material.albedo_texture
+		coastal_board_texture == natural_board_material.albedo_texture
+		and coastal_rider_normal == natural_rider_material.normal_texture
 		and coastal_sail_texture != natural_sail_material.get_shader_parameter("basecolor_texture"),
-		"style switching replaces board, rider, and sail texture resource identity"
+		"baked hero art is shared across styles and tiers while the sail pack follows the style"
 	):
 		return
 	var rider_helmet := player.find_child("RiderHelmet", true, false) as MeshInstance3D
@@ -309,43 +307,6 @@ func _surface_material(mesh_instance: MeshInstance3D) -> StandardMaterial3D:
 	if material == null:
 		material = mesh_instance.material_override
 	return material as StandardMaterial3D
-
-func _pack_is_complete(
-	material: StandardMaterial3D,
-	style_slug: String,
-	atlas: String,
-	tier: String,
-	expected_resolution: int
-) -> bool:
-	if material == null or str(material.get_meta("model_texture_availability", "none")) != "complete":
-		return false
-	if str(material.get_meta("model_texture_tier", "none")) != tier:
-		return false
-	var orm := material.ao_texture
-	var maps := {
-		"basecolor": material.albedo_texture,
-		"normal": material.normal_texture,
-		"orm": orm,
-		"customization": material.detail_mask,
-		"condition": material.get_meta("model_condition_texture", null),
-	}
-	if not material.normal_enabled or not material.ao_enabled or not material.detail_enabled:
-		return false
-	if orm == null or material.roughness_texture != orm or material.metallic_texture != orm:
-		return false
-	if material.ao_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_RED:
-		return false
-	if material.roughness_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_GREEN:
-		return false
-	if material.metallic_texture_channel != BaseMaterial3D.TEXTURE_CHANNEL_BLUE:
-		return false
-	for map_name in maps:
-		var texture := maps[map_name] as Texture2D
-		var tier_prefix := "" if tier == "standard" else "high/"
-		var expected_path := "res://assets/textures/models/%s%s/%s_%s.png" % [tier_prefix, style_slug, atlas, map_name]
-		if texture == null or texture.resource_path != expected_path or texture.get_width() != expected_resolution or texture.get_height() != expected_resolution:
-			return false
-	return true
 
 func _sail_pack_is_complete(
 	material: ShaderMaterial,

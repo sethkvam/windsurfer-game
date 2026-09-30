@@ -11,8 +11,6 @@ const REQUIRED_NODES := [
 	"Board",
 	"BoardDeckPad",
 	"BoardFin",
-	"BoardFootStrapPort",
-	"BoardFootStrapStarboard",
 	"SailRig",
 	"SailCanopy",
 	"Mast",
@@ -22,7 +20,6 @@ const DETAIL_CATEGORIES := {
 	"rail/accent": ["rail", "accent", "sidewall", "stripe", "pinline"],
 	"deck/pad": ["deck", "pad", "grip", "groove", "traction"],
 	"fin/carbon": ["fin", "carbon"],
-	"straps": ["strap"],
 	"hardware/track/joint": ["track", "mastfoot", "mast_foot", "mast-foot", "universal", "joint", "hardware"],
 }
 
