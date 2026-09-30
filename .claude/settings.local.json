@@ -1,0 +1,46 @@
+{
+  "sandbox": {
+    "excludedCommands": [
+      "/Applications/Godot_mono.app/Contents/MacOS/Godot *",
+      "/Applications/Blender.app/Contents/MacOS/Blender *"
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__blender__blender_material_list",
+      "mcp__blender__blender_object_get_hierarchy",
+      "mcp__blender__blender_object_get_transform",
+      "mcp__blender__blender_scene_get_info",
+      "mcp__blender__blender_scene_list_objects"
+    ],
+    "ask": [
+      "mcp__blender__blender_history_redo",
+      "mcp__blender__blender_history_undo",
+      "mcp__blender__blender_material_assign",
+      "mcp__blender__blender_material_create",
+      "mcp__blender__blender_object_create",
+      "mcp__blender__blender_object_duplicate",
+      "mcp__blender__blender_object_rotate",
+      "mcp__blender__blender_object_scale",
+      "mcp__blender__blender_object_translate"
+    ],
+    "deny": [
+      "mcp__blender__blender_export_fbx",
+      "mcp__blender__blender_export_gltf",
+      "mcp__blender__blender_export_obj",
+      "mcp__blender__blender_job_cancel",
+      "mcp__blender__blender_job_list",
+      "mcp__blender__blender_job_status",
+      "mcp__blender__blender_material_set_color",
+      "mcp__blender__blender_material_set_texture",
+      "mcp__blender__blender_object_delete",
+      "mcp__blender__blender_python_exec",
+      "mcp__blender__blender_python_exec_async",
+      "mcp__blender__blender_render_animation",
+      "mcp__blender__blender_render_still"
+    ]
+  },
+  "enabledMcpjsonServers": [
+    "blender"
+  ]
+}
