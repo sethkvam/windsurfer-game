@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Art-direction showcase capture: a frozen, UI-free rider on the live ocean.
-## Usage: Godot --path godot --script res://tests/capture_showcase.gd -- /abs/out.png [style 0-2] [hero|chase|wide|back|rider|rider-zoom|board|island]
+## Usage: Godot --path godot --script res://tests/capture_showcase.gd -- /abs/out.png [style 0-2] [hero|chase|wide|back|rider|rider-zoom|board|island|gate]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -70,6 +70,12 @@ func _capture() -> void:
 			camera_rig.global_position = focus - right * 2.4 + forward * 1.2 + Vector3.UP * 0.45
 			camera_rig.look_at(focus - Vector3.UP * 0.15, Vector3.UP)
 			camera.fov = 18.0
+		"gate":
+			var gate := get_nodes_in_group("course_gate")[1] as Node3D
+			var gate_basis := gate.global_transform.basis
+			camera_rig.global_position = gate.global_position + gate_basis.z * 13.0 + gate_basis.x * 5.0 + Vector3.UP * 2.6
+			camera_rig.look_at(gate.global_position + Vector3.UP * 2.2, Vector3.UP)
+			camera.fov = 55.0
 		"island":
 			var island := Vector3(-68.0, 0.0, -20.0)
 			camera_rig.global_position = island + Vector3(44.0, 9.0, 34.0)

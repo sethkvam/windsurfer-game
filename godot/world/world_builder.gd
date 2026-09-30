@@ -496,7 +496,7 @@ func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index
 		_prop_batcher.queue_mesh_instance(
 			"CourseBuoyProxy",
 			_buoy_proxy_mesh(),
-			_relative_to_world(parent, Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.55)),
+			_relative_to_world(parent, Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.9)),
 			"landmark",
 			cluster,
 			110.0
@@ -702,9 +702,9 @@ func _relative_to_world(parent: Node3D, local_transform: Transform3D) -> Transfo
 func _buoy_proxy_mesh() -> CylinderMesh:
 	if _buoy_proxy == null:
 		_buoy_proxy = CylinderMesh.new()
-		_buoy_proxy.top_radius = 0.20
-		_buoy_proxy.bottom_radius = 0.34
-		_buoy_proxy.height = 1.10
+		_buoy_proxy.top_radius = 0.40
+		_buoy_proxy.bottom_radius = 0.52
+		_buoy_proxy.height = 1.80
 		_buoy_proxy.radial_segments = 6
 	return _buoy_proxy
 

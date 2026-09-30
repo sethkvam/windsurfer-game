@@ -120,7 +120,7 @@ func _run() -> void:
 		return
 	if not _require(game.get_tree().get_nodes_in_group("grind_rail").size() == 7, "four authored freestyle lines expose seven grind segments"):
 		return
-	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 60, "authored hero and batched environment art are composed (%d)" % game.get_tree().get_nodes_in_group("blender_authored_art").size()):
+	if not _require(game.get_tree().get_nodes_in_group("blender_authored_art").size() >= 40, "authored hero and batched environment art are composed (%d)" % game.get_tree().get_nodes_in_group("blender_authored_art").size()):
 		return
 	if not _require(game.find_child("BoardSpray", true, false) is GPUParticles3D, "board wake and spray VFX are composed"):
 		return

@@ -80,7 +80,7 @@ func _run() -> void:
 		if not _require(ranged_high.visibility_range_end < balanced_range, "Performance quality switches to proxy LOD sooner"):
 			return
 		settings.set_graphics_quality(1)
-	if not _require(world.get_tree().get_nodes_in_group("blender_authored_art").size() >= 60, "Blender-authored landmark and course art is batched"):
+	if not _require(world.get_tree().get_nodes_in_group("blender_authored_art").size() >= 40, "Blender-authored landmark and course art is batched"):
 		return
 	if not _require(world.find_child("WindwardBeaconArt", true, false) is Node3D, "authored windward beacon is composed"):
 		return

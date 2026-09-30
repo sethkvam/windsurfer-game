@@ -13,6 +13,10 @@ const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material
 const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 const SkyMaterialScript := preload("res://world/sky_material.gd")
 const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
+const COURSE_KIT_MAPS := {
+	"basecolor": "res://assets/textures/models/baked/course_kit_basecolor.png",
+	"customization": "res://assets/textures/models/baked/course_kit_customization.png",
+}
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 
 var _world_root: Node
@@ -355,6 +359,9 @@ func _apply_textured_geometry(
 		atlas = "reef"
 	if atlas.is_empty():
 		return false
+	if role == "landmark" and _is_course_kit(geometry):
+		_apply_course_kit(geometry, profile, condition)
+		return true
 	var tint_strength := 0.54
 	var pack := ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality)
 	if atlas == "hero_sail":
@@ -386,6 +393,42 @@ func _apply_textured_geometry(
 		batch.material_override = ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
 		return true
 	return false
+
+## Inflatable race-kit meshes (gate pylons, banner, pennants, buoys) share a
+## baked, UV-mapped graphics atlas: grayscale navy ink multiplies the style's
+## landmark colour and the accent mask paints white checkers and stripes.
+func _is_course_kit(geometry: GeometryInstance3D) -> bool:
+	var source := _geometry_source_material(geometry)
+	return source != null and source.resource_name.begins_with("CourseKit")
+
+func _geometry_source_material(geometry: GeometryInstance3D) -> Material:
+	var mesh: Mesh = null
+	if geometry is MeshInstance3D:
+		mesh = (geometry as MeshInstance3D).mesh
+	elif geometry is MultiMeshInstance3D and (geometry as MultiMeshInstance3D).multimesh != null:
+		mesh = (geometry as MultiMeshInstance3D).multimesh.mesh
+	if mesh == null or mesh.get_surface_count() == 0:
+		return null
+	return mesh.surface_get_material(0)
+
+func _apply_course_kit(geometry: GeometryInstance3D, profile: Dictionary, condition: Dictionary) -> void:
+	var source := _geometry_source_material(geometry)
+	var response: StandardMaterial3D = (source as StandardMaterial3D).duplicate(false) if source is StandardMaterial3D else StandardMaterial3D.new()
+	var primary: Color = profile.get("landmark", Color("e94e64"))
+	response.albedo_color = Color(primary.r, primary.g, primary.b, 1.0)
+	response.metallic = 0.0
+	response.roughness = 0.42
+	var textures := {}
+	for role in COURSE_KIT_MAPS:
+		var path: String = COURSE_KIT_MAPS[role]
+		if ResourceLoader.exists(path):
+			textures[role] = load(path)
+	var pack := {"availability": "complete" if textures.size() == COURSE_KIT_MAPS.size() else "partial", "textures": textures}
+	var material := ModelSurfaceMaterialScript.create(response, pack, Color("f4f1e8"), condition, 0.0, 1.0)
+	if geometry is MeshInstance3D:
+		(geometry as MeshInstance3D).material_override = material
+	else:
+		geometry.material_override = material
 
 func _presentation_role(node: Node) -> String:
 	if node.has_meta("presentation_effect"):
