@@ -45,6 +45,13 @@ var _joint_bends: Dictionary = {}
 var _joint_offsets: Dictionary = {}
 var _joint_points: Dictionary = {}
 var _pose_delta := 1.0 / 60.0
+## Skinned rider: segment proxies (RiderLeftThigh, ...) drive skeleton bones.
+const SKELETON_SEGMENT_BONES := {
+	"Thigh": "thigh", "Shin": "calf", "Foot": "foot",
+	"UpperArm": "upperarm", "Forearm": "lowerarm", "Hand": "hand",
+}
+var _skeleton: Skeleton3D
+var _skeleton_links: Array[Dictionary] = []
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -64,9 +71,10 @@ func _ready() -> void:
 		_rider_base_scale = _rider_rig.scale
 		_cache_rider_part_transforms()
 		_cache_sailing_joints()
+		_bind_skeleton()
 		# Keep the body and rig visible, while the local first-person camera
 		# excludes the inside of the rider's head. Other cameras retain it.
-		for part_name in ["RiderHead", "RiderHelmet", "RiderNeck"]:
+		for part_name in ["RiderHead", "RiderHeadHair", "RiderHeadEyewear", "RiderHelmet", "RiderNeck"]:
 			var part := _rider_rig.find_child(part_name, true, false) as MeshInstance3D
 			if part != null:
 				part.layers = FIRST_PERSON_HIDDEN_LAYER
@@ -93,6 +101,7 @@ func clear_trick_pose(heel_angle: float, preserve_rider_pose := false) -> void:
 	if not preserve_rider_pose:
 		_show_rig()
 		_restore_rider_part_transforms()
+	_sync_skeleton()
 
 
 ## Explicit respawn/reset settles the sail; ordinary recovery keeps its pose.
@@ -111,6 +120,7 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	rotation = Vector3(0.0, 0.0, heel_angle)
 	_show_rig()
 	_restore_rider_part_transforms()
+	_sync_skeleton()
 
 
 ## Keep visible continuity when the physical board snaps onto a grind rail.
@@ -120,6 +130,7 @@ func smooth_snap(local_offset: Vector3, yaw_offset: float) -> void:
 	position = local_offset
 	_visual_snap_yaw_offset = yaw_offset
 	_restore_rider_part_transforms()
+	_sync_skeleton()
 
 
 ## Recovery contact expressed in the board parent's coordinates.
@@ -168,6 +179,7 @@ func advance(frame: Frame, delta: float) -> void:
 	for side in ["Left", "Right"]:
 		if stance.hand_positions.has(side):
 			set_meta(side.to_lower() + "_hand_world", to_global(stance.hand_positions[side]))
+	_sync_skeleton()
 	if _sail_surface_material != null:
 		var force_pressure := frame.sail_force_n / 1150.0
 		var target_pressure := clampf(force_pressure, 0.0, 1.0)
@@ -281,10 +293,12 @@ func _pose_endpoint(key: String, base: Vector3, target: Vector3) -> void:
 	if part == null:
 		return
 	var pose: Transform3D = _rider_part_base_rig_transforms[part]
-	# Deck contacts cancel root yaw/lean, including the sole orientation.
+	# Deck contacts cancel root yaw/lean, so soles stay flat on the deck and
+	# point across it in the side-on stance whatever the torso is doing.
 	if key.ends_with("Foot"):
 		var board_basis := global_basis.inverse() * _rider_rig.global_basis
-		var rotation_basis := board_basis.inverse()
+		var stance_yaw := -stance.stance_side * RiderStanceScript.STANCE_FOOT_YAW
+		var rotation_basis := board_basis.inverse() * Basis(Vector3.UP, stance_yaw)
 		pose = Transform3D(rotation_basis * pose.basis, target + rotation_basis * (pose.origin - base))
 	else:
 		pose.origin += target - base
@@ -402,8 +416,13 @@ func _cache_rider_pose_part(role: StringName, candidate_names: Array) -> void:
 		_rider_part_base_transforms[part] = part.transform
 		_rider_part_base_rig_transforms[part] = _rider_rig.global_transform.affine_inverse() * part.global_transform
 	_rider_pose_parts[role] = parts
-	if not parts.is_empty():
+	if parts.is_empty():
+		return
+	if parts[0] is MeshInstance3D:
 		_rider_role_anchors[role] = _role_proximal_anchor(parts)
+	else:
+		# Skinned-rider proxies sit on their bone's proximal joint.
+		_rider_role_anchors[role] = (_rider_part_base_rig_transforms[parts[0]] as Transform3D).origin
 
 func _restore_rider_part_transforms() -> void:
 	for part_variant in _rider_part_base_transforms.keys():
@@ -485,6 +504,46 @@ func _torso_center_in_rider_space() -> Vector3:
 		var torso_transform := _rider_rig.global_transform.affine_inverse() * torso.global_transform
 		return _part_center_in_rider_space(torso, torso_transform)
 	return Vector3(0.0, 1.2, 0.2)
+
+## Pair each segment proxy with its bone, keeping the rest offset between the
+## two so axis conventions from the glTF export never matter.
+func _bind_skeleton() -> void:
+	_skeleton_links.clear()
+	var skeletons := _rider_rig.find_children("*", "Skeleton3D", true, false)
+	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	if _skeleton == null:
+		return
+	var skeleton_inverse := _skeleton.global_transform.affine_inverse()
+	for side in ["Left", "Right"]:
+		var suffix := "_l" if side == "Left" else "_r"
+		# Proximal segments first so children resolve against posed parents.
+		for segment in ["Thigh", "Shin", "Foot", "UpperArm", "Forearm", "Hand"]:
+			var proxy := _rider_rig.find_child("Rider" + side + segment, true, false) as Node3D
+			var bone := _skeleton.find_bone(SKELETON_SEGMENT_BONES[segment] + suffix)
+			if proxy == null or bone < 0 or proxy is MeshInstance3D:
+				continue
+			var proxy_rest := skeleton_inverse * proxy.global_transform
+			_skeleton_links.append({
+				"proxy": proxy,
+				"bone": bone,
+				"offset": proxy_rest.affine_inverse() * _skeleton.get_bone_global_rest(bone),
+				"endpoint": segment in ["Foot", "Hand"],
+			})
+
+## Copy the posed segment proxies onto the skeleton. Hands and feet only take
+## orientation; their position follows the forearm and shin bones.
+func _sync_skeleton() -> void:
+	if _skeleton == null or _skeleton_links.is_empty():
+		return
+	var skeleton_inverse := _skeleton.global_transform.affine_inverse()
+	for link in _skeleton_links:
+		var proxy := link["proxy"] as Node3D
+		var bone: int = link["bone"]
+		var pose: Transform3D = skeleton_inverse * proxy.global_transform * (link["offset"] as Transform3D)
+		pose.basis = pose.basis.orthonormalized()
+		if link["endpoint"]:
+			pose.origin = _skeleton.get_bone_global_pose(bone).origin
+		_skeleton.set_bone_global_pose(bone, pose)
 
 func _try_build_authored_rig() -> bool:
 	if _hero_asset_path.is_empty() or not ResourceLoader.exists(_hero_asset_path):

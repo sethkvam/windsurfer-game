@@ -165,10 +165,16 @@ func _advance(visual: Presentation, frame: Presentation.Frame, label: String) ->
 				_replanted[side] = true
 			# Check actual boot geometry stays deck aligned, including under heel.
 			var boot := visual._sailing_parts[side + "Foot"] as MeshInstance3D
-			var sole := INF
-			for corner in 8:
-				sole = minf(sole, visual.to_local(boot.to_global(boot.get_aabb().get_endpoint(corner))).y)
-			_bound("sole height error", absf(sole - 0.10), 0.015, label + side)
+			if boot != null:
+				var sole := INF
+				for corner in 8:
+					sole = minf(sole, visual.to_local(boot.to_global(boot.get_aabb().get_endpoint(corner))).y)
+				_bound("sole height error", absf(sole - 0.10), 0.015, label + side)
+			else:
+				# Skinned rider: the ankle bone rides at the planted foot height.
+				var skeleton: Skeleton3D = visual._skeleton
+				var ankle := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("foot_l" if side == "Left" else "foot_r")).origin
+				_bound("ankle height error", absf(visual.to_local(ankle).y - 0.19), 0.03, label + side)
 		elif frame.recovery_phase == &"riding" and deck_foot.y > 0.24:
 			_lifted[side] = true
 		var gripping: bool = visual.stance.hand_gripping[side]

@@ -169,11 +169,11 @@ static func _apply_role_materials(
 		var garment := _garment_role(baseline)
 		if not garment.is_empty() and garment != role and role != "helmet":
 			surface_role = garment
-			surface_color = skin_color if garment == "skin" else outfit.get(garment, _fixed_garment_color(garment))
+			surface_color = _skin_garment_color(garment, skin_color) if garment in ["skin", "lips"] else outfit.get(garment, _fixed_garment_color(garment))
 		var response := _make_role_material(baseline, surface_role, surface_color, helmet_index)
 		# Weathering represents equipment wear; selected skin tones remain skin
 		# tones while the packed condition mask still stays available on gear.
-		var role_condition := {} if surface_role == "skin" else condition
+		var role_condition := {} if surface_role in ["skin", "lips"] else condition
 		var styled := ModelSurfaceMaterialScript.create(response, clothing_pack, surface_color, role_condition, 0.0)
 		# Baked crease occlusion should also read in direct sun, not only ambient.
 		styled.ao_light_affect = 0.45
@@ -197,6 +197,7 @@ static func _garment_role(material: Material) -> String:
 		return ""
 	match material.resource_name.to_lower():
 		"riderskin": return "skin"
+		"riderlips": return "lips"
 		"riderimpactvest": return "vest"
 		"riderrashaccent": return "accent"
 		"riderboardshorts": return "shorts"
@@ -209,11 +210,17 @@ static func _garment_role(material: Material) -> String:
 		"riderwetsuit": return "wetsuit_secondary"
 	return ""
 
+## Lips follow the selected skin tone, slightly deeper and warmer.
+static func _skin_garment_color(garment: String, skin_color: Color) -> Color:
+	if garment == "lips":
+		return skin_color.darkened(0.22).lerp(Color("8c3f3a"), 0.28)
+	return skin_color
+
 static func _fixed_garment_color(garment: String) -> Color:
 	match garment:
 		"harness": return Color("1c2129")
 		"sole": return Color("3a4046")
-		"eyewear": return Color("0a0e14")
+		"eyewear": return Color("173a56")
 		"hair": return Color("2e1f16")
 	return Color("1c2129")
 

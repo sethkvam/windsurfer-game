@@ -76,6 +76,16 @@ const LIMB_ANCHORS := {
 	&"right_leg": Vector3(0.151841, 0.909162, 0.51283),
 }
 
+## Athletic sideways stance. The torso turns about its spine so the shoulders
+## run roughly along the boom while facing the sail: fully side-on when sheeted
+## in, opening toward the bow as the sail eases out on a run. Feet stay planted
+## in a side-on stance per tack, so trim changes never force extra steps.
+const SPINE_PIVOT := Vector3(0.0, 0.0, 0.6)
+const STANCE_FOOT_YAW := 1.05
+const STANCE_FOOT_SPREAD := 0.30
+const TORSO_YAW_MIN := 0.17
+const TORSO_YAW_MAX := 1.40
+
 var rig_contact := RigBodyContactScript.new()
 ## Rider rig (torso root) and sail rig transforms in board-rig space.
 var rider := RIDER_BASE
@@ -265,18 +275,28 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 		target_position.z -= sin(_transfer_progress * PI) * 0.18
 	if rig_contact.stage > 0:
 		target_position = rig_contact.target
+	# Riding positions describe the spine column; offset the rig origin for the
+	# torso's current turn.
+	var current_yaw := rider.basis.get_euler().y
+	target_position += SPINE_PIVOT - Basis(Vector3.UP, current_yaw) * SPINE_PIVOT
 	rider.origin = rider.origin.move_toward(target_position, 1.8 * delta)
 	var target_rotation := Vector3.ZERO
 	# Let the legs absorb part of board pitch while the upper body stays steadier.
 	target_rotation.x -= clampf(frame.water_pitch * 0.45 + frame.water_pitch_rate * 0.06, -0.14, 0.14) * wave_balance
 	target_rotation.z -= physical_lean * deg_to_rad(12.0)
 	target_rotation.y += transfer_pose * deg_to_rad(12.0 if frame.maneuver == &"tack" else 30.0) * frame.maneuver_start_wind_side
+	# Square up toward the bow while a hand crosses the mast.
+	target_rotation.y += athletic_torso_yaw(sail.basis.get_euler().y) * (1.0 - transfer_pose) * (1.0 if transfer_hand.is_empty() else 0.0)
 	if rig_contact.stage > 0:
 		target_rotation = Vector3.ZERO
 	var rotation := rider.basis.get_euler()
 	rotation.x = lerp_angle(rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	rotation.y = lerp_angle(rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
 	rotation.z = lerp_angle(rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
+	# Turn about the spine rather than the rig origin, so the body column (and
+	# the contact envelope around it) stays over the feet while the torso turns.
+	var previous_yaw := rider.basis.get_euler().y
+	rider.origin += Basis(Vector3.UP, previous_yaw) * SPINE_PIVOT - Basis(Vector3.UP, rotation.y) * SPINE_PIVOT
 	rider = _with_euler(rider, rotation)
 
 	_settle_free_hands(recovery_contact_blend)
@@ -285,10 +305,19 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	if _recovery_settle_seconds <= 0.0 and hand_gripping.get("Left", false) and hand_gripping.get("Right", false):
 		recovery_contact_blend = false
 
+## Side-on deck stance for the rail the rider is sailing on: the front foot just
+## aft of the mast toward windward, the back foot across the centreline.
 func _stance_foot(side: String, rail: float) -> Vector3:
-	var result: Vector3 = JOINTS[side + "Foot"]
-	result.z = 0.32 if (side == "Left") == (rail > 0.0) else 0.78
-	return result
+	var spine := Vector3(-rail * 0.10, (JOINTS[side + "Foot"] as Vector3).y, SPINE_PIVOT.z)
+	var lateral := (-1.0 if side == "Left" else 1.0) * STANCE_FOOT_SPREAD
+	return spine + Basis(Vector3.UP, -rail * STANCE_FOOT_YAW) * Vector3(lateral, 0.0, 0.0)
+
+## Torso yaw that lines the shoulders up with the boom while facing the sail.
+func athletic_torso_yaw(sail_yaw: float) -> float:
+	var side_on := sail_yaw - stance_side * PI * 0.5
+	if stance_side > 0.0:
+		return clampf(side_on, -TORSO_YAW_MAX, -TORSO_YAW_MIN)
+	return clampf(side_on, TORSO_YAW_MIN, TORSO_YAW_MAX)
 
 func _prepare_contacts(frame: Frame, delta: float) -> void:
 	# Hysteresis follows the rig, including cancelled/reversed maneuvers.

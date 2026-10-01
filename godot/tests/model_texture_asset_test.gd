@@ -142,7 +142,7 @@ func _validate_hero_uv_manifest(manifest: Dictionary) -> void:
 	var atlas_counts: Dictionary = coverage.get("atlas_mesh_counts", {})
 	_check(atlas_counts.size() == 3, "hero UV coverage assigns exactly three hero atlases")
 	_check(int(atlas_counts.get("hero_board", 0)) == 31, "hero board atlas covers 31 meshes")
-	_check(int(atlas_counts.get("hero_rider", 0)) == 16, "hero rider atlas covers 16 meshes including both boots")
+	_check(int(atlas_counts.get("hero_rider", 0)) == 5, "hero rider atlas covers the skinned body, head, hair, eyewear and helmet")
 	_check(int(atlas_counts.get("hero_sail", 0)) == 11, "hero sail atlas covers 11 meshes")
 
 func _validate_course_uv_manifest(manifest: Dictionary) -> void:
