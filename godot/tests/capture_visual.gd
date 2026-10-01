@@ -55,6 +55,8 @@ func _capture() -> void:
 		_prepare_windsock_capture(game, player)
 	elif capture_mode == "rail":
 		_prepare_rail_capture(game, player)
+	elif capture_mode == "ramp":
+		_prepare_ramp_capture(game, player)
 	elif capture_mode == "trick":
 		_prepare_trick_capture(player)
 	elif capture_mode == "custom":
@@ -70,7 +72,7 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "custom"]:
+	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "ramp", "custom"]:
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
@@ -312,6 +314,28 @@ func _prepare_rail_capture(game: Node, player: WindSurfer) -> void:
 	camera_rig.global_position = midpoint - direction * 10.0 + side * 8.0 + Vector3.UP * 6.2
 	camera_rig.look_at(midpoint + direction * 1.5 + Vector3.UP * 0.35, Vector3.UP)
 	camera.fov = 52.0
+	camera.current = true
+
+func _prepare_ramp_capture(game: Node, player: WindSurfer) -> void:
+	var ramp := game.find_child("WestLaunchRamp", true, false) as Node3D
+	if ramp == null:
+		return
+	var uphill := ramp.global_transform.basis.z
+	uphill = Vector3(uphill.x, 0.0, uphill.z).normalized()
+	var side := uphill.cross(Vector3.UP).normalized()
+	player.set_physics_process(false)
+	player.global_position = ramp.global_position - uphill * 14.0 + Vector3.UP * 0.48
+	player.look_at(player.global_position + uphill, Vector3.UP)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	if camera_rig == null:
+		return
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	camera_rig.global_position = ramp.global_position - uphill * 13.0 - side * 9.0 + Vector3.UP * 5.5
+	camera_rig.look_at(ramp.global_position + uphill * 6.0 + Vector3.UP * 0.5, Vector3.UP)
+	camera.fov = 55.0
 	camera.current = true
 
 func _prepare_trick_capture(player: WindSurfer) -> void:

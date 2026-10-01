@@ -13,6 +13,7 @@ const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material
 const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 const SkyMaterialScript := preload("res://world/sky_material.gd")
 const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
+const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
 const COURSE_KIT_MAPS := {
 	"basecolor": "res://assets/textures/models/baked/course_kit_basecolor.png",
 	"customization": "res://assets/textures/models/baked/course_kit_customization.png",
@@ -270,7 +271,10 @@ func _apply_meshes(
 			continue
 		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			continue
-		if role == "island" and geometry.material_override is ShaderMaterial:
+		if geometry.has_meta("authored_palette"):
+			if geometry.get_meta("authored_palette") == "landmark" and geometry.material_override is ShaderMaterial:
+				CourseFeatureMaterialScript.apply_accent(geometry.material_override as ShaderMaterial, profile.landmark)
+		elif role == "island" and geometry.material_override is ShaderMaterial:
 			IslandSurfaceMaterialScript.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
 		elif role == "board" and geometry is MeshInstance3D:
 			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)

@@ -4,6 +4,7 @@ extends Node3D
 const OceanSurfaceMaterialScript := preload("res://world/ocean_surface_material.gd")
 const PropBatcherScript := preload("res://world/prop_batcher.gd")
 const GrindRailScript := preload("res://world/grind_rail.gd")
+const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
 const BEACON_ASSET_PATH := "res://assets/models/windward_beacon.glb"
 const GATE_ASSET_PATH := "res://assets/models/course_gate.glb"
 const BUOY_ASSET_PATH := "res://assets/models/course_buoy.glb"
@@ -475,9 +476,11 @@ func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) 
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	mesh.material = _course_material
 	mesh_instance.mesh = mesh
+	mesh_instance.material_override = CourseFeatureMaterialScript.ramp(Color("e94e64"), size)
 	_mark_style(mesh_instance, "style_ramp", "landmark")
+	# StyleDirector retints the lip and side skirts with the landmark colour.
+	mesh_instance.set_meta("authored_palette", "landmark")
 	body.add_child(mesh_instance)
 
 
@@ -580,6 +583,10 @@ func _create_landmark_tower(position: Vector3) -> void:
 	add_child(landmark)
 	var authored_art := _instantiate_authored_asset(BEACON_ASSET_PATH, "WindwardBeaconArt", "landmark")
 	if authored_art != null:
+		# The red-and-ivory daymark is the beacon's identity in every art
+		# style; StyleDirector keeps its authored finishes and adds outlines.
+		for geometry in authored_art.find_children("*", "GeometryInstance3D", true, false):
+			geometry.set_meta("authored_palette", "fixed")
 		landmark.add_child(authored_art)
 		_create_box_collision(landmark, "BeaconTowerCollision", Vector3(0.0, 7.35, 0.0), Vector3(3.4, 14.7, 3.4))
 	else:
