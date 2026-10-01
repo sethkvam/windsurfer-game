@@ -173,9 +173,9 @@ func _run() -> void:
 	settings.set_art_style(0)
 	await process_frame
 	var board_shell := player.find_child("Board", true, false) as MeshInstance3D
-	var rider_torso := player.find_child("RiderTorso", true, false) as MeshInstance3D
+	var rider_torso := player.find_child("RiderBody", true, false) as MeshInstance3D
 	var coastal_board_material := _surface_material(board_shell)
-	var coastal_rider_material := _surface_material(rider_torso)
+	var coastal_rider_material := _garment_material(rider_torso, "RiderImpactVest")
 	var coastal_sail_material := player.get_sail_surface_material()
 	var board_maps: Dictionary = preload("res://player/board_surface_material.gd").SHELL_GRAPHICS_MAPS
 	var rider_maps: Dictionary = preload("res://player/rider_customization.gd").RIDER_DETAIL_MAPS
@@ -194,7 +194,7 @@ func _run() -> void:
 	if not _require(int(settings.sailing_realism) == original_realism, "visual settings stay independent of physics realism"):
 		return
 	var natural_board_material := _surface_material(board_shell)
-	var natural_rider_material := _surface_material(rider_torso)
+	var natural_rider_material := _garment_material(rider_torso, "RiderImpactVest")
 	var natural_sail_material := player.get_sail_surface_material()
 	if not _require(_sail_pack_is_complete(natural_sail_material, "natural_realism", "high", 2048), "High installs the complete Natural Realism sail pack"):
 		return
@@ -245,7 +245,7 @@ func _run() -> void:
 	var clear_condition: Dictionary = weather_director.condition_snapshot()
 	var clear_wind_speed := float(_last_telemetry.get("base_wind_mps", 0.0))
 	var clear_board_material := _surface_material(board_shell)
-	var clear_rider_material := _surface_material(rider_torso)
+	var clear_rider_material := _garment_material(rider_torso, "RiderImpactVest")
 	var clear_board_color := clear_board_material.albedo_color
 	var clear_board_roughness := clear_board_material.roughness
 	var clear_rider_color := clear_rider_material.albedo_color
@@ -259,7 +259,7 @@ func _run() -> void:
 	var rainy_condition: Dictionary = weather_director.condition_snapshot()
 	var rainy_rain: Dictionary = weather_presentation.get_state()
 	var rainy_board_material := _surface_material(board_shell)
-	var rainy_rider_material := _surface_material(rider_torso)
+	var rainy_rider_material := _garment_material(rider_torso, "RiderImpactVest")
 	var rainy_sail_condition: Vector4 = player.get_sail_surface_material().get_shader_parameter("equipment_condition")
 	var rainy_wind_speed := float(_last_telemetry.get("base_wind_mps", 0.0))
 	if not _require(
@@ -299,6 +299,17 @@ func _has_gamepad_binding(action_id: String) -> bool:
 		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 			return true
 	return false
+
+## The skinned rider is one multi-surface mesh; pick a garment surface by its
+## imported material, since skin deliberately ignores equipment condition.
+func _garment_material(mesh_instance: MeshInstance3D, garment: String) -> StandardMaterial3D:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return null
+	for surface_index in mesh_instance.mesh.get_surface_count():
+		var source := mesh_instance.mesh.surface_get_material(surface_index)
+		if source != null and source.resource_name == garment:
+			return mesh_instance.get_surface_override_material(surface_index) as StandardMaterial3D
+	return _surface_material(mesh_instance)
 
 func _surface_material(mesh_instance: MeshInstance3D) -> StandardMaterial3D:
 	if mesh_instance == null or mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:

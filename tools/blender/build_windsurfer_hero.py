@@ -1401,6 +1401,322 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
             anchor.location = point
 
 
+# The skinned rider body needs ~13k triangles for a smooth human silhouette.
+HERO_TRIANGLE_BUDGET = 26000
+RIDER_BASE_PATH = REPO_ROOT / "tools/blender/source/rider_base.blend"
+RIDER_SCALE = 1.1
+# Segment proxies the runtime poses; each drives one skeleton bone.
+RIDER_SEGMENT_BONES = {
+    "Thigh": "thigh", "Shin": "calf", "Foot": "foot",
+    "UpperArm": "upperarm", "Forearm": "lowerarm", "Hand": "hand",
+}
+
+
+def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
+    """Replace the lofted rider segments with the skinned MakeHuman body.
+
+    build_rider() runs first: its helmet is refitted onto the new skull and
+    its joint targets define the riding pose, which becomes the skeleton's
+    rest pose. Empties named after the old segments (RiderLeftThigh, ...)
+    sit on the matching bones so the runtime stance code can keep posing
+    "segments" while a small adapter copies them onto the skeleton.
+    """
+    targets = {anchor.name: anchor.location.copy() for anchor in parent.children if anchor.name.startswith("Pose")}
+    old_head = bpy.data.objects["RiderHead"]
+    old_box = [old_head.matrix_world @ Vector(corner) for corner in old_head.bound_box]
+    old_min = Vector([min(v[i] for v in old_box) for i in range(3)])
+    old_max = Vector([max(v[i] for v in old_box) for i in range(3)])
+    helmet = bpy.data.objects["RiderHelmet"]
+    for obj in list(parent.children_recursive):
+        if obj is not helmet:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    with bpy.data.libraries.load(str(RIDER_BASE_PATH)) as (_source, loaded):
+        loaded.objects = ["RiderBody", "RiderSkeleton"]
+    body = next(obj for obj in loaded.objects if obj.type == "MESH")
+    skeleton = next(obj for obj in loaded.objects if obj.type == "ARMATURE")
+    for obj in (body, skeleton):
+        bpy.context.scene.collection.objects.link(obj)
+        obj.make_local()
+    body.data = body.data.copy()
+    skeleton.data = skeleton.data.copy()
+    body.name, skeleton.name = "RiderBody", "RiderSkeleton"
+    bones = skeleton.data.bones
+
+    # One un-subdivide pass keeps MakeHuman's clean edge loops and a smooth
+    # silhouette at ~13k triangles.
+    decimate = body.modifiers.new("Decimate", "DECIMATE")
+    decimate.decimate_type = "UNSUBDIV"
+    decimate.iterations = 1
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.modifier_move_to_index(modifier="Decimate", index=0)
+    bpy.ops.object.modifier_apply(modifier="Decimate")
+
+    # Garment zones from rest-pose heights and arm position, so edges follow
+    # the body's horizontal edge loops.
+    zone_materials = ["skin", "wetsuit", "vest", "shorts", "harness", "glove", "bootie"]
+    body.data.materials.clear()
+    for key in zone_materials:
+        body.data.materials.append(mats[key])
+    group_names = {group.index: group.name for group in body.vertex_groups}
+
+    def dominant(vertex) -> str:
+        best = max(vertex.groups, key=lambda group: group.weight, default=None)
+        return group_names.get(best.group, "") if best else ""
+
+    def head_of(name: str) -> Vector:
+        return bones[name].head_local
+
+    ankle_z = head_of("foot_l").z + 0.025
+    knee_z = head_of("calf_l").z
+    hip_z = head_of("thigh_l").z
+    hem_z = knee_z + (hip_z - knee_z) * 0.42
+    waist_z = head_of("spine_01").z + 0.035
+    harness_top = waist_z + 0.075
+    neck_z = head_of("neck_01").z + 0.015
+    arm_bones = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+
+    def zone(polygon) -> str:
+        vertices = body.data.vertices
+        centre = sum((vertices[index].co for index in polygon.vertices), Vector()) / len(polygon.vertices)
+        counts: dict[str, int] = {}
+        for index in polygon.vertices:
+            name = dominant(vertices[index])
+            counts[name] = counts.get(name, 0) + 1
+        bone = max(counts, key=counts.get)
+        if bone.startswith(arm_bones):
+            side = "l" if centre.x > 0.0 else "r"
+            shoulder, elbow, wrist = head_of(f"upperarm_{side}"), head_of(f"lowerarm_{side}"), head_of(f"hand_{side}")
+            if (centre - wrist).dot((wrist - elbow).normalized()) > -0.01:
+                return "glove"
+            upper = elbow - shoulder
+            return "vest" if (centre - shoulder).dot(upper) / upper.length_squared < 0.42 else "skin"
+        z = centre.z
+        if z > neck_z or bone in ("head", "neck_01"):
+            return "skin"
+        if z < ankle_z:
+            return "bootie"
+        if z < hem_z:
+            return "wetsuit"
+        if z < waist_z:
+            return "shorts"
+        if z < harness_top:
+            return "harness"
+        return "vest"
+
+    # Cut exact garment edges into the mesh: horizontal planes through the
+    # body, and planes across each arm, so every hem is a clean line.
+    def is_arm(name: str) -> bool:
+        return name.startswith(arm_bones)
+
+    def cut(plane_co: Vector, plane_no: Vector, keep_face) -> None:
+        mesh = bmesh.new()
+        mesh.from_mesh(body.data)
+        deform = mesh.verts.layers.deform.active
+        faces = []
+        for face in mesh.faces:
+            weights: dict[str, float] = {}
+            for vertex in face.verts:
+                for group, weight in vertex[deform].items():
+                    name = group_names.get(group, "")
+                    weights[name] = weights.get(name, 0.0) + weight
+            if weights and keep_face(max(weights, key=weights.get), face.calc_center_median()):
+                faces.append(face)
+        edges = {edge for face in faces for edge in face.edges}
+        verts = {vertex for face in faces for vertex in face.verts}
+        bmesh.ops.bisect_plane(mesh, geom=list(verts) + list(edges) + faces, dist=0.0005, plane_co=plane_co, plane_no=plane_no)
+        mesh.to_mesh(body.data)
+        mesh.free()
+
+    for height in (ankle_z, hem_z, waist_z, harness_top, neck_z):
+        cut(Vector((0.0, 0.0, height)), Vector((0.0, 0.0, 1.0)), lambda bone, _centre: not is_arm(bone))
+    for side in ("l", "r"):
+        shoulder, elbow, wrist = head_of(f"upperarm_{side}"), head_of(f"lowerarm_{side}"), head_of(f"hand_{side}")
+        on_side = (lambda bone, centre, side=side: is_arm(bone) and (centre.x > 0.0) == (side == "l"))
+        cut(shoulder + (elbow - shoulder) * 0.42, (elbow - shoulder).normalized(), on_side)
+        forearm = (wrist - elbow).normalized()
+        cut(wrist - forearm * 0.01, forearm, on_side)
+    body.data.update()
+
+    head_faces = []
+    for polygon in body.data.polygons:
+        key = zone(polygon)
+        polygon.material_index = zone_materials.index(key)
+        polygon.use_smooth = True
+        centre_z = sum(body.data.vertices[index].co.z for index in polygon.vertices) / len(polygon.vertices)
+        if key == "skin" and centre_z > neck_z + 0.02:
+            head_faces.append(polygon.index)
+
+    # Shorts drape over the pelvis: flatten the front of the crotch, then lift
+    # the shorts and harness off the skin as separate fabric layers.
+    mesh = bmesh.new()
+    mesh.from_mesh(body.data)
+    front_y = min(v.co.y for v in mesh.verts if abs(v.co.x) < 0.05 and abs(v.co.z - hip_z) < 0.04)
+    drape = [v for v in mesh.verts if abs(v.co.x) < 0.075 and hip_z - 0.14 < v.co.z < hip_z + 0.05 and v.co.y < front_y + 0.07]
+    for _ in range(20):
+        bmesh.ops.smooth_vert(mesh, verts=drape, factor=0.7, use_axis_x=False, use_axis_y=True, use_axis_z=False)
+    mesh.to_mesh(body.data)
+    mesh.free()
+    offsets = {"shorts": 0.012, "harness": 0.022, "vest": 0.004}
+    lift = [0.0] * len(body.data.vertices)
+    for polygon in body.data.polygons:
+        amount = offsets.get(zone_materials[polygon.material_index], 0.0)
+        for index in polygon.vertices:
+            lift[index] = max(lift[index], amount)
+    for vertex, amount in zip(body.data.vertices, lift):
+        if amount:
+            vertex.co += vertex.normal * amount
+    body.data.uv_layers.active.name = "UVMap"
+
+    # The head is a separate skinned mesh so the first-person camera can hide
+    # it while every other camera keeps it.
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="DESELECT")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for polygon in body.data.polygons:
+        polygon.select = polygon.index in set(head_faces)
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    head = next(obj for obj in bpy.context.selected_objects if obj is not body)
+    head.name, head.data.name = "RiderHead", "RiderHeadMesh"
+    body.data.name = "RiderBodyMesh"
+
+    # Measure the cranium (the top 13 cm of the head) in the rest pose for
+    # the helmet refit; the face and jaw must not pull the helmet down.
+    head_points = [v.co.copy() for v in head.data.vertices]
+    crown = max(point.z for point in head_points)
+    cranium = [point for point in head_points if point.z > crown - 0.13]
+
+    # Stand the skeleton in the rider rig: face +Y, scaled to an adult rider,
+    # hips on the authored hip midpoint.
+    hip_rest = (head_of("thigh_l") + head_of("thigh_r")) * 0.5
+    hip_target = (targets["PoseLeftHip"] + targets["PoseRightHip"]) * 0.5
+    skeleton.parent = parent
+    skeleton.rotation_euler = (0.0, 0.0, math.pi)
+    skeleton.scale = (RIDER_SCALE,) * 3
+    skeleton.location = hip_target - Vector((-hip_rest.x, -hip_rest.y, hip_rest.z)) * RIDER_SCALE
+    bpy.context.view_layer.update()
+    rest_to_rig = parent.matrix_world.inverted() @ skeleton.matrix_world
+    cranium = [rest_to_rig @ point for point in cranium]
+    skull_min = Vector([min(v[i] for v in cranium) for i in range(3)])
+    skull_max = Vector([max(v[i] for v in cranium) for i in range(3)])
+
+    def pose_empty(name: str, location: Vector) -> bpy.types.Object:
+        obj = add_empty(name, parent)
+        obj.location = location
+        return obj
+
+    helpers = []
+
+    def ik(bone_name: str, target: Vector, pole: Vector | None, chain: int) -> None:
+        constraint = skeleton.pose.bones[bone_name].constraints.new("IK")
+        constraint.target = pose_empty(f"{bone_name}IKTarget", target)
+        helpers.append(constraint.target)
+        if pole is not None:
+            constraint.pole_target = pose_empty(f"{bone_name}IKPole", pole)
+            helpers.append(constraint.pole_target)
+        constraint.chain_count = chain
+
+    chest = (targets["PoseLeftShoulder"] + targets["PoseRightShoulder"]) * 0.5
+    ik("spine_03", chest + Vector((0.0, -0.04, 0.04)), None, 3)
+    for side, bone_side in (("Left", "l"), ("Right", "r")):
+        hand, elbow = targets[f"Pose{side}Hand"], targets[f"Pose{side}Elbow"]
+        foot, knee = targets[f"Pose{side}Foot"], targets[f"Pose{side}Knee"]
+        wrist = hand + (elbow - hand).normalized() * 0.08
+        ik(f"lowerarm_{bone_side}", wrist, elbow + Vector((0.0, -0.3, -0.2)), 2)
+        ik(f"calf_{bone_side}", foot, knee + Vector((0.0, 0.4, 0.0)), 2)
+
+    def joint_in_rig(bone_name: str) -> Vector:
+        return parent.matrix_world.inverted() @ (skeleton.matrix_world @ skeleton.pose.bones[bone_name].head)
+
+    # Pick each pole angle by landing the elbow/knee nearest its target.
+    for side, bone_side in (("Left", "l"), ("Right", "r")):
+        for bone_name, joint in ((f"lowerarm_{bone_side}", "Elbow"), (f"calf_{bone_side}", "Knee")):
+            constraint = skeleton.pose.bones[bone_name].constraints["IK"]
+            best = None
+            for angle in range(-180, 180, 15):
+                constraint.pole_angle = math.radians(angle)
+                bpy.context.view_layer.update()
+                error = (joint_in_rig(bone_name) - targets[f"Pose{side}{joint}"]).length
+                if best is None or error < best[0]:
+                    best = (error, angle)
+            constraint.pole_angle = math.radians(best[1])
+    for pose_bone in skeleton.pose.bones:
+        if pose_bone.name.startswith(("index", "middle", "ring", "pinky")):
+            pose_bone.rotation_mode = "XYZ"
+            pose_bone.rotation_euler = (math.radians(55.0), 0.0, 0.0)
+        elif pose_bone.name.startswith(("thumb_02", "thumb_03")):
+            pose_bone.rotation_mode = "XYZ"
+            pose_bone.rotation_euler = (math.radians(30.0), 0.0, 0.0)
+    bpy.context.view_layer.update()
+
+    # Bake the riding pose into the meshes and make it the skeleton's rest.
+    for mesh_object in (body, head):
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.context.view_layer.objects.active = mesh_object
+        mesh_object.select_set(True)
+        modifier = next(m for m in mesh_object.modifiers if m.type == "ARMATURE")
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = skeleton
+    skeleton.select_set(True)
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.armature_apply(selected=False)
+    for pose_bone in skeleton.pose.bones:
+        for constraint in list(pose_bone.constraints):
+            pose_bone.constraints.remove(constraint)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for helper in helpers:
+        bpy.data.objects.remove(helper, do_unlink=True)
+    for mesh_object in (body, head):
+        modifier = mesh_object.modifiers.new("Armature", "ARMATURE")
+        modifier.object = skeleton
+    bpy.context.view_layer.update()
+
+    # Helmet: map the old head box onto the new skull, then follow the head bone.
+    def crown_anchor(low: Vector, high: Vector) -> Vector:
+        return Vector(((low.x + high.x) * 0.5, (low.y + high.y) * 0.5, high.z))
+
+    # The new head has a face below the old cap, so the shell sits higher and
+    # slightly back to clear the brow.
+    helmet_lift = Vector((0.0, -0.012, 0.03))
+
+    remap = (
+        Matrix.Translation(crown_anchor(skull_min, skull_max) + helmet_lift)
+        @ Matrix.Scale((skull_max - skull_min).x / (old_max - old_min).x, 4)
+        @ Matrix.Translation(-crown_anchor(old_min, old_max))
+    )
+    helmet_world = parent.matrix_world @ remap @ parent.matrix_world.inverted() @ helmet.matrix_world
+    helmet.parent = skeleton
+    helmet.parent_type = "BONE"
+    helmet.parent_bone = "head"
+    helmet.matrix_world = helmet_world
+
+    # Segment proxies on the bones, plus the joint anchors the runtime reads.
+    rig_inverse = parent.matrix_world.inverted()
+    for side, bone_side in (("Left", "l"), ("Right", "r")):
+        for segment, bone_prefix in RIDER_SEGMENT_BONES.items():
+            bone = skeleton.data.bones[f"{bone_prefix}_{bone_side}"]
+            proxy = add_empty(f"Rider{side}{segment}", parent)
+            proxy.matrix_world = skeleton.matrix_world @ bone.matrix_local
+            proxy["windfall_skeleton_bone"] = bone.name
+        joints = {
+            "Foot": f"foot_{bone_side}", "Knee": f"calf_{bone_side}", "Hip": f"thigh_{bone_side}",
+            "Shoulder": f"upperarm_{bone_side}", "Elbow": f"lowerarm_{bone_side}",
+        }
+        for joint, bone_name in joints.items():
+            anchor = add_empty(f"Pose{side}{joint}", parent)
+            anchor.location = rig_inverse @ (skeleton.matrix_world @ skeleton.data.bones[bone_name].head_local)
+        # Hands keep the authored boom grip point.
+        add_empty(f"Pose{side}Hand", parent).location = targets[f"Pose{side}Hand"]
+    for obj in (body, head):
+        obj["windfall_texture_atlas"] = "hero_rider"
+
+
 BOARD_BAKE_SIZE = 2048
 
 
@@ -1822,7 +2138,7 @@ def build_manifest(triangle_count: int, board_triangle_count: int) -> dict[str, 
         "texture_manifest_schema": 1,
         "uv_coverage": uv_coverage(),
         "triangle_count": triangle_count,
-        "triangle_budget": 20000,
+        "triangle_budget": HERO_TRIANGLE_BUDGET,
         "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "glb_sha256": hashlib.sha256(GLB_PATH.read_bytes()).hexdigest(),
     }
@@ -1902,6 +2218,8 @@ def main() -> None:
     build_board(board_rig, mats)
     build_sail(sail_rig, mats)
     build_rider(rider_rig, mats)
+    if RIDER_BASE_PATH.exists():
+        build_skinned_rider(rider_rig, mats)
     rider_objects = [obj for obj in rider_rig.children_recursive if obj.type == "MESH"]
     pack_rider_uvs(rider_objects)
     bake_rider_maps(rider_objects)
@@ -1909,8 +2227,8 @@ def main() -> None:
 
     triangle_count = mesh_triangle_count()
     board_triangle_count = mesh_triangle_count("board")
-    if triangle_count > 20000:
-        raise RuntimeError(f"Hero triangle budget exceeded: {triangle_count} > 20000")
+    if triangle_count > HERO_TRIANGLE_BUDGET:
+        raise RuntimeError(f"Hero triangle budget exceeded: {triangle_count} > {HERO_TRIANGLE_BUDGET}")
 
     bpy.context.scene.unit_settings.system = "METRIC"
     bpy.context.scene.unit_settings.scale_length = 1.0

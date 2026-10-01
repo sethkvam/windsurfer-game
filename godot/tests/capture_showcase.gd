@@ -67,13 +67,13 @@ func _capture() -> void:
 			camera_rig.look_at(base + Vector3.UP * 1.6 - right * 6.0, Vector3.UP)
 			camera.fov = 55.0
 		"rider":
-			var rider := player.find_child("RiderTorso", true, false) as Node3D
+			var rider := player.find_child("PoseLeftShoulder", true, false) as Node3D
 			var chest := rider.global_position if rider != null else base + Vector3.UP * 1.2
 			camera_rig.global_position = chest - right * 2.4 + forward * 1.2 + Vector3.UP * 0.45
 			camera_rig.look_at(chest + Vector3.UP * 0.05, Vector3.UP)
 			camera.fov = 40.0
 		"rider-zoom":
-			var torso := player.find_child("RiderTorso", true, false) as Node3D
+			var torso := player.find_child("PoseLeftShoulder", true, false) as Node3D
 			var focus := torso.global_position if torso != null else base + Vector3.UP * 1.2
 			camera_rig.global_position = focus - right * 2.4 + forward * 1.2 + Vector3.UP * 0.45
 			camera_rig.look_at(focus - Vector3.UP * 0.15, Vector3.UP)
