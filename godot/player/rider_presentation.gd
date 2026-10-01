@@ -74,7 +74,7 @@ func _ready() -> void:
 		_bind_skeleton()
 		# Keep the body and rig visible, while the local first-person camera
 		# excludes the inside of the rider's head. Other cameras retain it.
-		for part_name in ["RiderHead", "RiderHelmet", "RiderNeck"]:
+		for part_name in ["RiderHead", "RiderHeadHair", "RiderHeadEyewear", "RiderHelmet", "RiderNeck"]:
 			var part := _rider_rig.find_child(part_name, true, false) as MeshInstance3D
 			if part != null:
 				part.layers = FIRST_PERSON_HIDDEN_LAYER

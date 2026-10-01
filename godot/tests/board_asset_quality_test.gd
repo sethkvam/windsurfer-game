@@ -6,7 +6,7 @@ extends SceneTree
 const HERO_PATH := "res://assets/models/windsurfer_hero.glb"
 const MANIFEST_PATH := "res://assets/models/windsurfer_hero.manifest.json"
 const MIN_TRIANGLES := 4500
-const MAX_TRIANGLES := 26000
+const MAX_TRIANGLES := 27000
 const REQUIRED_NODES := [
 	"Board",
 	"BoardDeckPad",

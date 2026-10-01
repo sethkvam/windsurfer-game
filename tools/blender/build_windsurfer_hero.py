@@ -20,6 +20,8 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +66,7 @@ RIDER_FABRICS = {
     "RiderImpactVest": 1,
     "RiderRashAccent": 1,
     "RiderSkin": 2,
+    "RiderLips": 2,
     "RiderHarness": 3,
     "RiderBoardShorts": 4,
     "RiderBootieSole": 5,
@@ -72,74 +75,69 @@ RIDER_FABRICS = {
     "RiderHair": 7,
 }
 
-# Height field for the detail bake (one unit = RIDER_RELIEF_M of relief); P is
-# in metres. Cycles has no surface derivatives while baking, so the height is
-# baked to an image and converted to a tangent-space normal map in numpy. Seams sit on garment edges (hem), stitching runs a
-# few millimetres inside them, and folds gather near knees and elbows.
+# Height field for the detail bake (one unit = RIDER_RELIEF_M of relief).
+# Rest is the vertex's rest-pose position (metres, +Z up, face toward -Y) and
+# Hem its distance to the nearest garment edge, so the detail follows the
+# body's anatomy, not the pose. Cycles has no surface derivatives while
+# baking, so the height is baked to an image and converted to a tangent-space
+# normal map in numpy.
 RIDER_DETAIL_OSL = """
 shader rider_detail(
     float Fabric = 0.0,
     float Hem = 1.0,
-    float Circ = 0.3,
-    float Fold = 0.0,
-    float Panels = 0.0,
-    vector Loft = vector(0.0),
+    vector Rest = vector(0.0),
+    float KneeZ = 0.45,
     output float Height = 0.0)
 {
-    float hem = Hem;
-    float circ = Circ;
-    float fold = Fold;
-    float panels = Panels;
-    vector loft = Loft;
-    float around = loft[0] * circ;
-    float along = loft[1];
+    point r = point(Rest);
     float h = 0.0;
-    int garment = (Fabric < 1.5) || (Fabric > 3.5 && Fabric < 4.5);
+    // Stitch dashes: a fine 3D lattice that alternates along any seam direction.
+    float dash = step(0.0, sin(r[0] * 880.0) + sin(r[1] * 880.0) + sin(r[2] * 880.0));
 
-    if (Fabric < 5.5) {
-        // Welted seam where two garments or colours meet.
-        h -= 0.70 * (1.0 - smoothstep(0.002, 0.007, hem));
-        // Topstitching 12 mm inside the edge.
-        float stitch_line = 1.0 - smoothstep(0.0012, 0.0024, abs(hem - 0.012));
-        float dash = step(0.35, mod(around * 140.0, 1.0));
-        if (Fabric != 2.0)
-            h -= 0.30 * stitch_line * dash;
-    }
-    if (panels > 0.5) {
-        // Flatlock side seams along the colour-panel edges of the vest.
-        float edge = abs(abs(sin(loft[0] * M_2PI)) - 0.82);
-        float seam = 1.0 - smoothstep(0.01, 0.035, edge);
-        h -= 0.45 * seam;
-        float flatlock = step(0.5, mod(along * 220.0, 1.0));
-        h += 0.20 * seam * flatlock * (1.0 - smoothstep(0.0, 0.008, edge));
-    }
-    if (garment) {
-        // Compression folds that wrap around the limb near the joint.
-        float wobble = noise("perlin", point(around * 9.0, along * 4.0, Fabric));
-        float folds = sin((along + 0.012 * wobble) * M_2PI / 0.030);
-        h += 0.55 * fold * fold * folds * (0.6 + 0.4 * noise("perlin", point(around * 22.0, 0.5, 1.0)));
-    }
-    if (Fabric < 0.5) {
-        // Neoprene: fine closed-cell orange peel.
-        h += 0.08 * noise("perlin", P * 420.0);
+    if (Fabric < 0.5 || (Fabric > 2.5 && Fabric < 5.5)) {
+        // Welted seam groove at garment edges, topstitching 8 mm inside.
+        h -= 0.70 * (1.0 - smoothstep(0.002, 0.007, Hem));
+        h -= 0.35 * (1.0 - smoothstep(0.0008, 0.0018, abs(Hem - 0.008))) * dash;
     } else if (Fabric < 1.5) {
-        // Rash knit: fine vertical ribs.
-        h += 0.07 * sin(around * M_2PI * 260.0) + 0.03 * noise("perlin", P * 600.0);
+        // Vest: rolled binding at the neckline, armholes and hem.
+        h += 0.60 * (1.0 - smoothstep(0.003, 0.008, Hem));
+        h -= 0.35 * (1.0 - smoothstep(0.0008, 0.0018, abs(Hem - 0.011))) * dash;
+        // Flatlocked princess seams front and back.
+        float seam = 1.0 - smoothstep(0.0015, 0.004, abs(abs(r[0]) - 0.075));
+        h -= 0.45 * seam;
+        h += 0.25 * seam * step(0.5, mod(r[2] * 220.0, 1.0));
+        // Centre-front zip: recessed tape with fine teeth.
+        if (r[1] < 0.0) {
+            float tape = 1.0 - smoothstep(0.004, 0.006, abs(r[0]));
+            float teeth = step(0.5, mod(r[2] * 400.0, 1.0)) * (1.0 - smoothstep(0.0015, 0.0025, abs(r[0])));
+            h += tape * (-0.4 + 0.7 * teeth);
+        }
+    }
+
+    if (Fabric < 0.5) {
+        // Neoprene: compression folds around the knee, closed-cell orange peel.
+        float knee = 1.0 - smoothstep(0.03, 0.09, abs(r[2] - KneeZ));
+        float wobble = noise("perlin", r * 30.0);
+        h += 0.55 * knee * sin((r[2] + 0.01 * wobble) * M_2PI / 0.028);
+        h += 0.08 * noise("perlin", r * 420.0);
+    } else if (Fabric < 1.5) {
+        // Knit courses.
+        h += 0.02 * sin(r[2] * M_2PI * 300.0) + 0.03 * noise("perlin", r * 600.0);
     } else if (Fabric < 2.5) {
         // Skin: very soft pore breakup.
-        h += 0.035 * noise("perlin", P * 520.0);
+        h += 0.035 * noise("perlin", r * 520.0);
     } else if (Fabric < 3.5) {
         // Harness webbing: horizontal weave bands.
-        h += 0.10 * sin(along * M_2PI * 180.0) + 0.05 * sin(around * M_2PI * 340.0);
+        h += 0.10 * sin(r[2] * M_2PI * 180.0) + 0.04 * noise("perlin", r * 500.0);
     } else if (Fabric < 4.5) {
         // Board-short twill: diagonal weave.
-        h += 0.06 * sin((around + along) * M_2PI * 240.0);
+        h += 0.02 * sin((r[0] + r[2]) * M_2PI * 240.0) + 0.03 * noise("perlin", r * 500.0);
     } else if (Fabric < 5.5) {
         // Bootie sole tread.
-        h += 0.35 * step(0.5, mod(along * 45.0, 1.0));
+        h += 0.35 * step(0.5, mod(r[1] * 45.0, 1.0));
     } else if (Fabric > 6.5) {
-        // Hair: strands along the scalp.
-        h += 0.30 * noise("perlin", point(around * 180.0, along * 12.0, 3.0));
+        // Hair: strands combed front to back.
+        h += 0.35 * noise("perlin", point(r[0] * 260.0, r[1] * 18.0, r[2] * 260.0));
     }
     Height = h;
 }
@@ -1057,7 +1055,9 @@ def set_planar_detail_uvs(obj: bpy.types.Object) -> None:
 
 
 def pack_rider_uvs(objects: list[bpy.types.Object]) -> None:
-    """Pack every rider island into one shared 0-1 atlas at uniform density."""
+    """Unwrap every rider mesh by angle and pack all islands into one shared
+    0-1 atlas at uniform density (the source body UVs are too stretched,
+    and garment cuts add unmapped vertices)."""
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.data.uv_layers.active = obj.data.uv_layers["UVMap"]
@@ -1065,6 +1065,7 @@ def pack_rider_uvs(objects: list[bpy.types.Object]) -> None:
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60.0), island_margin=0.004, scale_to_bounds=False)
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.004)
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -1402,7 +1403,7 @@ def build_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -
 
 
 # The skinned rider body needs ~13k triangles for a smooth human silhouette.
-HERO_TRIANGLE_BUDGET = 26000
+HERO_TRIANGLE_BUDGET = 27000
 RIDER_BASE_PATH = REPO_ROOT / "tools/blender/source/rider_base.blend"
 RIDER_SCALE = 1.1
 # Segment proxies the runtime poses; each drives one skeleton bone.
@@ -1410,6 +1411,190 @@ RIDER_SEGMENT_BONES = {
     "Thigh": "thigh", "Shin": "calf", "Foot": "foot",
     "UpperArm": "upperarm", "Forearm": "lowerarm", "Hand": "hand",
 }
+# Boom grip: curl in degrees per phalanx (side suffix stripped).
+RIDER_GRIP_CURL = {
+    **{f"{finger}_{joint}": curl for finger in ("index", "middle", "ring", "pinky")
+       for joint, curl in (("01", 45.0), ("02", 65.0), ("03", 40.0))},
+    "thumb_02": 30.0,
+    "thumb_03": 30.0,
+}
+
+
+def add_surface_strip(
+    mesh: bmesh.types.BMesh,
+    rows: list[list[Vector]],
+    material_index: int,
+    head_group: int,
+    inside: Vector,
+) -> None:
+    """Append a quad strip (rows of equal length) skinned fully to the head,
+    facing away from ``inside``, with metric UVs and the detail-bake attributes."""
+    deform = mesh.verts.layers.deform.verify()
+    rest = mesh.verts.layers.float_vector.get("rest")
+    uv = mesh.loops.layers.uv["UVMap"]
+    hem = mesh.loops.layers.float.get("hem")
+    grid = []
+    for row in rows:
+        verts = []
+        for point in row:
+            vertex = mesh.verts.new(point)
+            vertex[deform][head_group] = 1.0
+            if rest is not None:
+                vertex[rest] = point
+            verts.append(vertex)
+        grid.append(verts)
+    for r in range(len(grid) - 1):
+        for c in range(len(grid[r]) - 1):
+            face = mesh.faces.new((grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]))
+            face.material_index = material_index
+            face.smooth = True
+            for loop, (rr, cc) in zip(face.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
+                along = sum((rows[rr][i + 1] - rows[rr][i]).length for i in range(cc))
+                loop[uv].uv = (along, (rows[rr][cc] - rows[0][cc]).length)
+                if hem is not None:
+                    loop[hem] = 1.0
+            face.normal_update()
+            if face.normal.dot(face.calc_center_median() - inside) < 0.0:
+                face.normal_flip()
+
+
+def add_brows(head: bpy.types.Object, landmarks: dict, material_index: int) -> None:
+    """Short tapered brows laid on the brow ridge above each upper lid."""
+    mesh = bmesh.new()
+    mesh.from_mesh(head.data)
+    tree = BVHTree.FromBMesh(mesh)
+    head_group = head.vertex_groups["head"].index
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        eye, lid = landmarks[side]
+        rows = [[], []]
+        for step in range(9):
+            t = step / 8.0
+            x = sign * (abs(eye.x) * 0.42 + t * abs(eye.x) * 1.45)
+            # Arched: rises toward two-thirds out, thick inside, tapered outside.
+            z = lid.z + 0.013 + 0.006 * math.sin(math.pi * min(t / 0.66, 1.0) * 0.5) - 0.006 * max(t - 0.66, 0.0) / 0.34
+            thickness = 0.0065 - 0.0038 * t
+            for row, dz in zip(rows, (-thickness * 0.5, thickness * 0.5)):
+                hit, normal, _index, _distance = tree.ray_cast(Vector((x, lid.y - 0.1, z + dz)), Vector((0.0, 1.0, 0.0)))
+                if hit is not None:
+                    row.append(hit + normal * 0.0012)
+        if len(rows[0]) == len(rows[1]) == 9:
+            add_surface_strip(mesh, rows, material_index, head_group, Vector((0.0, eye.y + 0.075, eye.z)))
+    mesh.to_mesh(head.data)
+    mesh.free()
+
+
+def _duplicate_skinned(source: bpy.types.Object, name: str) -> bpy.types.Object:
+    copy = source.copy()
+    copy.data = source.data.copy()
+    copy.name, copy.data.name = name, f"{name}Mesh"
+    for collection in source.users_collection:
+        collection.objects.link(copy)
+    return copy
+
+
+def build_hair_cap(head: bpy.types.Object, material_index: int) -> bpy.types.Object:
+    """Close-cropped hair: the scalp region lifted off the skull, feathered to
+    the skin at the hairline. Shows when the helmet is off."""
+    hair = _duplicate_skinned(head, "RiderHeadHair")
+    scalp = hair.vertex_groups["scalp"].index
+    mesh = bmesh.new()
+    mesh.from_mesh(hair.data)
+    deform = mesh.verts.layers.deform.active
+
+    def on_scalp(vertex) -> bool:
+        return vertex[deform].get(scalp, 0.0) > 0.5
+
+    bmesh.ops.delete(mesh, geom=[face for face in mesh.faces if not all(on_scalp(v) for v in face.verts)], context="FACES")
+    bmesh.ops.delete(mesh, geom=[vertex for vertex in mesh.verts if not vertex.link_faces], context="VERTS")
+    edge = {vertex for vertex in mesh.verts if vertex.is_boundary}
+    near_edge = {other for vertex in edge for link in vertex.link_edges for other in link.verts} - edge
+    # Relax the hairline along itself so it reads as a smooth curve rather
+    # than the face staircase, then return it to the skull surface.
+    skull = bmesh.new()
+    skull.from_mesh(head.data)
+    tree = BVHTree.FromBMesh(skull)
+    for _ in range(6):
+        moved = {}
+        for vertex in edge:
+            neighbours = [link.other_vert(vertex) for link in vertex.link_edges if link.is_boundary]
+            if len(neighbours) == 2:
+                moved[vertex] = vertex.co * 0.4 + (neighbours[0].co + neighbours[1].co) * 0.3
+        for vertex, co in moved.items():
+            vertex.co = tree.find_nearest(co)[0]
+    skull.free()
+    mesh.normal_update()
+    for face in mesh.faces:
+        face.material_index = material_index
+    for vertex in mesh.verts:
+        vertex.co += vertex.normal * (0.0015 if vertex in edge else 0.004 if vertex in near_edge else 0.006)
+    mesh.to_mesh(hair.data)
+    mesh.free()
+    return hair
+
+
+def build_eyewear(head: bpy.types.Object, landmarks: dict, mat: bpy.types.Material) -> bpy.types.Object:
+    """Wraparound sport sunglasses: a lens band that follows the face's
+    curvature at brow-ridge depth, with a nose bridge and temple arms."""
+    eyewear = _duplicate_skinned(head, "RiderHeadEyewear")
+    eyewear.data.materials.clear()
+    eyewear.data.materials.append(mat)
+    mesh = bmesh.new()
+    mesh.from_mesh(head.data)
+    tree = BVHTree.FromBMesh(mesh)
+    mesh.free()
+    eye = (landmarks["l"][0] + landmarks["r"][0]) * 0.5
+    centre = Vector((0.0, eye.y + 0.075, eye.z))
+
+    def direction(angle: float) -> Vector:
+        return Vector((math.sin(angle), -math.cos(angle), 0.0))
+
+    def surface_radius(angle: float, z: float) -> float | None:
+        origin = centre + direction(angle) * 0.3 + Vector((0.0, 0.0, z - centre.z))
+        hit, _normal, _index, _distance = tree.ray_cast(origin, -direction(angle))
+        if hit is None:
+            return None
+        return (hit - Vector((centre.x, centre.y, hit.z))).length
+
+    mesh = bmesh.new()
+    mesh.from_mesh(eyewear.data)
+    bmesh.ops.delete(mesh, geom=list(mesh.verts), context="VERTS")
+    head_group = eyewear.vertex_groups["head"].index
+    top = eye.z + 0.013
+
+    # Lenses: depth from the brow ridge so they bridge the nose and cheeks;
+    # each lens is deepest under its eye and narrows into the temple wrap.
+    eye_angle = math.atan2(abs(landmarks["l"][0].x - centre.x), centre.y - eye.y)
+    angles = [math.radians(-72.0 + 144.0 * i / 32) for i in range(33)]
+    radii = [surface_radius(angle, eye.z + 0.009) for angle in angles]
+    if None not in radii:
+        smoothed = [max(radii[max(i - 1, 0) : i + 2]) + 0.006 for i in range(len(radii))]
+        rows = []
+        for v in (0.0, 0.25, 0.5, 0.75, 1.0):
+            row = []
+            for angle, radius in zip(angles, smoothed):
+                offset = (abs(angle) - eye_angle) / 0.34
+                bottom = eye.z - 0.002 - 0.020 * math.exp(-offset * offset)
+                lens_top = top - 0.002 + 0.003 * math.exp(-offset * offset * 0.5)
+                z = bottom + (lens_top - bottom) * v
+                row.append(centre + direction(angle) * (radius - 0.003 * (1.0 - v)) + Vector((0.0, 0.0, z - centre.z)))
+            rows.append(row)
+        add_surface_strip(mesh, rows, 0, head_group, centre)
+    # Temple arms run back toward the ears just off the skin.
+    for sign in (1.0, -1.0):
+        arm_angles = [sign * math.radians(70.0 + 62.0 * i / 7) for i in range(8)]
+        arm_radii = [surface_radius(angle, top - 0.004) for angle in arm_angles]
+        if None in arm_radii:
+            continue
+        rows = [
+            [centre + direction(angle) * (radius + 0.003) + Vector((0.0, 0.0, z - centre.z)) for angle, radius in zip(arm_angles, arm_radii)]
+            for z in (top - 0.008, top - 0.002)
+        ]
+        if sign < 0.0:
+            rows.reverse()
+        add_surface_strip(mesh, rows, 0, head_group, centre)
+    mesh.to_mesh(eyewear.data)
+    mesh.free()
+    return eyewear
 
 
 def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Material]) -> None:
@@ -1454,15 +1639,19 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
 
     # Garment zones from rest-pose heights and arm position, so edges follow
     # the body's horizontal edge loops.
-    zone_materials = ["skin", "wetsuit", "vest", "shorts", "harness", "glove", "bootie"]
+    zone_materials = ["skin", "wetsuit", "vest", "shorts", "harness", "glove", "bootie", "lips", "hair"]
     body.data.materials.clear()
     for key in zone_materials:
         body.data.materials.append(mats[key])
-    group_names = {group.index: group.name for group in body.vertex_groups}
+    group_names = {group.index: group.name for group in body.vertex_groups if group.name in bones}
+    lips_group = body.vertex_groups["lips"].index
 
     def dominant(vertex) -> str:
-        best = max(vertex.groups, key=lambda group: group.weight, default=None)
-        return group_names.get(best.group, "") if best else ""
+        best = max((group for group in vertex.groups if group.group in group_names), key=lambda group: group.weight, default=None)
+        return group_names[best.group] if best else ""
+
+    def in_lips(vertex) -> bool:
+        return any(group.group == lips_group and group.weight > 0.5 for group in vertex.groups)
 
     def head_of(name: str) -> Vector:
         return bones[name].head_local
@@ -1492,8 +1681,8 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
             upper = elbow - shoulder
             return "vest" if (centre - shoulder).dot(upper) / upper.length_squared < 0.42 else "skin"
         z = centre.z
-        if z > neck_z or bone in ("head", "neck_01"):
-            return "skin"
+        if z > neck_z:
+            return "lips" if all(in_lips(vertices[index]) for index in polygon.vertices) else "skin"
         if z < ankle_z:
             return "bootie"
         if z < hem_z:
@@ -1518,8 +1707,9 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
             weights: dict[str, float] = {}
             for vertex in face.verts:
                 for group, weight in vertex[deform].items():
-                    name = group_names.get(group, "")
-                    weights[name] = weights.get(name, 0.0) + weight
+                    if group in group_names:
+                        name = group_names[group]
+                        weights[name] = weights.get(name, 0.0) + weight
             if weights and keep_face(max(weights, key=weights.get), face.calc_center_median()):
                 faces.append(face)
         edges = {edge for face in faces for edge in face.edges}
@@ -1528,7 +1718,8 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
         mesh.to_mesh(body.data)
         mesh.free()
 
-    for height in (ankle_z, hem_z, waist_z, harness_top, neck_z):
+    # neck_z + 0.02 is where the separately skinned head meets the body.
+    for height in (ankle_z, hem_z, waist_z, harness_top, neck_z, neck_z + 0.02):
         cut(Vector((0.0, 0.0, height)), Vector((0.0, 0.0, 1.0)), lambda bone, _centre: not is_arm(bone))
     for side in ("l", "r"):
         shoulder, elbow, wrist = head_of(f"upperarm_{side}"), head_of(f"lowerarm_{side}"), head_of(f"hand_{side}")
@@ -1538,17 +1729,12 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
         cut(wrist - forearm * 0.01, forearm, on_side)
     body.data.update()
 
-    head_faces = []
     for polygon in body.data.polygons:
-        key = zone(polygon)
-        polygon.material_index = zone_materials.index(key)
+        polygon.material_index = zone_materials.index(zone(polygon))
         polygon.use_smooth = True
-        centre_z = sum(body.data.vertices[index].co.z for index in polygon.vertices) / len(polygon.vertices)
-        if key == "skin" and centre_z > neck_z + 0.02:
-            head_faces.append(polygon.index)
 
     # Shorts drape over the pelvis: flatten the front of the crotch, then lift
-    # the shorts and harness off the skin as separate fabric layers.
+    # the vest onto the skin and raise the shorts and harness as fabric bands.
     mesh = bmesh.new()
     mesh.from_mesh(body.data)
     front_y = min(v.co.y for v in mesh.verts if abs(v.co.x) < 0.05 and abs(v.co.z - hip_z) < 0.04)
@@ -1557,16 +1743,60 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
         bmesh.ops.smooth_vert(mesh, verts=drape, factor=0.7, use_axis_x=False, use_axis_y=True, use_axis_z=False)
     mesh.to_mesh(body.data)
     mesh.free()
-    offsets = {"shorts": 0.012, "harness": 0.022, "vest": 0.004}
-    lift = [0.0] * len(body.data.vertices)
-    for polygon in body.data.polygons:
-        amount = offsets.get(zone_materials[polygon.material_index], 0.0)
-        for index in polygon.vertices:
-            lift[index] = max(lift[index], amount)
-    for vertex, amount in zip(body.data.vertices, lift):
-        if amount:
-            vertex.co += vertex.normal * amount
+    def zones_by_vertex() -> list[set[str]]:
+        zones: list[set[str]] = [set() for _ in body.data.vertices]
+        for polygon in body.data.polygons:
+            for index in polygon.vertices:
+                zones[index].add(zone_materials[polygon.material_index])
+        return zones
+
+    # The vest lies on the skin; its neckline and armholes roll proud of it.
+    for vertex, keys in zip(body.data.vertices, zones_by_vertex()):
+        if "vest" in keys:
+            collar = {"vest", "skin"} <= keys and vertex.co.z > harness_top
+            vertex.co += vertex.normal * (0.007 if collar else 0.004)
+    # Shorts and harness stand off the body as one 12 mm band with clean
+    # walled edges; the harness then steps out a further 6 mm.
+    mesh = bmesh.new()
+    mesh.from_mesh(body.data)
+    for keys, thickness in ((("shorts", "harness"), 0.012), (("harness",), 0.006)):
+        indices = {zone_materials.index(key) for key in keys}
+        faces = [face for face in mesh.faces if face.material_index in indices]
+        mesh.normal_update()
+        region = set(faces)
+        normals = {}
+        for face in faces:
+            for vertex in face.verts:
+                if vertex.co.to_tuple(6) not in normals:
+                    total = sum((linked.normal for linked in vertex.link_faces if linked in region), Vector())
+                    normals[vertex.co.to_tuple(6)] = total.normalized()
+        extruded = bmesh.ops.extrude_face_region(mesh, geom=faces, use_keep_orig=False)["geom"]
+        wall_material = zone_materials.index(keys[-1])
+        for element in extruded:
+            if isinstance(element, bmesh.types.BMVert):
+                element.co += normals[element.co.to_tuple(6)] * thickness
+            elif isinstance(element, bmesh.types.BMFace) and element.material_index not in indices:
+                element.material_index = wall_material
+    mesh.normal_update()
+    mesh.to_mesh(body.data)
+    mesh.free()
+    vertex_zones = zones_by_vertex()
     body.data.uv_layers.active.name = "UVMap"
+
+    # Detail-bake inputs: the rest position (pose-independent, metres; +Z up,
+    # face toward -Y) and each corner's distance to the nearest garment edge.
+    rest = body.data.attributes.new("rest", "FLOAT_VECTOR", "POINT")
+    for vertex in body.data.vertices:
+        rest.data[vertex.index].vector = vertex.co
+    edge_vertices = [index for index, keys in enumerate(vertex_zones) if len(keys) > 1]
+    edges_tree = KDTree(len(edge_vertices))
+    for index in edge_vertices:
+        edges_tree.insert(body.data.vertices[index].co, index)
+    edges_tree.balance()
+    hem = body.data.attributes.new("hem", "FLOAT", "CORNER")
+    for loop in body.data.loops:
+        hem.data[loop.index].value = edges_tree.find(body.data.vertices[loop.vertex_index].co)[2]
+    bpy.context.scene["windfall_rider_knee_z"] = knee_z
 
     # The head is a separate skinned mesh so the first-person camera can hide
     # it while every other camera keeps it.
@@ -1575,8 +1805,9 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="DESELECT")
     bpy.ops.object.mode_set(mode="OBJECT")
+    head_zones = {zone_materials.index("skin"), zone_materials.index("lips")}
     for polygon in body.data.polygons:
-        polygon.select = polygon.index in set(head_faces)
+        polygon.select = polygon.material_index in head_zones and polygon.center.z > neck_z + 0.02
     bpy.context.tool_settings.mesh_select_mode = (False, False, True)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.separate(type="SELECTED")
@@ -1585,11 +1816,19 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
     head.name, head.data.name = "RiderHead", "RiderHeadMesh"
     body.data.name = "RiderBodyMesh"
 
-    # Measure the cranium (the top 13 cm of the head) in the rest pose for
-    # the helmet refit; the face and jaw must not pull the helmet down.
-    head_points = [v.co.copy() for v in head.data.vertices]
-    crown = max(point.z for point in head_points)
-    cranium = [point for point in head_points if point.z > crown - 0.13]
+    # The cranium (the top 13 cm of the head) fits the helmet once posed; the
+    # face and jaw must not pull the helmet down.
+    crown = max(v.co.z for v in head.data.vertices)
+    cranium_indices = [v.index for v in head.data.vertices if v.co.z > crown - 0.13]
+
+    landmarks = {
+        side: (Vector(body[f"landmark_joint-{side}-eye"]), Vector(body[f"landmark_joint-{side}-upperlid"]))
+        for side in ("l", "r")
+    }
+    add_brows(head, landmarks, zone_materials.index("hair"))
+    hair = build_hair_cap(head, zone_materials.index("hair"))
+    eyewear = build_eyewear(head, landmarks, mats["eyewear"])
+    skinned = [body, head, hair, eyewear]
 
     # Stand the skeleton in the rider rig: face +Y, scaled to an adult rider,
     # hips on the authored hip midpoint.
@@ -1600,10 +1839,6 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
     skeleton.scale = (RIDER_SCALE,) * 3
     skeleton.location = hip_target - Vector((-hip_rest.x, -hip_rest.y, hip_rest.z)) * RIDER_SCALE
     bpy.context.view_layer.update()
-    rest_to_rig = parent.matrix_world.inverted() @ skeleton.matrix_world
-    cranium = [rest_to_rig @ point for point in cranium]
-    skull_min = Vector([min(v[i] for v in cranium) for i in range(3)])
-    skull_max = Vector([max(v[i] for v in cranium) for i in range(3)])
 
     def pose_empty(name: str, location: Vector) -> bpy.types.Object:
         obj = add_empty(name, parent)
@@ -1645,17 +1880,17 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
                 if best is None or error < best[0]:
                     best = (error, angle)
             constraint.pole_angle = math.radians(best[1])
+    # Power grip on the boom: each knuckle curls by its own angle so the
+    # fingers wrap the tube instead of folding flat.
     for pose_bone in skeleton.pose.bones:
-        if pose_bone.name.startswith(("index", "middle", "ring", "pinky")):
+        curl = RIDER_GRIP_CURL.get(pose_bone.name[:-2])
+        if curl is not None:
             pose_bone.rotation_mode = "XYZ"
-            pose_bone.rotation_euler = (math.radians(55.0), 0.0, 0.0)
-        elif pose_bone.name.startswith(("thumb_02", "thumb_03")):
-            pose_bone.rotation_mode = "XYZ"
-            pose_bone.rotation_euler = (math.radians(30.0), 0.0, 0.0)
+            pose_bone.rotation_euler = (math.radians(curl), 0.0, 0.0)
     bpy.context.view_layer.update()
 
     # Bake the riding pose into the meshes and make it the skeleton's rest.
-    for mesh_object in (body, head):
+    for mesh_object in skinned:
         bpy.ops.object.select_all(action="DESELECT")
         bpy.context.view_layer.objects.active = mesh_object
         mesh_object.select_set(True)
@@ -1672,22 +1907,31 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
     bpy.ops.object.mode_set(mode="OBJECT")
     for helper in helpers:
         bpy.data.objects.remove(helper, do_unlink=True)
-    for mesh_object in (body, head):
+    for mesh_object in skinned:
         modifier = mesh_object.modifiers.new("Armature", "ARMATURE")
         modifier.object = skeleton
     bpy.context.view_layer.update()
 
-    # Helmet: map the old head box onto the new skull, then follow the head bone.
+    # Helmet: map the old head box onto the posed skull, then follow the head bone.
+    head_to_rig = parent.matrix_world.inverted() @ head.matrix_world
+    cranium = [head_to_rig @ head.data.vertices[index].co for index in cranium_indices]
+    skull_min = Vector([min(v[i] for v in cranium) for i in range(3)])
+    skull_max = Vector([max(v[i] for v in cranium) for i in range(3)])
     def crown_anchor(low: Vector, high: Vector) -> Vector:
         return Vector(((low.x + high.x) * 0.5, (low.y + high.y) * 0.5, high.z))
 
-    # The new head has a face below the old cap, so the shell sits higher and
-    # slightly back to clear the brow.
-    helmet_lift = Vector((0.0, -0.012, 0.03))
+    # The new head has a face below the old cap, so the shell sits higher to
+    # clear the brow.
+    helmet_lift = Vector((0.0, -0.005, 0.03))
 
     remap = (
         Matrix.Translation(crown_anchor(skull_min, skull_max) + helmet_lift)
-        @ Matrix.Scale((skull_max - skull_min).x / (old_max - old_min).x, 4)
+        @ Matrix.Diagonal((
+            (skull_max - skull_min).x / (old_max - old_min).x,
+            (skull_max - skull_min).y / (old_max - old_min).y,
+            (skull_max - skull_min).x / (old_max - old_min).x,
+            1.0,
+        ))
         @ Matrix.Translation(-crown_anchor(old_min, old_max))
     )
     helmet_world = parent.matrix_world @ remap @ parent.matrix_world.inverted() @ helmet.matrix_world
@@ -1708,7 +1952,7 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
         # skeleton was IK-fitted to); the body model and gameplay are unchanged.
         for joint in ("Foot", "Knee", "Hip", "Shoulder", "Elbow", "Hand"):
             add_empty(f"Pose{side}{joint}", parent).location = targets[f"Pose{side}{joint}"]
-    for obj in (body, head):
+    for obj in skinned:
         obj["windfall_texture_atlas"] = "hero_rider"
 
 
@@ -1909,16 +2153,13 @@ def bake_rider_maps(rider_objects: list[bpy.types.Object]) -> None:
             raise RuntimeError("OSL rider detail shader did not compile; Cycles OSL is required")
         detail.inputs["Fabric"].default_value = float(RIDER_FABRICS.get(mat.name, 0))
         # Cycles exports mesh attributes only when a node requests them.
+        detail.inputs["KneeZ"].default_value = float(scene.get("windfall_rider_knee_z", 0.45))
         extra = []
-        for attribute in ("hem", "circ", "fold", "panels"):
+        for attribute in ("Hem", "Rest"):
             reader = nodes.new("ShaderNodeAttribute")
-            reader.attribute_name = attribute
-            links.new(reader.outputs["Fac"], detail.inputs[attribute.capitalize()])
+            reader.attribute_name = attribute.lower()
+            links.new(reader.outputs["Vector" if attribute == "Rest" else "Fac"], detail.inputs[attribute])
             extra.append(reader)
-        loft_reader = nodes.new("ShaderNodeUVMap")
-        loft_reader.uv_map = "Loft"
-        links.new(loft_reader.outputs["UV"], detail.inputs["Loft"])
-        extra.append(loft_reader)
         # Encode height into [0, 1] for an emission bake: h * 0.2 + 0.5.
         encode = nodes.new("ShaderNodeMath")
         encode.operation = "MULTIPLY_ADD"
@@ -2011,7 +2252,7 @@ def bake_rider_maps(rider_objects: list[bpy.types.Object]) -> None:
         mesh = obj.data
         if "Loft" in mesh.uv_layers:
             mesh.uv_layers.remove(mesh.uv_layers["Loft"])
-        for name in ("hem", "circ", "fold", "panels"):
+        for name in ("hem", "circ", "fold", "panels", "rest"):
             if name in mesh.attributes:
                 mesh.attributes.remove(mesh.attributes[name])
     bpy.ops.object.select_all(action="DESELECT")
@@ -2201,6 +2442,7 @@ def main() -> None:
         "eyewear": material("RiderEyewear", (0.010, 0.014, 0.020, 1.0), 0.08, 0.35),
         "hair": material("RiderHair", (0.070, 0.042, 0.028, 1.0), 0.72),
         "skin": material("RiderSkin", (0.50, 0.24, 0.13, 1.0), 0.68),
+        "lips": material("RiderLips", (0.42, 0.16, 0.13, 1.0), 0.55),
         "helmet": material("RiderHelmet", (1.0, 0.62, 0.04, 1.0), 0.26),
     }
 

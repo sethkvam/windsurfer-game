@@ -34,6 +34,11 @@ MACRO_DETAILS = {
     "race": {"asian": 0.33, "caucasian": 0.33, "african": 0.33},
 }
 
+# MakeHuman regions kept as vertex groups for the face and hair styling.
+REGION_GROUPS = ("lips", "scalp")
+# Joint helpers whose centroids are stored as landmark_<name> properties.
+LANDMARK_JOINTS = ("joint-l-eye", "joint-r-eye", "joint-l-upperlid", "joint-r-upperlid")
+
 
 def _arguments() -> dict[str, str]:
     raw = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -70,7 +75,7 @@ def main() -> None:
     body = human_service.create_human(
         mask_helpers=True,
         detailed_helpers=True,
-        extra_vertex_groups=False,
+        extra_vertex_groups=True,
         feet_on_ground=False,
         scale=0.1,
         macro_detail_dict=MACRO_DETAILS,
@@ -90,12 +95,11 @@ def main() -> None:
         body.shape_key_clear()
         for vertex, coordinate in zip(body.data.vertices, coordinates):
             vertex.co = coordinate
-    for modifier in list(body.modifiers):
-        if modifier.type == "MASK":
-            bpy.ops.object.modifier_apply(modifier=modifier.name)
     # MPFB fits bones to the joint helpers, so lift the fitted pair together
-    # until the soles rest on z = 0, then drop helper-only vertex groups.
-    lowest = min((body.matrix_world @ vertex.co).z for vertex in body.data.vertices)
+    # until the soles rest on z = 0 (measured on the visible body only).
+    body_group = body.vertex_groups["body"].index
+    visible = [v for v in body.data.vertices if any(g.group == body_group and g.weight > 0.5 for g in v.groups)]
+    lowest = min((body.matrix_world @ vertex.co).z for vertex in visible)
     rig.location.z -= lowest
     bpy.context.view_layer.update()
     bpy.ops.object.select_all(action="DESELECT")
@@ -103,9 +107,19 @@ def main() -> None:
     body.select_set(True)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # Face landmarks from the joint helpers, which the mask removes.
+    for joint in LANDMARK_JOINTS:
+        index = body.vertex_groups[joint].index
+        points = [v.co for v in body.data.vertices if any(g.group == index and g.weight > 0.5 for g in v.groups)]
+        body[f"landmark_{joint}"] = list(sum(points, points[0] * 0.0) / len(points))
+    bpy.context.view_layer.objects.active = body
+    for modifier in list(body.modifiers):
+        if modifier.type == "MASK":
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+    # Keep bone weights plus the anatomical regions the hero build styles.
     bone_names = {bone.name for bone in rig.data.bones}
     for group in list(body.vertex_groups):
-        if group.name not in bone_names:
+        if group.name not in bone_names and group.name not in REGION_GROUPS:
             body.vertex_groups.remove(group)
     body.name = "RiderBody"
     body.data.name = "RiderBodyMesh"
@@ -118,7 +132,8 @@ def main() -> None:
     dimensions = tuple(round(value, 3) for value in body.dimensions)
     print(
         f"WINDFALL_RIDER_BASE vertices={len(body.data.vertices)} faces={len(body.data.polygons)} "
-        f"bones={len(rig.data.bones)} dimensions={dimensions} groups={len(body.vertex_groups)}"
+        f"bones={len(rig.data.bones)} dimensions={dimensions} groups={len(body.vertex_groups)} "
+        f"eye={[round(v, 3) for v in body['landmark_joint-l-eye']]}"
     )
 
 

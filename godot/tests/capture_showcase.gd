@@ -51,6 +51,7 @@ func _capture() -> void:
 			player.global_position += -player.global_transform.basis.z * 9.0 * step
 			effects.update_from_state(9.0, 1.0, false, false, step)
 			await process_frame
+	var original_helmet := -1
 	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
 	var camera := camera_rig.get_node("ChaseCamera") as Camera3D
 	camera_rig.set_process(false)
@@ -78,6 +79,22 @@ func _capture() -> void:
 			camera_rig.global_position = focus - right * 2.4 + forward * 1.2 + Vector3.UP * 0.45
 			camera_rig.look_at(focus - Vector3.UP * 0.15, Vector3.UP)
 			camera.fov = 18.0
+		"face", "face-bare", "face-front":
+			if shot != "face" and settings != null:
+				original_helmet = settings.helmet_style
+				settings.set_helmet_style(3)
+				await process_frame
+			var skeleton := player.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			var head := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head"))
+			var face := head.origin + head.basis.y.normalized() * 0.1
+			if shot == "face-front":
+				# The side-on rider looks toward the board's right bow.
+				camera_rig.global_position = face + (right * 0.84 + forward * 0.54) * 0.5 + Vector3.UP * 0.05
+				camera.fov = 45.0
+			else:
+				camera_rig.global_position = face + forward * 1.1 - right * 0.7 + Vector3.UP * 0.12
+				camera.fov = 22.0
+			camera_rig.look_at(face, Vector3.UP)
 		"wake":
 			camera_rig.global_position = base + forward * 3.0 + right * 5.0 + Vector3.UP * 7.0
 			camera_rig.look_at(base - forward * 6.0 + Vector3.UP * 0.5, Vector3.UP)
@@ -132,6 +149,9 @@ func _capture() -> void:
 		quit(1)
 		return
 	print("Saved showcase: %s" % output_path)
+	# The rider profile persists Rider Lab choices; leave it as found.
+	if original_helmet >= 0:
+		settings.set_helmet_style(original_helmet)
 	game.queue_free()
 	for _frame in 4:
 		await process_frame
