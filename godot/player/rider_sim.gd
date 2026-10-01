@@ -217,7 +217,8 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 			apparent,
 			sailing_output.wipeout_sail_force_n,
 			true,
-			sailing_output.wipeout_push_world
+			sailing_output.wipeout_push_world,
+			sailing_output.wipeout_reason
 		)
 	_apply_rig_contact(apparent, board_right)
 	_integrate_vertical(delta, on_water, intent.jump)
@@ -265,7 +266,7 @@ func begin_wipeout(
 	sail_force_n: float,
 	physics_preapplied := false,
 	resolved_push_world := Vector3.ZERO,
-	reason := "Backwinded sail"
+	reason := "Wipeout"
 ) -> void:
 	if is_wiped_out:
 		return
@@ -559,7 +560,8 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 						sailing_output.apparent_wind,
 						sailing_output.wipeout_sail_force_n,
 						true,
-						sailing_output.wipeout_push_world
+						sailing_output.wipeout_push_world,
+						sailing_output.wipeout_reason
 					)
 					velocity = body.velocity
 			if not trick_bailed:

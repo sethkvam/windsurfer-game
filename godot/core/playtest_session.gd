@@ -5,7 +5,7 @@ extends RefCounted
 ## Callers supply elapsed milliseconds so the model stays deterministic and
 ## does not depend on wall-clock or engine state.
 
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 const DEFAULT_PATH := "user://playtest_session.json"
 const MILESTONES := [
 	"accelerate",
@@ -18,6 +18,8 @@ const MILESTONES := [
 
 var _path: String
 var _first_success_ms: Dictionary = {}
+# Wipeout reason -> count, so handling feedback shows what knocked riders off.
+var _wipeouts: Dictionary = {}
 
 
 func _init(path: String = DEFAULT_PATH) -> void:
@@ -27,6 +29,7 @@ func _init(path: String = DEFAULT_PATH) -> void:
 
 func reset() -> void:
 	_first_success_ms.clear()
+	_wipeouts.clear()
 	for milestone in MILESTONES:
 		_first_success_ms[milestone] = null
 
@@ -38,6 +41,11 @@ func observe(milestone: String, elapsed_ms: int) -> bool:
 		return false
 	_first_success_ms[milestone] = elapsed_ms
 	return true
+
+
+func observe_wipeout(reason: String) -> void:
+	var key := reason if not reason.is_empty() else "Wipeout"
+	_wipeouts[key] = int(_wipeouts.get(key, 0)) + 1
 
 
 func first_success_ms(milestone: String) -> Variant:
@@ -70,6 +78,7 @@ func report() -> Dictionary:
 		"failure_point": failure_point(),
 		"milestone_order": MILESTONES.duplicate(),
 		"milestones": milestone_evidence,
+		"wipeouts": _wipeouts,
 	}.duplicate(true)
 
 

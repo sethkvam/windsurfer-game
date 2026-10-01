@@ -33,7 +33,8 @@ saved; do not count that run until its evidence is captured successfully.
 Each successfully saved JSON report is written under the Godot user-data
 `playtests` directory. It
 contains a schema version, the six ordered milestones, each first-success time
-in milliseconds (or `null`), and the first incomplete failure point. Reports
+in milliseconds (or `null`), the first incomplete failure point, and (from
+schema 2) a count of wipeouts by reason, such as `Rig contact`. Reports
 contain no identity, account, network, or provider fields.
 
 ## Decide whether to tune

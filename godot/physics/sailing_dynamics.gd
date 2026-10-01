@@ -71,6 +71,7 @@ class StepOutput:
 	var wipeout_requested := false
 	var wipeout_push_world := Vector3.ZERO
 	var wipeout_sail_force_n := 0.0
+	var wipeout_reason := ""
 
 	# The retained diagnostics are the facts used by gameplay and telemetry.
 	var effective_true_wind := Vector3.ZERO
@@ -260,7 +261,8 @@ static func apply_external_wipeout(
 	input: StepInput,
 	output: StepOutput,
 	apparent_wind: Vector3,
-	sail_force_n: float
+	sail_force_n: float,
+	reason := "Bailed landing"
 ) -> void:
 	## Adds a real lifecycle-triggered impulse after the normal force/boost step.
 	## This preserves landing-bail ordering without exposing force integration.
@@ -291,6 +293,7 @@ static func apply_external_wipeout(
 	output.wipeout_requested = true
 	output.wipeout_push_world = push
 	output.wipeout_sail_force_n = bounded_force
+	output.wipeout_reason = reason
 
 
 static func _update_bad_turn_risk(
@@ -349,6 +352,13 @@ static func _update_bad_turn_risk(
 	risk += input.delta_seconds * poor_ease * wind_load
 	var tolerance_seconds := lerpf(0.22, 0.58, clampf(input.stability_assist, 0.0, 1.0))
 	output.wipeout_requested = risk >= tolerance_seconds
+	if output.wipeout_requested:
+		if sustained_overload:
+			output.wipeout_reason = "Overpowered"
+		elif loaded_backwind:
+			output.wipeout_reason = "Backwinded sail"
+		else:
+			output.wipeout_reason = "Stalled in irons"
 	output.bad_turn_risk = 0.0 if output.wipeout_requested else risk
 
 
@@ -503,6 +513,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.wipeout_requested = false
 	output.wipeout_push_world = Vector3.ZERO
 	output.wipeout_sail_force_n = 0.0
+	output.wipeout_reason = ""
 	output.effective_true_wind = Vector3.ZERO
 	output.apparent_wind = Vector3.ZERO
 	output.sail_force = Vector3.ZERO

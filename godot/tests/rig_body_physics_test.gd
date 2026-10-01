@@ -18,12 +18,25 @@ func run() -> void:
 	check(absf(contact.blocked_angle) > 0.2, "fast sweep must stop at body")
 	check(Contact.correction(contact.body, contact.rig).length() < 0.0001, "accepted rig remains clear")
 	contact.load_support(1.0 / 60.0, 1200, 2)
-	check(contact.fall_requested, "unresisted fast swing requests fall")
+	check(not contact.fall_requested and contact.force_n > 0, "two feet absorb a single-tick knock")
+	for tick in 21:
+		contact.load_support(1.0 / 60.0, 1200, 2)
+	check(contact.fall_requested, "a swing held against the body past 0.35 s requests a fall")
+	contact.reset()
 	contact.blocked_angle = 0.09
-	contact.load_support(1.0 / 60.0, 500, 2)
-	check(not contact.fall_requested and contact.force_n > 0, "two-foot support resists moderate load")
-	contact.load_support(1.0 / 60.0, 500, 1)
-	check(contact.fall_requested, "same load exceeds one-foot support")
+	for tick in 60:
+		contact.load_support(1.0 / 60.0, 500, 2)
+	check(not contact.fall_requested and contact.force_n > 0, "two-foot support resists moderate load indefinitely")
+	contact.overload_seconds = 0.0
+	for tick in 8:
+		contact.load_support(1.0 / 60.0, 500, 1)
+	check(not contact.fall_requested, "one foot braces briefly")
+	for tick in 2:
+		contact.load_support(1.0 / 60.0, 500, 1)
+	check(contact.fall_requested, "same load held past 0.15 s exceeds one-foot support")
+	contact.overload_seconds = 0.0
+	contact.load_support(1.0 / 60.0, 0, 0)
+	check(contact.fall_requested, "no supporting foot falls on any blocked swing")
 	var input := Dynamics.StepInput.new()
 	input.effective_true_wind = Vector3(5, 0, 0)
 	var unloaded := Dynamics.StepOutput.new()
@@ -52,7 +65,7 @@ func run() -> void:
 	surfer.queue_free()
 	await process_frame
 	contact.reset()
-	check(not contact.fall_requested and contact.force_n == 0 and contact.stage == 0, "reset clears contact load and route")
+	check(not contact.fall_requested and contact.force_n == 0 and contact.stage == 0 and contact.overload_seconds == 0.0, "reset clears contact load and route")
 	print("PASS rig_body_physics_test: swept collision, supported loads, roll and single fall/recovery" if failures.is_empty() else "FAIL rig_body_physics_test: " + str(failures))
 	quit(0 if failures.is_empty() else 1)
 

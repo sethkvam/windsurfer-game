@@ -237,7 +237,8 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 		failed_result.apparent_wind,
 		failed_result.wipeout_sail_force_n,
 		true,
-		failed_result.wipeout_push_world
+		failed_result.wipeout_push_world,
+		failed_result.wipeout_reason
 	)
 	_expect(rider.transform.is_equal_approx(entry_pose) and entry_arm.transform.is_equal_approx(entry_arm_pose), "wipeout entry must preserve the in-flight rider and limb pose")
 	_expect(surfer.is_wiped_out, "the physical wipeout request must start the player recovery lifecycle")
@@ -355,7 +356,7 @@ func _rider_pose_changed(rider: Node3D, baseline: Transform3D) -> bool:
 	return rider.position.distance_to(baseline.origin) > 0.06 or rider.transform.basis.get_rotation_quaternion().angle_to(baseline.basis.get_rotation_quaternion()) > deg_to_rad(4.0)
 
 func _on_wipeout_started(reason: String, sail_force_n: float) -> void:
-	if reason == "Backwinded sail" and sail_force_n > 0.0:
+	if reason in ["Backwinded sail", "Stalled in irons"] and sail_force_n > 0.0:
 		wipeout_count += 1
 
 func _expect(condition: bool, message: String) -> void:
