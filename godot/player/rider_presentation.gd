@@ -293,10 +293,12 @@ func _pose_endpoint(key: String, base: Vector3, target: Vector3) -> void:
 	if part == null:
 		return
 	var pose: Transform3D = _rider_part_base_rig_transforms[part]
-	# Deck contacts cancel root yaw/lean, including the sole orientation.
+	# Deck contacts cancel root yaw/lean, so soles stay flat on the deck and
+	# point across it in the side-on stance whatever the torso is doing.
 	if key.ends_with("Foot"):
 		var board_basis := global_basis.inverse() * _rider_rig.global_basis
-		var rotation_basis := board_basis.inverse()
+		var stance_yaw := -stance.stance_side * RiderStanceScript.STANCE_FOOT_YAW
+		var rotation_basis := board_basis.inverse() * Basis(Vector3.UP, stance_yaw)
 		pose = Transform3D(rotation_basis * pose.basis, target + rotation_basis * (pose.origin - base))
 	else:
 		pose.origin += target - base
