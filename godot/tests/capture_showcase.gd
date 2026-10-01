@@ -93,6 +93,16 @@ func _capture() -> void:
 			camera_rig.global_position = island + Vector3(44.0, 9.0, 34.0)
 			camera_rig.look_at(island + Vector3(0.0, 3.0, 0.0), Vector3.UP)
 			camera.fov = 50.0
+		"sail", "sail-lee":
+			var sail_normal := right
+			for node in player.find_children("*", "MeshInstance3D", true, false):
+				if node.has_meta("wind_deformed_sail") and node.is_visible_in_tree():
+					sail_normal = (node as Node3D).global_transform.basis.x.normalized()
+					break
+			var side := 1.0 if shot == "sail" else -1.0
+			camera_rig.global_position = base + sail_normal * 6.5 * side + Vector3.UP * 2.8
+			camera_rig.look_at(base + Vector3.UP * 2.6, Vector3.UP)
+			camera.fov = 46.0
 		"beacon":
 			var beacon := Vector3(-68.0, 6.1, -20.0)
 			camera_rig.global_position = beacon + Vector3(18.0, 4.0, 14.0)

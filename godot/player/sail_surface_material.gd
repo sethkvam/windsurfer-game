@@ -137,6 +137,7 @@ uniform float surface_metallic : hint_range(0.0, 1.0) = 0.02;
 uniform float surface_alpha : hint_range(0.0, 1.0) = 0.93;
 uniform float normal_strength : hint_range(0.0, 1.0) = 0.18;
 uniform vec4 equipment_condition = vec4(0.0);
+uniform int sail_number = 27;
 
 varying float visual_strain;
 varying vec2 sail_position;
@@ -181,11 +182,65 @@ vec3 sail_design(vec2 p, out float panel_seam) {
 	return color;
 }
 
+float box_distance(vec2 q, vec2 center, vec2 half_size) {
+	vec2 d = abs(q - center) - half_size;
+	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// Signed distance to a blocky seven-segment digit in a 1 x 2 cell.
+float digit_distance(vec2 q, int digit) {
+	int masks[10] = int[](0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F);
+	int mask = masks[clamp(digit, 0, 9)];
+	float t = 0.14;
+	float d = 1.0e3;
+	if ((mask & 1) != 0) d = min(d, box_distance(q, vec2(0.5, 1.86), vec2(0.36, t)));
+	if ((mask & 2) != 0) d = min(d, box_distance(q, vec2(0.86, 1.43), vec2(t, 0.43)));
+	if ((mask & 4) != 0) d = min(d, box_distance(q, vec2(0.86, 0.57), vec2(t, 0.43)));
+	if ((mask & 8) != 0) d = min(d, box_distance(q, vec2(0.5, 0.14), vec2(0.36, t)));
+	if ((mask & 16) != 0) d = min(d, box_distance(q, vec2(0.14, 0.57), vec2(t, 0.43)));
+	if ((mask & 32) != 0) d = min(d, box_distance(q, vec2(0.14, 1.43), vec2(t, 0.43)));
+	if ((mask & 64) != 0) d = min(d, box_distance(q, vec2(0.5, 1.0), vec2(0.36, t)));
+	return d;
+}
+
+// Sail number and wave-disc logo on the upper ink panel, mirrored on the
+// back face so both read correctly from either side of the rig.
+void sail_graphics(vec2 p, bool front, out float number, out float logo) {
+	vec2 q = (p - vec2(0.16, 2.47)) / 0.2;
+	if (front) {
+		q.x = 2.7 - q.x;
+	}
+	q.x -= q.y * 0.18;
+	float d = min(
+		digit_distance(q, (sail_number / 10) % 10),
+		digit_distance(q - vec2(1.35, 0.0), sail_number % 10)
+	);
+	float aa = fwidth(q.y) * 0.8;
+	number = 1.0 - smoothstep(-aa, aa, d);
+
+	vec2 l = (p - vec2(0.36, 3.3)) / 0.16;
+	if (front) {
+		l.x = -l.x;
+	}
+	float laa = fwidth(l.y) * 0.8;
+	float radius = length(l);
+	float ring = 1.0 - smoothstep(0.12 - laa, 0.12 + laa, abs(radius - 0.92));
+	float wave_line = 0.16 * sin(l.x * 5.2 + 0.6) - 0.08;
+	float fill = (1.0 - smoothstep(0.78 - laa, 0.78 + laa, radius))
+		* (1.0 - smoothstep(-laa, laa, l.y - wave_line));
+	logo = max(ring, fill);
+}
+
 void fragment() {
 	vec4 base_sample = vec4(1.0);
 	float panel_seam = 0.0;
 	vec3 surface_color = sail_design(sail_position, panel_seam);
 	surface_color *= 1.0 - panel_seam * 0.16;
+	float number_mask = 0.0;
+	float logo_mask = 0.0;
+	sail_graphics(sail_position, FRONT_FACING, number_mask, logo_mask);
+	surface_color = mix(surface_color, vec3(0.93, 0.94, 0.92), number_mask);
+	surface_color = mix(surface_color, sail_color.rgb, logo_mask);
 	vec3 orm = vec3(1.0, surface_roughness, surface_metallic);
 	vec4 coverage = vec4(1.0);
 	if (has_condition_texture) {
