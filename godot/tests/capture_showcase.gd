@@ -1,5 +1,7 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 ## Art-direction showcase capture: a frozen, UI-free rider on the live ocean.
 ## Usage: Godot --path godot --script res://tests/capture_showcase.gd -- /abs/out.png [style 0-2] [hero|chase|wide|back|rider|rider-zoom|board|island|gate|wake]
 
@@ -8,7 +10,7 @@ func _initialize() -> void:
 
 func _capture() -> void:
 	var arguments := OS.get_cmdline_user_args()
-	var output_path := arguments[0] if not arguments.is_empty() else "/tmp/windfall-showcase.png"
+	var output_path := arguments[0] if not arguments.is_empty() else TestTemp.path("windfall-showcase.png")
 	var art_style := int(arguments[1]) if arguments.size() > 1 else 0
 	var shot := arguments[2] if arguments.size() > 2 else "hero"
 

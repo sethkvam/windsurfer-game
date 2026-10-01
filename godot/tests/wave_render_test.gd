@@ -1,4 +1,6 @@
 extends SceneTree
+
+const TestTemp := preload("res://tests/test_temp.gd")
 ## GPU readback of the production vertex shader. Only lighting/fragment output
 ## changes: displaced world height is encoded into gray for numerical readback.
 const Waves := preload("res://physics/wave_surface.gd")
@@ -54,6 +56,6 @@ func run() -> void:
 					var encoded := pixels.get_pixel(x,y).r
 					var actual := encoded * 4.0 - 2.0
 					max_error = maxf(max_error,absf(actual-expected))
-			pixels.save_png("/tmp/wave-render-%s-%s.png" % [sea,time])
+			pixels.save_png(TestTemp.path("wave-render-%s-%s.png") % [sea,time])
 	print("GPU height readback maximum error metres: ", max_error)
 	quit(0 if max_error < 0.025 else 1)

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 ## Manual visual-regression capture.
 ## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|board|sail-shadow|windsock|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
@@ -8,7 +10,7 @@ func _initialize() -> void:
 
 func _capture() -> void:
 	var arguments := OS.get_cmdline_user_args()
-	var output_path := arguments[0] if not arguments.is_empty() else "/tmp/windfall-capture.png"
+	var output_path := arguments[0] if not arguments.is_empty() else TestTemp.path("windfall-capture.png")
 	var art_style := int(arguments[1]) if arguments.size() > 1 else 0
 	var capture_mode := arguments[2] if arguments.size() > 2 else "ride"
 	var condition_mode := arguments[3] if arguments.size() > 3 else "clean"

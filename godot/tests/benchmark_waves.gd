@@ -1,10 +1,12 @@
 extends SceneTree
+
+const TestTemp := preload("res://tests/test_temp.gd")
 ## Fixed scene/camera, 120 warm-up + 600 measured frames, vsync disabled.
 ## This file also runs unmodified on the pre-wave checkout.
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
-	DirAccess.make_dir_recursive_absolute("/tmp/windfall-realism")
+	DirAccess.make_dir_recursive_absolute(TestTemp.path("windfall-realism"))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -48,7 +50,7 @@ func run() -> void:
 	var report := {"mean_frame_ms":total/times.size()/1000.0,"median_frame_ms":times[300]/1000.0,"p95_frame_ms":times[570]/1000.0,"draw_calls":Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),"primitives":Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)}
 	print(JSON.stringify(report))
 	var label := args[1] if args.size()>1 else "benchmark"
-	var file := FileAccess.open("/tmp/windfall-realism/"+label+".json",FileAccess.WRITE)
+	var file := FileAccess.open(TestTemp.path("windfall-realism/")+label+".json",FileAccess.WRITE)
 	file.store_string(JSON.stringify(report,"\t"))
 	quit()
 func freeze(node:Node) -> void:

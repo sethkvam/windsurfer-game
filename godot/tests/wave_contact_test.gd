@@ -102,6 +102,8 @@ func run() -> void:
 	waves.locked_flat = true
 	check(waves.sample_at(p, 1.7).height == 0.0, "network flat lock overrides chop")
 	print("Wave contact: failures=%d late_flat_error=%f five_minute_max_clearance=%f" % [failures, peak_late, max_error])
+	if failures == 0:
+		print("PASS wave_contact_test")
 	quit(1 if failures else 0)
 
 func check_turning_surface_rates(water, yaw_rate: float) -> void:

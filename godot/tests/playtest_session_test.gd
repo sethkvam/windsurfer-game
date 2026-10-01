@@ -1,9 +1,11 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 const PlaytestSessionScript := preload("res://core/playtest_session.gd")
 
 var _failures: Array[String] = []
-var _save_path := "/tmp/windfall-playtest-session-%d/nested/evidence.json" % OS.get_process_id()
+var _save_path := TestTemp.path("windfall-playtest-session-%d/nested/evidence.json") % OS.get_process_id()
 
 
 func _initialize() -> void:
