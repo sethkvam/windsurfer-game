@@ -4,6 +4,7 @@ extends Node3D
 const OceanSurfaceMaterialScript := preload("res://world/ocean_surface_material.gd")
 const PropBatcherScript := preload("res://world/prop_batcher.gd")
 const GrindRailScript := preload("res://world/grind_rail.gd")
+const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
 const BEACON_ASSET_PATH := "res://assets/models/windward_beacon.glb"
 const GATE_ASSET_PATH := "res://assets/models/course_gate.glb"
 const BUOY_ASSET_PATH := "res://assets/models/course_buoy.glb"
@@ -475,9 +476,11 @@ func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) 
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	mesh.material = _course_material
 	mesh_instance.mesh = mesh
+	mesh_instance.material_override = CourseFeatureMaterialScript.ramp(Color("e94e64"), size)
 	_mark_style(mesh_instance, "style_ramp", "landmark")
+	# StyleDirector retints the lip and side skirts with the landmark colour.
+	mesh_instance.set_meta("authored_palette", "landmark")
 	body.add_child(mesh_instance)
 
 

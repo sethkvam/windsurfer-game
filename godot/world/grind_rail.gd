@@ -5,6 +5,8 @@ extends Node3D
 ## parent-local endpoints; this module owns the metadata contract, bounded art,
 ## semantic style hooks, and quality-aware direction markers.
 
+const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
+
 const DEFAULT_SNAP_RADIUS := 1.25
 const DEFAULT_RIDE_HEIGHT := 0.56
 const DEFAULT_TUBE_RADIUS := 0.14
@@ -94,9 +96,11 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 func _build_geometry(start: Vector3, end: Vector3, radius: float, accent_color: Color) -> void:
 	var direction := end - start
 	var length := direction.length()
-	var rail_material := _surface_material(accent_color.darkened(0.18), 0.32, 0.42)
-	var support_material := _surface_material(Color("213c48"), 0.74, 0.16)
-	var accent_material := _surface_material(accent_color.lightened(0.16), 0.24, 0.18, true)
+	var ink_material := _surface_material(CourseFeatureMaterialScript.INK, 0.5, 0.0)
+	var float_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.46, 0.0)
+	var lens_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.24, 0.0, true)
+	var chevron_material := _surface_material(accent_color, 0.3, 0.0, true)
+	chevron_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var tube := MeshInstance3D.new()
 	tube.name = "RideSurface"
@@ -104,10 +108,10 @@ func _build_geometry(start: Vector3, end: Vector3, radius: float, accent_color: 
 	tube_mesh.top_radius = radius
 	tube_mesh.bottom_radius = radius
 	tube_mesh.height = length
-	tube_mesh.radial_segments = 12
+	tube_mesh.radial_segments = 16
 	tube_mesh.rings = 1
-	tube_mesh.material = rail_material
 	tube.mesh = tube_mesh
+	tube.material_override = CourseFeatureMaterialScript.rail(accent_color, length)
 	tube.transform = Transform3D(Basis(Quaternion(Vector3.UP, direction.normalized())), (start + end) * 0.5)
 	_mark_landmark(tube)
 	add_child(tube)
@@ -116,22 +120,22 @@ func _build_geometry(start: Vector3, end: Vector3, radius: float, accent_color: 
 	var stripe := MeshInstance3D.new()
 	stripe.name = "AlignmentLens"
 	var stripe_mesh := BoxMesh.new()
-	stripe_mesh.size = Vector3(maxf(radius * 0.52, 0.05), maxf(radius * 0.16, 0.025), maxf(length - 0.48, 0.5))
-	stripe_mesh.material = accent_material
+	stripe_mesh.size = Vector3(maxf(radius * 0.2, 0.025), maxf(radius * 0.1, 0.015), maxf(length - 0.7, 0.5))
+	stripe_mesh.material = lens_material
 	stripe.mesh = stripe_mesh
 	stripe.transform = Transform3D(
 		Basis.looking_at(direction.normalized(), Vector3.UP),
-		(start + end) * 0.5 + Vector3.UP * radius * 0.88
+		(start + end) * 0.5 + Vector3.UP * radius * 0.99
 	)
 	_mark_landmark(stripe)
 	add_child(stripe)
 
-	_add_end_cap("EntryCap", start, radius * 1.10, rail_material)
-	_add_end_cap("ExitCap", end, radius * 1.10, rail_material)
-	_add_support(start.lerp(end, 0.24), radius, support_material)
-	_add_support(start.lerp(end, 0.76), radius, support_material)
-	_add_direction_marker("Primary", start.lerp(end, 0.34), direction, radius, accent_material, false)
-	_add_direction_marker("Secondary", start.lerp(end, 0.70), direction, radius, accent_material, true)
+	_add_end_cap("EntryCap", start, radius * 1.12, ink_material)
+	_add_end_cap("ExitCap", end, radius * 1.12, ink_material)
+	_add_support(start.lerp(end, 0.24), direction, radius, ink_material, float_material)
+	_add_support(start.lerp(end, 0.76), direction, radius, ink_material, float_material)
+	_add_direction_marker("Primary", start.lerp(end, 0.34), direction, radius, chevron_material, false)
+	_add_direction_marker("Secondary", start.lerp(end, 0.70), direction, radius, chevron_material, true)
 
 
 func _add_end_cap(label: String, local_position: Vector3, radius: float, material: Material) -> void:
@@ -140,8 +144,8 @@ func _add_end_cap(label: String, local_position: Vector3, radius: float, materia
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
+	mesh.radial_segments = 12
+	mesh.rings = 6
 	mesh.material = material
 	cap.mesh = mesh
 	cap.position = local_position
@@ -149,37 +153,50 @@ func _add_end_cap(label: String, local_position: Vector3, radius: float, materia
 	add_child(cap)
 
 
-func _add_support(rail_point: Vector3, rail_radius: float, material: Material) -> void:
+## Each support is a slim navy post standing on a pontoon float that rides the
+## waterline, so rails read as moored race kit rather than piers.
+func _add_support(
+	rail_point: Vector3,
+	direction: Vector3,
+	rail_radius: float,
+	post_material: Material,
+	float_material: Material
+) -> void:
 	var water_local_y := GameConfig.WATER_LEVEL - position.y
-	var support_height := maxf(rail_point.y - water_local_y - rail_radius * 0.72, 0.22)
+	var float_radius := rail_radius * 1.7
+	var float_top := water_local_y + float_radius * 0.55
+	var post_height := maxf(rail_point.y - float_top - rail_radius * 0.6, 0.18)
 
-	var pylon := MeshInstance3D.new()
-	pylon.name = "ContrastPylon"
-	var pylon_mesh := CylinderMesh.new()
-	pylon_mesh.top_radius = rail_radius * 0.55
-	pylon_mesh.bottom_radius = rail_radius * 0.78
-	pylon_mesh.height = support_height
-	pylon_mesh.radial_segments = 8
-	pylon_mesh.rings = 1
-	pylon_mesh.material = material
-	pylon.mesh = pylon_mesh
-	pylon.position = Vector3(rail_point.x, water_local_y + support_height * 0.5, rail_point.z)
-	_mark_landmark(pylon, "rail_support")
-	add_child(pylon)
+	var post := MeshInstance3D.new()
+	post.name = "SupportPost"
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = rail_radius * 0.42
+	post_mesh.bottom_radius = rail_radius * 0.52
+	post_mesh.height = post_height
+	post_mesh.radial_segments = 10
+	post_mesh.rings = 1
+	post_mesh.material = post_material
+	post.mesh = post_mesh
+	post.position = Vector3(rail_point.x, float_top + post_height * 0.5, rail_point.z)
+	_mark_landmark(post)
+	add_child(post)
 
-	var foot := MeshInstance3D.new()
-	foot.name = "ContrastFoot"
-	var foot_mesh := CylinderMesh.new()
-	foot_mesh.top_radius = rail_radius * 1.75
-	foot_mesh.bottom_radius = rail_radius * 2.15
-	foot_mesh.height = 0.12
-	foot_mesh.radial_segments = 8
-	foot_mesh.rings = 1
-	foot_mesh.material = material
-	foot.mesh = foot_mesh
-	foot.position = Vector3(rail_point.x, water_local_y + 0.06, rail_point.z)
-	_mark_landmark(foot, "rail_support")
-	add_child(foot)
+	var pontoon := MeshInstance3D.new()
+	pontoon.name = "SupportPontoon"
+	var pontoon_mesh := CapsuleMesh.new()
+	pontoon_mesh.radius = float_radius
+	pontoon_mesh.height = rail_radius * 9.0
+	pontoon_mesh.radial_segments = 14
+	pontoon_mesh.rings = 4
+	pontoon_mesh.material = float_material
+	pontoon.mesh = pontoon_mesh
+	var flat_direction := Vector3(direction.x, 0.0, direction.z).normalized()
+	pontoon.transform = Transform3D(
+		Basis(Quaternion(Vector3.UP, flat_direction)),
+		Vector3(rail_point.x, water_local_y + float_radius * 0.15, rail_point.z)
+	)
+	_mark_landmark(pontoon)
+	add_child(pontoon)
 
 
 func _add_direction_marker(
@@ -192,7 +209,8 @@ func _add_direction_marker(
 ) -> void:
 	var marker_root := Node3D.new()
 	marker_root.name = "%sDirectionMarker" % label
-	marker_root.position = local_position + Vector3.UP * rail_radius * 3.2
+	marker_root.position = local_position + Vector3.UP * rail_radius * 4.2
+	marker_root.basis = Basis.looking_at(direction.normalized(), Vector3.UP, true)
 	marker_root.add_to_group("grind_direction_marker")
 	if is_secondary:
 		marker_root.add_to_group("grind_direction_secondary")
@@ -203,17 +221,43 @@ func _add_direction_marker(
 
 	var arrow := MeshInstance3D.new()
 	arrow.name = "%sDirectionLens" % label
-	var arrow_mesh := CylinderMesh.new()
-	arrow_mesh.top_radius = 0.0
-	arrow_mesh.bottom_radius = rail_radius * 1.40
-	arrow_mesh.height = rail_radius * 3.2
-	arrow_mesh.radial_segments = 6
-	arrow_mesh.rings = 1
-	arrow_mesh.material = material
-	arrow.mesh = arrow_mesh
-	arrow.basis = Basis(Quaternion(Vector3.UP, direction.normalized()))
+	arrow.mesh = _chevron_mesh(rail_radius / DEFAULT_TUBE_RADIUS * 0.62, material)
+	# Lean the chevron back toward approaching riders so it reads from the chase camera.
+	arrow.basis = Basis(Vector3.RIGHT, deg_to_rad(-48.0))
 	_mark_landmark(arrow)
 	marker_root.add_child(arrow)
+
+
+## A flat extruded chevron pointing along +Z.
+static func _chevron_mesh(scale: float, material: Material) -> ArrayMesh:
+	var outline := PackedVector2Array([
+		Vector2(0.0, 0.30), Vector2(0.40, -0.10), Vector2(0.40, -0.28),
+		Vector2(0.0, 0.12), Vector2(-0.40, -0.28), Vector2(-0.40, -0.10),
+	])
+	for index in outline.size():
+		outline[index] *= scale
+	var half_thickness := 0.035 * scale
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var triangles := Geometry2D.triangulate_polygon(outline)
+	for face_y in [half_thickness, -half_thickness]:
+		for index in triangles.size():
+			var order := index if face_y > 0.0 else triangles.size() - 1 - index
+			var point := outline[triangles[order]]
+			tool.add_vertex(Vector3(point.x, face_y, point.y))
+	for index in outline.size():
+		var a := outline[index]
+		var b := outline[(index + 1) % outline.size()]
+		var top_a := Vector3(a.x, half_thickness, a.y)
+		var top_b := Vector3(b.x, half_thickness, b.y)
+		var bottom_a := Vector3(a.x, -half_thickness, a.y)
+		var bottom_b := Vector3(b.x, -half_thickness, b.y)
+		for vertex in [top_a, bottom_a, bottom_b, top_a, bottom_b, top_b]:
+			tool.add_vertex(vertex)
+	tool.generate_normals()
+	tool.set_material(material)
+	return tool.commit()
 
 
 func _surface_material(
@@ -229,14 +273,13 @@ func _surface_material(
 	if emissive:
 		material.emission_enabled = true
 		material.emission = color
-		material.emission_energy_multiplier = 1.35
+		material.emission_energy_multiplier = 0.4
 	return material
 
 
-func _mark_landmark(geometry: GeometryInstance3D, presentation_effect := "") -> void:
+func _mark_landmark(geometry: GeometryInstance3D) -> void:
 	geometry.add_to_group("style_landmark")
 	geometry.set_meta("style_role", "landmark")
-	if not presentation_effect.is_empty():
-		# Neutral pylons remain dark against every palette while still exposing
-		# their semantic role for tooling and diagnostics.
-		geometry.set_meta("presentation_effect", presentation_effect)
+	# The difficulty colour coding is gameplay information, so StyleDirector
+	# keeps these finishes and only layers style outlines on top.
+	geometry.set_meta("authored_palette", "fixed")
