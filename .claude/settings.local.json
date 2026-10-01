@@ -2,7 +2,9 @@
   "sandbox": {
     "excludedCommands": [
       "/Applications/Godot_mono.app/Contents/MacOS/Godot *",
-      "/Applications/Blender.app/Contents/MacOS/Blender *"
+      "/Applications/Blender.app/Contents/MacOS/Blender *",
+      "/Applications/Blender.app/Contents/MacOS/Blender",
+      "/Applications/Godot_mono.app/Contents/MacOS/Godot"
     ]
   },
   "permissions": {
