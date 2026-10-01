@@ -3,6 +3,8 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-exec /Applications/Godot_mono.app/Contents/MacOS/Godot \
+source "$script_dir/godot/scripts/find_godot.sh"
+
+exec "$godot_bin" \
   --path "$script_dir/godot" \
   "$@"

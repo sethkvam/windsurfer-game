@@ -4,18 +4,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project_dir="$(cd "$script_dir/.." && pwd)"
 
-if [[ -n "${GODOT_BIN:-}" ]]; then
-  godot_bin="$GODOT_BIN"
-elif command -v godot4 >/dev/null 2>&1; then
-  godot_bin="$(command -v godot4)"
-elif command -v godot >/dev/null 2>&1; then
-  godot_bin="$(command -v godot)"
-elif [[ -x /Applications/Godot_mono.app/Contents/MacOS/Godot ]]; then
-  godot_bin=/Applications/Godot_mono.app/Contents/MacOS/Godot
-else
-  echo "Godot 4 was not found. Set GODOT_BIN to the engine executable." >&2
-  exit 1
-fi
+source "$script_dir/find_godot.sh"
 
 validation_log="${TMPDIR:-/tmp}/windfall-godot-validation.log"
 tests=(

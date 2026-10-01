@@ -22,8 +22,8 @@ the keyboard/controller directly instead of receiving its input as data.
   `godot/docs/IMPLEMENTATION_CONTRACT.md` documents who owns what. Gale Run,
   Storm Crown and Warboard rules are self-contained objects that take time as an
   input.
-- **Tests pass**, except those that write to hard-coded `/tmp` paths (blocked in
-  sandboxed runs).
+- **Tests pass**, including in sandboxed runs: scratch files go under `$TMPDIR`
+  (A2).
 - **Fallbacks everywhere.** Every Blender model has a procedural stand-in and
   texture/art packs fall back tier by tier.
 
@@ -252,10 +252,10 @@ Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 | ID | Finding | Action | Status |
 | --- | --- | --- | --- |
 | A1 | Milestone | Run the three uncoached playtests in `godot/docs/FIRST_SESSION_PLAYTEST.md` | Open (human) |
-| A2 | F5 | Replace hard-coded `/tmp` test paths with `OS.get_environment("TMPDIR")` / `user://` | Open |
-| A3 | F5 | Add `PASS` lines to the five silent tests | Open |
-| A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Open |
-| A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Open |
+| A2 | F5 | Replace hard-coded `/tmp` test paths with `OS.get_environment("TMPDIR")` / `user://` | Done (`tests/test_temp.gd`) |
+| A3 | F5 | Add `PASS` lines to the five silent tests | Done |
+| A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Added (`.github/workflows/validate.yml`); first run pending |
+| A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Done (`godot/scripts/find_godot.sh`) |
 | A6 | F2 | Add `RiderIntent`; `WindSurfer` consumes one intent per tick and no longer reads `Input` | Done |
 | A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
 | A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Open |
