@@ -1704,15 +1704,10 @@ def build_skinned_rider(parent: bpy.types.Object, mats: dict[str, bpy.types.Mate
             proxy = add_empty(f"Rider{side}{segment}", parent)
             proxy.matrix_world = skeleton.matrix_world @ bone.matrix_local
             proxy["windfall_skeleton_bone"] = bone.name
-        joints = {
-            "Foot": f"foot_{bone_side}", "Knee": f"calf_{bone_side}", "Hip": f"thigh_{bone_side}",
-            "Shoulder": f"upperarm_{bone_side}", "Elbow": f"lowerarm_{bone_side}",
-        }
-        for joint, bone_name in joints.items():
-            anchor = add_empty(f"Pose{side}{joint}", parent)
-            anchor.location = rig_inverse @ (skeleton.matrix_world @ skeleton.data.bones[bone_name].head_local)
-        # Hands keep the authored boom grip point.
-        add_empty(f"Pose{side}Hand", parent).location = targets[f"Pose{side}Hand"]
+        # Joint anchors stay on RiderStance's physics table (the targets the
+        # skeleton was IK-fitted to); the body model and gameplay are unchanged.
+        for joint in ("Foot", "Knee", "Hip", "Shoulder", "Elbow", "Hand"):
+            add_empty(f"Pose{side}{joint}", parent).location = targets[f"Pose{side}{joint}"]
     for obj in (body, head):
         obj["windfall_texture_atlas"] = "hero_rider"
 

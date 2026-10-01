@@ -71,8 +71,8 @@
     ]
   },
   "board_triangle_count": 8944,
-  "generator_sha256": "02e24f17d980744cfa21e5d3ab64cd2bd58b96cc45186f9283964e4d64703a92",
-  "glb_sha256": "b52b31497896fa92adf318c931704abf22b17224986212944fe5a75ae4d0d375",
+  "generator_sha256": "d63b275cef281ade818e943a56bae5b1bc83e86b2bed6921957990ce39909081",
+  "glb_sha256": "abee3e0a8247a247736150da56554099f20645ce65943869e4f8b2fe02c89b3b",
   "godot_forward_axis": "-Z",
   "godot_up_axis": "+Y",
   "materials": [
