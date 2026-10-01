@@ -212,12 +212,14 @@ func _test_failed_tack_wipeout(surfer: WindSurfer) -> void:
 	surfer.sim.maneuver_crossed = true
 	surfer.sail_sheet_angle = deg_to_rad(12.0)
 	surfer.sail_rotation_angle = deg_to_rad(31.0)
-	var fast_result := _simulate_failed_tack_risk(forward, wind_flow, 6.5, deg_to_rad(12.0))
-	_expect(not fast_result.wipeout_requested, "a tack with enough momentum must not wipe out")
-	var eased_result := _simulate_failed_tack_risk(forward, wind_flow, 1.8, deg_to_rad(62.0))
-	_expect(not eased_result.wipeout_requested, "easing the sail must depower a low-speed tack")
-	var failed_result := _simulate_failed_tack_risk(forward, wind_flow, 1.8, deg_to_rad(12.0))
-	_expect(failed_result.wipeout_requested, "a stalled, loaded tack must catapult the rider")
+	var in_irons := _simulate_failed_tack_risk(forward, wind_flow, 1.8, deg_to_rad(12.0))
+	_expect(not in_irons.wipeout_requested, "stalling head to wind luffs the sail and the rider stands up")
+	# The board falls off onto the new tack with the sail still on the old side.
+	var backwind_flow := -forward.rotated(Vector3.UP, deg_to_rad(-70.0)) * 14.0
+	var eased_result := _simulate_failed_tack_risk(forward, backwind_flow, 1.8, deg_to_rad(62.0))
+	_expect(not eased_result.wipeout_requested, "easing the sail must depower a backwinded tack")
+	var failed_result := _simulate_failed_tack_risk(forward, backwind_flow, 1.8, deg_to_rad(12.0))
+	_expect(failed_result.wipeout_requested and failed_result.wipeout_reason == "Fell backward", "a loaded backwinded tack must push the rider over backward")
 	surfer.velocity.x = failed_result.horizontal_velocity.x
 	surfer.velocity.z = failed_result.horizontal_velocity.z
 	surfer.heel_angle = failed_result.heel_angle_rad
@@ -312,18 +314,23 @@ func _simulate_failed_tack_risk(
 	var output := SailingDynamicsScript.StepOutput.new()
 	input.delta_seconds = 1.0 / GameConfig.PHYSICS_HZ
 	input.board_forward = forward
-	input.sail_chord = forward.rotated(Vector3.UP, deg_to_rad(31.0))
+	input.sail_chord = forward.rotated(Vector3.UP, sheet_angle_rad)
 	input.sail_sheet_angle_rad = sheet_angle_rad
-	input.sail_rotation_angle_rad = deg_to_rad(31.0)
+	input.sail_rotation_angle_rad = sheet_angle_rad
 	input.on_water = true
 	input.steering = 1.0
 	input.tack_in_progress = true
 	input.maneuver_crossed = true
 	input.effective_true_wind = true_wind
-	for _frame in 45:
+	# The rider enters the tack upright on the sail's far side and must hold
+	# their balance for three seconds stalled in the turn.
+	input.rider_side = -1.0
+	for _frame in 180:
 		input.horizontal_velocity = forward * speed_mps
 		SailingDynamicsScript.step(input, output)
-		input.bad_turn_risk = output.bad_turn_risk
+		input.rider_lean_rad = output.rider_lean_rad
+		input.rider_lean_rate_rps = output.rider_lean_rate_rps
+		input.rider_side = output.rider_side
 		if output.wipeout_requested:
 			break
 	return output
@@ -356,7 +363,7 @@ func _rider_pose_changed(rider: Node3D, baseline: Transform3D) -> bool:
 	return rider.position.distance_to(baseline.origin) > 0.06 or rider.transform.basis.get_rotation_quaternion().angle_to(baseline.basis.get_rotation_quaternion()) > deg_to_rad(4.0)
 
 func _on_wipeout_started(reason: String, sail_force_n: float) -> void:
-	if reason in ["Backwinded sail", "Stalled in irons"] and sail_force_n > 0.0:
+	if reason == "Fell backward" and sail_force_n > 0.0:
 		wipeout_count += 1
 
 func _expect(condition: bool, message: String) -> void:

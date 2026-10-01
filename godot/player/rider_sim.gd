@@ -118,7 +118,10 @@ var wipeout_sail_force_n := 0.0
 
 var _dry_time := 0.0
 var _maneuver_elapsed := 0.0
-var _bad_turn_risk := 0.0
+# Rider balance carried between sailing steps (see SailingDynamics).
+var rider_lean_rad := 0.0
+var rider_lean_rate_rps := 0.0
+var rider_side := 0.0
 var _grind_reacquire_cooldown := 0.0
 var _frame := RiderStanceScript.Frame.new()
 
@@ -193,7 +196,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.air_balance = board_pivot_input
 	sailing_input.tack_in_progress = maneuver == Maneuver.TACK
 	sailing_input.maneuver_crossed = maneuver_crossed
-	sailing_input.bad_turn_risk = _bad_turn_risk
+	sailing_input.rider_lean_rad = rider_lean_rad
+	sailing_input.rider_lean_rate_rps = rider_lean_rate_rps
+	sailing_input.rider_side = rider_side
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
 	sailing_input.effective_true_wind = effective_wind
@@ -209,7 +214,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	heel_angle = sailing_output.heel_angle_rad
 	roll_rate_rps = sailing_output.roll_rate_rps
 	yaw_rate_rps = sailing_output.yaw_rate_rps
-	_bad_turn_risk = sailing_output.bad_turn_risk
+	rider_lean_rad = sailing_output.rider_lean_rad
+	rider_lean_rate_rps = sailing_output.rider_lean_rate_rps
+	rider_side = sailing_output.rider_side
 	effective_wind = sailing_output.effective_true_wind
 	apparent = sailing_output.apparent_wind
 	if sailing_output.wipeout_requested:
@@ -261,6 +268,11 @@ func _signed_sheet_angle(apparent: Vector3, board_right: Vector3) -> float:
 		tack_sign = 1.0
 	return sail_sheet_angle * tack_sign
 
+func _reset_rider_balance() -> void:
+	rider_lean_rad = 0.0
+	rider_lean_rate_rps = 0.0
+	rider_side = 0.0
+
 func begin_wipeout(
 	apparent: Vector3,
 	sail_force_n: float,
@@ -280,13 +292,19 @@ func begin_wipeout(
 		push_world = Vector3(apparent.x, 0.0, apparent.z)
 	if push_world.length_squared() < 0.1:
 		push_world = basis.x
+	if reason == "Fell backward":
+		# Fall away from the rig from where the rider actually stands; mid-tack
+		# they may already have stepped around the mast.
+		var across := stance.rider.origin.x - RiderStanceScript.SAIL_BASE.origin.x
+		if absf(across) > 0.05:
+			push_world = basis.x * signf(across)
 	push_world = push_world.normalized()
 	wipeout_push_local = basis.inverse() * push_world
 	wipeout_push_local.y = 0.0
 	wipeout_push_local = wipeout_push_local.normalized()
 	wipeout_sail_force_n = maxf(sail_force_n, 1.0)
 	wipeout_elapsed = 0.0
-	_bad_turn_risk = 0.0
+	_reset_rider_balance()
 	is_wiped_out = true
 	recovery_phase = RecoveryPhase.CATAPULT
 	_announce_recovery_phase()
@@ -300,7 +318,7 @@ func begin_wipeout(
 	_emit_event("wipeout_started", [reason, wipeout_sail_force_n])
 
 func _update_wipeout(delta: float, wind_sample: WindSample, apparent: Vector3) -> void:
-	_bad_turn_risk = 0.0
+	_reset_rider_balance()
 	roll_rate_rps *= exp(-3.0 * delta)
 	yaw_rate_rps *= exp(-3.0 * delta)
 	var velocity: Vector3 = body.velocity
@@ -376,7 +394,7 @@ func _finish_recovery() -> void:
 	maneuver_progress = 0.0
 	_maneuver_elapsed = 0.0
 	maneuver_crossed = false
-	_bad_turn_risk = 0.0
+	_reset_rider_balance()
 	wipeout_elapsed = 0.0
 	wipeout_sail_force_n = 0.0
 	if trick_controller != null:
@@ -707,7 +725,7 @@ func reset_to_spawn() -> void:
 	maneuver_progress = 0.0
 	_maneuver_elapsed = 0.0
 	maneuver_crossed = false
-	_bad_turn_risk = 0.0
+	_reset_rider_balance()
 	wipeout_elapsed = 0.0
 	wipeout_sail_force_n = 0.0
 	_grind_reacquire_cooldown = 0.0
@@ -747,6 +765,7 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.water_acceleration = contact.acceleration if contact.touching and not is_airborne else 0.0
 	frame.landing_compression = water_impact_load
 	frame.rider_lean_ratio = sailing_output.rider_lean_ratio
+	frame.rider_hang_rad = rider_lean_rad * rider_side
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor
 	frame.forward_acceleration = (sailing_output.horizontal_velocity - sailing_input.horizontal_velocity).dot(sailing_input.board_forward) / maxf(delta, 0.001)

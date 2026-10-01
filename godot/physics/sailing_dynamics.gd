@@ -19,10 +19,21 @@ const _YAW_INERTIA_KGM2 := 112.0
 const _MAX_ROLL_RATE_RPS := 1.45
 const _MAX_HEEL_RAD := deg_to_rad(31.0)
 const _BOOST_NO_GO_EFFICIENCY := 0.28
-const _MIN_SHEET_RAD := deg_to_rad(9.0)
-const _MAX_SHEET_RAD := deg_to_rad(76.0)
-const _FAILED_TACK_MAX_SPEED_MPS := 3.4
-const _BAD_TURN_EASE_THRESHOLD := 0.52
+
+# Rider balance: an inverted pendulum pivoting at the feet. Body weight hangs
+# the rider out to windward and the boom pull holds them up; the rider corrects
+# with limited strength. Positive lean is backward, away from the sail.
+const RIDER_COM_HEIGHT_M := 1.0
+const RIDER_BOOM_HEIGHT_M := 1.35
+# Share of the sail force carried through the hands; the rest goes through the mast foot.
+const RIDER_BOOM_LOAD_SHARE := 0.55
+const RIDER_MAX_HANG_RAD := deg_to_rad(55.0)
+const RIDER_FALL_BACK_RAD := deg_to_rad(80.0)
+const RIDER_FALL_FORWARD_RAD := deg_to_rad(-30.0)
+# Corrective strength as a fraction of the rider's weight moment, by stability assist.
+const RIDER_STRENGTH_MIN := 0.45
+const RIDER_STRENGTH_MAX := 0.70
+const _RIDER_SIDE_SWITCH_RAD := deg_to_rad(8.0)
 
 
 class StepInput:
@@ -47,7 +58,10 @@ class StepInput:
 	var air_balance := 0.0
 	var tack_in_progress := false
 	var maneuver_crossed := false
-	var bad_turn_risk := 0.0
+	var rider_lean_rad := 0.0
+	var rider_lean_rate_rps := 0.0
+	# Board side the rider stands on, in board_right units; 0 lets the sail decide.
+	var rider_side := 0.0
 	var boost_requested := false
 	var boost_charge := 1.0
 	var effective_true_wind := Vector3.ZERO
@@ -67,7 +81,9 @@ class StepOutput:
 	var yaw_delta_rad := 0.0
 	var boost_charge := 1.0
 	var boost_active := false
-	var bad_turn_risk := 0.0
+	var rider_lean_rad := 0.0
+	var rider_lean_rate_rps := 0.0
+	var rider_side := 1.0
 	var wipeout_requested := false
 	var wipeout_push_world := Vector3.ZERO
 	var wipeout_sail_force_n := 0.0
@@ -85,6 +101,7 @@ class StepOutput:
 	var yaw_moment_nm := 0.0
 	var fin_load_n := 0.0
 	var rider_lean_ratio := 0.0
+	var rider_boom_pull_n := 0.0
 	var overload_ratio := 0.0
 	var angle_of_attack_rad := 0.0
 	var lift_coefficient := 0.0
@@ -186,14 +203,15 @@ static func step(input: StepInput, output: StepOutput) -> void:
 
 	var passive_capacity := maximum_righting_moment + _BOARD_ROLL_STIFFNESS_NM_PER_RAD * deg_to_rad(18.0)
 	output.overload_ratio = absf(output.sail_heel_moment_nm) / maxf(passive_capacity, 1.0)
-	var inside_failed_tack_sector := _inside_failed_tack_sector(input.effective_true_wind, board_forward)
-	_update_bad_turn_risk(input, output, velocity, board_right, inside_failed_tack_sector)
+	_update_rider_balance(input, output, board_right)
 
 	var integration_velocity := velocity
 	var integration_heel := input.heel_angle_rad
 	if output.wipeout_requested:
-		output.wipeout_push_world = _wipeout_direction(output.sail_force, output.apparent_wind, board_right)
-		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
+		if output.wipeout_push_world.length_squared() < 0.1:
+			output.wipeout_push_world = _wipeout_direction(output.sail_force, output.apparent_wind, board_right)
+		if output.wipeout_sail_force_n <= 0.0:
+			output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
 		var shove_mps := clampf(
 			output.wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22,
 			1.2,
@@ -296,70 +314,57 @@ static func apply_external_wipeout(
 	output.wipeout_reason = reason
 
 
-static func _update_bad_turn_risk(
+static func _update_rider_balance(
 	input: StepInput,
 	output: StepOutput,
-	velocity: Vector3,
-	board_right: Vector3,
-	inside_failed_tack_sector: bool
+	board_right: Vector3
 ) -> void:
-	var risk := maxf(input.bad_turn_risk, 0.0)
-	var incoming_true_wind := -_horizontal(input.effective_true_wind)
-	if incoming_true_wind.length_squared() < 0.1:
-		output.bad_turn_risk = maxf(0.0, risk - input.delta_seconds * 2.0)
+	var delta := input.delta_seconds
+	var lean := input.rider_lean_rad
+	var rate := input.rider_lean_rate_rps
+	var side := signf(input.rider_side)
+	# The rider stands across the boom from the sail. When the sail swings over
+	# in a tack or gybe they have stepped around the mast, upright.
+	if absf(input.sail_rotation_angle_rad) > _RIDER_SIDE_SWITCH_RAD or is_zero_approx(side):
+		var sail_side := -signf(input.sail_rotation_angle_rad) if not is_zero_approx(input.sail_rotation_angle_rad) else 1.0
+		if not is_zero_approx(side) and sail_side != side:
+			lean = 0.0
+			rate = 0.0
+		side = sail_side
+	output.rider_side = side
+	# Pull toward the sail through the hands; negative when backwinded.
+	var pull_n := output.sail_force.dot(-board_right * side) * RIDER_BOOM_LOAD_SHARE
+	output.rider_boom_pull_n = pull_n
+	if not input.on_water:
+		# Airborne, the rider tucks over the board and cannot fall off it.
+		lean = lerpf(lean, 0.0, 1.0 - exp(-4.0 * delta))
+		output.rider_lean_rad = lean
+		output.rider_lean_rate_rps = 0.0
 		return
 
-	var apparent_incoming := -_horizontal(output.apparent_wind)
-	var tack_sign := -signf(apparent_incoming.dot(board_right))
-	if is_zero_approx(tack_sign):
-		tack_sign = 1.0
-	var expected_rotation := input.sail_sheet_angle_rad * tack_sign
-	var sail_is_backwinded := (
-		input.maneuver_crossed
-		and absf(input.sail_rotation_angle_rad) > deg_to_rad(8.0)
-		and signf(input.sail_rotation_angle_rad) != signf(expected_rotation)
-	)
-	var stalled_in_irons := (
-		inside_failed_tack_sector
-		and velocity.length() < _FAILED_TACK_MAX_SPEED_MPS
-	)
-	var loaded_backwind := sail_is_backwinded and output.sail_force_n > 260.0
-	var sustained_overload := output.overload_ratio > 1.55 and output.sail_force_n > 620.0
-	var ease_ratio := inverse_lerp(_MIN_SHEET_RAD, _MAX_SHEET_RAD, input.sail_sheet_angle_rad)
-	var dangerous := (
-		input.on_water
-		and output.apparent_wind.length() > 5.0
-		and ease_ratio < _BAD_TURN_EASE_THRESHOLD
-		and (
-			(
-				input.tack_in_progress
-				and absf(input.steering) > 0.35
-				and (stalled_in_irons or loaded_backwind)
-			)
-			or sustained_overload
-		)
-	)
-	if not dangerous:
-		output.bad_turn_risk = maxf(0.0, risk - input.delta_seconds * 2.0)
-		return
-
-	var poor_ease := clampf(
-		(_BAD_TURN_EASE_THRESHOLD - ease_ratio) / _BAD_TURN_EASE_THRESHOLD,
-		0.2,
-		1.0
-	)
-	var wind_load := clampf(output.apparent_wind.length() / 12.0, 0.55, 1.5)
-	risk += input.delta_seconds * poor_ease * wind_load
-	var tolerance_seconds := lerpf(0.22, 0.58, clampf(input.stability_assist, 0.0, 1.0))
-	output.wipeout_requested = risk >= tolerance_seconds
-	if output.wipeout_requested:
-		if sustained_overload:
-			output.wipeout_reason = "Overpowered"
-		elif loaded_backwind:
-			output.wipeout_reason = "Backwinded sail"
-		else:
-			output.wipeout_reason = "Stalled in irons"
-	output.bad_turn_risk = 0.0 if output.wipeout_requested else risk
+	var weight_moment := GameConfig.RIDER_MASS_KG * GameConfig.GRAVITY * RIDER_COM_HEIGHT_M
+	var inertia := GameConfig.RIDER_MASS_KG * RIDER_COM_HEIGHT_M * RIDER_COM_HEIGHT_M
+	var passive := weight_moment * sin(lean) - pull_n * RIDER_BOOM_HEIGHT_M * cos(lean)
+	# The rider aims for the lean where weight balances pull, and cancels the
+	# passive torque as far as their strength allows.
+	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
+	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
+	var stiffness := weight_moment * 4.0
+	var damping := 2.0 * sqrt(stiffness * inertia)
+	var effort := clampf(-passive + stiffness * (target - lean) - damping * rate, -strength, strength)
+	rate += (passive + effort) / inertia * delta
+	lean += rate * delta
+	output.rider_lean_rad = lean
+	output.rider_lean_rate_rps = rate
+	if lean >= RIDER_FALL_BACK_RAD:
+		output.wipeout_requested = true
+		output.wipeout_reason = "Fell backward"
+		output.wipeout_push_world = board_right * side
+		output.wipeout_sail_force_n = maxf(absf(pull_n), 1.0)
+	elif lean <= RIDER_FALL_FORWARD_RAD:
+		output.wipeout_requested = true
+		output.wipeout_reason = "Catapulted"
+		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
 
 
 static func _wipeout_direction(sail_force: Vector3, apparent_wind: Vector3, board_right: Vector3) -> Vector3:
@@ -494,13 +499,6 @@ static func _no_go_efficiency(true_wind: Vector3, board_forward: Vector3, soften
 	return lerpf(assisted_floor, 1.0, physical)
 
 
-static func _inside_failed_tack_sector(true_wind: Vector3, board_forward: Vector3) -> bool:
-	var wind_horizontal := _horizontal(true_wind)
-	if wind_horizontal.length_squared() < 0.01:
-		return false
-	return board_forward.angle_to(-wind_horizontal.normalized()) < _NO_GO_ANGLE_RAD + deg_to_rad(5.0)
-
-
 static func _reset_output(output: StepOutput) -> void:
 	output.horizontal_velocity = Vector3.ZERO
 	output.heel_angle_rad = 0.0
@@ -509,7 +507,9 @@ static func _reset_output(output: StepOutput) -> void:
 	output.yaw_delta_rad = 0.0
 	output.boost_charge = 0.0
 	output.boost_active = false
-	output.bad_turn_risk = 0.0
+	output.rider_lean_rad = 0.0
+	output.rider_lean_rate_rps = 0.0
+	output.rider_side = 1.0
 	output.wipeout_requested = false
 	output.wipeout_push_world = Vector3.ZERO
 	output.wipeout_sail_force_n = 0.0
@@ -525,6 +525,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.yaw_moment_nm = 0.0
 	output.fin_load_n = 0.0
 	output.rider_lean_ratio = 0.0
+	output.rider_boom_pull_n = 0.0
 	output.overload_ratio = 0.0
 	output.angle_of_attack_rad = 0.0
 	output.lift_coefficient = 0.0
