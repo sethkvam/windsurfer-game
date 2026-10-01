@@ -182,7 +182,7 @@
           14.72
         ]
       },
-      "bytes": 110972,
+      "bytes": 121644,
       "file": "godot/assets/models/windward_beacon.glb",
       "materials": [
         "BeaconIvory",
@@ -192,6 +192,7 @@
         "NauticalNavy"
       ],
       "mesh_objects": [
+        "BeaconDoor",
         "BeaconFinial",
         "BeaconFinialTop",
         "BeaconFoundation",
@@ -222,10 +223,13 @@
         "BeaconTowerBand02",
         "BeaconTowerBand03",
         "BeaconTowerBand04",
-        "BeaconTowerBand05"
+        "BeaconTowerBand05",
+        "BeaconWindowLower",
+        "BeaconWindowUpper"
       ],
       "objects": [
         "WindwardBeacon",
+        "BeaconDoor",
         "BeaconFinial",
         "BeaconFinialTop",
         "BeaconFoundation",
@@ -256,26 +260,28 @@
         "BeaconTowerBand02",
         "BeaconTowerBand03",
         "BeaconTowerBand04",
-        "BeaconTowerBand05"
+        "BeaconTowerBand05",
+        "BeaconWindowLower",
+        "BeaconWindowUpper"
       ],
       "root": "WindwardBeacon",
-      "sha256": "651870f19245c86e98ad43dc26190ed698dbb1dd9ea969108ec3a8e05e148840",
-      "triangles": 1496,
+      "sha256": "1b8a3beb5ddebdecaa7387a48ebd3e65590dc5151ec4bfc53517472cea606682",
+      "triangles": 2180,
       "uv_coverage": {
         "atlas_mesh_counts": {
-          "course_trim": 31
+          "course_trim": 34
         },
-        "mesh_count": 31,
-        "meshes_with_finite_uv0": 31,
-        "meshes_with_nonzero_uv_area": 31,
-        "meshes_with_uv0": 31,
+        "mesh_count": 34,
+        "meshes_with_finite_uv0": 34,
+        "meshes_with_nonzero_uv_area": 34,
+        "meshes_with_uv0": 34,
         "tangent_basis": "MikkTSpace-compatible UV0",
-        "total_uv_area": 77.263336,
+        "total_uv_area": 83.803198,
         "uv_layer": "UVMap"
       }
     }
   },
-  "combined_triangles": 3684,
+  "combined_triangles": 4368,
   "generator": "tools/blender/build_course_kit.py",
   "godot_import_up_axis": "+Y",
   "schema": 1,

@@ -583,6 +583,10 @@ func _create_landmark_tower(position: Vector3) -> void:
 	add_child(landmark)
 	var authored_art := _instantiate_authored_asset(BEACON_ASSET_PATH, "WindwardBeaconArt", "landmark")
 	if authored_art != null:
+		# The red-and-ivory daymark is the beacon's identity in every art
+		# style; StyleDirector keeps its authored finishes and adds outlines.
+		for geometry in authored_art.find_children("*", "GeometryInstance3D", true, false):
+			geometry.set_meta("authored_palette", "fixed")
 		landmark.add_child(authored_art)
 		_create_box_collision(landmark, "BeaconTowerCollision", Vector3(0.0, 7.35, 0.0), Vector3(3.4, 14.7, 3.4))
 	else:

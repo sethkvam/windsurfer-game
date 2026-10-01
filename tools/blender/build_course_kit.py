@@ -113,7 +113,7 @@ def _material(
 
 def _materials() -> dict[str, bpy.types.Material]:
     return {
-        "ivory": _material("BeaconIvory", (0.82, 0.78, 0.63, 1.0), roughness=0.62),
+        "ivory": _material("BeaconIvory", (0.86, 0.84, 0.78, 1.0), roughness=0.58),
         "coral": _material("CourseCoral", (0.78, 0.10, 0.055, 1.0), roughness=0.44),
         "gold": _material("CourseGold", (0.94, 0.59, 0.08, 1.0), roughness=0.38, metallic=0.08),
         "navy": _material("NauticalNavy", (0.025, 0.08, 0.12, 1.0), roughness=0.35, metallic=0.18),
@@ -307,7 +307,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         radius=2.1,
         depth=0.55,
         z=0.275,
-        vertices=20,
+        vertices=32,
     )
     _cylinder(
         name="BeaconFoundationStep",
@@ -317,7 +317,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         radius=1.82,
         depth=0.22,
         z=0.66,
-        vertices=20,
+        vertices=32,
     )
 
     tower_bottom = 0.77
@@ -337,7 +337,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
             radius2=radius1,
             depth=band_height + 0.012,
             z=(z0 + z1) * 0.5,
-            vertices=20,
+            vertices=32,
         )
 
     _cylinder(
@@ -348,7 +348,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         radius=1.72,
         depth=0.28,
         z=11.02,
-        vertices=20,
+        vertices=32,
     )
     _torus(
         name="BeaconGalleryRail",
@@ -358,8 +358,8 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         major_radius=1.48,
         minor_radius=0.055,
         z=11.82,
-        major_segments=20,
-        minor_segments=5,
+        major_segments=32,
+        minor_segments=6,
     )
     for index in range(10):
         angle = math.tau * index / 10.0
@@ -385,7 +385,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         radius=0.92,
         depth=1.38,
         z=11.88,
-        vertices=16,
+        vertices=24,
     )
     for index in range(8):
         angle = math.tau * index / 8.0
@@ -411,7 +411,7 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         radius2=0.08,
         depth=1.34,
         z=13.25,
-        vertices=20,
+        vertices=32,
     )
     _cylinder(
         name="BeaconFinial",
@@ -433,6 +433,37 @@ def _build_beacon(materials: dict[str, bpy.types.Material]) -> None:
         root=root,
         material=materials["gold"],
     )
+
+    # Navy door and windows face the main sailing approach (south-east).
+    approach = math.atan2(-0.78, 1.0)
+    for name, z, radius, size in (
+        ("BeaconDoor", 1.42, 1.56, (0.16, 0.66, 1.18)),
+        ("BeaconWindowLower", 5.85, 1.33, (0.12, 0.36, 0.58)),
+        ("BeaconWindowUpper", 9.75, 1.12, (0.12, 0.32, 0.52)),
+    ):
+        window = _box(
+            name=name,
+            collection=collection,
+            root=root,
+            material=materials["navy"],
+            size=size,
+            location=(math.cos(approach) * radius, math.sin(approach) * radius, z),
+        )
+        window.rotation_euler = (0.0, 0.0, approach)
+        bpy.context.view_layer.objects.active = window
+        window.select_set(True)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        _assign_uv_map(window)
+        window.select_set(False)
+
+    # Smooth the turned silhouettes while keeping caps and gallery edges crisp.
+    for obj in root.children:
+        if obj.type != "MESH" or obj.name.startswith(("BeaconDoor", "BeaconWindow")):
+            continue
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40.0))
+        obj.select_set(False)
 
 
 def _kit_object(

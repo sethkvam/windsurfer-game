@@ -93,6 +93,11 @@ func _capture() -> void:
 			camera_rig.global_position = island + Vector3(44.0, 9.0, 34.0)
 			camera_rig.look_at(island + Vector3(0.0, 3.0, 0.0), Vector3.UP)
 			camera.fov = 50.0
+		"beacon":
+			var beacon := Vector3(-68.0, 6.1, -20.0)
+			camera_rig.global_position = beacon + Vector3(18.0, 4.0, 14.0)
+			camera_rig.look_at(beacon + Vector3(0.0, 7.0, 0.0), Vector3.UP)
+			camera.fov = 48.0
 		"board":
 			camera_rig.global_position = base + right * 2.2 + forward * 3.6 + Vector3.UP * 3.4
 			camera_rig.look_at(base + forward * 0.6 + Vector3.UP * 0.2, Vector3.UP)
