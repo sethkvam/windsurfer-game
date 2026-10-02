@@ -4,11 +4,17 @@ extends RefCounted
 ## Texture-free ocean shading. WaveSurface exclusively supplies displacement;
 ## StyleDirector and accessibility settings control only color and decoration.
 
+const RENDER_PRIORITY := -1
+
 static func create(reduced_motion := false) -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = _shader_code()
 	var material := ShaderMaterial.new()
 	material.shader = shader
+	# Reading the depth texture makes the ocean a transparent draw, sorted by
+	# its AABB centre at the world origin. Draw it before every other
+	# transparent surface so it never paints over the sail canopy (A22).
+	material.render_priority = RENDER_PRIORITY
 	material.set_shader_parameter("shallow_color", Color(0.09, 0.52, 0.62, 1.0))
 	material.set_shader_parameter("deep_color", Color(0.012, 0.12, 0.24, 1.0))
 	material.set_shader_parameter("foam_strength", 0.46)

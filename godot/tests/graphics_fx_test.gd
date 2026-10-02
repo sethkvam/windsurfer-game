@@ -55,6 +55,9 @@ func _run() -> void:
 
 	var sail_material := SailSurfaceMaterialScript.create(false)
 	_check(sail_material is ShaderMaterial and sail_material.shader != null, "sail factory creates a shader material")
+	# The depth-reading ocean sorts as a transparent draw centred on the world
+	# origin; it must draw before the sail or it covers the canopy (A22).
+	_check(OceanSurfaceMaterialScript.create(false).render_priority < sail_material.render_priority, "ocean draws before the transparent sail canopy")
 	SailSurfaceMaterialScript.update_state(sail_material, 0.82, 0.74, 0.28)
 	_check(is_equal_approx(float(sail_material.get_shader_parameter("wind_pressure")), 0.82), "sail camber follows supplied wind pressure")
 	_check(is_equal_approx(float(sail_material.get_shader_parameter("gust_strength")), 0.74), "sail flutter follows supplied gust strength")

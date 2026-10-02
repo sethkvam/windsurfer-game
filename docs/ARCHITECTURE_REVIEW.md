@@ -272,4 +272,5 @@ A1–A9 and A20 are complete. Remaining suggested order: A10–A11 → rest.
 | A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
 | A20 | F7 | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) out of the presentation into a headless module (option A) | Done |
 | A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (milestone prerequisite complete) |
-| A22 | Playtest | Investigate the sail disappearing during gameplay; establish reproduction steps, then fix and verify sail visibility | Open (user-reported; reproduction details pending) |
+| A22 | Playtest | Investigate the sail disappearing during gameplay; establish reproduction steps, then fix and verify sail visibility | Done (ocean drew over the transparent canopy; ocean now draws first among transparents) |
+| A23 | Playtest | After Rematch, the chase camera sits inside the sail for the countdown (owner recording 2026-10-02, 1.5–4.5 s); snap the camera behind the respawned rider | Open |
