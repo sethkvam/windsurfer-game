@@ -207,7 +207,7 @@ Blender generator scripts, audited MCP setup, and editable `.blend` sources live
 
 ## Current boundary
 
-The native game covers the multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, complete Warboard match, local profile progression, and remappable keyboard/mouse plus gamepad controls. The host uses the real Godot rider as local authority and a bounded deterministic solver for remote riders, while clients predict with the deeper sailing controller and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, mobile/touch controls, and release certification remain outside this local vertical slice.
+The native game covers the multiplayer trust model, combat loop, solo bot support, Gale Run, Storm Crown, complete Warboard match, local profile progression, and remappable keyboard/mouse plus gamepad controls. The host uses the real Godot rider as local authority and runs the same headless rider simulation for every remote rider and bot, while clients predict with that simulation and reconcile to host snapshots. Direct-network operational hardening, matchmaking/relay services, WAN security, mobile/touch controls, and release certification remain outside this local vertical slice.
 
 
 ## Windsurfing realism playtest

@@ -98,9 +98,16 @@ func _emit_movement(delta: float) -> void:
 		"grab_left": Input.is_action_pressed("trick_grab_left"),
 		"grab_right": Input.is_action_pressed("trick_grab_right"),
 		"signature": _pressed_since_send(&"trick_signature"),
+		# The host simulates this rider with the same handling assists.
+		"realism": _sailing_realism(),
 	}
 	_sequence += 1
 	command_ready.emit(command)
+
+
+func _sailing_realism() -> int:
+	var settings := get_node_or_null("/root/GameSettings")
+	return int(settings.get("sailing_realism")) if settings != null else Contract.DEFAULT_REALISM
 
 
 func _emit_actions() -> void:

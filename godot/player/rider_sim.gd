@@ -69,6 +69,25 @@ const DEFAULT_TUNING := {
 	"no_go_softening": 0.12,
 	"drag_scale": 1.0,
 }
+## Handling assists per sailing-realism level (Accessible, Balanced,
+## Simulation). Shared by local settings and the network host, so a remote
+## rider is simulated with the realism its player chose.
+const REALISM_TUNING: Array[Dictionary] = [
+	{
+		"auto_trim": 0.82,
+		"stability_assist": 0.74,
+		"no_go_softening": 0.50,
+		"drag_scale": 0.92,
+	},
+	DEFAULT_TUNING,
+	{
+		"auto_trim": 0.0,
+		"stability_assist": 0.08,
+		"no_go_softening": 0.0,
+		"drag_scale": 1.05,
+	},
+]
+const DEFAULT_REALISM := 1
 
 ## Kinematic stand-in for a CharacterBody3D when no collision world exists.
 class FreeBody:
@@ -128,6 +147,9 @@ var rider_lean_rate_rps := 0.0
 var rider_side := 0.0
 var _grind_reacquire_cooldown := 0.0
 var _frame := RiderStanceScript.Frame.new()
+
+static func tuning_for_realism(level: int) -> Dictionary:
+	return REALISM_TUNING[clampi(level, 0, REALISM_TUNING.size() - 1)]
 
 func _init() -> void:
 	trick_controller = TrickControllerScript.new()

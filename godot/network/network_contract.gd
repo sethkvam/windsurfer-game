@@ -5,13 +5,17 @@ extends RefCounted
 ## mutation; clients submit only bounded intent and render detached snapshots.
 
 ## 2: input `sail` uses the RiderIntent sign and input carries grabs/signature.
-const PROTOCOL_VERSION := 2
+## 3: input carries the rider's sailing `realism` level; the host runs RiderSim.
+const PROTOCOL_VERSION := 3
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
 const DEFAULT_ROOM_ID := "windfall"
 const AUTHORITY_TICK_HZ := 30
 const SNAPSHOT_HZ := 20
+## Sailing-realism levels (Accessible, Balanced, Simulation); see RiderSim.
+const REALISM_LEVELS := 3
+const DEFAULT_REALISM := 1
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
@@ -184,6 +188,9 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		return _denied("invalid-input", "Sailing axes must stay in [-1, 1].")
 	if not _finite(aim_yaw) or not _finite_in_range(aim_pitch, -1.5, 1.5):
 		return _denied("invalid-input", "Aim values are outside the accepted range.")
+	var realism := int(command.get("realism", DEFAULT_REALISM))
+	if realism < 0 or realism >= REALISM_LEVELS:
+		return _denied("invalid-input", "Sailing realism level is unknown.")
 	return _accepted({
 		"type": "input",
 		"sequence": sequence,
@@ -198,6 +205,7 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"grab_left": bool(command.get("grab_left", false)),
 		"grab_right": bool(command.get("grab_right", false)),
 		"signature": bool(command.get("signature", false)),
+		"realism": realism,
 	})
 
 

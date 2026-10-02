@@ -5,6 +5,8 @@ extends Node
 
 signal settings_changed(snapshot: Dictionary)
 
+const RiderSimScript := preload("res://player/rider_sim.gd")
+
 enum ArtStyle {
 	COASTAL_INK,
 	NATURAL_REALISM,
@@ -162,28 +164,7 @@ func apply_persisted(values: Dictionary) -> void:
 	_emit_change()
 
 func get_sailing_tuning() -> Dictionary:
-	match sailing_realism:
-		SailingRealism.ACCESSIBLE:
-			return {
-				"auto_trim": 0.82,
-				"stability_assist": 0.74,
-				"no_go_softening": 0.50,
-				"drag_scale": 0.92,
-			}
-		SailingRealism.SIMULATION:
-			return {
-				"auto_trim": 0.0,
-				"stability_assist": 0.08,
-				"no_go_softening": 0.0,
-				"drag_scale": 1.05,
-			}
-		_:
-			return {
-				"auto_trim": 0.32,
-				"stability_assist": 0.32,
-				"no_go_softening": 0.12,
-				"drag_scale": 1.0,
-			}
+	return RiderSimScript.tuning_for_realism(sailing_realism)
 
 func get_graphics_budget() -> Dictionary:
 	match graphics_quality:
