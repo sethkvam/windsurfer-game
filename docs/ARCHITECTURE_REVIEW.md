@@ -271,3 +271,4 @@ Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 | A18 | Ideas | Real-physics bots | Open (after A10) |
 | A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
 | A20 | F7 | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) out of the presentation into a headless module (option A) | Done |
+| A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (after the current milestone) |
