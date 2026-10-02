@@ -151,11 +151,13 @@ func _test_wipeout_ordering_suppresses_boost_and_preserves_caps() -> void:
 	input.sail_sheet_angle_rad = deg_to_rad(12.0)
 	input.sail_rotation_angle_rad = deg_to_rad(31.0)
 	input.effective_true_wind = Vector3.RIGHT * 35.0
-	input.bad_turn_risk = 0.219
+	# Already hanging past the fall angle on the rider's side of the sail.
+	input.rider_lean_rad = deg_to_rad(85.0)
+	input.rider_side = -1.0
 	input.boost_requested = true
 	input.boost_charge = 0.8
 	var output := _step(input)
-	_expect(output.wipeout_requested, "sustained overload must request a physical wipeout")
+	_expect(output.wipeout_requested, "a rider past the fall angle must request a physical wipeout")
 	_expect(not output.boost_active, "a wipeout onset frame must suppress boost before force integration")
 	_expect(output.boost_charge > input.boost_charge, "suppressed wipeout boost must regenerate rather than drain charge")
 	_expect(output.horizontal_velocity.length() <= GameConfig.MAX_SAFE_SPEED_MPS + 0.0001, "wipeout shove and forces must stay inside the horizontal speed cap")

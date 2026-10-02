@@ -59,7 +59,11 @@ func _test_report_detachment_and_save() -> void:
 	var session = PlaytestSessionScript.new(_save_path)
 	session.observe("accelerate", 650)
 	session.observe("tack", 1750)
+	session.observe_wipeout("Rig contact")
+	session.observe_wipeout("Rig contact")
+	session.observe_wipeout("Overpowered")
 	var detached := session.report()
+	detached.wipeouts["Rig contact"] = 0
 	detached.milestones.accelerate.first_success_ms = 1
 	detached.milestone_order.clear()
 	var fresh := session.report()
@@ -68,6 +72,7 @@ func _test_report_detachment_and_save() -> void:
 	_expect(fresh.milestone_order == PlaytestSessionScript.MILESTONES, "report milestone order is detached")
 	_expect(fresh.failure_point == "recover", "report includes the first incomplete milestone")
 	_expect(not bool(fresh.complete), "partial report is explicitly incomplete")
+	_expect(fresh.wipeouts == {"Rig contact": 2, "Overpowered": 1}, "report counts wipeouts by reason, detached")
 
 	_expect(session.save(), "report saves through an injectable nested local path")
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(_save_path))
@@ -75,6 +80,7 @@ func _test_report_detachment_and_save() -> void:
 	if parsed is Dictionary:
 		_expect(int(parsed.schema_version) == PlaytestSessionScript.SCHEMA_VERSION, "saved JSON preserves the schema")
 		_expect(int(parsed.milestones.tack.first_success_ms) == 1750, "saved JSON preserves supplied elapsed time")
+		_expect(int(parsed.wipeouts["Rig contact"]) == 2, "saved JSON preserves wipeout reasons")
 	var serialized := FileAccess.get_file_as_string(_save_path).to_lower()
 	for forbidden in ["account", "network", "email", "user_id", "provider", "participant_name"]:
 		_expect(forbidden not in serialized, "playtest evidence stores no %s facts" % forbidden)

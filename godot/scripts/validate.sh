@@ -12,6 +12,7 @@ tests=(
   weather_wind_field_test.gd
   sailing_dynamics_test.gd
   sailing_realism_test.gd
+  rider_balance_test.gd
   wave_contact_test.gd
   water_overhaul_test.gd
   wave_runtime_test.gd

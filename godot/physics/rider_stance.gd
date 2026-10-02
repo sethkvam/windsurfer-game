@@ -23,6 +23,8 @@ class Frame extends RefCounted:
 	var water_acceleration := 0.0
 	var heel_angle := 0.0
 	var rider_lean_ratio := 0.0
+	# Physical lean from vertical about the feet, signed toward rig +X (board right).
+	var rider_hang_rad := 0.0
 	var steering := 0.0
 	var planing_factor := 0.0
 	var forward_acceleration := 0.0
@@ -85,6 +87,11 @@ const STANCE_FOOT_YAW := 1.05
 const STANCE_FOOT_SPREAD := 0.30
 const TORSO_YAW_MIN := 0.17
 const TORSO_YAW_MAX := 1.40
+# Riders rake the mast to windward over themselves as they hang back; this keeps
+# the boom in reach while the rider can hang (55 degrees); past 58 they let go.
+const HANG_RIG_RAKE := 0.45
+const HANG_RIG_RAKE_MAX_RAD := deg_to_rad(22.0)
+const HANG_RELEASE_RAD := deg_to_rad(58.0)
 
 var rig_contact := RigBodyContactScript.new()
 ## Rider rig (torso root) and sail rig transforms in board-rig space.
@@ -213,7 +220,8 @@ func advance(frame: Frame, delta: float) -> void:
 		angles.z = lerp_angle(angles.z, water_roll * knocked_down_weight, 1.0 - exp(-4.8 * delta))
 	else:
 		angles.y = lerp_angle(angles.y, frame.sail_rotation_angle, 1.0 - exp(-10.0 * delta))
-		angles.z = lerp_angle(angles.z, -frame.heel_angle * 0.22 - frame.rider_lean_ratio * deg_to_rad(9.0), 1.0 - exp(-10.0 * delta))
+		var rake := clampf(frame.rider_hang_rad * HANG_RIG_RAKE, -HANG_RIG_RAKE_MAX_RAD, HANG_RIG_RAKE_MAX_RAD)
+		angles.z = lerp_angle(angles.z, -frame.heel_angle * 0.22 - rake, 1.0 - exp(-10.0 * delta))
 	sail = _with_euler(sail, angles)
 	var desired_sail := sail
 	_requested_rig = sail
@@ -255,19 +263,22 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 		return
 	_prepare_contacts(frame, delta)
 	restore_limbs()
-	var physical_lean := frame.rider_lean_ratio
+	var hang := frame.rider_hang_rad
+	if absf(hang) >= HANG_RELEASE_RAD:
+		for side in ["Left", "Right"]:
+			hand_gripping[side] = false
 	var transfer_pose := 0.0
 	if frame.maneuver != &"none":
 		transfer_pose = sin(frame.maneuver_progress * PI)
 	var target_position := RIDER_BASE.origin
-	target_position.x += physical_lean * 0.20 - stance_side * 0.10
+	target_position.x -= stance_side * 0.10
 	target_position.y -= frame.landing_compression * 0.14
 	# Flex into upward water support and brace against rising/falling chop.
 	var wave_brace := clampf(maxf(frame.water_acceleration, 0.0) / GameConfig.GRAVITY, 0.0, 1.0)
 	# Give the transfer stance priority while a hand is reaching around the mast.
 	var wave_balance := 1.0 - transfer_pose if transfer_hand.is_empty() else 0.0
 	target_position.y -= (wave_brace * 0.065 + minf(absf(frame.water_pitch_rate), 0.8) * 0.025) * wave_balance
-	target_position.y -= absf(physical_lean) * 0.08 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
+	target_position.y -= minf(absf(hang), 0.6) * 0.12 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
 	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= 0.06 + transfer_pose * 0.10
 	target_position.z -= transfer_pose * (0.48 if frame.maneuver == &"tack" else 0.10)
@@ -283,7 +294,8 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	var target_rotation := Vector3.ZERO
 	# Let the legs absorb part of board pitch while the upper body stays steadier.
 	target_rotation.x -= clampf(frame.water_pitch * 0.45 + frame.water_pitch_rate * 0.06, -0.14, 0.14) * wave_balance
-	target_rotation.z -= physical_lean * deg_to_rad(12.0)
+	# Hinge the whole body at the feet by the physical lean.
+	target_rotation.z -= hang
 	target_rotation.y += transfer_pose * deg_to_rad(12.0 if frame.maneuver == &"tack" else 30.0) * frame.maneuver_start_wind_side
 	# Square up toward the bow while a hand crosses the mast.
 	target_rotation.y += athletic_torso_yaw(sail.basis.get_euler().y) * (1.0 - transfer_pose) * (1.0 if transfer_hand.is_empty() else 0.0)
@@ -292,7 +304,7 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	var rotation := rider.basis.get_euler()
 	rotation.x = lerp_angle(rotation.x, target_rotation.x, 1.0 - exp(-7.0 * delta))
 	rotation.y = lerp_angle(rotation.y, target_rotation.y, 1.0 - exp(-7.0 * delta))
-	rotation.z = lerp_angle(rotation.z, target_rotation.z, 1.0 - exp(-7.0 * delta))
+	rotation.z = lerp_angle(rotation.z, target_rotation.z, 1.0 - exp(-14.0 * delta))
 	# Turn about the spine rather than the rig origin, so the body column (and
 	# the contact envelope around it) stays over the feet while the torso turns.
 	var previous_yaw := rider.basis.get_euler().y
@@ -439,7 +451,7 @@ func _fit_sailing_stance(frame: Frame) -> void:
 				var hand: Vector3 = JOINTS[side + "Hand"]
 				var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
 				_fit_contact(rider * shoulder, grip_target(side), reach * 0.98, maxf(reach * 0.35, absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025))
-		elif rig_contact.stage == 0 and transfer_hand.is_empty():
+		elif rig_contact.stage == 0 and transfer_hand.is_empty() and absf(frame.rider_hang_rad) < HANG_RELEASE_RAD:
 			for side in ["Left", "Right"]:
 				var shoulder: Vector3 = JOINTS[side + "Shoulder"]
 				var elbow: Vector3 = JOINTS[side + "Elbow"]
