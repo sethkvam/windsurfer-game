@@ -29,6 +29,10 @@ func _initialize() -> void:
 	})
 	_expect(bool(input.ok), "bounded input is accepted")
 	_expect(not bool(input.value.grab_left) and not bool(input.value.signature), "missing trick fields default to released")
+	_expect(int(input.value.realism) == Contract.DEFAULT_REALISM, "missing realism defaults to Balanced handling")
+	var unknown_realism := (input.value as Dictionary).duplicate()
+	unknown_realism.realism = 7
+	_expect(not bool(Contract.sanitize_command(unknown_realism).ok), "an unknown realism level is rejected")
 	var trick := Contract.sanitize_command({
 		"type": "input",
 		"sequence": 9,
