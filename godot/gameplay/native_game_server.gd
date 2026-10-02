@@ -132,7 +132,14 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		if sequence <= int(player.get("last_processed_input", -1)):
 			return _error("stale-input", "Input sequence was already processed.")
 		player.last_processed_input = sequence
-		_inputs[player_id] = {"command": command.duplicate(true), "received_at_ms": now_ms}
+		var buffered := command.duplicate(true)
+		# Only the latest command is kept, so carry presses the host has not
+		# simulated yet instead of letting a newer command overwrite them.
+		var previous := _inputs.get(player_id, {}) as Dictionary
+		if not previous.is_empty():
+			for edge in Contract.INPUT_EDGES:
+				buffered[edge] = bool(buffered[edge]) or bool((previous.command as Dictionary).get(edge, false))
+		_inputs[player_id] = {"command": buffered, "received_at_ms": now_ms}
 		return {"events": []}
 	if kind in ["fire", "reload", "select-weapon"]:
 		if kind == "fire" and str(_modes.match_snapshot().get("phase", "idle")) == "countdown":
@@ -252,7 +259,7 @@ func _simulate_player(player_id: String, now_ms: int, delta: float) -> void:
 	var identity := player.identity as Dictionary
 	var input := _bot_input(player_id, player, now_ms) if bool(identity.get("is_bot", false)) else _buffered_input(player_id, now_ms)
 	if str(_modes.match_snapshot().get("phase", "idle")) == "countdown":
-		input = {"steer": 0.0, "sail": 0.0, "jump": false, "boost": false}
+		input = _neutral_input()
 	var transform_state := player.transform as Dictionary
 	var position := transform_state.get("position", Vector3.ZERO) as Vector3
 	var velocity := transform_state.get("velocity", Vector3.ZERO) as Vector3
@@ -263,7 +270,8 @@ func _simulate_player(player_id: String, now_ms: int, delta: float) -> void:
 	var inventory := player.inventory as Dictionary
 	var tailwind := int(inventory.get("tailwind_until_ms", -1)) > now_ms
 	var boost_scale := 1.18 if bool(input.get("boost", false)) or tailwind else 1.0
-	var target_speed := MOUNTED_MAX_SPEED * maxf(sail, 0.0) * boost_scale
+	# Pulling the sail in (negative) powers the arcade rider up.
+	var target_speed := MOUNTED_MAX_SPEED * maxf(-sail, 0.0) * boost_scale
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z).move_toward(forward * target_speed, MOUNTED_ACCELERATION * delta)
 	velocity.x = horizontal.x
@@ -284,9 +292,20 @@ func _simulate_player(player_id: String, now_ms: int, delta: float) -> void:
 
 func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 	var buffered := _inputs.get(player_id, {}) as Dictionary
-	if buffered.is_empty() or now_ms - int(buffered.get("received_at_ms", 0)) > INPUT_TIMEOUT_MS:
-		return {"steer": 0.0, "sail": 0.0, "jump": false, "boost": false}
-	return (buffered.command as Dictionary).duplicate(true)
+	if buffered.is_empty():
+		return _neutral_input()
+	var command := buffered.command as Dictionary
+	var input := command.duplicate(true)
+	# A press is simulated once; held axes repeat until the next command.
+	for edge in Contract.INPUT_EDGES:
+		command[edge] = false
+	if now_ms - int(buffered.get("received_at_ms", 0)) > INPUT_TIMEOUT_MS:
+		return _neutral_input()
+	return input
+
+
+func _neutral_input() -> Dictionary:
+	return {"steer": 0.0, "sail": 0.0, "jump": false, "boost": false}
 
 
 func _bot_input(player_id: String, player: Dictionary, now_ms: int) -> Dictionary:
@@ -300,7 +319,7 @@ func _bot_input(player_id: String, player: Dictionary, now_ms: int) -> Dictionar
 		"sequence": int(player.get("last_processed_input", -1)) + 1,
 		"delta": 1.0 / Contract.AUTHORITY_TICK_HZ,
 		"steer": clampf(yaw_error * 1.4, -1.0, 1.0),
-		"sail": 1.0,
+		"sail": -1.0,
 		"aim_yaw": desired_yaw,
 		"aim_pitch": 0.0,
 		"jump": false,
