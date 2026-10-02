@@ -95,3 +95,17 @@ evidence and must not be counted as new-player observations.
   uncoached new-player sessions and authorized closing A1 on 2026-10-01.
   Per-session timings were not supplied in this thread. The sail-visibility
   follow-up remains open as A22.
+
+### Sail visibility follow-up — 2026-10-02
+
+- Evidence: an owner screen recording (30 s, chase view) shows only the sail
+  canopy vanishing while the mast, boom, battens, and windsock stay visible.
+  It happens near spawn after a trick bail and returns once the rider sails
+  away.
+- Cause: the ocean reads the depth texture, so it renders as a transparent
+  draw sorted by its AABB centre at the world origin. When the origin is
+  nearer the camera than the sail, as when riding away from it near spawn, the
+  ocean draws after the transparent canopy and covers it.
+- Fix: the ocean material draws before other transparent surfaces
+  (`render_priority = -1`). Rendered captures facing away from and toward the
+  origin, and during a wipeout, show the canopy correctly. A22 is closed.
