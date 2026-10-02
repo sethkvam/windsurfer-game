@@ -159,6 +159,27 @@ func get_sail_surface_material() -> ShaderMaterial:
 	return _sail_surface_material
 
 
+## Authoring tools can freeze fabric at a playhead. Negative restores wall time.
+func set_preview_time(seconds: float) -> void:
+	if _sail_surface_material != null:
+		_sail_surface_material.set_shader_parameter("preview_time", seconds)
+	if _mast_windsock != null:
+		_mast_windsock.set_preview_time(seconds)
+
+
+## Restart a standalone authoring replay without rebuilding meshes or shaders.
+## A presentation bound to a live simulation must keep its owner's stance.
+func restart_preview(tuning: RiderStanceScript.AnimationTuning) -> void:
+	assert(_owns_stance, "Preview reset requires a standalone presentation")
+	stance = RiderStanceScript.new()
+	stance.animation_tuning = tuning
+	_visual_wind_pressure = 0.0
+	_visual_gust_strength = 0.0
+	reset_pose(0.0, 0.0)
+	if _mast_windsock != null:
+		_mast_windsock.reset_preview()
+
+
 func advance(frame: Frame, delta: float) -> void:
 	if _owns_stance:
 		stance.advance(frame, delta)
@@ -267,7 +288,7 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 func _fallback_limb_pose(frame: Frame) -> void:
 	match frame.recovery_phase:
 		&"treading":
-			var stroke := sin(frame.recovery_elapsed_seconds * TAU * 0.82)
+			var stroke := sin(frame.recovery_elapsed_seconds * TAU * stance.animation_tuning.swim_frequency)
 			_apply_rider_limb_pose(
 				Vector3(deg_to_rad(28.0 + stroke * 34.0), 0.0, deg_to_rad(-16.0)),
 				Vector3(deg_to_rad(28.0 - stroke * 34.0), 0.0, deg_to_rad(16.0)),

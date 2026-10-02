@@ -1,0 +1,21 @@
+{
+	"art_style": 0,
+	"authored": true,
+	"camera": {
+		"distance": 10.5,
+		"pitch": 0.18,
+		"target": [
+			0.0,
+			1.79999995231628,
+			0.0
+		],
+		"track_rig": true,
+		"yaw": -0.65
+	},
+	"claim": "Supplied-state pose replay, not gameplay physics evidence",
+	"clip": "storm_orbit",
+	"fps": 60,
+	"reference": "storm_orbit-reference.tres",
+	"tick": 79,
+	"working_copy": "storm_orbit.tres"
+}

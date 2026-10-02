@@ -1,0 +1,21 @@
+{
+	"art_style": 0,
+	"authored": true,
+	"camera": {
+		"distance": 10.5,
+		"pitch": 0.18,
+		"target": [
+			0.0,
+			1.79999995231628,
+			0.0
+		],
+		"track_rig": true,
+		"yaw": -0.65
+	},
+	"claim": "Supplied-state pose replay, not gameplay physics evidence",
+	"clip": "recovery_port",
+	"fps": 60,
+	"reference": "recovery_port-reference.tres",
+	"tick": 240,
+	"working_copy": "recovery_port.tres"
+}
