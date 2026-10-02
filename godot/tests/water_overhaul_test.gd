@@ -89,4 +89,6 @@ func run() -> void:
 		clearance = maxf(clearance, absf(p.y - waves.sample_at(p, t).height))
 	check(clearance < 0.23 and p.is_finite(), "full-swell buoyancy remains bounded for five minutes")
 	print("Water overhaul: failures=%d derivative_error=%f peak_height=%f peak_flow=%f resting_clearance=%f elapsed=%.2fs" % [failures, derivative_error, maximum_height, maximum_flow, clearance, (Time.get_ticks_msec() - started) / 1000.0])
+	if failures == 0:
+		print("PASS water_overhaul_test")
 	quit(failures)

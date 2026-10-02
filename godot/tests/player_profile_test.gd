@@ -1,10 +1,12 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 const PlayerProfileScript := preload("res://core/player_profile.gd")
 
 var _failures: Array[String] = []
 var _changed_snapshots: Array[Dictionary] = []
-var _save_path := "/tmp/windfall-player-profile-%d.json" % OS.get_process_id()
+var _save_path := TestTemp.path("windfall-player-profile-%d.json") % OS.get_process_id()
 
 
 func _initialize() -> void:

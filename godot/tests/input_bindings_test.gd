@@ -1,9 +1,11 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 const InputBindingsScript := preload("res://core/input_bindings.gd")
 
 var _failures: Array[String] = []
-var _save_path := "/tmp/windfall-input-bindings-%d.json" % OS.get_process_id()
+var _save_path := TestTemp.path("windfall-input-bindings-%d.json") % OS.get_process_id()
 
 
 func _initialize() -> void:

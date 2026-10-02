@@ -1,10 +1,12 @@
 extends SceneTree
+
+const TestTemp := preload("res://tests/test_temp.gd")
 ## Real engine ticks, optional wall-time playback; close contact and gameplay views.
 const DT := 1.0/60.0
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
-	DirAccess.make_dir_recursive_absolute("/tmp/windfall-realism")
+	DirAccess.make_dir_recursive_absolute(TestTemp.path("windfall-realism"))
 	var start := Time.get_ticks_msec()
 	var args := OS.get_cmdline_user_args()
 	var realtime := args.size()>0 and args[0]=="realtime"
@@ -32,7 +34,7 @@ func run() -> void:
 	for trial in cases:
 		if args.size() > 1 and trial[0] != args[1]:
 			continue
-		var recording_dir := "/tmp/windfall-realism/record-" + String(trial[0])
+		var recording_dir := TestTemp.path("windfall-realism/record-") + String(trial[0])
 		if record:
 			DirAccess.make_dir_recursive_absolute(recording_dir)
 		settings.set_art_style(trial[2])
@@ -77,7 +79,7 @@ func run() -> void:
 			game.recovery_feedback._process(DT)
 			if DisplayServer.get_name()!="headless" and tick in [89,119,179,299,359]:
 				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png("/tmp/windfall-realism/waves-%s-%d.png" %[trial[0],tick])
+				root.get_texture().get_image().save_png(TestTemp.path("windfall-realism/waves-%s-%d.png") %[trial[0],tick])
 			if record and DisplayServer.get_name() != "headless" and tick % 2 == 0:
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png(recording_dir + "/%04d.png" % (tick / 2))
@@ -86,7 +88,7 @@ func run() -> void:
 		Input.action_release(action)
 	print(JSON.stringify(results))
 	print("Wave visual replay seconds: ",(Time.get_ticks_msec()-start)/1000.0)
-	var file:=FileAccess.open("/tmp/windfall-realism/waves-visual%s.json" % ("-" + args[1] if args.size() > 1 else ""),FileAccess.WRITE)
+	var file:=FileAccess.open(TestTemp.path("windfall-realism/waves-visual%s.json") % ("-" + args[1] if args.size() > 1 else ""),FileAccess.WRITE)
 	file.store_string(JSON.stringify(results,"\t"))
 	quit()
 func freeze(node:Node)->void:

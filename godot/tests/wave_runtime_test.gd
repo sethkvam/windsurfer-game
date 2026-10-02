@@ -134,6 +134,8 @@ func run() -> void:
 	game.network_bridge.go_offline()
 	check(not field.waves.locked_flat,"offline restores chosen sea")
 	print("Runtime waves: failures=%d duration=%.3fs scores=%d" % [failures,(Time.get_ticks_msec()-start)/1000.0,scores])
+	if failures == 0:
+		print("PASS wave_runtime_test")
 	quit(1 if failures else 0)
 func freeze(node: Node) -> void:
 	node.set_process(false)

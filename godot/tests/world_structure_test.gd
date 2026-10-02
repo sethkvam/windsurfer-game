@@ -107,7 +107,7 @@ func _run() -> void:
 	calm_visualizer.queue_free()
 
 	print(
-		"World structure test passed: %d wind samples; %d repeated props -> %d draw batches" % [
+		"PASS world_structure_test: %d wind samples; %d repeated props -> %d draw batches" % [
 			wind.sample_count,
 			int(batch_stats.logical_instances),
 			int(batch_stats.draw_batches),

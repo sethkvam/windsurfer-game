@@ -1,5 +1,7 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
 const EquipmentConditionScript := preload("res://world/equipment_condition.gd")
@@ -195,7 +197,7 @@ func _test_equipment_condition_behavior() -> void:
 
 
 func _test_persistence_recovery() -> void:
-	var save_path := "/tmp/windfall-weather-condition-%d.json" % OS.get_process_id()
+	var save_path := TestTemp.path("windfall-weather-condition-%d.json") % OS.get_process_id()
 	_cleanup_save_files(save_path)
 	var equipment := EquipmentConditionScript.new()
 	equipment.update({
@@ -239,7 +241,7 @@ func _test_persistence_recovery() -> void:
 
 
 func _test_director_substitution_and_coalescing() -> void:
-	var test_path := "/tmp/windfall-weather-director-%d.json" % OS.get_process_id()
+	var test_path := TestTemp.path("windfall-weather-director-%d.json") % OS.get_process_id()
 	_cleanup_save_files(test_path)
 	var director := WeatherDirectorScript.new()
 	director.configure(31415, test_path, false)

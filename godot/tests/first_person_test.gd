@@ -1,5 +1,7 @@
 extends SceneTree
 
+const TestTemp := preload("res://tests/test_temp.gd")
+
 var failures := 0
 func _initialize() -> void:
 	call_deferred("run")
@@ -61,7 +63,7 @@ func run() -> void:
 	check(not rig.first_person_active and camera.position == Vector3.ZERO, "chase restores after first person")
 	check(player.position != location, "camera reset test exercised a teleport")
 	# A real local profile round trip carries both additions.
-	var path := "/tmp/windfall-camera-profile-%d.json" % OS.get_process_id()
+	var path := TestTemp.path("windfall-camera-profile-%d.json") % OS.get_process_id()
 	var profile := PlayerProfile.new(path, false)
 	profile.update_settings({"camera_view": 1, "sea_condition": 2})
 	check(profile.save(), "camera settings save")
@@ -69,7 +71,7 @@ func run() -> void:
 	check(loaded.load() and loaded.snapshot().settings.camera_view == 1 and loaded.snapshot().settings.sea_condition == 2, "camera and swell persist together")
 	DirAccess.remove_absolute(path)
 	# Older input files get the new action without resetting a custom sail key.
-	path = "/tmp/windfall-camera-bindings-%d.json" % OS.get_process_id()
+	path = TestTemp.path("windfall-camera-bindings-%d.json") % OS.get_process_id()
 	var bindings := preload("res://core/input_bindings.gd").new(path, false)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_K
@@ -87,4 +89,6 @@ func run() -> void:
 	player.queue_free()
 	await process_frame
 	print("First person: failures=%d" % failures)
+	if failures == 0:
+		print("PASS first_person_test")
 	quit(failures)
