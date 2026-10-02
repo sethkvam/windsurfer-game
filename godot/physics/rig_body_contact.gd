@@ -10,6 +10,8 @@ const BODY := [
 	Vector4(0.0, 1.44, 0.650, 0.260),
 	Vector4(0.0, 1.77, 0.670, 0.185),
 ]
+const OVERLOAD_HOLD_TWO_FEET_S := 0.35
+const OVERLOAD_HOLD_ONE_FOOT_S := 0.15
 const SAIL_MIN := Vector3(-0.14, 0.20, 0.0)
 const SAIL_MAX := Vector3(0.10, 4.25, 2.22)
 
@@ -27,6 +29,8 @@ var blocked_angle := 0.0
 var force_n := 0.0
 var roll_moment_nm := 0.0
 var fall_requested := false
+# Seconds the stance has been loaded past its capacity; a brief knock is absorbed.
+var overload_seconds := 0.0
 var last_maneuver: StringName = &"none"
 
 func reset() -> void:
@@ -37,6 +41,7 @@ func reset() -> void:
 	force_n = 0.0
 	roll_moment_nm = 0.0
 	fall_requested = false
+	overload_seconds = 0.0
 
 func prepare(maneuver: StringName, requested_yaw: float, stepping: bool, rails: Dictionary) -> void:
 	var requested_side := signf(requested_yaw)
@@ -129,7 +134,15 @@ func load_support(delta: float, sail_force: float, feet: int) -> void:
 		force_n = 2.0 * absf(blocked_angle) / (delta * delta) + maxf(sail_force, 0.0) * 0.20
 		roll_moment_nm = -signf(blocked_angle) * minf(force_n, 1200.0) * 1.2
 		var capacity := GameConfig.RIDER_MASS_KG * GameConfig.GRAVITY * (1.25 if feet >= 2 else 0.8)
-		fall_requested = feet == 0 or force_n > capacity
+		if force_n > capacity:
+			overload_seconds += delta
+		else:
+			overload_seconds = maxf(0.0, overload_seconds - delta * 2.0)
+		# With no foot down the rig knocks the rider off; otherwise only a push
+		# held longer than the stance can brace against does.
+		fall_requested = feet == 0 or overload_seconds >= (OVERLOAD_HOLD_TWO_FEET_S if feet >= 2 else OVERLOAD_HOLD_ONE_FOOT_S)
+	else:
+		overload_seconds = maxf(0.0, overload_seconds - delta * 2.0)
 
 static func hand_correction(point: Vector3, rig: Transform3D) -> Vector3:
 	var local := rig.affine_inverse() * point

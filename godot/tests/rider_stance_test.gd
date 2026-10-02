@@ -95,6 +95,13 @@ func _test_presented_matches_headless() -> void:
 		var tuning: Dictionary = surfer._get_sailing_tuning()
 		surfer.sim.tuning = tuning
 		headless.tuning = tuning
+		if tick == 390:
+			# An upright rider walks clear of the swinging rig, so place both
+			# riders against the mast as the sail comes across: the swing must
+			# stop at the body identically in both.
+			for stance in [surfer.sim.stance, headless.stance]:
+				stance.rider.origin = Vector3(-0.12, -0.06, -0.05)
+				stance.rig_contact.body = stance.rider
 		surfer.sim.step(DT, surfer.intent)
 		headless.step(DT, intent)
 		max_gap = maxf(max_gap, surfer.global_position.distance_to(headless.body.global_transform.origin))

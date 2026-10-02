@@ -126,9 +126,11 @@ func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 		_observe("tack")
 
 
-func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
+func _on_wipeout_started(reason: String, _sail_force_n: float) -> void:
 	if _active:
 		_recovery_in_progress = true
+		if session != null:
+			session.observe_wipeout(reason)
 
 
 func _on_recovery_phase_changed(phase: String) -> void:
