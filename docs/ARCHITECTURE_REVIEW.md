@@ -247,7 +247,7 @@ can proceed in dependency order. Feature ideas include:
 
 ## Action list
 
-A1, A2–A7, and A20 are complete. Remaining suggested order: A8–A11 → rest.
+A1–A9 and A20 are complete. Remaining suggested order: A10–A11 → rest.
 
 | ID | Finding | Action | Status |
 | --- | --- | --- | --- |
@@ -258,8 +258,8 @@ A1, A2–A7, and A20 are complete. Remaining suggested order: A8–A11 → rest.
 | A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Done (`godot/scripts/find_godot.sh`) |
 | A6 | F2 | Add `RiderIntent`; `WindSurfer` consumes one intent per tick and no longer reads `Input` | Done |
 | A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
-| A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Open |
-| A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Open |
+| A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Done (`NetworkContract.INPUT_EDGES`) |
+| A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Done (protocol 2; `NetworkContract.fill_rider_intent`) |
 | A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (unblocked) |
 | A11 | F1 | Sync weather snapshot + simulation clock; drop the multiplayer flat-water lock | Open (after A10) |
 | A12 | F4 | Cache the grind-rail list; cache sailing tuning until settings change | Open |

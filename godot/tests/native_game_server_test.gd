@@ -9,6 +9,7 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	_test_room_movement_combat_and_snapshots()
 	_test_integrated_modes()
+	_test_buffered_input_presses_and_sail_sign()
 	if _failures.is_empty():
 		print("PASS native_game_server_test: room authority integrates movement, combat, pickups, and modes")
 		quit(0)
@@ -25,7 +26,7 @@ func _test_room_movement_combat_and_snapshots() -> void:
 	_expect(bool(first.ok) and bool(second.ok), "two peers join one authoritative room")
 	_expect(not bool(server.join_peer(3, {"protocol": 99, "name": "Bad"}, 1000).ok), "invalid hello never enters room state")
 
-	var input := _input(0, 1.0)
+	var input := _input(0, -1.0)
 	_expect(not server.handle_command(2, input, 1000).has("error"), "bounded remote input is accepted")
 	var before := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
 	server.step(1050, 0.05)
@@ -86,6 +87,31 @@ func _test_integrated_modes() -> void:
 	_expect((state.get("pieces", []) as Array).size() == 10, "complete Warboard state replicates ten initial pieces")
 	var open_world := server.handle_command(1, {"type": "join-mode", "mode": "open-world"}, 400)
 	_expect(not open_world.has("error") and str(server.snapshot(400).match.mode) == "open-world", "room can return safely to open world")
+
+
+func _test_buffered_input_presses_and_sail_sign() -> void:
+	var server := ServerScript.new({"room_id": "shared"})
+	server.join_peer(1, _hello("Mira", "coral"), 1000)
+	server.join_peer(2, _hello("Ivo", "ocean"), 1000)
+	var rider := (server.players["2"] as Dictionary).transform as Dictionary
+	var jump := _input(0, 0.0)
+	jump.jump = true
+	server.handle_command(2, jump, 1000)
+	server.handle_command(2, _input(1, 0.0), 1010)
+	server.step(1033, 1.0 / 30.0)
+	_expect((rider.velocity as Vector3).y > 0.0, "a jump survives a newer command arriving before the host simulates it")
+	rider.position = (rider.position as Vector3) * Vector3(1.0, 0.0, 1.0)
+	rider.velocity = Vector3.ZERO
+	server.step(1066, 1.0 / 30.0)
+	_expect((rider.velocity as Vector3).y <= 0.0, "a simulated jump does not repeat while the command is held")
+
+	rider.velocity = Vector3.ZERO
+	server.handle_command(2, _input(2, 1.0), 1070)
+	server.step(1100, 1.0 / 30.0)
+	_expect(is_zero_approx(Vector2((rider.velocity as Vector3).x, (rider.velocity as Vector3).z).length()), "pushing the sail away (+1) does not power the rider")
+	server.handle_command(2, _input(3, -1.0), 1110)
+	server.step(1133, 1.0 / 30.0)
+	_expect(Vector2((rider.velocity as Vector3).x, (rider.velocity as Vector3).z).length() > 0.0, "pulling the sail in (-1) powers the rider, matching RiderIntent.sail")
 
 
 func _hello(display_name: String, color: String) -> Dictionary:

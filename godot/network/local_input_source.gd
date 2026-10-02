@@ -3,10 +3,15 @@ extends Node
 
 ## Samples the existing native controls at the network contract's 30 Hz input
 ## rate. It emits bounded intent only and never mutates authoritative state.
+## Presses are checked every physics tick and held until the next 30 Hz send,
+## so a tap between sends is never lost.
 
 signal command_ready(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
+const EDGE_ACTIONS: Array[StringName] = [
+	&"jump", &"trick_signature", &"interact", &"cycle_weapon", &"combat_reload", &"combat_fire",
+]
 
 var _player: Node3D
 var _active := false
@@ -15,6 +20,7 @@ var _fire_sequence := 0
 var _accumulator := 0.0
 var _selected_weapon := Contract.WEAPONS[0]
 var _duel_active := false
+var _held_presses: Dictionary = {}
 
 
 func configure(player: Node3D) -> void:
@@ -24,6 +30,7 @@ func configure(player: Node3D) -> void:
 func set_active(active: bool) -> void:
 	_active = active
 	_accumulator = 0.0
+	_held_presses.clear()
 
 
 func apply_snapshot(snapshot: Dictionary, local_player_id: String) -> void:
@@ -42,6 +49,9 @@ func apply_snapshot(snapshot: Dictionary, local_player_id: String) -> void:
 func _physics_process(delta: float) -> void:
 	if not _active or _player == null or not is_instance_valid(_player):
 		return
+	for action in EDGE_ACTIONS:
+		if Input.is_action_just_pressed(action):
+			_held_presses[action] = true
 	_accumulator += maxf(delta, 0.0)
 	var period := 1.0 / float(Contract.AUTHORITY_TICK_HZ)
 	if _accumulator < period:
@@ -50,18 +60,23 @@ func _physics_process(delta: float) -> void:
 	_accumulator = fmod(_accumulator, period)
 	_emit_movement(sampled_delta)
 	_emit_actions()
+	_held_presses.clear()
+
+
+func _pressed_since_send(action: StringName) -> bool:
+	return bool(_held_presses.get(action, false))
 
 
 func _emit_movement(delta: float) -> void:
 	var steer := Input.get_axis("steer_left", "steer_right")
-	var sail := Input.get_axis("sail_out", "sail_in")
 	var aim_yaw := _player.global_rotation.y
 	if _duel_active:
+		var forward := Input.get_axis("sail_out", "sail_in")
 		var duel_command := {
 			"type": "warboard-duel-input",
 			"sequence": _sequence,
 			"delta": delta,
-			"move": Vector2(steer, sail).limit_length(1.0),
+			"move": Vector2(steer, forward).limit_length(1.0),
 			"fire": Input.is_action_pressed("combat_fire"),
 			"aim_yaw": aim_yaw,
 		}
@@ -73,12 +88,16 @@ func _emit_movement(delta: float) -> void:
 		"sequence": _sequence,
 		"delta": delta,
 		"steer": steer,
-		"sail": sail,
+		# Same sign as RiderIntent.sail: +1 pushes the sail away.
+		"sail": Input.get_axis("sail_in", "sail_out"),
 		"aim_yaw": aim_yaw,
 		"aim_pitch": 0.0,
-		"jump": Input.is_action_just_pressed("jump"),
+		"jump": _pressed_since_send(&"jump"),
 		"boost": Input.is_action_pressed("boost"),
-		"interact": Input.is_action_just_pressed("interact"),
+		"interact": _pressed_since_send(&"interact"),
+		"grab_left": Input.is_action_pressed("trick_grab_left"),
+		"grab_right": Input.is_action_pressed("trick_grab_right"),
+		"signature": _pressed_since_send(&"trick_signature"),
 	}
 	_sequence += 1
 	command_ready.emit(command)
@@ -87,13 +106,13 @@ func _emit_movement(delta: float) -> void:
 func _emit_actions() -> void:
 	if _duel_active:
 		return
-	if Input.is_action_just_pressed("cycle_weapon"):
+	if _pressed_since_send(&"cycle_weapon"):
 		var index := Contract.WEAPONS.find(_selected_weapon)
 		_selected_weapon = Contract.WEAPONS[(index + 1) % Contract.WEAPONS.size()]
 		command_ready.emit({"type": "select-weapon", "weapon": _selected_weapon})
-	if Input.is_action_just_pressed("combat_reload"):
+	if _pressed_since_send(&"combat_reload"):
 		command_ready.emit({"type": "reload"})
-	if Input.is_action_just_pressed("combat_fire"):
+	if _pressed_since_send(&"combat_fire"):
 		command_ready.emit(make_fire_intent(Time.get_ticks_msec()))
 
 

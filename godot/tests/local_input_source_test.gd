@@ -31,6 +31,9 @@ func _run() -> void:
 	_expect((fire.origin as Vector3).is_equal_approx(player.global_position), "fire origin follows local prediction")
 	_expect((fire.direction as Vector3).is_equal_approx(-player.global_transform.basis.z), "fire direction follows rider heading")
 
+	await _test_press_between_sends(source)
+	_test_sail_matches_rider_intent(source)
+
 	var native_player := Contract.make_player("2", "Mira", "coral")
 	var match_state := Contract.default_match("warboard")
 	match_state.phase = "active"
@@ -50,6 +53,38 @@ func _run() -> void:
 		for failure in _failures:
 			push_error(failure)
 		quit(1)
+
+
+## A tap that starts and ends between two 30 Hz sends reaches the next command
+## exactly once (A8). The test drives the source's tick by hand so the press
+## lands deterministically on a tick that does not send.
+func _test_press_between_sends(source: LocalInputSource) -> void:
+	source.set_physics_process(false)
+	source.set_active(true)
+	_commands.clear()
+	Input.action_press("jump")
+	await physics_frame
+	source._physics_process(0.001)
+	_expect(_commands.is_empty(), "a tick before the send period emits nothing")
+	Input.action_release("jump")
+	await physics_frame
+	source._physics_process(1.0 / 30.0)
+	_expect(_commands.size() == 1 and bool(_commands[0].jump), "a jump tapped between sends reaches the next command")
+	await physics_frame
+	source._physics_process(1.0 / 30.0)
+	_expect(_commands.size() == 2 and not bool(_commands[1].jump), "a sent jump is not repeated")
+	source.set_physics_process(true)
+
+
+func _test_sail_matches_rider_intent(source: LocalInputSource) -> void:
+	var intent := RiderIntent.new()
+	for action in ["sail_out", "sail_in"]:
+		Input.action_press(action)
+		intent.sample_local_input()
+		_commands.clear()
+		source.call("_emit_movement", 1.0 / 30.0)
+		Input.action_release(action)
+		_expect(not _commands.is_empty() and is_equal_approx(float(_commands[0].sail), intent.sail), "%s samples the same sail sign as RiderIntent" % action)
 
 
 func _expect(condition: bool, message: String) -> void:

@@ -28,6 +28,25 @@ func _initialize() -> void:
 		"boost": false,
 	})
 	_expect(bool(input.ok), "bounded input is accepted")
+	_expect(not bool(input.value.grab_left) and not bool(input.value.signature), "missing trick fields default to released")
+	var trick := Contract.sanitize_command({
+		"type": "input",
+		"sequence": 9,
+		"delta": 1.0 / 30.0,
+		"steer": 0.25,
+		"sail": -0.6,
+		"aim_yaw": 0.0,
+		"aim_pitch": 0.0,
+		"jump": true,
+		"boost": true,
+		"grab_left": true,
+		"grab_right": false,
+		"signature": true,
+	})
+	var intent := RiderIntent.new()
+	Contract.fill_rider_intent(trick.value as Dictionary, intent)
+	_expect(is_equal_approx(intent.steer, 0.25) and is_equal_approx(intent.sail, -0.6), "input axes copy into RiderIntent unchanged")
+	_expect(intent.jump and intent.boost and intent.grab_left and not intent.grab_right and intent.signature and not intent.reset, "input carries jump, boost, grabs, and signature into RiderIntent")
 	_expect(not bool(Contract.sanitize_command({
 		"type": "input",
 		"sequence": 8,

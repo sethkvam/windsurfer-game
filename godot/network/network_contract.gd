@@ -4,13 +4,18 @@ extends RefCounted
 ## Variant-safe native multiplayer contract. Peer 1 owns every authoritative
 ## mutation; clients submit only bounded intent and render detached snapshots.
 
-const PROTOCOL_VERSION := 1
+## 2: input `sail` uses the RiderIntent sign and input carries grabs/signature.
+const PROTOCOL_VERSION := 2
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
 const DEFAULT_ROOM_ID := "windfall"
 const AUTHORITY_TICK_HZ := 30
 const SNAPSHOT_HZ := 20
+
+## One-shot input fields: true only in the command sampled after the press.
+## Clients hold a press until the next send; the host keeps it until simulated.
+const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
 
 const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
 const MATCH_PHASES: Array[String] = ["idle", "lobby", "countdown", "active", "results"]
@@ -139,6 +144,19 @@ static func sanitize_command(payload: Variant) -> Dictionary:
 	return _denied("invalid-command", "Unsupported command type.")
 
 
+## Copies a sanitized `input` command into the rider's per-tick control record.
+## The axes share RiderIntent's meaning: `sail` +1 pushes the sail away.
+static func fill_rider_intent(command: Dictionary, intent: RiderIntent) -> void:
+	intent.steer = float(command.get("steer", 0.0))
+	intent.sail = float(command.get("sail", 0.0))
+	intent.boost = bool(command.get("boost", false))
+	intent.grab_left = bool(command.get("grab_left", false))
+	intent.grab_right = bool(command.get("grab_right", false))
+	intent.jump = bool(command.get("jump", false))
+	intent.signature = bool(command.get("signature", false))
+	intent.reset = false
+
+
 static func snapshot_is_valid(snapshot: Variant) -> bool:
 	if not snapshot is Dictionary:
 		return false
@@ -177,6 +195,9 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"jump": bool(command.get("jump", false)),
 		"boost": bool(command.get("boost", false)),
 		"interact": bool(command.get("interact", false)),
+		"grab_left": bool(command.get("grab_left", false)),
+		"grab_right": bool(command.get("grab_right", false)),
+		"signature": bool(command.get("signature", false)),
 	})
 
 
