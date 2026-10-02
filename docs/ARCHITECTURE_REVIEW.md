@@ -232,9 +232,9 @@ much cheaper.
 
 ## Feature ideas
 
-`TASKS.md` gates new modes and networking on the current milestone, which only
-waits on three human playtests. Running those sessions is the most valuable
-next step. After that:
+The first-session milestone in `TASKS.md` is complete: the owner confirmed the
+qualifying playtests and authorized closing A1 on 2026-10-01. Networking work
+can proceed in dependency order. Feature ideas include:
 
 1. **Ghost replays** of your best Windward Circuit lap: recorded `RiderIntent`
    stream plus weather seed, a few KB each.
@@ -247,14 +247,14 @@ next step. After that:
 
 ## Action list
 
-Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
+A1, A2–A7, and A20 are complete. Remaining suggested order: A8–A11 → rest.
 
 | ID | Finding | Action | Status |
 | --- | --- | --- | --- |
-| A1 | Milestone | Run the three uncoached playtests in `godot/docs/FIRST_SESSION_PLAYTEST.md` | Open (human) |
+| A1 | Milestone | Run the three uncoached playtests in `godot/docs/FIRST_SESSION_PLAYTEST.md` | Done (owner-confirmed 2026-10-01) |
 | A2 | F5 | Replace hard-coded `/tmp` test paths with `OS.get_environment("TMPDIR")` / `user://` | Done (`tests/test_temp.gd`) |
 | A3 | F5 | Add `PASS` lines to the five silent tests | Done |
-| A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Added (`.github/workflows/validate.yml`); first run pending |
+| A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Done (`.github/workflows/validate.yml`); validation on `main` passed 2026-10-01 |
 | A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Done (`godot/scripts/find_godot.sh`) |
 | A6 | F2 | Add `RiderIntent`; `WindSurfer` consumes one intent per tick and no longer reads `Input` | Done |
 | A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
@@ -271,4 +271,5 @@ Suggested order: A1 → A2–A5 → A6–A7 → A20 → A8–A11 → rest.
 | A18 | Ideas | Real-physics bots | Open (after A10) |
 | A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
 | A20 | F7 | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) out of the presentation into a headless module (option A) | Done |
-| A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (after the current milestone) |
+| A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (milestone prerequisite complete) |
+| A22 | Playtest | Investigate the sail disappearing during gameplay; establish reproduction steps, then fix and verify sail visibility | Open (user-reported; reproduction details pending) |

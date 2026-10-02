@@ -4,6 +4,12 @@ Sep 29, 2026 · @Seth
 
 > Snapshot of the living handoff doc (https://claude.ai/code/artifact/cc0d4ef9-24de-4ceb-be0a-d29dd4d90e8c), exported 2026-09-29. Edit the doc, then re-export to refresh this copy.
 
+> Current status, 2026-10-01: A1 is closed on owner confirmation; A2–A5 are
+> complete and CI passes on `main`. The first-session milestone prerequisite for
+> A8–A11 is complete. A22 tracks the reported sail disappearance. The exported
+> snapshot below retains older statuses; use `TASKS.md` and the action list in
+> `docs/ARCHITECTURE_REVIEW.md` for current work.
+
 ## State of play
 
 Every rider now runs one headless state machine (`RiderSim`) with one headless body model (`RiderStance`), driven by one control record per tick (`RiderIntent`). A displayed rider and a headless rider now sail identically. Multiplayer still runs a separate arcade model; A10 is unblocked. A6, A7 and A20 are all committed on `main`, and the working tree is clean.

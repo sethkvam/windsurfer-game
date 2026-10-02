@@ -81,3 +81,17 @@ evidence and must not be counted as new-player observations.
   added a live wind/control map, so collect three fresh independent qualified
   sessions on the revised build before reviewing repeated failure points or
   clear timing outliers.
+
+### Reported gameplay checks — 2026-10-01
+
+- Finding: the sail disappeared during gameplay. The user reported no other new
+  findings from these checks.
+- Evidence: user report; no video was captured. Build, camera mode, triggering
+  action, and reproduction frequency have not been recorded.
+- Follow-up: A22 in `docs/ARCHITECTURE_REVIEW.md`. Establish reproduction steps
+  and verify a fix. A later clip showing the camera mode and the actions just
+  before the disappearance would help narrow the cause.
+- Milestone status: the owner confirmed completion of the required qualifying
+  uncoached new-player sessions and authorized closing A1 on 2026-10-01.
+  Per-session timings were not supplied in this thread. The sail-visibility
+  follow-up remains open as A22.

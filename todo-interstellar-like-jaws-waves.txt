@@ -1,6 +1,7 @@
 A21 — Prototype massive, physically rideable waves
 
-Status: Backlog, after the current first-session playtest milestone.
+Status: Backlog. The first-session playtest milestone prerequisite was completed
+on 2026-10-01 (owner-confirmed A1 closure).
 Source: User-confirmed interpretation, 2026-10-01; tracked in
 docs/ARCHITECTURE_REVIEW.md.
 

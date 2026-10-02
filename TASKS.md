@@ -5,6 +5,10 @@
 A new player can launch Windfall, learn the core controls, complete an event,
 earn a result, and find that result retained after restarting the game.
 
+Status: Completed. The owner confirmed the qualifying new-player playtests and
+authorized closing A1 on 2026-10-01. Follow-up work is tracked in the engineering
+backlog, including the reported sail-visibility bug (A22).
+
 Work through these tasks in priority order. Do not add more modes, weapons,
 environments, or networking infrastructure until the milestone is complete.
 
@@ -103,8 +107,10 @@ Acceptance criteria:
 
 ## 5. Run playtests and simplify handling feedback
 
-Status: Implementation and automated validation are complete; fresh human
-evidence is still required after the 2026-08-30 control revision. W now pushes
+Status: Completed. Implementation and automated validation are complete, and
+the owner confirmed completion of the required uncoached new-player sessions
+on 2026-10-01. Gameplay checks yielded no new handling or tutorial findings;
+the reported disappearing sail is tracked separately as A22. W now pushes
 the sail away, S pulls it toward the rider, A/D pivot the board, and a live side
 map shows how wind direction and strength combine with sail position and board
 pivot. The earlier anonymous candidate report is retained as a pre-revision
@@ -113,8 +119,7 @@ advanced sailing diagnostics are behind a persistent Instrumented HUD setting,
 and the activity selector can start/end an anonymous local recording of
 first-success times and the first incomplete milestone, with an honest
 saved/not-saved receipt in the selector. The checked-in playtest protocol
-requires at least three qualified uncoached new-player sessions on the revised
-build before any further Accessible handling or tutorial tuning is accepted.
+guides future evidence-based Accessible handling and tutorial tuning.
 Automated event tests and pre-revision reports are explicitly not counted as
 current player evidence.
 
@@ -139,6 +144,6 @@ evidence boundary.
 ## Engineering backlog
 
 The 2026-09 architecture review and its numbered action list live in
-`docs/ARCHITECTURE_REVIEW.md`. Its networking actions (A8–A11) wait until this
-milestone is complete. Refactors that keep behavior unchanged (A6, A7) may go
-ahead now.
+`docs/ARCHITECTURE_REVIEW.md`. The first-session milestone is complete, so its
+networking actions (A8–A11) can proceed in dependency order. A6 and A7 are
+already complete.
