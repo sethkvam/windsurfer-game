@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Condition "ret != noErr" is true. Returning: ""
+   at: get_system_ca_certificates (platform/macos/os_macos.mm:1035)
+Animation Lab authored: 23 clips in 5.24s
+Animation Lab fallback: 23 clips in 4.63s
+PASS animation_lab_test: 46 replay cases, deterministic scrubbing, tuning isolation, persistence and transport in 10.87s

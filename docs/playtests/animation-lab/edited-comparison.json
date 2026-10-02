@@ -1,0 +1,21 @@
+{
+	"art_style": 0,
+	"authored": true,
+	"camera": {
+		"distance": 5.5,
+		"pitch": 0.12,
+		"target": [
+			0.0,
+			1.0,
+			0.200000002980232
+		],
+		"track_rig": true,
+		"yaw": -0.75
+	},
+	"claim": "Supplied-state pose replay, not gameplay physics evidence",
+	"clip": "sail_grab",
+	"fps": 60,
+	"reference": "edited-comparison-reference.tres",
+	"tick": 90,
+	"working_copy": "edited-comparison.tres"
+}

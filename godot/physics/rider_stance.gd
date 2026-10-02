@@ -8,6 +8,9 @@ extends RefCounted
 ## it once per tick; `RiderPresentation` only displays the result.
 
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
+const AnimationTuning := preload("res://player/rider_animation_tuning.gd")
+
+var animation_tuning: AnimationTuning = preload("res://player/rider_animation_defaults.tres")
 
 ## Facts one tick hands to the stance and, unchanged, to the presentation.
 class Frame extends RefCounted:
@@ -363,10 +366,10 @@ func _prepare_contacts(frame: Frame, delta: float) -> void:
 	if not step_side.is_empty():
 		# Long steps around the mast take longer than a small stance adjustment;
 		# the stance clock never delays steering or maneuver completion.
-		var step_seconds := maxf(0.28, _step_from.distance_to(_step_to) / 1.8)
+		var step_seconds := maxf(animation_tuning.step_seconds, _step_from.distance_to(_step_to) / 1.8)
 		_step_progress = minf(1.0, _step_progress + maxf(delta, 0.0) / step_seconds)
 		var foot := _step_from.lerp(_step_to, smoothstep(0.0, 1.0, _step_progress))
-		foot.y += sin(_step_progress * PI) * 0.14
+		foot.y += sin(_step_progress * PI) * animation_tuning.step_height
 		foot_targets[step_side] = foot
 		if _step_progress >= 1.0 and _foot_reachable(step_side, rider):
 			foot_support[step_side] = true
@@ -562,6 +565,7 @@ func _within_reach(start: Vector3, target: Vector3, upper: float, lower: float) 
 	return start + direction * clampf(offset.length(), absf(upper - lower) + 0.002, upper + lower - 0.002)
 
 func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
+	var pose_key := "Airborne"
 	var target_position := RIDER_BASE.origin
 	var target_rotation := Vector3.ZERO
 	var left_arm := Vector3.ZERO
@@ -569,6 +573,7 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 	var left_leg := Vector3.ZERO
 	var right_leg := Vector3.ZERO
 	if frame.grinding:
+		pose_key = "Grind"
 		var balance := frame.grind_balance
 		target_position.y -= 0.10
 		target_position.x += balance * 0.10
@@ -579,6 +584,7 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 		left_leg = Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(-8.0))
 		right_leg = Vector3(deg_to_rad(18.0), 0.0, deg_to_rad(8.0))
 	elif frame.signature_active:
+		pose_key = "Storm Orbit"
 		target_position.y += 0.10
 		target_rotation.x -= deg_to_rad(8.0)
 		left_arm = Vector3(deg_to_rad(-68.0), 0.0, deg_to_rad(-38.0))
@@ -594,6 +600,8 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 				grab = "Fin Reach"
 			elif "Sail Grab" in frame.current_label:
 				grab = "Sail Grab"
+		if not grab.is_empty():
+			pose_key = grab
 		match grab:
 			"Sail Grab":
 				target_position.x -= 0.08
@@ -611,7 +619,13 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 				right_arm = Vector3(deg_to_rad(48.0), deg_to_rad(12.0), deg_to_rad(28.0))
 				left_leg = Vector3(deg_to_rad(-18.0), 0.0, deg_to_rad(-12.0))
 				right_leg = Vector3(deg_to_rad(24.0), 0.0, deg_to_rad(12.0))
-	var weight := 1.0 - exp(-12.0 * maxf(delta, 0.0))
+	target_position *= animation_tuning.trick_body_scale
+	target_rotation = target_rotation * animation_tuning.trick_body_scale + animation_tuning.offset_radians(pose_key, "body")
+	left_arm = left_arm * animation_tuning.trick_arm_scale + animation_tuning.offset_radians(pose_key, "left_arm")
+	right_arm = right_arm * animation_tuning.trick_arm_scale + animation_tuning.offset_radians(pose_key, "right_arm")
+	left_leg = left_leg * animation_tuning.trick_leg_scale + animation_tuning.offset_radians(pose_key, "left_leg")
+	right_leg = right_leg * animation_tuning.trick_leg_scale + animation_tuning.offset_radians(pose_key, "right_leg")
+	var weight := 1.0 - exp(-animation_tuning.trick_response * maxf(delta, 0.0))
 	rider.origin = rider.origin.lerp(target_position, weight)
 	var rotation := rider.basis.get_euler()
 	rotation.x = lerp_angle(rotation.x, target_rotation.x, weight)
@@ -645,14 +659,14 @@ func _update_contact_recovery(delta: float, frame: Frame) -> void:
 	var edge := _board_edge_offset(push)
 	var target := _recovery_entry.origin
 	var angles := Vector3.ZERO
-	var cycle := frame.recovery_elapsed_seconds * TAU * 0.82
+	var cycle := frame.recovery_elapsed_seconds * TAU * animation_tuning.swim_frequency
 	var sail_yaw := sail.basis.get_euler().y
 	if absf(sail_yaw) > 0.14:
 		stance_side = signf(sail_yaw)
 	match frame.recovery_phase:
 		&"catapult":
 			target = _recovery_entry.origin.lerp(_recovery_water_position(frame), smoothstep(0.0, 1.0, p))
-			target.y += sin(p * PI) * 1.0
+			target.y += sin(p * PI) * animation_tuning.recovery_arc
 			angles = _recovery_entry.basis.get_euler() + Vector3(-p * PI * 0.7, p * push.x * 0.5, -p * push.x * 0.8)
 		&"treading":
 			var alongside := RIDER_BASE.origin + edge + push * 0.22
@@ -669,7 +683,7 @@ func _update_contact_recovery(delta: float, frame: Frame) -> void:
 			else:
 				target = crouched.lerp(standing, smoothstep(0.64, 1.0, p))
 			angles.z = push.x * sin(p * PI) * 0.28
-	var response := 1.0 - exp(-12.0 * maxf(delta, 0.0))
+	var response := 1.0 - exp(-animation_tuning.recovery_response * maxf(delta, 0.0))
 	rider.origin = rider.origin.lerp(target, response)
 	var rotation := rider.basis.get_euler()
 	rotation.x = rotate_toward(rotation.x, angles.x, delta * 3.5)

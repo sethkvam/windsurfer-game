@@ -114,6 +114,7 @@ static func _shader_code() -> String:
 shader_type spatial;
 render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
+uniform float preview_time = -1.0;
 uniform vec4 sail_color : source_color = vec4(0.95, 0.27, 0.16, 1.0);
 uniform vec4 accent_color : source_color = vec4(1.0, 0.72, 0.30, 1.0);
 uniform sampler2D basecolor_texture : source_color, filter_linear_mipmap_anisotropic;
@@ -152,7 +153,8 @@ void vertex() {
 	float anchored = chord * sin(height * 3.14159265);
 	float camber = wind_pressure * 0.145 * anchored * camber_side;
 	float loose_leech = mix(0.72, 0.14, sheet_tension);
-	float flutter = sin(TIME * (5.2 + gust_strength * 3.4) + height * 18.0 + chord * 11.0);
+	float clock = preview_time >= 0.0 ? preview_time : TIME;
+	float flutter = sin(clock * (5.2 + gust_strength * 3.4) + height * 18.0 + chord * 11.0);
 	flutter *= airflow_strength * (0.006 + (1.0 - wind_pressure) * 0.035 + gust_strength * 0.016) * loose_leech * anchored;
 	VERTEX.x += (camber + flutter) * motion_scale;
 	visual_strain = clamp(wind_pressure * anchored + abs(flutter) * 7.0, 0.0, 1.0);

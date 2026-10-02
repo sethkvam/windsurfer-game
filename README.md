@@ -18,6 +18,15 @@ Validate the full native project:
 
 See [godot/README.md](godot/README.md) for controls, physics details, visual profiles, and current scope.
 
+Iterate on tricks, sailing turns and recovery in the native Animation Lab:
+
+```bash
+./animation-lab.sh
+```
+
+It includes synchronized reference/copy views, 23 motions, frame scrubbing,
+slow playback, pose tuning and portable drafts. See [the Animation Lab guide](docs/animation-lab.md).
+
 First-session playtests can be recorded anonymously and locally from the
 activity selector. See [godot/docs/FIRST_SESSION_PLAYTEST.md](godot/docs/FIRST_SESSION_PLAYTEST.md)
 for the no-coaching protocol and evidence threshold.

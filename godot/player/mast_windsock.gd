@@ -74,6 +74,17 @@ func is_reduced_motion() -> bool:
 	return _reduced_motion
 
 
+func set_preview_time(seconds: float) -> void:
+	if _sock_material != null:
+		_sock_material.set_shader_parameter("preview_time", seconds)
+
+
+func reset_preview() -> void:
+	display_direction = Vector3.DOWN
+	display_strength = 0.0
+	display_gust = 0.0
+
+
 func _build_visuals() -> void:
 	if _direction_pivot != null:
 		return
@@ -164,12 +175,14 @@ uniform vec4 signal_white : source_color = vec4(1.0, 0.92, 0.70, 1.0);
 uniform float wind_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float gust_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
+uniform float preview_time = -1.0;
 
 void vertex() {
 	float tail = UV.y;
 	float frequency = mix(2.2, 7.4, wind_strength);
 	float amplitude = (mix(0.105, 0.035, wind_strength) + gust_strength * 0.045) * smoothstep(0.0, 0.12, wind_strength);
-	float wave = TIME * frequency + tail * 10.5;
+	float clock = preview_time >= 0.0 ? preview_time : TIME;
+	float wave = clock * frequency + tail * 10.5;
 	VERTEX.x += sin(wave) * amplitude * tail * motion_scale;
 	VERTEX.y += cos(wave * 0.73 + 0.8) * amplitude * tail * 0.52 * motion_scale;
 }
