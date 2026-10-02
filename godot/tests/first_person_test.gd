@@ -1,6 +1,7 @@
 extends SceneTree
 
 const TestTemp := preload("res://tests/test_temp.gd")
+const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
 
 var failures := 0
 func _initialize() -> void:
@@ -58,6 +59,11 @@ func run() -> void:
 	var location := player.position
 	player.reset_to_spawn()
 	check(rig.global_position.distance_to(player.presentation.eye_position() + Vector3.UP * 0.30) < 0.15, "reset snaps first person to the new rider location and comfort height")
+	# A respawn is shown through a paused countdown before the stance ticks.
+	var eye_in_sail := player.sim.stance.sail.affine_inverse() * (player.presentation.transform.affine_inverse() * player.to_local(rig.global_position))
+	var sail_min: Vector3 = RigBodyContactScript.SAIL_MIN
+	var sail_max: Vector3 = RigBodyContactScript.SAIL_MAX
+	check(eye_in_sail.x < sail_min.x or eye_in_sail.x > sail_max.x or eye_in_sail.z < sail_min.z or eye_in_sail.z > sail_max.z, "respawned rider eye starts outside the sail: %s" % eye_in_sail)
 	settings.set_camera_view(0)
 	rig._process(0.1)
 	check(not rig.first_person_active and camera.position == Vector3.ZERO, "chase restores after first person")

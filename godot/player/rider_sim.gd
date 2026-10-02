@@ -59,6 +59,10 @@ const MIN_MANEUVER_SPEED_MPS := 1.4
 const CATAPULT_DURATION_SECONDS := 1.15
 const TREADING_DURATION_SECONDS := 1.65
 const CLIMB_DURATION_SECONDS := 1.35
+# A respawn is shown through a paused countdown, so the stance settles off the
+# centreline (where the rider-eye view sits inside the sail) before it is seen.
+const SPAWN_SETTLE_SECONDS := 1.0
+const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
 	"stability_assist": 0.32,
@@ -734,8 +738,15 @@ func reset_to_spawn() -> void:
 	stance.reset(sail_rotation_angle)
 	if presenter != null:
 		presenter.reset_presentation()
+	_settle_spawn_stance()
 	_announce_recovery_phase()
 	_emit_event("run_reset")
+
+func _settle_spawn_stance() -> void:
+	var wind_sample := wind_field.sample_at(body.global_transform.origin, simulation_time)
+	for step in roundi(SPAWN_SETTLE_SECONDS / SPAWN_SETTLE_STEP_SECONDS):
+		_advance_stance(SPAWN_SETTLE_STEP_SECONDS, wind_sample.velocity, wind_sample.velocity, wind_sample.gust_factor)
+	sail_rotation_angle = rig_contact.rig.basis.get_euler().y
 
 func set_freestyle_enabled(enabled: bool) -> void:
 	if freestyle_enabled == enabled:

@@ -109,3 +109,19 @@ evidence and must not be counted as new-player observations.
 - Fix: the ocean material draws before other transparent surfaces
   (`render_priority = -1`). Rendered captures facing away from and toward the
   origin, and during a wipeout, show the canopy correctly. A22 is closed.
+
+### Camera after Rematch — 2026-10-02
+
+- Evidence: an owner screen recording shows the view inside the sail for the
+  countdown after Rematch (1.5–4.5 s), recovering once play starts.
+- Cause: a respawn reset the rider stance to the board centreline, directly
+  behind the mast, and only the first simulation tick moved the rider out to
+  the sailing stance. The countdown is paused, so it showed the unsettled pose:
+  the rider stood inside the canopy, and the rider-eye camera, which snaps to
+  the rider's eye, sat inside the sail. The chase camera itself snapped
+  correctly behind the rider.
+- Fix: `RiderSim.reset_to_spawn()` settles the stance for one second of
+  simulated time before the countdown is shown. `first_person_test` checks
+  that the respawned rider-eye camera starts outside the sail's contact volume.
+  Rendered chase and rider-eye captures of the Rematch countdown show the
+  rider beside the rig. A23 is closed.
