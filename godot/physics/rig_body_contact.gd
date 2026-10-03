@@ -161,6 +161,21 @@ static func hand_correction(point: Vector3, rig: Transform3D) -> Vector3:
 		push += (offset.normalized() if offset.length_squared() > 0.000001 else Vector3.FORWARD) * (0.137 - offset.length())
 	return rig.basis * push
 
+## Smallest gap in metres between the body envelope and the sail, mast or
+## booms; negative when they overlap. Same geometry as `correction`.
+static func clearance(body: Transform3D, rig: Transform3D) -> float:
+	var mapping := rig.affine_inverse() * body
+	var nearest_gap := INF
+	for sphere: Vector4 in BODY:
+		var point := mapping * Vector3(sphere.x, sphere.y, sphere.z)
+		nearest_gap = minf(nearest_gap, point.distance_to(point.clamp(SAIL_MIN, SAIL_MAX)) - sphere.w)
+		for x in [-0.22, 0.22, 0.0]:
+			var start := Vector3(x, 1.48, 0.05) if x != 0.0 else Vector3.ZERO
+			var finish := Vector3(x, 1.36, 1.46) if x != 0.0 else Vector3(0, 4.25, 0)
+			var radius := sphere.w + (0.035 if x != 0.0 else 0.055)
+			nearest_gap = minf(nearest_gap, point.distance_to(Geometry3D.get_closest_point_to_segment(point, start, finish)) - radius)
+	return nearest_gap
+
 static func correction(body: Transform3D, rig: Transform3D) -> Vector3:
 	var mapping := rig.affine_inverse() * body
 	var deepest := Vector3.ZERO

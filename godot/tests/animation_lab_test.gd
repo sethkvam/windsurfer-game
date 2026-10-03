@@ -69,6 +69,27 @@ func run() -> void:
 	edited.trick_response = 12.0
 	edited.set_offset("Sail Grab", "left_arm", Vector3(91, 0, 0))
 	check(not edited.is_valid(), "out-of-range pose offsets are rejected")
+	# A hand target bends the arm so the hand arrives there, in the stance the
+	# game uses, and survives a resource round trip.
+	var reaching := baseline.duplicate(true) as Tuning
+	var mast_point := Vector3(-0.05, 1.75, 0.2)
+	reaching.set_target("Sail Grab", "left_hand", mast_point)
+	check(reaching.is_valid(), "in-range limb targets are valid")
+	replay.configure(clips[14], reaching, true)
+	replay.seek(120)
+	check(replay.visual.stance.active_pose == "Sail Grab", "the stance reports the pose it shows")
+	check(replay.visual.stance.limb_endpoint("LeftHand").distance_to(mast_point) < 0.02, "a reachable hand target is reached (%.3f m)" % replay.visual.stance.limb_endpoint("LeftHand").distance_to(mast_point))
+	check(ResourceSaver.save(reaching, path) == OK, "targets save")
+	var reloaded := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as Tuning
+	check(reloaded != null and reloaded.target("Sail Grab", "left_hand") == mast_point, "targets reload")
+	reaching.limb_targets["Sail Grab"]["left_hand"] = Vector3(0, 9, 0)
+	check(not reaching.is_valid(), "out-of-range targets are rejected")
+	# Starboard staging mirrors the sail, and physics readouts stay finite.
+	replay.configure(Catalog.on_tack(clips[14], -1.0), baseline, true)
+	replay.seek(120)
+	check(replay.visual.stance.sail.basis.get_euler().y < 0.0, "starboard staging puts the sail to -X")
+	check(is_finite(replay.roll_moment_nm) and is_finite(replay.clearance_m) and replay.peak_roll_nm >= absf(replay.roll_moment_nm), "rig roll and sail gap readouts are finite")
+	check(Catalog.on_tack(clips[3], -1.0).side == clips[3].side, "directional motions keep their own side")
 	replay.free()
 	# Exercise the actual scene's transport and editing lifecycle headlessly.
 	var lab := LabScene.instantiate()
@@ -107,7 +128,25 @@ func run() -> void:
 	lab.looping = true
 	lab._process(0.1)
 	check(lab.lanes[0].tick < 10 and lab.lanes[0].tick == lab.lanes[1].tick, "looping playback resets both lanes")
+	# A capture bundle restores its motion, frame, tack, camera and profiles.
+	lab._select_clip(14)
+	lab.set_tack(-1.0)
+	lab.set_camera("Close")
+	lab.edited.set_target("Sail Grab", "right_hand", Vector3(0.1, 1.6, 0.3))
+	lab.seek_tick(100)
+	var bundle := OS.get_temp_dir().path_join("windfall-lab-bundle-%s.png" % OS.get_process_id())
+	check(lab.write_bundle(bundle, Image.create(2, 2, false, Image.FORMAT_RGB8), lab.capture_details(bundle)) == OK, "a capture bundle writes")
+	var bundled_edit: Tuning = lab.edited.duplicate(true)
+	lab.reset_edited()
+	lab.set_tack(1.0)
+	lab.set_camera("Orbit")
+	lab._select_clip(0)
+	check(lab.open_capture(bundle.get_basename() + ".json") == OK, "a capture bundle opens")
+	check(lab.selected == 14 and lab.lanes[1].tick == 100 and lab.tack_side < 0.0, "opening restores motion, frame and tack")
+	check(is_equal_approx(lab.camera_distance, 5.5) and lab.edited.limb_targets == bundled_edit.limb_targets, "opening restores camera and working copy")
 	lab.free()
+	for suffix in [".png", ".tres", "-reference.tres", ".json"]:
+		DirAccess.remove_absolute(bundle.get_basename() + suffix)
 	DirAccess.remove_absolute(path)
 	await process_frame
 	for failure in failures:

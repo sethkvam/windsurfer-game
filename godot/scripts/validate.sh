@@ -49,7 +49,7 @@ tests=(
   rider_contact_test.gd
   rider_transfer_clearance_test.gd
   trick_system_test.gd
-  sail_grab_trial.gd
+  trick_trial.gd
   course_director_test.gd
   grind_rail_course_test.gd
   camera_polish_test.gd
