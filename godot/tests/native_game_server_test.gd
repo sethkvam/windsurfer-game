@@ -10,14 +10,19 @@ var _metrics := {}
 
 
 func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	_test_room_movement_combat_and_snapshots()
 	_test_integrated_modes()
 	_test_buffered_input_presses_and_sail_sign()
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
 	_test_respawn_and_knockback_reach_the_sim()
+	await _test_remote_rider_meets_islands()
 	if _failures.is_empty():
-		print("PASS native_game_server_test: room authority runs RiderSim for remote riders (%.4f m from a local sim after 10 s) and bots (%.0f m in 20 s, top %.1f m/s); sail in %.1f vs out %.1f m/s; combat, pickups and modes integrate" % [_metrics.gap, _metrics.bot_distance, _metrics.bot_top_speed, _metrics.pulled, _metrics.pushed])
+		print("PASS native_game_server_test: room authority runs RiderSim for remote riders (%.4f m from a local sim after 10 s) and bots (%.0f m in 20 s, top %.1f m/s); sail in %.1f vs out %.1f m/s; a remote rider stops %.1f m short of a wall it passes through without a body; combat, pickups and modes integrate" % [_metrics.gap, _metrics.bot_distance, _metrics.bot_top_speed, _metrics.pulled, _metrics.pushed, _metrics.wall_margin])
 		quit(0)
 	else:
 		for failure in _failures:
@@ -231,6 +236,64 @@ func _test_respawn_and_knockback_reach_the_sim() -> void:
 	rider.velocity = (rider.velocity as Vector3) + Vector3(0.0, 0.0, 9.0)
 	server.step(48, 1.0 / 60.0)
 	_expect((rider.velocity as Vector3).z > 6.0, "a room-side knockback reaches the simulated rider's velocity")
+
+
+## With a `body_factory`, the host's remote riders collide with world geometry
+## (islands, layer 1) instead of sailing through it.
+func _test_remote_rider_meets_islands() -> void:
+	var field := WindField.new()
+	field.waves.locked_flat = true
+	var free_ride := await _ride_toward(field, Callable())
+	var spawn := free_ride[0] as Vector3
+	var heading := Vector3((free_ride[1] as Vector3).x - spawn.x, 0.0, (free_ride[1] as Vector3).z - spawn.z).normalized()
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var wall_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 10.0, 2.0)
+	wall_shape.shape = box
+	wall.add_child(wall_shape)
+	root.add_child(wall)
+	wall.global_transform = Transform3D(Basis.looking_at(heading), spawn + heading * 12.0)
+	var bodies: Array = []
+	var factory := func() -> CharacterBody3D:
+		var body := CharacterBody3D.new()
+		body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		body.collision_layer = 0
+		body.collision_mask = 1
+		body.add_child(WindSurfer.make_board_collision())
+		root.add_child(body)
+		bodies.append(body)
+		return body
+	await physics_frame
+	var blocked := await _ride_toward(field, factory)
+	var travelled := ((blocked[1] as Vector3) - spawn).dot(heading)
+	var unblocked := ((free_ride[1] as Vector3) - spawn).dot(heading)
+	_metrics.wall_margin = 12.0 - travelled
+	_expect(unblocked > 20.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
+	_expect(travelled < 11.0, "with a body the rider stops at the wall (%.1f m of 12)" % travelled)
+	_expect(bodies.size() == 2, "the factory makes one body per simulated rider (%d for 2)" % bodies.size())
+	await process_frame
+	_expect(bodies.all(func(body: Variant) -> bool: return not is_instance_valid(body)), "the room frees a rider's body when the room goes away")
+	wall.queue_free()
+	field.free()
+
+
+## Sails peer 2 straight for 5 s; returns [spawn, finish].
+func _ride_toward(field: WindField, body_factory: Callable) -> Array:
+	var server := ServerScript.new({"room_id": "shared", "wind_field": field, "body_factory": body_factory})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	var spawn := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	var now_ms := 0
+	for tick in 300:
+		await physics_frame
+		now_ms += 16
+		server.handle_command(2, _input(tick, -0.4 if tick < 30 else 0.0), now_ms)
+		field.simulation_time_seconds += 1.0 / 60.0
+		server.step(now_ms, 1.0 / 60.0)
+	var finish := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	return [spawn, finish]
 
 
 func _hello(display_name: String, color: String) -> Dictionary:

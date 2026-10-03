@@ -56,8 +56,8 @@ weather snapshot and the simulation clock gives every client the same rolling
 sea, which also lifts the flat-water limit on multiplayer.
 
 **A10 (done, 2026-10-02).** `NativeGameServer` now keeps one headless
-`RiderSim` (with a `FreeBody`) for every rider it does not get from the host's
-own `WindSurfer`: remote peers and bots. Each physics tick it fills a
+`RiderSim` for every rider it does not get from the host's own `WindSurfer`:
+remote peers and bots. Each physics tick it fills a
 `RiderIntent` from the rider's latest input command
 (`NetworkContract.fill_rider_intent`), steps the sim in the game's own
 `WindField`, and writes position, yaw and velocity back into the room state.
@@ -81,10 +81,14 @@ The arcade model and its constants are gone.
   bot that makes no headway for 6 s restarts where it is on a beam reach.
   Over a 5-minute probe it averaged 10 m/s, with 12 tacks/gybes, 8 wipeouts
   and 5 restarts. Better bots remain A18.
-- **Known gaps.** `FreeBody` has no collisions, so remote riders pass through
-  islands on the host (grind rails do come from the scene). Host and clients
-  still sample wind at their own clocks and multiplayer is still flat water,
-  so the client's 18 % snapshot correction stays until A11.
+- **World collisions.** In game the bridge gives each host-side sim a
+  `CharacterBody3D` with the local rider's board collider (layer 0, mask 1),
+  so remote riders and bots stop at islands and meet ramps as the client's
+  predicted rider does, and never block each other. A standalone room (tests)
+  falls back to a collision-free `FreeBody`. Grind rails come from the scene.
+- **Known gap.** Host and clients still sample wind at their own clocks and
+  multiplayer is still flat water, so the client's 18 % snapshot correction
+  stays until A11.
 - **Found during A10 (A24).** A wipeout that starts mid-tack can recover into
   a rig-contact deadlock: the route around the mast restarts (stage 1) with
   the rider on the wrong side of the mast. The body cannot pass the rig and
