@@ -62,6 +62,14 @@ const CLIMB_DURATION_SECONDS := 1.35
 # A respawn is shown through a paused countdown, so the stance settles off the
 # centreline (where the rider-eye view sits inside the sail) before it is seen.
 const SPAWN_SETTLE_SECONDS := 1.0
+## Pumping: each press starts one stroke. A press sooner than the minimum
+## interval after the last stroke is fumbled and breaks the rhythm; strokes
+## inside the window build rhythm; a longer pause starts over.
+const PUMP_STROKE_SECONDS := 0.45
+const PUMP_MIN_INTERVAL_SECONDS := 0.5
+const PUMP_MAX_INTERVAL_SECONDS := 1.2
+const PUMP_START_RHYTHM := 0.4
+const PUMP_RHYTHM_STEP := 0.2
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
@@ -129,6 +137,11 @@ var is_wiped_out := false
 var intentional_air := false
 var landing_air_time := 0.0
 var water_impact_load := 0.0
+## Seconds since the current pumping stroke began; -1 between strokes.
+var pump_stroke_elapsed := -1.0
+## 0..1 effectiveness built by well-timed strokes.
+var pump_rhythm := 0.0
+var _since_pump_stroke := INF
 var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
 var maneuver_crossed := false
@@ -194,6 +207,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	# body basis or change sail trim while the board is off the water.
 	var physical_steering := 0.0 if is_airborne else board_pivot_input
 	var physical_sheet_input := 0.0 if is_airborne else sail_distance_input
+	_update_pump(delta, intent.pump and on_water and not is_airborne)
 	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
 	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
@@ -227,6 +241,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.rider_side = rider_side
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
+	sailing_input.pump_drive = pump_stroke() * pump_rhythm
 	sailing_input.effective_true_wind = effective_wind
 	sailing_input.stability_assist = float(tuning.stability_assist)
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
@@ -311,6 +326,7 @@ func begin_wipeout(
 	if trick_controller != null:
 		trick_controller.bail("Wipeout")
 	_clear_trick_pose(true)
+	_reset_pump()
 	var basis: Basis = body.global_transform.basis
 	var push_world := resolved_push_world if resolved_push_world.length_squared() >= 0.1 else sailing_output.sail_force
 	push_world.y = 0.0
@@ -739,6 +755,7 @@ func reset_to_spawn() -> void:
 	sail_sheet_angle = 0.66
 	sail_rotation_angle = 0.66
 	boost_charge = 1.0
+	_reset_pump()
 	heel_angle = 0.0
 	roll_rate_rps = 0.0
 	yaw_rate_rps = 0.0
@@ -778,6 +795,35 @@ func set_freestyle_enabled(enabled: bool) -> void:
 		trick_controller.reset()
 		_clear_trick_pose(false)
 
+## 0..1 shape of the current pumping stroke: a single pull and release.
+func pump_stroke() -> float:
+	if pump_stroke_elapsed < 0.0:
+		return 0.0
+	return sin(PI * clampf(pump_stroke_elapsed / PUMP_STROKE_SECONDS, 0.0, 1.0))
+
+func _update_pump(delta: float, pressed: bool) -> void:
+	_since_pump_stroke += delta
+	if pump_stroke_elapsed >= 0.0:
+		pump_stroke_elapsed += delta
+		if pump_stroke_elapsed >= PUMP_STROKE_SECONDS:
+			pump_stroke_elapsed = -1.0
+	if _since_pump_stroke > PUMP_MAX_INTERVAL_SECONDS:
+		pump_rhythm = 0.0
+	if not pressed:
+		return
+	if _since_pump_stroke < PUMP_MIN_INTERVAL_SECONDS:
+		pump_rhythm = 0.0
+		return
+	pump_rhythm = PUMP_START_RHYTHM if pump_rhythm <= 0.0 else minf(1.0, pump_rhythm + PUMP_RHYTHM_STEP)
+	pump_stroke_elapsed = 0.0
+	_since_pump_stroke = 0.0
+	_emit_event("sail_pumped", [pump_rhythm])
+
+func _reset_pump() -> void:
+	pump_stroke_elapsed = -1.0
+	pump_rhythm = 0.0
+	_since_pump_stroke = INF
+
 func _clear_trick_pose(preserve_rider_pose: bool) -> void:
 	stance.clear_trick_pose(preserve_rider_pose)
 	if presenter != null:
@@ -801,6 +847,7 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.rider_hang_rad = rider_lean_rad * rider_side
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor
+	frame.pump_stroke = pump_stroke()
 	frame.forward_acceleration = (sailing_output.horizontal_velocity - sailing_input.horizontal_velocity).dot(sailing_input.board_forward) / maxf(delta, 0.001)
 	frame.sail_force_world = sailing_output.sail_force
 	frame.maneuver = &"none" if maneuver == Maneuver.NONE else (&"tack" if maneuver == Maneuver.TACK else &"gybe")

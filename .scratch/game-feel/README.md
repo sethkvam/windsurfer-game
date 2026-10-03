@@ -5,7 +5,7 @@ Captured on 2026-10-03 from [Claude's build prioritization thoughts](../build-pr
 | Issue | Outcome |
 | --- | --- |
 | [01: Make getting onto the plane feel like a payoff](issues/01-planing-feedback.md) | Sound, spray, camera and rumble cue the plane transition |
-| [02: Pump the sail to get onto the plane](issues/02-pump-to-plane.md) | Timed pumping lets skilled riders plane in marginal wind |
+| [02: Pump the sail to get onto the plane](issues/02-pump-to-plane.md) | Rhythmic pumping (P) lets skilled riders plane in marginal wind |
 | [03: Add short skill challenges](issues/03-skill-challenges.md) | Bite-sized goals after the tutorial |
 
 See [all tracked work](../README.md) for the other workstreams.

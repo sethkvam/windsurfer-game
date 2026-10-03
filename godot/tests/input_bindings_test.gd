@@ -111,7 +111,7 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 
 func _test_prompt_facts(bindings) -> void:
 	bindings.reset_to_defaults()
-	for pair in [[JOY_BUTTON_DPAD_UP, "DPAD ↑"], [JOY_BUTTON_LEFT_STICK, "LS"], [JOY_BUTTON_GUIDE, "GUIDE"]]:
+	for pair in [[JOY_BUTTON_DPAD_UP, "DPAD ↑"], [JOY_BUTTON_DPAD_DOWN, "DPAD ↓"], [JOY_BUTTON_GUIDE, "GUIDE"]]:
 		var button := InputEventJoypadButton.new()
 		button.button_index = int(pair[0])
 		_expect(bindings.apply_binding("jump", button), "accept prompt test button")

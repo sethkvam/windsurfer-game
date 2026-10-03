@@ -30,6 +30,8 @@ class Frame extends RefCounted:
 	var rider_hang_rad := 0.0
 	var steering := 0.0
 	var planing_factor := 0.0
+	## 0..1 shape of the current sail-pumping stroke.
+	var pump_stroke := 0.0
 	var forward_acceleration := 0.0
 	var sail_force_world := Vector3.ZERO
 	var maneuver: StringName = &"none"
@@ -289,6 +291,8 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	var wave_balance := 1.0 - transfer_pose if transfer_hand.is_empty() else 0.0
 	target_position.y -= (wave_brace * 0.065 + minf(absf(frame.water_pitch_rate), 0.8) * 0.025) * wave_balance
 	target_position.y -= minf(absf(hang), 0.6) * 0.12 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
+	# A pumping stroke drops the hips and throws the body weight back off the boom.
+	target_position.y -= frame.pump_stroke * 0.09
 	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= 0.06 + transfer_pose * 0.10
 	target_position.z -= transfer_pose * (0.48 if frame.maneuver == &"tack" else 0.10)
@@ -305,7 +309,7 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	# Let the legs absorb part of board pitch while the upper body stays steadier.
 	target_rotation.x -= clampf(frame.water_pitch * 0.45 + frame.water_pitch_rate * 0.06, -0.14, 0.14) * wave_balance
 	# Hinge the whole body at the feet by the physical lean.
-	target_rotation.z -= hang
+	target_rotation.z -= hang + stance_side * frame.pump_stroke * 0.16
 	target_rotation.y += transfer_pose * deg_to_rad(12.0 if frame.maneuver == &"tack" else 30.0) * frame.maneuver_start_wind_side
 	# Square up toward the bow while a hand crosses the mast.
 	target_rotation.y += athletic_torso_yaw(sail.basis.get_euler().y) * (1.0 - transfer_pose) * (1.0 if transfer_hand.is_empty() else 0.0)

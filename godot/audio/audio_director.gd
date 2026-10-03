@@ -32,6 +32,8 @@ func _ready() -> void:
 		events.gust_arrived.connect(_on_gust)
 	if events != null and not events.planing_changed.is_connected(_on_planing_changed):
 		events.planing_changed.connect(_on_planing_changed)
+	if events != null and not events.sail_pumped.is_connected(_on_sail_pumped):
+		events.sail_pumped.connect(_on_sail_pumped)
 	if events != null and not events.jump_started.is_connected(_on_jump):
 		events.jump_started.connect(_on_jump)
 	if events != null and not events.water_impact.is_connected(_on_water_impact):
@@ -98,6 +100,10 @@ func _on_telemetry(data: Dictionary) -> void:
 	var planing_mix := smoothstep(0.3, 1.0, _last_planing)
 	_planing_player.volume_db = _to_db(_master_volume * 0.30 * planing_mix)
 	_planing_player.pitch_scale = lerpf(0.92, 1.22, water_mix)
+
+func _on_sail_pumped(rhythm: float) -> void:
+	# Pitch climbs as the rhythm builds, so timing can be heard.
+	_play_named_one_shot("pump", _master_volume * lerpf(0.22, 0.36, rhythm), lerpf(0.9, 1.25, rhythm))
 
 func _on_planing_changed(is_planing: bool) -> void:
 	if is_planing:
@@ -192,6 +198,7 @@ func _build_one_shot_streams() -> void:
 		"signature": _synthesize_chirp(0.42, 250.0, 980.0),
 		"plane_entry": _synthesize_noise_burst(0.55, 0.30, 0.95),
 		"plane_exit": _synthesize_chirp(0.32, 190.0, 92.0),
+		"pump": _synthesize_noise_burst(0.26, 0.06, 0.55),
 	}
 
 func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:

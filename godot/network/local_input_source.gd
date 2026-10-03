@@ -10,7 +10,7 @@ signal command_ready(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
 const EDGE_ACTIONS: Array[StringName] = [
-	&"jump", &"trick_signature", &"interact", &"cycle_weapon", &"combat_reload", &"combat_fire",
+	&"jump", &"trick_signature", &"interact", &"cycle_weapon", &"combat_reload", &"combat_fire", &"pump",
 ]
 
 var _player: Node3D
@@ -98,6 +98,7 @@ func _emit_movement(delta: float) -> void:
 		"grab_left": Input.is_action_pressed("trick_grab_left"),
 		"grab_right": Input.is_action_pressed("trick_grab_right"),
 		"signature": _pressed_since_send(&"trick_signature"),
+		"pump": _pressed_since_send(&"pump"),
 		# The host simulates this rider with the same handling assists.
 		"realism": _sailing_realism(),
 	}
