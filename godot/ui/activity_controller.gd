@@ -262,7 +262,7 @@ static func _catalog() -> Array:
 		{
 			"id": "freeride",
 			"title": "Freeride",
-			"short_objective": "Sail, explore, and set your own line.",
+			"short_objective": "Sail and explore with no time limit.",
 			"player_requirement_label": "1–8 riders",
 			"solo_supported": true,
 			"multiplayer_supported": true,

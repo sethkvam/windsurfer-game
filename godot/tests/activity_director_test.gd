@@ -37,6 +37,37 @@ func _run() -> void:
 	director.call("_on_exit_requested")
 	_expect(director.snapshot().phase == "selection" and (activity_hud.find_child("ActivitySelection", true, false) as Control).visible, "exit returns to the selector")
 
+	var keyboard_jump := InputEventKey.new()
+	keyboard_jump.keycode = KEY_SPACE
+	keyboard_jump.physical_keycode = KEY_SPACE
+	var gamepad_jump := InputEventJoypadButton.new()
+	gamepad_jump.button_index = JOY_BUTTON_A
+	for jump_event in [keyboard_jump, gamepad_jump]:
+		var freeride_now := Time.get_ticks_msec()
+		director.call("_on_solo_requested", "freeride")
+		director.controller.tick(freeride_now + 4000)
+		await process_frame
+		await process_frame
+		director.controller.tick(freeride_now + 24 * 60 * 60 * 1000)
+		_expect(director.snapshot().phase == "play" and not paused, "Freeride has no time limit after 24 hours of activity time")
+		jump_event.pressed = true
+		Input.parse_input_event(jump_event)
+		await process_frame
+		jump_event.pressed = false
+		Input.parse_input_event(jump_event)
+		await process_frame
+		_expect(director.snapshot().phase == "play" and not paused, "%s jump keeps Freeride active instead of showing results" % jump_event.get_class())
+		var finish := activity_hud.find_child("ActivityPlayFinish", true, false) as Button
+		finish.grab_focus()
+		jump_event.pressed = true
+		Input.parse_input_event(jump_event)
+		await process_frame
+		jump_event.pressed = false
+		Input.parse_input_event(jump_event)
+		await process_frame
+		_expect(director.snapshot().phase == "results" and paused, "deliberately focusing and activating End session still finishes Freeride")
+		director.call("_on_exit_requested")
+
 	var tutorial_now := Time.get_ticks_msec()
 	director.start_first_ride()
 	director.controller.tick(tutorial_now + 4000)

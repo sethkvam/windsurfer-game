@@ -68,6 +68,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_countdown_panel.visible = phase == "countdown"
 	_play_strip.visible = phase == "play"
 	_results_panel.visible = phase == "results"
+	# Only menus claim focus automatically; jumping also uses ui_accept in play.
 	if is_inside_tree():
 		if phase == "selection":
 			call_deferred("_focus_selection")
@@ -75,8 +76,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				call_deferred("_scroll_to_playtest_result")
 		elif phase == "results":
 			(_rematch_button if _rematch_button.visible else _exit_button).call_deferred("grab_focus")
-		elif phase == "play":
-			_play_action.call_deferred("grab_focus")
 
 
 func set_connection_message(activity_id: String, message: String) -> void:

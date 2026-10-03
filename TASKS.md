@@ -56,6 +56,8 @@ Acceptance criteria:
 - Keep hosting and joining explicit, but separate connection setup from activity
   discovery.
 - Ensure only the selected activity's HUD and rules are active during play.
+- Keep Freeride untimed, with results shown only when the rider chooses End
+  session; gameplay jump input must keep the session active.
 
 ## 3. Persist a small player profile and challenges
 
