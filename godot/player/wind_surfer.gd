@@ -33,6 +33,11 @@ var presentation: RiderPresentationScript
 var _camera_rig: SpringFollowCamera
 var _board_vfx: Node3D
 var _last_gust_factor := 0.0
+## Presentation's on-the-plane state. Hysteresis keeps a rider hovering at the
+## threshold from flickering cues; a jump holds the state until touchdown.
+var is_planing := false
+const PLANING_ENTER_FACTOR := 0.6
+const PLANING_EXIT_FACTOR := 0.35
 var _owns_wind_field := false
 
 # Rider state lives in `sim`; these keep the node's long-standing surface.
@@ -149,6 +154,7 @@ func publish_rider_step(
 	if _board_vfx != null:
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, airborne, delta)
 	_emit_wind_events(wind_sample)
+	_update_planing(planing_factor, airborne)
 	_emit_telemetry(wind_sample, apparent)
 
 # ------------------------------------------------------------------------------
@@ -157,6 +163,22 @@ func _emit_wind_events(sample: WindSample) -> void:
 	if sample.gust_factor > 0.72 and _last_gust_factor <= 0.72:
 		_emit_event("gust_arrived", [sample.gust_factor, sample.direction()])
 	_last_gust_factor = sample.gust_factor
+
+func _update_planing(planing_factor: float, airborne: bool) -> void:
+	var next := is_planing
+	if sim.is_wiped_out:
+		next = false
+	elif not airborne:
+		if planing_factor >= PLANING_ENTER_FACTOR:
+			next = true
+		elif planing_factor <= PLANING_EXIT_FACTOR:
+			next = false
+	if next == is_planing:
+		return
+	is_planing = next
+	if _board_vfx != null:
+		_board_vfx.set_planing(is_planing)
+	_emit_event("planing_changed", [is_planing])
 
 func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 	var output := sim.sailing_output

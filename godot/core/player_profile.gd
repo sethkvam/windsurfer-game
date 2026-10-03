@@ -19,6 +19,7 @@ const SETTINGS_DEFAULTS := {
 	"camera_view": 0,
 	"reduced_motion": false,
 	"camera_shake": true,
+	"controller_rumble": true,
 	"high_readability": true,
 	"instrumented_hud": false,
 	"master_volume": 0.8,
@@ -309,6 +310,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.sailing_realism = clampi(int(clean.sailing_realism), 0, 2)
 	clean.reduced_motion = bool(clean.reduced_motion)
 	clean.camera_shake = bool(clean.camera_shake)
+	clean.controller_rumble = bool(clean.controller_rumble)
 	clean.high_readability = bool(clean.high_readability)
 	clean.instrumented_hud = bool(clean.instrumented_hud)
 	var volume := float(clean.master_volume)

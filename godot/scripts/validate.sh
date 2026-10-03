@@ -53,6 +53,7 @@ tests=(
   course_director_test.gd
   grind_rail_course_test.gd
   camera_polish_test.gd
+  planing_feedback_test.gd
   first_person_test.gd
   recovery_feedback_test.gd
   world_structure_test.gd

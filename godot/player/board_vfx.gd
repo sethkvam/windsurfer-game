@@ -13,6 +13,8 @@ const WAKE_SAMPLE_SPACING := 0.3
 # Board-space point behind the fin where foam leaves the tail.
 const WAKE_TAIL := Vector3(0.0, 0.0, 1.75)
 const PLANING_SPEED_MPS := 5.4
+## Seconds for the plane-entry spray burst to fade.
+const PLANE_BURST_SECONDS := 0.7
 
 var intensity := 0.0
 var _target_intensity := 0.0
@@ -26,6 +28,8 @@ var _wake_mesh: ImmediateMesh
 var _wake_samples: Array[Dictionary] = []
 var _wake_lifetime := WAKE_MIN_LIFETIME
 var _planing := 0.0
+## 1 at plane entry, fading to 0: a brief, taller sheet of spray.
+var plane_burst := 0.0
 var _spray: GPUParticles3D
 
 func _ready() -> void:
@@ -55,6 +59,8 @@ func update_from_state(
 		_target_intensity = maxf(_target_intensity, 0.34 * plane_drive)
 	if boost_active:
 		_target_intensity = minf(1.0, _target_intensity * 1.2 + 0.12)
+	plane_burst = maxf(0.0, plane_burst - maxf(delta, 0.0) / PLANE_BURST_SECONDS)
+	_target_intensity = minf(1.0, _target_intensity + plane_burst * 0.4)
 	if airborne:
 		_target_intensity *= 0.06
 
@@ -62,6 +68,10 @@ func update_from_state(
 	intensity = lerpf(intensity, _target_intensity, response)
 	_apply_state(speed_mps, plane_drive, boost_active, airborne)
 	_update_wake(maxf(delta, 0.0), airborne)
+
+func set_planing(planing: bool) -> void:
+	if planing:
+		plane_burst = 1.0
 
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
@@ -263,8 +273,9 @@ func _apply_state(speed_mps: float, planing_factor: float, boost_active: bool, a
 	var particle_material := _spray.process_material as ParticleProcessMaterial
 	if particle_material != null:
 		var speed_boost := clampf(speed_mps / 12.0, 0.0, 1.0)
-		particle_material.initial_velocity_min = lerpf(1.6, 3.5, speed_boost) * motion_scale
-		particle_material.initial_velocity_max = lerpf(3.1, 7.6, speed_boost) * motion_scale
+		var burst_scale := 1.0 + plane_burst * 0.5
+		particle_material.initial_velocity_min = lerpf(1.6, 3.5, speed_boost) * motion_scale * burst_scale
+		particle_material.initial_velocity_max = lerpf(3.1, 7.6, speed_boost) * motion_scale * burst_scale
 
 func _effective_spray_budget() -> int:
 	if _reduced_motion:

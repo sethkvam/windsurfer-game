@@ -43,6 +43,7 @@ var sea_condition := 2
 var camera_view := 0
 var reduced_motion := false
 var camera_shake := true
+var controller_rumble := true
 var high_readability := true
 var instrumented_hud := false
 var master_volume := 0.8
@@ -68,6 +69,7 @@ func snapshot() -> Dictionary:
 		"sailing_realism_name": REALISM_NAMES[sailing_realism],
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
+		"controller_rumble": controller_rumble,
 		"high_readability": high_readability,
 		"instrumented_hud": instrumented_hud,
 		"master_volume": master_volume,
@@ -109,6 +111,10 @@ func set_reduced_motion(value: bool) -> void:
 
 func set_camera_shake(value: bool) -> void:
 	camera_shake = value
+	_emit_change()
+
+func set_controller_rumble(value: bool) -> void:
+	controller_rumble = value
 	_emit_change()
 
 func set_high_readability(value: bool) -> void:
@@ -153,6 +159,7 @@ func apply_persisted(values: Dictionary) -> void:
 	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism
 	reduced_motion = bool(values.get("reduced_motion", reduced_motion))
 	camera_shake = bool(values.get("camera_shake", camera_shake))
+	controller_rumble = bool(values.get("controller_rumble", controller_rumble))
 	high_readability = bool(values.get("high_readability", high_readability))
 	instrumented_hud = bool(values.get("instrumented_hud", instrumented_hud))
 	master_volume = clampf(float(values.get("master_volume", master_volume)), 0.0, 1.0)

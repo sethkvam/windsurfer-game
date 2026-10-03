@@ -10,9 +10,11 @@ var _player: Node
 var _world: Node
 var _wind_player: AudioStreamPlayer
 var _water_player: AudioStreamPlayer
+var _planing_player: AudioStreamPlayer
 var _master_volume := 0.8
 var _last_speed_mps := 0.0
 var _last_wind_mps := 0.0
+var _last_planing := 0.0
 var _rng := RandomNumberGenerator.new()
 var _one_shot_streams: Dictionary = {}
 
@@ -21,11 +23,15 @@ func _ready() -> void:
 	_wind_player = _make_loop_player("WindBed", _synthesize_noise_loop(2.4, 0.045, 0.82))
 	_water_player = _make_loop_player("WaterBed", _synthesize_noise_loop(2.9, 0.018, 0.58))
 	_build_one_shot_streams()
+	# Built after the one-shots so earlier seeded streams keep their sound.
+	_planing_player = _make_loop_player("PlaningBed", _synthesize_noise_loop(1.7, 0.30, 0.97))
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
 		events.telemetry_updated.connect(_on_telemetry)
 	if events != null and not events.gust_arrived.is_connected(_on_gust):
 		events.gust_arrived.connect(_on_gust)
+	if events != null and not events.planing_changed.is_connected(_on_planing_changed):
+		events.planing_changed.connect(_on_planing_changed)
 	if events != null and not events.jump_started.is_connected(_on_jump):
 		events.jump_started.connect(_on_jump)
 	if events != null and not events.water_impact.is_connected(_on_water_impact):
@@ -61,7 +67,7 @@ func configure(player: Node, world: Node) -> void:
 func _exit_tree() -> void:
 	# Release generated playback references explicitly so short headless runs and
 	# hot reloads do not retain loop streams until engine teardown.
-	for audio_player in [_wind_player, _water_player]:
+	for audio_player in [_wind_player, _water_player, _planing_player]:
 		if is_instance_valid(audio_player):
 			audio_player.stop()
 			audio_player.stream = null
@@ -81,12 +87,23 @@ func _make_loop_player(player_name: String, stream: AudioStreamWAV) -> AudioStre
 func _on_telemetry(data: Dictionary) -> void:
 	_last_speed_mps = float(data.get("speed_mps", 0.0))
 	_last_wind_mps = float(data.get("true_wind_mps", 0.0))
+	_last_planing = clampf(float(data.get("planing_factor", 0.0)), 0.0, 1.0)
 	var wind_mix := clampf((_last_wind_mps - 2.0) / 18.0, 0.0, 1.0)
 	var water_mix := clampf(_last_speed_mps / 15.0, 0.0, 1.0)
 	_wind_player.volume_db = _to_db(_master_volume * lerpf(0.08, 0.42, wind_mix))
 	_wind_player.pitch_scale = lerpf(0.82, 1.28, wind_mix)
 	_water_player.volume_db = _to_db(_master_volume * lerpf(0.025, 0.34, water_mix))
 	_water_player.pitch_scale = lerpf(0.76, 1.34, water_mix)
+	# A bright hull hiss that only speaks up once the board is skimming.
+	var planing_mix := smoothstep(0.3, 1.0, _last_planing)
+	_planing_player.volume_db = _to_db(_master_volume * 0.30 * planing_mix)
+	_planing_player.pitch_scale = lerpf(0.92, 1.22, water_mix)
+
+func _on_planing_changed(is_planing: bool) -> void:
+	if is_planing:
+		_play_named_one_shot("plane_entry", _master_volume * 0.40, 1.0)
+	else:
+		_play_named_one_shot("plane_exit", _master_volume * 0.22, 1.0)
 
 func _on_gust(strength: float, _direction: Vector3) -> void:
 	var intensity := clampf(strength if strength <= 1.5 else strength / 20.0, 0.25, 1.0)
@@ -140,7 +157,7 @@ func _on_signature_trick_started(_label: String) -> void:
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	_master_volume = clampf(float(snapshot.get("master_volume", 0.8)), 0.0, 1.0)
 	if is_instance_valid(_wind_player):
-		_on_telemetry({"speed_mps": _last_speed_mps, "true_wind_mps": _last_wind_mps})
+		_on_telemetry({"speed_mps": _last_speed_mps, "true_wind_mps": _last_wind_mps, "planing_factor": _last_planing})
 
 func _play_one_shot(stream: AudioStreamWAV, linear_volume: float, pitch: float) -> void:
 	if not _audio_playback_available():
@@ -173,6 +190,8 @@ func _build_one_shot_streams() -> void:
 		"grind_lock": _synthesize_chirp(0.16, 690.0, 410.0),
 		"grind_end": _synthesize_chirp(0.20, 420.0, 710.0),
 		"signature": _synthesize_chirp(0.42, 250.0, 980.0),
+		"plane_entry": _synthesize_noise_burst(0.55, 0.30, 0.95),
+		"plane_exit": _synthesize_chirp(0.32, 190.0, 92.0),
 	}
 
 func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:

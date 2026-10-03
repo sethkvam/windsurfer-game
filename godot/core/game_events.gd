@@ -56,6 +56,8 @@ const STRING_TELEMETRY_KEYS: Array[StringName] = [
 
 signal telemetry_updated(data: Dictionary)
 signal gust_arrived(strength: float, direction: Vector3)
+## The local rider got onto (true) or dropped off (false) the plane.
+signal planing_changed(is_planing: bool)
 signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)

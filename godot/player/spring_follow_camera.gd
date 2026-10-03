@@ -9,6 +9,11 @@ const MAX_FOV := 79.0
 const REDUCED_MOTION_MAX_FOV := 68.5
 const MAX_BANK_DEGREES := 5.5
 const FIRST_PERSON_FOV := 82.0
+## While planing the chase camera eases back and widens slightly so the
+## speed-up reads as a release rather than a snap.
+const PLANING_PULLBACK := 1.2
+const PLANING_FOV_BONUS := 3.5
+const PLANING_RESPONSE := 1.4
 # A small, fixed comfort offset keeps the boom below the horizon during the
 # supported transfer crouch, without adding a side-switch or a moving zoom.
 const FIRST_PERSON_EYE_LIFT := 0.30
@@ -28,6 +33,7 @@ var current_impulse_magnitude := 0.0
 var velocity_look_blend := 0.0
 var lateral_framing := 0.0
 var bank_degrees := 0.0
+var planing_blend := 0.0
 
 var _look_point := Vector3.ZERO
 var _camera: Camera3D
@@ -37,6 +43,7 @@ var _reduced_motion := false
 var _camera_shake_enabled := true
 var _bank_degrees := 0.0
 var _impulse_time := 0.0
+var _planing := false
 
 func configure(target_node: Node3D) -> void:
 	target = target_node
@@ -89,8 +96,10 @@ func _process(delta: float) -> void:
 	_bank_degrees = lerpf(_bank_degrees, desired_bank, _response_weight(8.0, delta))
 	bank_degrees = _bank_degrees
 
+	planing_blend = lerpf(planing_blend, 1.0 if _planing else 0.0, _response_weight(PLANING_RESPONSE, delta))
 	var speed_pullback := clampf(speed * 0.055, 0.0, 1.8)
-	var desired_position := target.global_position - travel_forward * (follow_distance + speed_pullback) + Vector3.UP * follow_height
+	var planing_pullback := planing_blend * PLANING_PULLBACK * (0.4 if _reduced_motion else 1.0)
+	var desired_position := target.global_position - travel_forward * (follow_distance + speed_pullback + planing_pullback) + Vector3.UP * follow_height
 	var desired_look := target.global_position + travel_forward * (look_ahead + speed * 0.12) + right * lateral_framing * 1.15 + Vector3.UP * 0.8
 	var shake_offset := _update_impulse(delta)
 	desired_position += shake_offset
@@ -102,7 +111,7 @@ func _process(delta: float) -> void:
 	rotate_object_local(Vector3.FORWARD, deg_to_rad(_bank_degrees))
 
 	var max_fov := REDUCED_MOTION_MAX_FOV if _reduced_motion else MAX_FOV
-	target_fov = lerpf(REST_FOV, max_fov, speed_ratio * speed_ratio)
+	target_fov = minf(lerpf(REST_FOV, max_fov, speed_ratio * speed_ratio) + planing_blend * PLANING_FOV_BONUS, max_fov)
 	_camera.fov = lerpf(_camera.fov, target_fov, _response_weight(6.0, delta))
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -190,6 +199,7 @@ func _connect_runtime_services() -> void:
 			_connect_event_signals()
 
 func _connect_event_signals() -> void:
+	_connect_event("planing_changed", _on_planing_changed)
 	_connect_event("wipeout_started", _on_wipeout_started)
 	_connect_event("water_impact", _on_water_impact)
 	_connect_event("trick_landed", _on_trick_landed)
@@ -202,6 +212,7 @@ func _connect_event_signals() -> void:
 	_connect_event("run_reset", _on_run_reset)
 
 func _disconnect_event_signals() -> void:
+	_disconnect_event("planing_changed", _on_planing_changed)
 	_disconnect_event("wipeout_started", _on_wipeout_started)
 	_disconnect_event("water_impact", _on_water_impact)
 	_disconnect_event("trick_landed", _on_trick_landed)
@@ -228,6 +239,11 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	if not _motion_feedback_enabled():
 		current_impulse_magnitude = 0.0
 		_impulse_time = 0.0
+
+func _on_planing_changed(is_planing: bool) -> void:
+	_planing = is_planing
+	if is_planing:
+		_trigger_impulse(0.10)
 
 func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
 	_trigger_impulse(0.9)
@@ -281,6 +297,7 @@ func _snap_to_target() -> void:
 	_look_point = target.global_position + forward * look_ahead + Vector3.UP * 0.8
 	_bank_degrees = 0.0
 	bank_degrees = 0.0
+	planing_blend = 0.0
 	current_impulse_magnitude = 0.0
 	_impulse_time = 0.0
 	look_at(_look_point, Vector3.UP)

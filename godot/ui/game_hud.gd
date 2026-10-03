@@ -28,6 +28,7 @@ var _camera_button: Button
 var _realism_button: Button
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
+var _rumble_button: Button
 var _readability_button: Button
 var _instrumented_hud_button: Button
 var _rider_lab_button: Button
@@ -526,6 +527,8 @@ func _build_settings_panel(parent: Control) -> void:
 	_camera_shake_button = _option_button(column, "Camera impact feedback", _toggle_camera_shake)
 	var shake_help := _help_label("Adds restrained landing, gate, and wipeout impulses. Reduced motion always limits this feedback.")
 	column.add_child(shake_help)
+	_rumble_button = _option_button(column, "Controller rumble", _toggle_controller_rumble)
+	column.add_child(_help_label("Pulses a connected controller on gusts, getting onto the plane, landings, and wipeouts."))
 	_build_volume_control(column)
 	_readability_button = _option_button(column, "High readability", _toggle_readability)
 	var readability_help := _help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone.")
@@ -1038,6 +1041,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
+	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
 	_high_readability = bool(snapshot.get("high_readability", true))
 	_interface_theme.default_font_size = 17 if _high_readability else 15
 	_compass.set_high_readability(_high_readability)
@@ -1090,6 +1094,11 @@ func _toggle_camera_shake() -> void:
 	var settings := _settings()
 	if settings != null:
 		settings.set_camera_shake(not bool(settings.camera_shake))
+
+func _toggle_controller_rumble() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_controller_rumble(not bool(settings.controller_rumble))
 
 func _set_master_volume_percent(value: float) -> void:
 	if _volume_value != null:
