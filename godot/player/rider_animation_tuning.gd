@@ -17,6 +17,11 @@ const CONTROLS := {
 }
 const POSES := ["Airborne", "Sail Grab", "Fin Reach", "Rig Transfer", "Storm Orbit", "Grind"]
 const ROLES := ["body", "left_arm", "right_arm", "left_leg", "right_leg"]
+## Hand/foot targets replace a limb's rotation with a reach toward a point.
+const TARGETS := {"left_hand": "left_arm", "right_hand": "right_arm", "left_foot": "left_leg", "right_foot": "right_leg"}
+## Board-rig box (metres) a target may occupy; well beyond any limb's reach.
+const TARGET_MIN := Vector3(-2.0, -1.0, -2.5)
+const TARGET_MAX := Vector3(2.0, 3.5, 2.5)
 
 @export var trick_response := 12.0
 @export var trick_arm_scale := 1.0
@@ -29,6 +34,9 @@ const ROLES := ["body", "left_arm", "right_arm", "left_leg", "right_leg"]
 @export var recovery_response := 12.0
 ## Additive XYZ Euler angles in degrees, keyed by pose and limb role.
 @export var pose_offsets: Dictionary = {}
+## Board-rig positions in metres, keyed by pose and `TARGETS` end point. A set
+## target bends that limb toward the point and overrides its rotation offset.
+@export var limb_targets: Dictionary = {}
 
 func offset_degrees(pose: String, role: String) -> Vector3:
 	return pose_offsets.get(pose, {}).get(role, Vector3.ZERO)
@@ -40,6 +48,23 @@ func set_offset(pose: String, role: String, degrees: Vector3) -> void:
 	if not pose_offsets.has(pose):
 		pose_offsets[pose] = {}
 	pose_offsets[pose][role] = degrees
+
+func has_target(pose: String, end: String) -> bool:
+	return limb_targets.get(pose, {}).has(end)
+
+func target(pose: String, end: String) -> Vector3:
+	return limb_targets.get(pose, {}).get(end, Vector3.ZERO)
+
+func set_target(pose: String, end: String, position: Vector3) -> void:
+	if not limb_targets.has(pose):
+		limb_targets[pose] = {}
+	limb_targets[pose][end] = position.clamp(TARGET_MIN, TARGET_MAX)
+
+func clear_target(pose: String, end: String) -> void:
+	if limb_targets.has(pose):
+		limb_targets[pose].erase(end)
+		if limb_targets[pose].is_empty():
+			limb_targets.erase(pose)
 
 func is_valid() -> bool:
 	for key in CONTROLS:
@@ -54,5 +79,14 @@ func is_valid() -> bool:
 			if role not in ROLES or not value is Vector3 or not value.is_finite():
 				return false
 			if maxf(absf(value.x), maxf(absf(value.y), absf(value.z))) > 90.0:
+				return false
+	for pose in limb_targets:
+		if pose not in POSES or not limb_targets[pose] is Dictionary:
+			return false
+		for end in limb_targets[pose]:
+			var value: Variant = limb_targets[pose][end]
+			if end not in TARGETS or not value is Vector3 or not value.is_finite():
+				return false
+			if value != value.clamp(TARGET_MIN, TARGET_MAX):
 				return false
 	return true

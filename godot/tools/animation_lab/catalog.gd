@@ -47,6 +47,24 @@ static func phases(clip: Dictionary) -> Array:
 		"grind": return [[0.0, "Approach"], [0.65, "Acquire"], [1.1, "Balance"], [2.85, "Release"], [3.2, "Settle"]]
 		_: return [[0.0, "Settle"], [0.65, "Ride"]]
 
+## One representative tick per phase: its midpoint.
+static func phase_ticks(clip: Dictionary) -> Array:
+	var list := phases(clip)
+	var ticks := []
+	for index in list.size():
+		var end := float(list[index + 1][0]) if index + 1 < list.size() else float(clip.duration)
+		ticks.append(roundi((float(list[index][0]) + end) * 0.5 * FPS))
+	return ticks
+
+## Motions without their own direction can be staged on either tack. Port puts
+## the sail to +X (positive sail angle), as gameplay does on a port reach.
+static func on_tack(clip: Dictionary, side: float) -> Dictionary:
+	if clip.has("side"):
+		return clip
+	var staged := clip.duplicate()
+	staged.side = side
+	return staged
+
 static func phase_at(clip: Dictionary, seconds: float) -> String:
 	var result := ""
 	for phase in phases(clip):
@@ -71,7 +89,7 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 	match clip.kind:
 		"planing":
 			f.planing_factor = 1.0
-			f.rider_hang_rad = 0.58
+			f.rider_hang_rad = 0.58 * side
 			f.sail_force_n = 1050.0
 			f.forward_acceleration = sin(t * 1.5) * 2.0
 		"waves":

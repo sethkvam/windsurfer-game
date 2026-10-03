@@ -191,6 +191,7 @@ func advance(frame: Frame, delta: float) -> void:
 		_mast_windsock.update_from_wind(frame.apparent_wind, frame.gust_factor, delta)
 	if stance.limbs_rotated:
 		_apply_rider_limb_pose(stance.limb_rotations[&"left_arm"], stance.limb_rotations[&"right_arm"], stance.limb_rotations[&"left_leg"], stance.limb_rotations[&"right_leg"])
+		_reach_trick_limbs()
 	else:
 		_restore_rider_part_transforms()
 		if not frame.trick_active:
@@ -283,6 +284,31 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		# Expose contact positions for geometry-based playtest assertions.
 		set_meta(side.to_lower() + "_foot_world", _rider_rig.to_global(planted))
 		set_meta(side.to_lower() + "_hand_world", _rider_rig.to_global(hand_target))
+
+## Limbs reaching for a tuned trick target bend at the elbow/knee like sailing
+## limbs. The procedural fallback keeps the stance's rigid aim rotation.
+func _reach_trick_limbs() -> void:
+	if _sailing_joints.size() != 12:
+		return
+	for role: StringName in stance.limb_endpoints:
+		var side := "Left" if String(role).begins_with("left") else "Right"
+		var end: Vector3 = stance.limb_endpoints[role]
+		if String(role).ends_with("arm"):
+			var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
+			var elbow: Vector3 = _sailing_joints[side + "Elbow"]
+			var hand: Vector3 = _sailing_joints[side + "Hand"]
+			var bent_elbow := _two_bone_joint(shoulder, end, shoulder.distance_to(elbow), elbow.distance_to(hand), Vector3(0.0, -1.0, 0.15), side + "Elbow")
+			_pose_segment(side + "UpperArm", shoulder, elbow, shoulder, bent_elbow)
+			_pose_segment(side + "Forearm", elbow, hand, bent_elbow, end)
+			_pose_endpoint(side + "Hand", hand, end)
+		else:
+			var hip: Vector3 = _sailing_joints[side + "Hip"]
+			var knee: Vector3 = _sailing_joints[side + "Knee"]
+			var foot: Vector3 = _sailing_joints[side + "Foot"]
+			var bent_knee := _two_bone_joint(hip, end, hip.distance_to(knee), knee.distance_to(foot), Vector3(0.0, 0.0, -1.0), side + "Knee")
+			_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
+			_pose_segment(side + "Shin", foot, knee, end, bent_knee)
+			_pose_endpoint(side + "Foot", foot, end)
 
 ## Without the authored skeleton, limbs only suggest the stance.
 func _fallback_limb_pose(frame: Frame) -> void:

@@ -44,13 +44,15 @@ pending-milestone sections are not the current lab specification.
 | [`catalog.gd`](../godot/tools/animation_lab/catalog.gd) | 23 supplied-state scenarios, phases, and frame sampling |
 | [`replay.gd`](../godot/tools/animation_lab/replay.gd) | Fixed-step replay and deterministic reset/seek |
 | [`timeline.gd`](../godot/tools/animation_lab/timeline.gd) | Phase timeline and supplied board-height curve |
+| [`studio.gd`](../godot/tools/animation_lab/studio.gd) | Offscreen renderer: captures, filmstrips, variant grids, trails; stage and camera presets |
+| [`lab_sheet.gd`](../godot/tools/animation_lab/lab_sheet.gd) | Command-line filmstrip / variant grid |
 | [`rider_animation_tuning.gd`](../godot/player/rider_animation_tuning.gd) | Shared Resource schema, controls, and finite/range validation |
 | [`rider_animation_defaults.tres`](../godot/player/rider_animation_defaults.tres) | Resource preloaded by the runtime and lab; default scalars plus the adopted Sail Grab offsets |
 | [`rider_stance.gd`](../godot/physics/rider_stance.gd) | Shared pose/contact solution; consumes tuning |
 | [`rider_presentation.gd`](../godot/player/rider_presentation.gd) | Mesh rendering, standalone preview reset, and preview shader time |
 | [`animation_lab_test.gd`](../godot/tests/animation_lab_test.gd) | Replay, copy isolation, resource round-trip, and editor lifecycle checks |
 | [`capture_animation_lab.gd`](../godot/tests/capture_animation_lab.gd) | Native render sweep and capture bundles |
-| [`sail_grab_trial.gd`](../godot/tests/sail_grab_trial.gd) | Intent-driven Sail Grab through the real game; headless check in `validate.sh`, optional rendered captures |
+| [`trick_trial.gd`](../godot/tests/trick_trial.gd) | Intent-driven air tricks (`--trick=`, default Sail Grab) through the real game; headless check in `validate.sh`, optional rendered captures |
 
 ## Implemented behavior
 
@@ -104,7 +106,7 @@ queued seek on clip change, and keep the playhead stable during tuning edits.
 2. Tune one motion. Inspect entry, held pose, release, and landing at normal
    speed and in close view. Save/export the candidate and capture its comparison.
 3. Optionally A/B the draft in real gameplay before adopting it:
-   `sail_grab_trial.gd -- --profile=<draft.tres>` swaps the stance tuning for
+   `trick_trial.gd -- --profile=<draft.tres>` swaps the stance tuning for
    that run only (Sail Grab only; other motions need their own scenario).
 4. Export the reviewed candidate to
    `godot/player/rider_animation_defaults.tres` and inspect the exact Git diff.
@@ -155,15 +157,15 @@ git show d2da8ab:godot/player/rider_animation_defaults.tres > /tmp/sail-grab-ori
 ./animation-lab.sh
 
 # Gameplay, intent-driven: 3 realism modes × both tacks, headless (~2 s).
-./go.sh --headless --script res://tests/sail_grab_trial.gd -- --output-dir=/tmp/sail-grab
+./go.sh --headless --script res://tests/trick_trial.gd -- --output-dir=/tmp/sail-grab
 # Rendered gameplay captures (entry/hold/release/landing/sailing), one mode.
-./go.sh --audio-driver Dummy --script res://tests/sail_grab_trial.gd -- \
+./go.sh --audio-driver Dummy --script res://tests/trick_trial.gd -- \
   --mode=1 --view=close --output-dir=/tmp/sail-grab-close   # or --view=normal
 # A/B any draft without adopting it.
-./go.sh --headless --script res://tests/sail_grab_trial.gd -- --profile=/path/draft.tres
+./go.sh --headless --script res://tests/trick_trial.gd -- --profile=/path/draft.tres
 ```
 
-`sail_grab_trial.gd` drives the real `WindSurfer`, `RiderSim`,
+`trick_trial.gd` drives the real `WindSurfer`, `RiderSim`,
 `TrickController` and `GameEvents` scoring. **Staged conditions:** steady
 11 m/s wind with no gusts or turbulence, flat sea, and an 8 m/s start on a 25°
 port reach. The starboard case first completes a real tack by steering to 155°.
@@ -218,8 +220,40 @@ controller feedback or independent animation-quality review yet.
 - Human playtest of the grab with keyboard and gamepad (button feel, timing).
 - Rendered gameplay covered Balanced mode only. Headless gameplay covered all
   three realism modes.
-- Native rendering in this environment sometimes stalls on `frame_post_draw`
-  when the window stops presenting. Rerun the capture if that happens.
+- Native rendering used to stall on `frame_post_draw` when the window stopped
+  presenting. Lab captures, filmstrips, variant grids and `trick_trial.gd`
+  frames now draw with `RenderingServer.force_draw(false)` and read their own
+  viewports instead (see Animation studio upgrades).
+
+## Animation studio upgrades (2026-10-02)
+
+Added on branch `t3code/animation-studio-upgrades`, stacked on the Sail Grab
+branch. The [operator guide](animation-lab.md) describes each control.
+
+| Item | Where |
+| --- | --- |
+| Hand/foot targets with drag handles, Pin, X/Y/Z fields | `RiderAnimationTuning.limb_targets`; `RiderStance._update_trick_rider_pose` reaches and records `limb_endpoints`/`active_pose`; `RiderPresentation._reach_trick_limbs` bends authored limbs; lab handles |
+| Port/Starboard staging | `Catalog.on_tack`, lab toolbar |
+| Filmstrip, variant grid, window-independent capture | `studio.gd` (offscreen SubViewports + `force_draw`), lab header, `lab_sheet.gd` CLI |
+| Play in game | `tests/trick_trial.gd` (was `sail_grab_trial.gd`; `--trick=`, `--tack=`) |
+| Open capture bundle | `open_capture`; JSON schema `animation-lab-capture/v2` adds `side` and physics |
+| Rig roll / sail gap readouts | `Replay` calls `RigBodyContact.load_support` and the new `clearance` |
+| Ghost reference + motion trails | lab toolbar |
+
+A profile without `limb_targets` produces exactly the previous stance (the
+focused lab test and all trick trials pass unchanged). A target does change
+`_posed_joints`, and with it contact and recovery entry, so adopt one only after
+the trick trial and full validation.
+
+Verification (agent-operated, Godot 4.7.2, Apple M3 Pro): focused lab test PASS
+in 10.96 s with new target/tack/readout/bundle checks; `trick_trial` PASS for
+all 8 tricks × both tacks in Balanced (≈1.1 s each) and Sail Grab 6/6 in 2.23 s;
+native capture sweep 27 bundles in 8.43 s through the offscreen path; CLI
+filmstrip (2 profiles × 5 phases × 3 cameras) in 1.45 s; synthetic native
+handle drag set and reached a target at about 50 ms per drag frame. Not
+verified: a real hidden/occluded window (no way to occlude it from the agent
+session), the rendered Play-in-game launch from the button, and human use of
+the drag handles.
 
 ## Earlier lab verification
 
@@ -254,7 +288,7 @@ git status --short
   --script res://tests/capture_animation_lab.gd -- /tmp/animation-lab
 
 # Intent-driven Sail Grab in the real game (see Adopted Sail Grab for options).
-./go.sh --headless --script res://tests/sail_grab_trial.gd
+./go.sh --headless --script res://tests/trick_trial.gd
 
 # Full validation after runtime changes; whitespace check before handoff.
 ./godot/scripts/validate.sh
@@ -283,9 +317,9 @@ authorization under the active instructions.
 Consider mirroring trick poses by tack first (see gaps), since it decides
 whether a lean goes into or away from the sail.
 
-Then consider **Try draft in game**: a process-local profile override for the
-normal game. `sail_grab_trial.gd --profile=` covers only the scripted Sail Grab
-check; neither a game launch flag nor a lab button exists.
+The lab's **Play in game** button now runs any of eight air tricks through
+`trick_trial.gd` with the working copy. A free-play launch (the normal game with
+a draft profile) still does not exist.
 
 Then evaluate entry/hold/release weighting, using Godot `Curve` resources if
 they fit the requirement and keeping authoritative timing in `RiderSim` and

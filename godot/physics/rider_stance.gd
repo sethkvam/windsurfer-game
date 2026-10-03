@@ -103,6 +103,11 @@ var sail := SAIL_BASE
 ## Trick limb rotations the presentation applies; zero outside tricks.
 var limb_rotations := {&"left_arm": Vector3.ZERO, &"right_arm": Vector3.ZERO, &"left_leg": Vector3.ZERO, &"right_leg": Vector3.ZERO}
 var limbs_rotated := false
+## Rider-rig end points of trick limbs reaching for a tuned target. The
+## presentation bends these limbs; `limb_rotations` aims them for rigid rigs.
+var limb_endpoints: Dictionary = {}
+## Tuning pose the trick limbs currently show; empty outside tricks.
+var active_pose := ""
 ## Contact state. Feet and hand targets are in board-rig space.
 var foot_targets: Dictionary = {}
 var foot_support: Dictionary = {}
@@ -183,6 +188,8 @@ func clear_trick_pose(preserve_rider_pose := false) -> void:
 ## Returns limbs to their authored rest pose (also after a grind snap).
 func restore_limbs() -> void:
 	_posed_joints.clear()
+	limb_endpoints.clear()
+	active_pose = ""
 	limbs_rotated = false
 	for role in limb_rotations.keys():
 		limb_rotations[role] = Vector3.ZERO
@@ -637,11 +644,33 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 	limb_rotations[&"left_leg"] = left_leg
 	limb_rotations[&"right_leg"] = right_leg
 	limbs_rotated = true
-	for side in ["Left", "Right"]:
-		var arm := &"left_arm" if side == "Left" else &"right_arm"
-		var leg := &"left_leg" if side == "Left" else &"right_leg"
-		_posed_joints[side + "Hand"] = _rotated_joint(arm, JOINTS[side + "Hand"])
-		_posed_joints[side + "Foot"] = _rotated_joint(leg, JOINTS[side + "Foot"])
+	active_pose = pose_key
+	var rider_inverse := rider.affine_inverse()
+	for end: String in AnimationTuning.TARGETS:
+		var role := StringName(AnimationTuning.TARGETS[end])
+		var side := "Left" if end.begins_with("left") else "Right"
+		var arm := end.ends_with("hand")
+		var tip := side + ("Hand" if arm else "Foot")
+		if not animation_tuning.has_target(pose_key, end):
+			limb_endpoints.erase(role)
+			_posed_joints[tip] = _rotated_joint(role, JOINTS[tip])
+			continue
+		# Reach for the board-rig target from wherever the end point was, at
+		# the torso's response, and never past the limb's length.
+		var root: Vector3 = JOINTS[side + ("Shoulder" if arm else "Hip")]
+		var middle: Vector3 = JOINTS[side + ("Elbow" if arm else "Knee")]
+		var goal := _within_reach(root, rider_inverse * animation_tuning.target(pose_key, end), root.distance_to(middle), middle.distance_to(JOINTS[tip]))
+		var reached: Vector3 = (limb_endpoints.get(role, _posed_joint(tip)) as Vector3).lerp(goal, weight)
+		limb_endpoints[role] = reached
+		_posed_joints[tip] = reached
+		var anchor: Vector3 = LIMB_ANCHORS[role]
+		var rest: Vector3 = (JOINTS[tip] as Vector3) - anchor
+		if (reached - anchor).length_squared() > 0.0001:
+			limb_rotations[role] = Basis(Quaternion(rest.normalized(), (reached - anchor).normalized())).get_euler()
+
+## Board-rig position of a hand or foot ("LeftHand", "RightFoot", ...).
+func limb_endpoint(key: String) -> Vector3:
+	return rider * _posed_joint(key)
 
 func _rotated_joint(role: StringName, joint: Vector3) -> Vector3:
 	var anchor: Vector3 = LIMB_ANCHORS[role]

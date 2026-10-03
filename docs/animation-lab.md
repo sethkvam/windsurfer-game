@@ -48,6 +48,24 @@ The green timeline curve shows the supplied board height. Foot/hand support
 readouts come from the actual solved stance. During tricks, the readout shows
 accumulated pitch/spin and board height instead of stale contact counts.
 
+A second readout line shows the physics the pose feeds: **rig roll** is the
+rig-contact roll moment gameplay computes from this stance (with the peak since
+tick 0), and **sail gap** is the body envelope's distance to the sail, mast and
+booms (with the minimum). Both come from the same `RigBodyContact` geometry
+gameplay uses. The staged sail angle is fixed, so treat them as a comparison
+between lanes and tacks, not as gameplay values.
+
+**Port tack / Starboard tack** stages every motion without its own direction
+(sailing, air tricks, rails, cancelled tack) with the sail to port (+X) or
+starboard (−X). Tacks, gybes and wipeouts already exist in both directions.
+Trick poses are authored in rider space and are not mirrored per tack, so check
+both sides before adopting a lean.
+
+**Ghost** draws the reference rider and rig translucently inside the working
+copy view, so small differences show in one picture. **Trails** draws the
+hand and foot paths over the whole motion (the reference's too, dimmer, while
+Ghost is on).
+
 ## Edit and compare
 
 The reference begins with the game's tuning at launch. Controls affect only
@@ -57,6 +75,15 @@ the tuning in each lane.
 
 - Trick controls adjust torso response, arm/leg expression and body offsets.
   Each named trick also has additive XYZ rotations for the body and four limbs.
+- **Hand and foot targets.** While a trick pose shows, coloured handles mark
+  the working copy's hands and feet. Drag one to where it should go; the drag
+  moves in the view plane, so use Side/Front/Top to place depth. The limb then
+  bends at the elbow/knee to reach the point and ignores its angle offsets.
+  **Pin** holds an end point where it is now; the X/Y/Z fields (board space in
+  metres: X starboard, Y up, Z aft) nudge it; **Clear** returns to angles. A
+  target the limb cannot reach leaves it at full stretch toward it. Targets
+  are stored per pose in board space, so a hand on the mast stays there
+  through spins. The procedural fallback rig aims its rigid limb instead.
 - Spins and flips share the **Airborne** pose; all rail balances share **Grind**.
 - Sailing/transfer controls adjust step duration and lift. These are shared
   across common motions and become visible when the solver requests a step.
@@ -87,18 +114,48 @@ the game. That file is the shared resource the runtime stance loads. Re-run
 stance tuning participates in body/rig contact and support, so an attractive
 isolated pose is not evidence of safe sailing behavior.
 
-For Sail Grab drafts, `res://tests/sail_grab_trial.gd` plays the real trick
-through `RiderIntent` in all three realism modes on both tacks. Pass
-`--profile=<draft.tres>` to try a draft without exporting it, and
-`--view=normal|close --output-dir=<dir>` (without `--headless`) for rendered
-entry/hold/release/landing/sailing frames.
+**Play in game** runs the selected trick in the real game, rendered, with the
+working copy on the selected tack and the current realism mode. It saves the
+working copy to `user://animation-lab-play-in-game/` and starts
+`res://tests/trick_trial.gd`, which drives the trick through `RiderIntent`
+(staged steady wind, flat sea, close camera). When the run ends the status line
+shows PASS/FAIL, the landed label and the peak rig roll; the folder keeps the
+report and entry/hold/release/landing/sailing frames. It covers the jump,
+180/360 spins, both loops and the three grabs. The 720 and Storm Orbit need more
+airtime or flow than the staged jump gives. From a terminal:
 
-**Capture…** writes a PNG, working-copy `.tres`, reference `-reference.tres` and
-JSON with the clip, frame, rig, art style and camera. Keep these files together.
-To reproduce a capture, load its tuning resource, choose the JSON's clip and
-frame, and use the recorded camera settings. Reference tuning can be restored
-by loading its resource and pressing **Use copy as reference**, then loading
-the working-copy resource.
+```bash
+./go.sh --headless --script res://tests/trick_trial.gd -- --trick=spin_360 \
+  --tack=starboard --profile=/path/draft.tres     # default: sail_grab, all modes, both tacks
+```
+
+## Captures, filmstrips and variant grids
+
+All three render offscreen and read their own viewports, so they finish even
+when the lab window is hidden or not presenting. Each writes a PNG, the
+working-copy `.tres`, the reference `-reference.tres` and a JSON with the clip,
+tick, tack, rig, art style, camera and physics readouts. Keep them together.
+
+- **Capture…** — reference and working copy at this frame and camera.
+- **Filmstrip…** — reference vs working copy at every phase midpoint from the
+  Side, Front and Close cameras.
+- **Variant grid…** — choose several `.tres` files; they render beside the
+  reference and working copy at this frame from the current and Close cameras.
+  The PNG lands next to the first file.
+- **Open capture…** — choose any of those JSON files to restore its motion,
+  frame, tack, rig, art style, camera, reference and working copy.
+
+The same renderer runs from a terminal (needs a display, not `--headless`):
+
+```bash
+./go.sh --script res://tools/animation_lab/lab_sheet.gd -- --clip=sail_grab \
+  --profile=draft.tres [--reference=original.tres] [--tack=starboard] \
+  [--variants=a.tres,b.tres] [--ticks=90] [--views=Side,Front,Close] \
+  [--rig=fallback] --out=/tmp/sail-grab.png
+```
+
+Without `--ticks` it uses every phase midpoint; the reference defaults to the
+runtime profile. With one tick, profiles become columns.
 
 ## Evidence and limits
 
@@ -120,7 +177,7 @@ OpenGL Compatibility / Apple M3 Pro (2026-10-02):
   isolated edits; save/load; reference promotion; looping and frame stepping.
   The checks compare against the loaded profile, not an assumed empty one.
 - The native render sweep captured **27 frames in 5.5 s**.
-- The Sail Grab gameplay trial passed **6/6 cases in 2.1 s** (three realism
+- The Sail Grab gameplay trial (now `trick_trial.gd`) passed **6/6 cases in 2.1 s** (three realism
   modes × both tacks). Rendered normal and close camera runs passed at 22.4 s each.
 - All 59 regression scripts, the six-case rolling-swell input replay and the
   main-scene smoke passed. The sandbox interrupted the wrapper, so this was a
@@ -156,8 +213,8 @@ Logs from the lab implementation session (original profile):
 ./go.sh --audio-driver Dummy --log-file /tmp/animation-lab-capture.log \
   --script res://tests/capture_animation_lab.gd -- /tmp/animation-lab
 
-# Actual Sail Grab gameplay through RiderIntent (all modes, both tacks).
-./go.sh --headless --script res://tests/sail_grab_trial.gd
+# Actual trick gameplay through RiderIntent (Sail Grab: all modes, both tacks).
+./go.sh --headless --script res://tests/trick_trial.gd
 
 # Complete gameplay regression suite.
 ./godot/scripts/validate.sh

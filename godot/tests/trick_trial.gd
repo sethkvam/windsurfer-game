@@ -1,20 +1,35 @@
 extends SceneTree
 
-## Intent-driven Sail Grab through the real WindSurfer, RiderSim and scoring.
+## Intent-driven air trick through the real WindSurfer, RiderSim and scoring.
 ## Staged: steady 11 m/s wind, flat sea, 8 m/s start on a port reach. The
 ## starboard case first completes a real tack. All control (steer, sail, jump,
-## grab hold/release) enters through RiderIntent; nothing is forced. Profile
+## grabs, air rotation) enters through RiderIntent; nothing is forced. Profile
 ## and input persistence are disabled.
-##   ./go.sh --headless --script res://tests/sail_grab_trial.gd
-##   ./go.sh --script res://tests/sail_grab_trial.gd -- --mode=1 --view=close --output-dir=/tmp/sail-grab
+##   ./go.sh --headless --script res://tests/trick_trial.gd                     # Sail Grab, all modes, both tacks
+##   ./go.sh --headless --script res://tests/trick_trial.gd -- --trick=spin_360 --tack=starboard
+##   ./go.sh --script res://tests/trick_trial.gd -- --mode=1 --view=close --output-dir=/tmp/trick
 ## `--profile=path.tres` swaps the stance tuning for an A/B comparison only.
+## The Animation Lab's "Play in game" button launches this rendered.
 const DT := 1.0 / 60.0
 const PORT_HEADING := 25.0
 const STARBOARD_HEADING := 155.0
 # Ticks before the jump: settle on port, or tack (as rider_input_trials) and settle.
 const LEAD_IN := {"port": 90, "starboard": 420}
 const AFTER_JUMP := 330
-const CASES := ["port", "starboard"]
+const REPORT := "trick-trial.json"
+## Tricks the staged jump can complete, keyed by Animation Lab clip id. Spins
+## steer and flips push the sail until the target rotation, then let go. The
+## 720 and Storm Orbit need more airtime or flow than this staging provides.
+const TRICKS := {
+	"jump": {"pose": "Airborne", "label": ""},
+	"spin_180": {"pose": "Airborne", "spin": 180.0, "label": "180°"},
+	"spin_360": {"pose": "Airborne", "spin": 360.0, "label": "360°"},
+	"front_flip": {"pose": "Airborne", "flip": 360.0, "label": "360° Flip"},
+	"back_flip": {"pose": "Airborne", "flip": -360.0, "label": "360° Flip"},
+	"sail_grab": {"pose": "Sail Grab", "grab": [true, false], "label": "Sail Grab"},
+	"fin_reach": {"pose": "Fin Reach", "grab": [false, true], "label": "Fin Reach"},
+	"rig_transfer": {"pose": "Rig Transfer", "grab": [true, true], "label": "Rig Transfer"},
+}
 
 var failures: Array[String] = []
 var rows: Array = []
@@ -22,6 +37,8 @@ var events: Array = []
 var output_dir := ""
 var views: Array = []
 var modes: Array = [0, 1, 2]
+var tacks: Array = ["port", "starboard"]
+var trick := "sail_grab"
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -38,6 +55,15 @@ func _run() -> void:
 			modes = [arg.trim_prefix("--mode=").to_int()]
 		elif arg.begins_with("--profile="):
 			profile_path = arg.trim_prefix("--profile=")
+		elif arg.begins_with("--trick="):
+			trick = arg.trim_prefix("--trick=")
+		elif arg.begins_with("--tack=") and arg != "--tack=both":
+			tacks = [arg.trim_prefix("--tack=")]
+	if not TRICKS.has(trick) or tacks.any(func(tack): return not LEAD_IN.has(tack)):
+		push_error("trick_trial: --trick must be one of %s and --tack port, starboard or both" % ", ".join(TRICKS.keys()))
+		quit(2)
+		return
+	var spec: Dictionary = TRICKS[trick]
 	var rendered := DisplayServer.get_name() != "headless"
 	if rendered and views.is_empty():
 		views = ["normal", "close"]
@@ -79,13 +105,15 @@ func _run() -> void:
 		for mode in modes:
 			settings.sailing_realism = mode
 			var sides := []
-			for tack in CASES:
-				sides.append(await _run_case(player, mode, tack, view, rendered))
-			if sides[0] == sides[1]:
+			for tack in tacks:
+				sides.append(await _run_case(player, spec, mode, tack, view, rendered))
+			if sides.size() == 2 and sides[0] == sides[1]:
 				failures.append("mode%d port and starboard cases took off on the same rider side" % mode)
 	var report := {
-		"schema": "sail-grab-trial/v1",
-		"profile": {"path": tuning.resource_path if profile_path.is_empty() else profile_path, "runtime_default": profile_path.is_empty(), "pose_offsets": var_to_str(tuning.pose_offsets)},
+		"schema": "trick-trial/v1",
+		"trick": trick,
+		"profile": {"path": tuning.resource_path if profile_path.is_empty() else profile_path, "runtime_default": profile_path.is_empty(),
+			"pose_offsets": var_to_str(tuning.pose_offsets), "limb_targets": var_to_str(tuning.limb_targets)},
 		"staged": "steady 11 m/s wind toward +X, flat sea, 8 m/s start on a 25 degree port reach; starboard tacks to 155 degrees first; inputs via RiderIntent only",
 		"rendered": rendered,
 		"cases": rows,
@@ -93,16 +121,16 @@ func _run() -> void:
 		"runtime_ms": Time.get_ticks_msec() - started,
 	}
 	if not output_dir.is_empty():
-		var file := FileAccess.open(output_dir.path_join("sail-grab-trial.json"), FileAccess.WRITE)
+		var file := FileAccess.open(output_dir.path_join(REPORT), FileAccess.WRITE)
 		file.store_string(JSON.stringify(report, "\t") + "\n")
 	for failure in failures:
 		push_error(failure)
-	print("%s sail_grab_trial: %d cases, profile %s, in %.2fs" % ["PASS" if failures.is_empty() else "FAIL", rows.size(), report.profile.path, report.runtime_ms / 1000.0])
+	print("%s trick_trial %s: %d cases, profile %s, in %.2fs" % ["PASS" if failures.is_empty() else "FAIL", trick, rows.size(), report.profile.path, report.runtime_ms / 1000.0])
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)
 
-func _run_case(player: WindSurfer, mode: int, tack: String, view: String, rendered: bool) -> float:
+func _run_case(player: WindSurfer, spec: Dictionary, mode: int, tack: String, view: String, rendered: bool) -> float:
 	var field := player.wind_field
 	field._weather_target = {}
 	field._has_sample_time = false
@@ -121,6 +149,7 @@ func _run_case(player: WindSurfer, mode: int, tack: String, view: String, render
 	player.velocity = -player.global_basis.z * 8.0
 	events.clear()
 	var id := "mode%d-%s" % [mode, tack]
+	var grab: Array = spec.get("grab", [])
 	var takeoff := -1
 	var grab_start := -1
 	var grab_end := -1
@@ -132,6 +161,7 @@ func _run_case(player: WindSurfer, mode: int, tack: String, view: String, render
 	var takeoff_side := 0.0
 	var max_roll_moment := 0.0
 	var sail_angle_sum := 0.0
+	var trick_ticks := 0
 	var camera := player.get_node("SpringFollowCamera") as SpringFollowCamera
 	var shots := {}
 	var jump_tick: int = LEAD_IN[tack]
@@ -150,26 +180,38 @@ func _run_case(player: WindSurfer, mode: int, tack: String, view: String, render
 		intent.steer = clampf(wrapf(player.rotation.y - deg_to_rad(heading), -PI, PI) * 3.0 + player.sim.yaw_rate_rps * 0.45, -1.0, 1.0) * (0.0 if player.is_airborne else 1.0)
 		intent.jump = tick == jump_tick
 		if player.is_airborne and takeoff >= 0:
-			var clearance: float = player.global_position.y - WindSurfer.WATER_RIDE_HEIGHT - field.waves.sample_at(player.global_position, player.simulation_time).height
-			# Grab after the pop, release on the way down before touchdown.
-			intent.grab_left = tick - takeoff >= 6 and (player.velocity.y > 0.0 or clearance > 0.45)
+			var air_ticks := tick - takeoff
+			# Steer the spin / push the flip until the target, then let go.
+			var trick_state := player.trick_controller
+			if spec.has("spin") and absf(trick_state.spin_degrees) < absf(spec.spin) - 4.0:
+				intent.steer = signf(spec.spin)
+			if spec.has("flip") and absf(trick_state.flip_degrees) < absf(spec.flip) - 4.0:
+				intent.sail = signf(spec.flip)
+			if not grab.is_empty():
+				var clearance: float = player.global_position.y - WindSurfer.WATER_RIDE_HEIGHT - field.waves.sample_at(player.global_position, player.simulation_time).height
+				# Grab after the pop, release on the way down before touchdown.
+				var holding: bool = air_ticks >= 6 and (player.velocity.y > 0.0 or clearance > 0.45)
+				intent.grab_left = holding and grab[0]
+				intent.grab_right = holding and grab[1]
 		field._physics_process(DT)
 		player._physics_process(DT)
 		if player.is_airborne and not was_airborne and takeoff < 0:
 			takeoff = tick
 			takeoff_speed = Vector2(player.velocity.x, player.velocity.z).length()
 			takeoff_side = player.sim.rider_side
-		if player.trick_controller.current_grab == "Sail Grab":
+		if not grab.is_empty() and player.trick_controller.current_grab == spec.pose:
 			grab_start = tick if grab_start < 0 else grab_start
 			grab_end = tick
-		if player.sim._frame.current_grab == "Sail Grab" and player.sim.stance.limbs_rotated:
-			pose_ticks += 1
+		if player.sim.stance.limbs_rotated:
+			trick_ticks += 1
+			if player.sim.stance.active_pose == spec.pose:
+				pose_ticks += 1
 		if was_airborne and not player.is_airborne and landing < 0:
 			landing = tick
 		if landing >= 0 and regrip < 0 and player.sim.stance.supported_feet() == 2 and player.sim.stance.hand_gripping.get("Left", false) and player.sim.stance.hand_gripping.get("Right", false):
 			regrip = tick
 		was_airborne = player.is_airborne
-		if grab_start >= 0 and landing < 0:
+		if takeoff >= 0 and landing < 0:
 			max_roll_moment = maxf(max_roll_moment, absf(player.rig_contact.roll_moment_nm))
 			sail_angle_sum += player.sim.sail_rotation_angle
 		if not player.global_position.is_finite() or not player.velocity.is_finite():
@@ -177,13 +219,12 @@ func _run_case(player: WindSurfer, mode: int, tack: String, view: String, render
 			break
 		if rendered:
 			_place_camera(camera, player, view)
+			var held := grab_start if not grab.is_empty() else (takeoff + 6 if takeoff >= 0 else -1)
 			var release := grab_end + 3 if grab_end >= 0 and player.trick_controller.current_grab.is_empty() else -1
-			for phase in [["entry", grab_start, 4], ["hold", grab_start, 30], ["release", release, 0], ["landing", landing, 2], ["sailing", landing, 90]]:
+			for phase in [["entry", held, 4], ["hold", held, 30], ["release", release, 0], ["landing", landing, 2], ["sailing", landing, 90]]:
 				if phase[1] >= 0 and tick == phase[1] + phase[2] and not output_dir.is_empty():
-					await RenderingServer.frame_post_draw
-					var path: String = output_dir.path_join("%s-%s-%s.png" % [id, view, phase[0]])
-					var image := root.get_texture().get_image()
-					var error := image.save_png(path) if image != null and not image.is_empty() else ERR_CANT_CREATE
+					var path: String = output_dir.path_join("%s-%s-%s-%s.png" % [trick, id, view, phase[0]])
+					var error := await _capture(path)
 					if error != OK:
 						failures.append("%s %s capture failed: %s" % [id, phase[0], error_string(error)])
 					shots[phase[0]] = path.get_file()
@@ -192,24 +233,37 @@ func _run_case(player: WindSurfer, mode: int, tack: String, view: String, render
 	var row := {
 		"case": id, "view": view, "takeoff_tick": takeoff, "takeoff_speed_mps": takeoff_speed, "rider_side": takeoff_side, "grab_ticks": [grab_start, grab_end], "pose_ticks": pose_ticks,
 		"landing_tick": landing, "regrip_tick": regrip, "events": events.duplicate(), "trick_label": label,
-		"max_roll_moment_nm": max_roll_moment, "mean_sail_angle_during_grab": sail_angle_sum / maxf(float(landing - grab_start), 1.0),
+		"max_roll_moment_nm": max_roll_moment, "mean_sail_angle_in_air": sail_angle_sum / maxf(float(landing - takeoff), 1.0),
 		"end_speed_mps": Vector2(player.velocity.x, player.velocity.z).length(), "screenshots": shots,
 	}
 	rows.append(row)
-	var held := float(grab_end - grab_start + 1) * DT
-	if takeoff < 0 or grab_start < 0 or held < 0.18:
-		failures.append("%s did not hold a scoring Sail Grab (takeoff %d, held %.2fs)" % [id, takeoff, held])
-	if grab_end >= landing - 1:
-		failures.append("%s did not release before touchdown" % id)
+	if takeoff < 0:
+		failures.append("%s never took off" % id)
+	if not grab.is_empty():
+		var held_seconds := float(grab_end - grab_start + 1) * DT
+		if grab_start < 0 or held_seconds < 0.18:
+			failures.append("%s did not hold a scoring %s (held %.2fs)" % [id, spec.pose, held_seconds])
+		if grab_end >= landing - 1:
+			failures.append("%s did not release before touchdown" % id)
 	if pose_ticks < 10:
-		failures.append("%s stance did not show the Sail Grab pose" % id)
-	if not "Sail Grab" in label or events.any(func(e): return e[0] != "landed"):
-		failures.append("%s expected a clean Sail Grab landing, got %s" % [id, events])
+		failures.append("%s stance did not show the %s pose (%d ticks)" % [id, spec.pose, pose_ticks])
+	if events.any(func(e): return e[0] != "landed"):
+		failures.append("%s expected a clean landing, got %s" % [id, events])
+	elif not String(spec.label).is_empty() and not spec.label in label:
+		failures.append("%s expected a \"%s\" landing, got %s" % [id, spec.label, events])
 	if regrip < 0 or regrip - landing > 60:
 		failures.append("%s did not return to a two-foot, two-hand sailing stance within 1s (landing %d, regrip %d)" % [id, landing, regrip])
 	if player.is_wiped_out or Vector2(player.velocity.x, player.velocity.z).length() < 2.0:
 		failures.append("%s is not sailing after the trick" % id)
 	return takeoff_side
+
+## Draws the window now instead of awaiting `frame_post_draw`, which stalls
+## while the window is not presenting.
+func _capture(path: String) -> Error:
+	await process_frame
+	RenderingServer.force_draw(false)
+	var image := root.get_texture().get_image()
+	return image.save_png(path) if image != null and not image.is_empty() else ERR_CANT_CREATE
 
 ## A player's sheet hand: ease/pull toward attached flow on the apparent wind.
 func _trim(player: WindSurfer) -> float:
