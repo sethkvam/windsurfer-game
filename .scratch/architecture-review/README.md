@@ -49,6 +49,12 @@ This index maps every original action to its ticket. Current status lives in eac
 | A25 | [25: Improve unnatural rider limbs and trick transitions](issues/25-rider-limb-presentation.md) | Playtest |
 | A26 | [26: Keep Freeride active until End session is chosen](issues/26-freeride-session-ending.md) | Playtest |
 
+## Filed after migration
+
+| Ticket | Source finding |
+| --- | --- |
+| [27: Measure the host's simulated-rider cost in a full room](issues/27-host-rider-sim-cost.md) | F7 |
+
 ## Related work
 
 [Animation Lab follow-ups](../animation-lab/README.md) capture the remaining mirroring, phase shaping, draft free-play, and verification work. See [all tracked work](../README.md) to discover open issues across workstreams.

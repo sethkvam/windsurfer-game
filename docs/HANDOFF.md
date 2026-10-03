@@ -8,6 +8,8 @@ Sep 29, 2026 · @Seth
 > [Local Markdown tracker](../.scratch/architecture-review/README.md).
 > The exported snapshot below retains its older statuses and decisions;
 > use the individual issue files and `TASKS.md` for current work.
+> The test-writing gotchas below are maintained in
+> [Writing rider tests](../godot/README.md#writing-rider-tests).
 
 ## State of play
 

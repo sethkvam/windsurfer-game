@@ -190,6 +190,15 @@ Local weather is offline and deterministic by default, cycling through clear, ov
 
 The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, native protocol/transport trust checks, authoritative combat, Gale Run, Storm Crown, complete Warboard rules and duels, room integration, multiplayer UI/input seams, controller coverage/remapping/deadzone recovery, local profile/challenge recovery, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
+### Writing rider tests
+
+- **Drive riders through `RiderIntent`.** Set `reads_local_input = false` and fill `surfer.intent` before each tick. A scripted `Input.action_press` inside a physics tick reports `just_pressed` on the following tick, so input-driven replays land one-shot presses a tick late; `rider_intent_test` presses one tick early when it compares the two paths.
+- **Advance a `WindSurfer`'s pose with the sim.** Call `surfer.sim._advance_stance(...)` or `surfer.sim.stance.advance(frame, delta)`. A bound `presentation.advance` only redraws; a standalone `RiderPresentation` still owns and solves its own stance.
+- **Edit the body, not a copy.** `RiderSim` reads `body.global_transform` and `body.velocity` each tick, and `WindSurfer` is that body, so setting `surfer.global_position` or `surfer.velocity` between ticks takes effect. Keep transform state on the body rather than caching it in the sim.
+- **Keep forwarding properties assignable and typed.** `WindSurfer` exposes rider state such as `contact`, `rig_contact` and `heel_angle` as properties that forward to `sim`. Each needs a setter (tests swap them) and its script type (callers rely on `:=` inference).
+- **Import after adding a `class_name`.** Run `godot --headless --path godot --import` so the class cache and `.uid` files update before running a new script; CI does the same.
+- **Record a baseline before refactoring rider code.** Log a full-precision trace (`var_to_str` of transform, velocity, trim and the event sequence) for a scripted ride, then diff it after the change.
+
 ## Layout
 
 - `core/` — shared units, settings, and event seams.
