@@ -42,9 +42,13 @@ func run() -> void:
 		print("Animation Lab %s: %d clips in %.2fs" % ["authored" if authored else "fallback", clips.size(), (Time.get_ticks_msec() - batch_started) / 1000.0])
 	# An edit must alter the displayed limb, leave the reference unchanged, and
 	# reproduce after a resource round trip (the same resource gameplay loads).
+	# Edits derive from the loaded profile, so these checks stay meaningful
+	# whatever the runtime defaults contain.
+	var saved_offsets := baseline.pose_offsets.duplicate(true)
+	var base_arm := baseline.offset_degrees("Sail Grab", "left_arm")
 	var edited := baseline.duplicate(true) as Tuning
-	edited.set_offset("Sail Grab", "left_arm", Vector3(25, -10, 8))
-	check(baseline.pose_offsets.is_empty(), "editing an independent profile preserves the reference")
+	edited.set_offset("Sail Grab", "left_arm", distinct_offset(base_arm, 25.0))
+	check(baseline.pose_offsets == saved_offsets, "editing an independent profile preserves the reference")
 	replay.configure(clips[14], baseline, true)
 	replay.seek(90)
 	var reference_meshes := transforms(replay.visual)
@@ -75,19 +79,20 @@ func run() -> void:
 	check(lab.lanes[0].tick == 90 and lab.lanes[1].tick == 90, "both viewports seek to the same frame")
 	lab.step_frame(-1)
 	check(lab.lanes[0].tick == 89 and lab.lanes[1].tick == 89, "backward frame step keeps both lanes aligned")
-	lab.edited.set_offset("Sail Grab", "left_arm", Vector3(20, 0, 0))
+	var draft_arm := distinct_offset(base_arm, 20.0)
+	lab.edited.set_offset("Sail Grab", "left_arm", draft_arm)
 	lab._tuning_changed()
 	lab._process(0.0)
 	check(lab.lanes[1].tick == 89, "an edit preserves the playhead")
-	check(lab.reference.pose_offsets.is_empty(), "scene editing preserves its reference")
+	check(lab.reference.pose_offsets == saved_offsets, "scene editing preserves its reference")
 	check(lab.save_profile(path) == OK, "scene saves a draft")
 	lab.reset_edited()
-	check(lab.edited.pose_offsets.is_empty(), "reset restores the reference")
-	check(lab.load_profile(path) == OK and lab.edited.offset_degrees("Sail Grab", "left_arm").x == 20.0, "scene loads the saved draft")
+	check(lab.edited.pose_offsets == saved_offsets, "reset restores the reference")
+	check(lab.load_profile(path) == OK and lab.edited.offset_degrees("Sail Grab", "left_arm") == draft_arm, "scene loads the saved draft")
 	lab.pin_reference()
-	check(lab.reference.offset_degrees("Sail Grab", "left_arm").x == 20.0, "pin promotes the working copy to reference")
-	lab.edited.set_offset("Sail Grab", "left_arm", Vector3(30, 0, 0))
-	check(lab.reference.offset_degrees("Sail Grab", "left_arm").x == 20.0, "pinned reference remains independent")
+	check(lab.reference.offset_degrees("Sail Grab", "left_arm") == draft_arm, "pin promotes the working copy to reference")
+	lab.edited.set_offset("Sail Grab", "left_arm", distinct_offset(draft_arm, 10.0))
+	check(lab.reference.offset_degrees("Sail Grab", "left_arm") == draft_arm, "pinned reference remains independent")
 	lab._select_clip(22)
 	lab.seek_tick(300)
 	lab._select_clip(8)
@@ -109,6 +114,10 @@ func run() -> void:
 		push_error(failure)
 	print("%s animation_lab_test: 46 replay cases, deterministic scrubbing, tuning isolation, persistence and transport in %.2fs" % ["PASS" if failures.is_empty() else "FAIL", (Time.get_ticks_msec() - started) / 1000.0])
 	quit(0 if failures.is_empty() else 1)
+
+## A supported offset whose X differs from `from` by `step` degrees.
+func distinct_offset(from: Vector3, step: float) -> Vector3:
+	return Vector3(from.x - step if from.x + step > 90.0 else from.x + step, from.y, from.z)
 
 func transforms(node: Node) -> Array[Transform3D]:
 	var result: Array[Transform3D] = []

@@ -1,0 +1,170 @@
+{
+	"cases": [
+		{
+			"case": "mode0-port",
+			"end_speed_mps": 12.2397508621216,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					440
+				]
+			],
+			"grab_ticks": [
+				96,
+				170
+			],
+			"landing_tick": 174,
+			"max_roll_moment_nm": 63.3611139678955,
+			"mean_sail_angle_during_grab": 0.412328210014563,
+			"pose_ticks": 75,
+			"regrip_tick": 174,
+			"rider_side": -1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 8.09283256530762,
+			"takeoff_tick": 90,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		},
+		{
+			"case": "mode0-starboard",
+			"end_speed_mps": 11.232442855835,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					410
+				]
+			],
+			"grab_ticks": [
+				426,
+				485
+			],
+			"landing_tick": 489,
+			"max_roll_moment_nm": 0.0,
+			"mean_sail_angle_during_grab": -0.487602282138098,
+			"pose_ticks": 60,
+			"regrip_tick": 495,
+			"rider_side": 1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 5.74560213088989,
+			"takeoff_tick": 420,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		},
+		{
+			"case": "mode1-port",
+			"end_speed_mps": 11.6009521484375,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					440
+				]
+			],
+			"grab_ticks": [
+				96,
+				170
+			],
+			"landing_tick": 173,
+			"max_roll_moment_nm": 49.1682625579834,
+			"mean_sail_angle_during_grab": 0.435784409959595,
+			"pose_ticks": 75,
+			"regrip_tick": 173,
+			"rider_side": -1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 7.91441917419434,
+			"takeoff_tick": 90,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		},
+		{
+			"case": "mode1-starboard",
+			"end_speed_mps": 9.9240255355835,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					408
+				]
+			],
+			"grab_ticks": [
+				426,
+				484
+			],
+			"landing_tick": 488,
+			"max_roll_moment_nm": 0.0,
+			"mean_sail_angle_during_grab": -0.539702598125704,
+			"pose_ticks": 59,
+			"regrip_tick": 494,
+			"rider_side": 1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 5.29776334762573,
+			"takeoff_tick": 420,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		},
+		{
+			"case": "mode2-port",
+			"end_speed_mps": 10.6447162628174,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					440
+				]
+			],
+			"grab_ticks": [
+				96,
+				169
+			],
+			"landing_tick": 173,
+			"max_roll_moment_nm": 0.0,
+			"mean_sail_angle_during_grab": 0.460716025395827,
+			"pose_ticks": 74,
+			"regrip_tick": 173,
+			"rider_side": -1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 7.78828620910645,
+			"takeoff_tick": 90,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		},
+		{
+			"case": "mode2-starboard",
+			"end_speed_mps": 8.786789894104,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					408
+				]
+			],
+			"grab_ticks": [
+				426,
+				484
+			],
+			"landing_tick": 488,
+			"max_roll_moment_nm": 0.0,
+			"mean_sail_angle_during_grab": -0.563547716025383,
+			"pose_ticks": 59,
+			"regrip_tick": 494,
+			"rider_side": 1.0,
+			"screenshots": {},
+			"takeoff_speed_mps": 5.13514995574951,
+			"takeoff_tick": 420,
+			"trick_label": "Sail Grab",
+			"view": "headless"
+		}
+	],
+	"failures": [],
+	"profile": {
+		"path": "res://player/rider_animation_defaults.tres",
+		"pose_offsets": "{\n\"Sail Grab\": {\n\"body\": Vector3(0, 0, -15),\n\"left_arm\": Vector3(90, 0, -70)\n}\n}",
+		"runtime_default": true
+	},
+	"rendered": false,
+	"runtime_ms": 2084,
+	"schema": "sail-grab-trial/v1",
+	"staged": "steady 11 m/s wind toward +X, flat sea, 8 m/s start on a 25 degree port reach; starboard tacks to 155 degrees first; inputs via RiderIntent only"
+}

@@ -1,0 +1,78 @@
+{
+	"cases": [
+		{
+			"case": "mode1-port",
+			"end_speed_mps": 11.6009492874146,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					440
+				]
+			],
+			"grab_ticks": [
+				96,
+				170
+			],
+			"landing_tick": 173,
+			"max_roll_moment_nm": 49.1683284759521,
+			"mean_sail_angle_during_grab": 0.435784342614087,
+			"pose_ticks": 75,
+			"regrip_tick": 173,
+			"rider_side": -1.0,
+			"screenshots": {
+				"entry": "mode1-port-close-entry.png",
+				"hold": "mode1-port-close-hold.png",
+				"landing": "mode1-port-close-landing.png",
+				"release": "mode1-port-close-release.png",
+				"sailing": "mode1-port-close-sailing.png"
+			},
+			"takeoff_speed_mps": 7.91442060470581,
+			"takeoff_tick": 90,
+			"trick_label": "Sail Grab",
+			"view": "close"
+		},
+		{
+			"case": "mode1-starboard",
+			"end_speed_mps": 9.92401790618896,
+			"events": [
+				[
+					"landed",
+					"Sail Grab",
+					408
+				]
+			],
+			"grab_ticks": [
+				426,
+				484
+			],
+			"landing_tick": 488,
+			"max_roll_moment_nm": 0.0,
+			"mean_sail_angle_during_grab": -0.539703618134222,
+			"pose_ticks": 59,
+			"regrip_tick": 494,
+			"rider_side": 1.0,
+			"screenshots": {
+				"entry": "mode1-starboard-close-entry.png",
+				"hold": "mode1-starboard-close-hold.png",
+				"landing": "mode1-starboard-close-landing.png",
+				"release": "mode1-starboard-close-release.png",
+				"sailing": "mode1-starboard-close-sailing.png"
+			},
+			"takeoff_speed_mps": 5.29776430130005,
+			"takeoff_tick": 420,
+			"trick_label": "Sail Grab",
+			"view": "close"
+		}
+	],
+	"failures": [],
+	"profile": {
+		"path": "res://player/rider_animation_defaults.tres",
+		"pose_offsets": "{\n\"Sail Grab\": {\n\"body\": Vector3(0, 0, -15),\n\"left_arm\": Vector3(90, 0, -70)\n}\n}",
+		"runtime_default": true
+	},
+	"rendered": true,
+	"runtime_ms": 22348,
+	"schema": "sail-grab-trial/v1",
+	"staged": "steady 11 m/s wind toward +X, flat sea, 8 m/s start on a 25 degree port reach; starboard tacks to 155 degrees first; inputs via RiderIntent only"
+}
