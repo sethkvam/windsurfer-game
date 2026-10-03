@@ -240,7 +240,13 @@ func advance(frame: Frame, delta: float) -> void:
 	sail = rig_contact.rig
 	_update_rider_pose(delta, frame)
 	if frame.recovery_phase != &"riding":
+		# Restart the route from the side of the mast the rider is actually
+		# climbing onto, not the far side of an interrupted maneuver, or the
+		# rider and rig end up on opposite sides of the mast (A24).
 		rig_contact.stage = 0
+		var body_x := rig_contact.body.origin.x
+		rig_contact.exit_side = -signf(body_x) if absf(body_x) > 0.05 else stance_side
+		rig_contact.last_maneuver = &"none"
 	rig_contact.resolve(rider, desired_sail, _supports_feet, frame.recovery_phase != &"riding", delta)
 	rider = rig_contact.body
 	sail = rig_contact.rig

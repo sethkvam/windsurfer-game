@@ -18,8 +18,9 @@ func _initialize() -> void:
 func _run() -> void:
 	await _test_skeleton_matches_asset()
 	await _test_presented_matches_headless()
+	await _test_mid_tack_wipeout_recovers()
 	if failures.is_empty():
-		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks)" % blocked_ticks)
+		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage" % blocked_ticks)
 		quit(0)
 	else:
 		for failure in failures:
@@ -119,6 +120,65 @@ func _test_presented_matches_headless() -> void:
 	surfer.queue_free()
 	field.queue_free()
 	await process_frame
+
+## A24: a wipeout partway around the mast must recover into a clear route.
+## Before the fix, recovery restarted the route on the interrupted tack's far
+## side, trapping the rider and rig on opposite sides of the mast.
+func _test_mid_tack_wipeout_recovers() -> void:
+	var field := _steady_field(13.0)
+	# The rider climbs back on from the side they fell, so cover both.
+	for case in range(10):
+		var wipeout_stage := case % 5 + 1
+		var push_side := -1.0 if case < 5 else 1.0
+		var sim := RiderSimScript.new()
+		sim.wind_field = field
+		sim.body.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(25.0)), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))
+		sim.body.velocity = -sim.body.global_transform.basis.z * 6.0
+		var intent := RiderIntentScript.new()
+		var wiped := false
+		for tick in 900:
+			intent.clear()
+			if not wiped:
+				intent.steer = -1.0 if tick >= 80 else 0.0
+				if tick >= 80 and sim.rig_contact.stage == wipeout_stage:
+					sim.begin_wipeout(Vector3.ZERO, 400.0, false, push_side * sim.body.global_transform.basis.x)
+					wiped = true
+			sim.step(DT, intent)
+			if wiped and not sim.is_wiped_out:
+				break
+		if not wiped:
+			failures.append("the tack never reached route stage %d" % wipeout_stage)
+			continue
+		# The deadlock pins the route on its way to the mast (stages 1-2), where
+		# the rider must pass the rig. A board left luffing head to wind may
+		# settle slowly at the end of a route (A28); that is not this bug.
+		var pinned_ticks := 0
+		var longest_pin := 0
+		var last_stage := sim.rig_contact.stage
+		for tick in 600:
+			intent.clear()
+			sim.step(DT, intent)
+			var stage := sim.rig_contact.stage
+			pinned_ticks = pinned_ticks + 1 if stage in [1, 2] and stage == last_stage else 0
+			longest_pin = maxi(longest_pin, pinned_ticks)
+			last_stage = stage
+		_expect(longest_pin < 180, "a wipeout (push %+.0f) at route stage %d must recover clear of the mast (stage %d pinned for %d ticks, body x %.2f, sail %.1f°)" % [push_side, wipeout_stage, sim.rig_contact.stage, longest_pin, sim.stance.rider.origin.x, rad_to_deg(sim.sail_rotation_angle)])
+	field.queue_free()
+	await process_frame
+
+func _steady_field(speed_mps: float) -> WindField:
+	var field := WindField.new()
+	root.add_child(field)
+	field.set_physics_process(false)
+	field._weather_target = {}
+	field.simulation_time_seconds = 1200.0
+	field.base_speed_mps = speed_mps
+	field.prevailing_direction = Vector3.RIGHT
+	field.gust_delta_mps = 0.0
+	field.turbulence_limit_mps = 0.0
+	field.waves.set_sea_state(1, 1200.0, true)
+	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
+	return field
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

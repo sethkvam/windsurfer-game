@@ -1,0 +1,112 @@
+# 01: Playtest planing feedback, pumping and mid-tack recovery
+
+State: open
+Status: ready-for-human
+Category: enhancement
+Created: 2026-10-03
+Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md)
+
+## What to do
+
+One hands-on session of about 20 minutes. It closes out three issues whose code
+and headless tests are done:
+[game-feel 01](../../game-feel/issues/01-planing-feedback.md),
+[game-feel 02](../../game-feel/issues/02-pump-to-plane.md) and
+[A24](../../architecture-review/issues/24-recovery-rig-deadlock.md). It also
+answers the question in
+[A28](../../architecture-review/issues/28-luffing-route-loop.md).
+
+## Setup
+
+- [ ] Run `./go.sh` from the repo root. Choose **Freeride**.
+- [ ] Use headphones, and have a controller connected for the rumble checks.
+- [ ] Settings → Sea condition → **Flat Water** for parts 1–3, so waves don't
+      mask what you're judging.
+- [ ] Start straight away. Wind is lightest in the first 3 minutes of a
+      session (the "clear" phase: 10.5 m/s, with lulls down to about 6 m/s).
+      Then come overcast (12 m/s), rain (14) and a squall (20). Part 1 needs
+      the clear phase, so do it first.
+
+Controls: A/D steer, W/S push the sail away or pull it in, **P** pumps (LS
+click on a controller), R resets, V switches camera.
+
+## 1. Pump to plane (game-feel 02): do this first, in light wind
+
+- [ ] Sail a beam reach in a lull without planing. Does the hint "LIGHT WIND •
+      TAP P IN A STEADY RHYTHM…" appear after about 8 s stalled? Is it shown at
+      a useful moment, or too late or too naggy?
+- [ ] Tap P about once every 0.6–1.0 s. Do you get onto the plane within a
+      few strokes? Does the rhythm feel learnable without the numbers?
+- [ ] Mash P quickly (faster than every 0.5 s). It should do nothing; does
+      the fumble read as your mistake rather than a broken button?
+- [ ] Pump slowly (every 1.5 s or more). Little effect expected.
+- [ ] Watch the rider: does the stroke (hips drop, body throws back, sail
+      snaps taut) look like pumping on **both tacks**?
+- [ ] Listen: does the "whoomp" rise in pitch as the rhythm builds? Is it
+      satisfying rather than annoying after 20 strokes?
+- [ ] Pump once already planing: it should do almost nothing.
+
+Score 1–5: rhythm window ___ · stroke look ___ · stroke sound ___ · hint ___
+
+## 2. Planing feedback (game-feel 01)
+
+- [ ] Get onto the plane (pumping or a gust). On entry, do you notice the
+      swoosh, the spray burst, the camera easing back, and a rumble pulse?
+- [ ] While planing: is the hiss pleasant at length? Is the faint rumble
+      while planing noticeable but not tiring?
+- [ ] Drop off the plane (sheet out or head up). Does the exit cue read
+      clearly, and does the camera ease back in without a snap?
+- [ ] Ride right at the threshold for 30 s. The cue should not flicker on and
+      off.
+- [ ] Switch to keyboard for a moment, then back. Rumble should only come from
+      the controller you used last.
+- [ ] Settings → **Controller rumble** off: rumble stops completely. Restart
+      the game; the setting should still be off.
+- [ ] Check gust, water-impact and wipeout rumble pulses too: right strength,
+      not too frequent?
+
+Score 1–5: entry moment ___ · audio bed ___ · camera ___ · rumble ___
+
+## 3. Mid-tack wipeout recovery (A24): both tacks
+
+The bug: wiping out partway around the mast during a tack left the rider on
+the wrong side, the sail stuck near 0° and the board drifting backward until R.
+
+- [ ] Start a tack (A or D into the wind, W as the bow crosses), then crash on
+      purpose partway through: release early, or yank the sail with S while
+      the bow is still head to wind. Do this **5 times starting on port and 5
+      starting on starboard**, at different moments of the step around the
+      mast.
+- [ ] After each automatic recovery, the rider is on the sail's side and you
+      can sail away within a few seconds **without pressing R**.
+- [ ] The rider never stands with the sail pinned against their body.
+- [ ] (A28) After recovering pointing into the wind, take your hands off the
+      controls for 10 s. Does the rider keep walking around the mast and back?
+      If so, is it noticeable, and does steering away end it quickly?
+
+Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no
+
+## 4. Optional: rough water
+
+- [ ] Sea condition → Rolling Swell. Repeat two mid-tack wipeouts and one
+      plane entry. Anything feel different or broken?
+
+## Acceptance criteria
+
+- [ ] Every section above has scores or a result recorded under `## Comments`.
+- [ ] Each blocked issue gets a dated comment with its findings, and is either
+      closed (`State: closed`) or set to `Status: ready-for-agent` with the
+      specific tuning changes wanted.
+- [ ] A28 is triaged from the section 3 result.
+- [ ] Decide on the light-wind question below.
+
+## Open question: is light wind common enough?
+
+Marginal wind (about 6–8 m/s) only happens in lulls of the 3-minute clear
+phase, so most players may rarely meet the conditions pumping is built for.
+Decide whether that's fine, or whether a lighter weather phase or a selectable
+light-wind condition is worth adding (file it under game-feel if so).
+
+Screen recordings can go in `docs/playtests/<topic>/`.
+
+## Comments

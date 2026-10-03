@@ -79,3 +79,10 @@ successful pump visible.
 
 Status is `ready-for-human`: needs a hands-on session to judge the feel of the
 rhythm window, the stroke sound and the hint timing.
+
+### 2026-10-03 — playtest scheduled (Claude)
+
+The hands-on checks are section 1 of
+[playtest 01](../../playtests/issues/01-game-feel-and-recovery-session.md).
+It also asks whether marginal wind comes up often enough in play for pumping
+to matter.

@@ -54,6 +54,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | Ticket | Source finding |
 | --- | --- |
 | [27: Measure the host's simulated-rider cost in a full room](issues/27-host-rider-sim-cost.md) | F7 |
+| [28: Stop the mast route looping while the board luffs head to wind](issues/28-luffing-route-loop.md) | A24 fix |
 
 ## Related work
 

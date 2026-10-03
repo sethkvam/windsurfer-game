@@ -54,3 +54,8 @@ test_wind_surfer, integration_smoke, recovery_feedback, graphics_fx,
 profile_director, first_person and the main-scene smoke. Still to verify by
 hand: how the audio sounds and how the rumble feels on a real controller. Keep
 this open until that session.
+
+### 2026-10-03 — playtest scheduled (Claude)
+
+The hands-on checks are section 2 of
+[playtest 01](../../playtests/issues/01-game-feel-and-recovery-session.md).

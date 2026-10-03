@@ -38,6 +38,7 @@ Controls:
 | F | Perform the original full-flow signature move when the Flow meter is ready |
 | Space | Jump; press again while grinding to pop off the rail |
 | Shift | Boost while charge remains |
+| P | Pump the sail; tap in a steady rhythm to get onto the plane in light wind |
 | C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
 | V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
