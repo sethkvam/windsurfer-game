@@ -14,6 +14,10 @@ gameplay and the full regression suite. See [Adopted Sail Grab](#adopted-sail-gr
 
 The recommendations at the end are prospective work, not completed features.
 
+The [Local Markdown issues](../.scratch/animation-lab/README.md), captured on
+2026-10-03, hold the current state of the four remaining follow-ups. Use them
+when selecting work or recording new verification evidence.
+
 ## Resume the correct working tree
 
 | Item | State at this handoff (2026-10-02) |
@@ -215,11 +219,14 @@ controller feedback or independent animation-quality review yet.
   from the sail, though the raised arm still reads at gameplay distance.
   Mirroring trick poses by `stance_side` in `RiderStance` is a code change
   that affects every trick. Verify it with both-tack gameplay renders.
+  Tracked as [01: tack mirroring](../.scratch/animation-lab/issues/01-trick-tack-mirroring.md).
 - The Sail Grab entry blends in over about 6 ticks because of torso response
   12. Shaping entry, hold and release needs the curve work below.
+  Tracked as [02: phase and transition controls](../.scratch/animation-lab/issues/02-phase-transition-controls.md).
 - Human playtest of the grab with keyboard and gamepad (button feel, timing).
 - Rendered gameplay covered Balanced mode only. Headless gameplay covered all
   three realism modes.
+  Both gaps are tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
 - Native rendering used to stall on `frame_post_draw` when the window stopped
   presenting. Lab captures, filmstrips, variant grids and `trick_trial.gd`
   frames now draw with `RenderingServer.force_draw(false)` and read their own
@@ -254,6 +261,7 @@ handle drag set and reached a target at about 50 ms per drag frame. Not
 verified: a real hidden/occluded window (no way to occlude it from the agent
 session), the rendered Play-in-game launch from the button, and human use of
 the drag handles.
+These outstanding checks are tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
 
 ## Earlier lab verification
 
@@ -320,6 +328,7 @@ whether a lean goes into or away from the sail.
 The lab's **Play in game** button now runs any of eight air tricks through
 `trick_trial.gd` with the working copy. A free-play launch (the normal game with
 a draft profile) still does not exist.
+Tracked as [03: draft free play](../.scratch/animation-lab/issues/03-draft-free-play.md).
 
 Then evaluate entry/hold/release weighting, using Godot `Curve` resources if
 they fit the requirement and keeping authoritative timing in `RiderSim` and

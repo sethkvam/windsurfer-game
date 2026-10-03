@@ -1,0 +1,16 @@
+# Windfall local issue tracker
+
+Issues and specs live in the workstream folders below. Each issue file holds its current state and triage role; comments retain decisions and verification evidence.
+
+| Workstream | Issues |
+| --- | --- |
+| Architecture review | [A1–A26 and their migration history](architecture-review/README.md) |
+| Animation Lab | [Four follow-ups from the animation handoff](animation-lab/README.md) |
+
+Find open issues from the repository root:
+
+```sh
+rg -l '^State: open$' .scratch
+```
+
+Read [the tracker conventions](../docs/agents/issue-tracker.md) before creating or updating issues.

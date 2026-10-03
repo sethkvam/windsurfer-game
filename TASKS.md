@@ -145,8 +145,9 @@ evidence boundary.
 
 ## Engineering backlog
 
-The [Local Markdown tracker](.scratch/architecture-review/README.md) holds the
-architecture review's A1–A26 as individual issues. Findings and historical
+The [Local Markdown tracker](.scratch/README.md) holds the architecture review's
+A1–A26 and the [Animation Lab follow-ups](.scratch/animation-lab/README.md) as
+individual issues. Findings and historical
 resolution evidence remain in [the review](docs/ARCHITECTURE_REVIEW.md).
 
 The first-session milestone and networking actions A8–A10 are complete. Continue

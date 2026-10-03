@@ -48,3 +48,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | A24 | [24: Fix recovery into a rig-contact deadlock](issues/24-recovery-rig-deadlock.md) | F1 |
 | A25 | [25: Improve unnatural rider limbs and trick transitions](issues/25-rider-limb-presentation.md) | Playtest |
 | A26 | [26: Keep Freeride active until End session is chosen](issues/26-freeride-session-ending.md) | Playtest |
+
+## Related work
+
+[Animation Lab follow-ups](../animation-lab/README.md) capture the remaining mirroring, phase shaping, draft free-play, and verification work. See [all tracked work](../README.md) to discover open issues across workstreams.

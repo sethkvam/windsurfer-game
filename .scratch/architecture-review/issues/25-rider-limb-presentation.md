@@ -30,3 +30,5 @@ The source records an owner screenshot dated 2026-10-02 and a pending choice bet
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-03: Related Animation Lab follow-ups now track [tack mirroring](../../animation-lab/issues/01-trick-tack-mirroring.md) and [phase/transition controls](../../animation-lab/issues/02-phase-transition-controls.md). Coordinate shared limb-blend work with those issues.
