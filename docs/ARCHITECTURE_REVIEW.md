@@ -55,6 +55,48 @@ the host for every rider. Because wind and waves are analytic, syncing the
 weather snapshot and the simulation clock gives every client the same rolling
 sea, which also lifts the flat-water limit on multiplayer.
 
+**A10 (done, 2026-10-02).** `NativeGameServer` now keeps one headless
+`RiderSim` for every rider it does not get from the host's own `WindSurfer`:
+remote peers and bots. Each physics tick it fills a
+`RiderIntent` from the rider's latest input command
+(`NetworkContract.fill_rider_intent`), steps the sim in the game's own
+`WindField`, and writes position, yaw and velocity back into the room state.
+The arcade model and its constants are gone.
+
+- **Same handling as the client.** Input commands carry the player's sailing
+  `realism` level (protocol 3), and the host sims that rider with the matching
+  tuning (`RiderSim.tuning_for_realism`, now also the source for
+  `GameSettings`). In `native_game_server_test`, 10 s of identical intents
+  through the room and through a bare `RiderSim` on the same wind end 0.0000 m
+  apart.
+- **Room rules still apply.** A combat respawn or reset that moves a rider in
+  the room state restarts its sim at the new pose; a knockback changes only
+  its velocity. Riders hold still during countdown, results and active
+  Warboard play, exactly when a client freezes its predicted rider. A tailwind
+  pickup keeps boost full, for remote riders on the host and for the local
+  rider through its snapshot.
+- **Bots sail the same physics.** The Squall bot steers toward its circling
+  target, beats close-hauled (75° off the wind) and tacks when the target is
+  20° onto the other side, using Accessible assists for trim and balance. A
+  bot that makes no headway for 6 s restarts where it is on a beam reach.
+  Over a 5-minute probe it averaged 10 m/s, with 12 tacks/gybes, 8 wipeouts
+  and 5 restarts. Better bots remain A18.
+- **World collisions.** In game the bridge gives each host-side sim a
+  `CharacterBody3D` with the local rider's board collider (layer 0, mask 1),
+  so remote riders and bots stop at islands and meet ramps as the client's
+  predicted rider does, and never block each other. A standalone room (tests)
+  falls back to a collision-free `FreeBody`. Grind rails come from the scene.
+- **Known gap.** Host and clients still sample wind at their own clocks and
+  multiplayer is still flat water, so the client's 18 % snapshot correction
+  stays until A11.
+- **Found during A10 (A24).** A wipeout that starts mid-tack can recover into
+  a rig-contact deadlock: the route around the mast restarts (stage 1) with
+  the rider on the wrong side of the mast. The body cannot pass the rig and
+  the rig cannot swing past the body, so the sail stays near 0° and the board
+  drifts backward until reset. Seen in the bot probe at t≈60 s (body x=+0.27,
+  route target x=−0.6, sail held at −1° for 60 s). It is in the shared
+  `RiderStance`, so players can hit it too.
+
 ### F2. `WindSurfer` reads `Input` directly
 
 `WindSurfer` polled the keyboard/controller in about ten places, and test
@@ -247,7 +289,7 @@ can proceed in dependency order. Feature ideas include:
 
 ## Action list
 
-A1–A9 and A20 are complete. Remaining suggested order: A10–A11 → rest.
+A1–A10, A20, A22 and A23 are complete. Remaining suggested order: A11 → A24 → rest.
 
 | ID | Finding | Action | Status |
 | --- | --- | --- | --- |
@@ -260,7 +302,7 @@ A1–A9 and A20 are complete. Remaining suggested order: A10–A11 → rest.
 | A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
 | A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Done (`NetworkContract.INPUT_EDGES`) |
 | A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Done (protocol 2; `NetworkContract.fill_rider_intent`) |
-| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Open (unblocked) |
+| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Done (protocol 3 carries realism; see F1) |
 | A11 | F1 | Sync weather snapshot + simulation clock; drop the multiplayer flat-water lock | Open (after A10) |
 | A12 | F4 | Cache the grind-rail list; cache sailing tuning until settings change | Open |
 | A13 | F4 | Drop the second telemetry deep copy; publish HUD telemetry at 20–30 Hz | Open |
@@ -274,4 +316,5 @@ A1–A9 and A20 are complete. Remaining suggested order: A10–A11 → rest.
 | A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (milestone prerequisite complete) |
 | A22 | Playtest | Investigate the sail disappearing during gameplay; establish reproduction steps, then fix and verify sail visibility | Done (ocean drew over the transparent canopy; ocean now draws first among transparents) |
 | A23 | Playtest | After Rematch, the chase camera sits inside the sail for the countdown (owner recording 2026-10-02, 1.5–4.5 s); snap the camera behind the respawned rider | Done (respawn left the stance on the centreline inside the sail until the first tick; `RiderSim` now settles the spawn stance before the countdown is shown) |
-| A24 | Playtest | Rider arms/legs look unnatural (owner screenshot 2026-10-02): wishbone/upside-down-U legs from a bow-legged authored skeleton (knees wider than hips and feet) and knee IK; shorts read narrow-at-hip/wide-at-knee because rigid segments are posed and stretched by `RiderPresentation._pose_segment`; arms slightly uncanny (rigid segments, elbow pole). Tricks rotate whole limbs rigidly and pop back to IK. Decide between re-authoring the Blender rider (proportions, shorts, skinned mesh) and runtime fixes (pole vectors, no segment stretch, IK trick limbs with blends); verify with Animation Lab and gameplay renders on both tacks | Open |
+| A24 | F1 | After a wipeout that starts mid-tack, recovery can leave the stance in a rig-contact deadlock (rider on the wrong side of the mast, sail stuck near 0°, until reset); fix the route restart in `RiderStance`/`RigBodyContact` | Open (handling change; needs playtest evidence) |
+| A25 | Playtest | Rider arms/legs look unnatural (owner screenshot 2026-10-02): wishbone/upside-down-U legs from a bow-legged authored skeleton (knees wider than hips and feet) and knee IK; shorts read narrow-at-hip/wide-at-knee because rigid segments are posed and stretched by `RiderPresentation._pose_segment`; arms slightly uncanny (rigid segments, elbow pole). Tricks rotate whole limbs rigidly and pop back to IK. Decide between re-authoring the Blender rider (proportions, shorts, skinned mesh) and runtime fixes (pole vectors, no segment stretch, IK trick limbs with blends); verify with Animation Lab and gameplay renders on both tacks | Open |

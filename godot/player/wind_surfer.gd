@@ -240,10 +240,15 @@ func _emit_event(signal_name: StringName, arguments: Array = []) -> void:
 		runtime_signal.emit.callv(arguments)
 
 func _build_collision() -> void:
+	add_child(make_board_collision())
+
+## The board's collider, shared with the host's bodies for remote riders so
+## they meet islands and ramps exactly as the local rider does.
+static func make_board_collision() -> CollisionShape3D:
 	var collision := CollisionShape3D.new()
 	collision.name = "BoardCollision"
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.05, 0.30, 3.55)
 	collision.shape = shape
 	collision.position.y = -0.08
-	add_child(collision)
+	return collision

@@ -206,7 +206,28 @@ func _make_server(options: Dictionary = {}) -> NativeGameServer:
 		"room_id": str(options.get("room_id", Contract.DEFAULT_ROOM_ID)),
 		"spawn_origin": _spawn_origin,
 		"modes": mode_options,
+		"wind_field": _player.wind_field if _player != null else null,
+		"rail_source": _grind_rails,
+		"body_factory": _make_host_rider_body,
 	})
+
+
+func _grind_rails() -> Array:
+	return get_tree().get_nodes_in_group("grind_rail") if is_inside_tree() else []
+
+
+## A collision body for a rider the host simulates. It hits islands and ramps
+## (layer 1) like the local rider, but sits on no layer, so riders never block
+## each other. The server frees it when the rider leaves.
+func _make_host_rider_body() -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	body.name = "HostRiderBody"
+	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	body.collision_layer = 0
+	body.collision_mask = 1
+	body.add_child(WindSurfer.make_board_collision())
+	add_child(body, true)
+	return body
 
 
 func _start_pending_mode(peer_id: int) -> void:
@@ -368,6 +389,9 @@ func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
 	var board_locked := str(match_state.get("mode", "")) == "warboard" and phase in ["countdown", "active"]
 	var lifecycle_locked := phase in ["countdown", "results"]
 	_player.set_physics_process(not eliminated and not board_locked and not lifecycle_locked)
+	if int((local_state.inventory as Dictionary).get("tailwind_until_ms", -1)) > int(snapshot.server_time_ms):
+		# A tailwind pickup keeps boost full, as the host does for remote riders.
+		_player.boost_charge = 1.0
 	var transform_state := local_state.transform as Dictionary
 	var target_position := transform_state.position as Vector3
 	var target_yaw := float(transform_state.yaw)

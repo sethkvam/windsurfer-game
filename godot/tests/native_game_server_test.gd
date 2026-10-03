@@ -2,16 +2,27 @@ extends SceneTree
 
 const Contract := preload("res://network/network_contract.gd")
 const ServerScript := preload("res://gameplay/native_game_server.gd")
+const RiderSimScript := preload("res://player/rider_sim.gd")
+const RiderIntentScript := preload("res://player/rider_intent.gd")
 
 var _failures: Array[String] = []
+var _metrics := {}
 
 
 func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	_test_room_movement_combat_and_snapshots()
 	_test_integrated_modes()
 	_test_buffered_input_presses_and_sail_sign()
+	_test_remote_rider_matches_local_sim()
+	_test_bot_sails_real_physics()
+	_test_respawn_and_knockback_reach_the_sim()
+	await _test_remote_rider_meets_islands()
 	if _failures.is_empty():
-		print("PASS native_game_server_test: room authority integrates movement, combat, pickups, and modes")
+		print("PASS native_game_server_test: room authority runs RiderSim for remote riders (%.4f m from a local sim after 10 s) and bots (%.0f m in 20 s, top %.1f m/s); sail in %.1f vs out %.1f m/s; a remote rider stops %.1f m short of a wall it passes through without a body; combat, pickups and modes integrate" % [_metrics.gap, _metrics.bot_distance, _metrics.bot_top_speed, _metrics.pulled, _metrics.pushed, _metrics.wall_margin])
 		quit(0)
 	else:
 		for failure in _failures:
@@ -94,24 +105,195 @@ func _test_buffered_input_presses_and_sail_sign() -> void:
 	server.join_peer(1, _hello("Mira", "coral"), 1000)
 	server.join_peer(2, _hello("Ivo", "ocean"), 1000)
 	var rider := (server.players["2"] as Dictionary).transform as Dictionary
-	var jump := _input(0, 0.0)
+	# Get the board planing first so the jump has a launch speed.
+	server.handle_command(2, _input(0, 0.0), 1000)
+	var now_ms := 1000
+	for tick in 120:
+		now_ms += 16
+		server.step(now_ms, 1.0 / 60.0)
+		if tick % 4 == 0:
+			server.handle_command(2, _input(1 + tick, 0.0), now_ms)
+	var sequence := 200
+	var jump := _input(sequence, 0.0)
 	jump.jump = true
-	server.handle_command(2, jump, 1000)
-	server.handle_command(2, _input(1, 0.0), 1010)
-	server.step(1033, 1.0 / 30.0)
-	_expect((rider.velocity as Vector3).y > 0.0, "a jump survives a newer command arriving before the host simulates it")
-	rider.position = (rider.position as Vector3) * Vector3(1.0, 0.0, 1.0)
-	rider.velocity = Vector3.ZERO
-	server.step(1066, 1.0 / 30.0)
-	_expect((rider.velocity as Vector3).y <= 0.0, "a simulated jump does not repeat while the command is held")
+	server.handle_command(2, jump, now_ms)
+	server.handle_command(2, _input(sequence + 1, 0.0), now_ms + 5)
+	now_ms += 16
+	server.step(now_ms, 1.0 / 60.0)
+	_expect((rider.velocity as Vector3).y > 1.0, "a jump survives a newer command arriving before the host simulates it")
+	var risen_at := now_ms
+	for tick in 90:
+		now_ms += 16
+		server.step(now_ms, 1.0 / 60.0)
+		if (rider.velocity as Vector3).y > 1.0 and now_ms - risen_at > 600:
+			_expect(false, "a simulated jump does not repeat while the command is held")
+			break
 
+	var pushed := _ride_straight(1.0)
+	var pulled := _ride_straight(-1.0)
+	_metrics.pushed = pushed
+	_metrics.pulled = pulled
+	_expect(pulled > pushed + 0.5, "pulling the sail in (-1) drives harder than pushing it away (+1), matching RiderIntent.sail (%.2f vs %.2f m/s)" % [pulled, pushed])
+
+
+## Holds one sail input for three seconds from a standing start and returns the
+## final board speed.
+func _ride_straight(sail: float) -> float:
+	var server := ServerScript.new({"room_id": "shared"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	var now_ms := 0
+	for tick in 180:
+		now_ms += 16
+		if tick % 2 == 0:
+			var input := _input(tick, sail)
+			input.realism = 2
+			server.handle_command(2, input, now_ms)
+		server.step(now_ms, 1.0 / 60.0)
+	var velocity := ((server.players["2"] as Dictionary).transform as Dictionary).velocity as Vector3
+	return Vector2(velocity.x, velocity.z).length()
+
+
+## The host's copy of a remote rider is the same RiderSim the client predicts
+## with: identical intents through the room and through a bare RiderSim on the
+## same wind give the same ride, so client prediction has nothing to correct.
+func _test_remote_rider_matches_local_sim() -> void:
+	var field := WindField.new()
+	field.waves.locked_flat = true
+	var server := ServerScript.new({"room_id": "shared", "wind_field": field})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	var spawn := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	var local := RiderSimScript.new()
+	local.wind_field = field
+	local.tuning = RiderSimScript.tuning_for_realism(0)
+	local.spawn_transform = Transform3D(Basis.IDENTITY, spawn)
+	local.reset_to_spawn()
+	var intent := RiderIntentScript.new()
+	var dt := 1.0 / 60.0
+	var now_ms := 0
+	for tick in 600:
+		now_ms += 16
+		var command := _input(tick, -0.4 if tick < 30 else 0.0)
+		command.steer = 0.7 if tick >= 200 and tick < 320 else 0.0
+		command.boost = tick >= 400 and tick < 440
+		command.realism = 0
+		server.handle_command(2, command, now_ms)
+		Contract.fill_rider_intent(Contract.sanitize_command(command).value as Dictionary, intent)
+		field.simulation_time_seconds += dt
+		local.step(dt, intent)
+		server.step(now_ms, dt)
+	var remote := (server.players["2"] as Dictionary).transform as Dictionary
+	var gap := (remote.position as Vector3).distance_to(local.body.global_transform.origin)
+	_metrics.gap = gap
+	_expect(gap < 0.001, "a remote rider sails exactly like a local RiderSim given the same intents (gap %.4f m)" % gap)
+	var travelled := Vector2((remote.position as Vector3).x - spawn.x, (remote.position as Vector3).z - spawn.z).length()
+	_expect(travelled > 20.0, "a remote rider sails away from spawn under real physics (%.1f m)" % travelled)
+	_expect((remote.position as Vector3).y < 0.5, "a remote rider rides on the water, not at the old arcade height")
+	server = null
+	field.free()
+
+
+func _test_bot_sails_real_physics() -> void:
+	var server := ServerScript.new({"room_id": "solo"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	var bot_id := ""
+	for player_id in server.players.keys():
+		if str(player_id).begins_with("bot-"):
+			bot_id = str(player_id)
+	_expect(not bot_id.is_empty(), "a solo room adds a bot")
+	if bot_id.is_empty():
+		return
+	var start := ((server.players[bot_id] as Dictionary).transform as Dictionary).position as Vector3
+	var top_speed := 0.0
+	var now_ms := 0
+	for tick in 1200:
+		now_ms += 16
+		server.step(now_ms, 1.0 / 60.0)
+		var velocity := ((server.players[bot_id] as Dictionary).transform as Dictionary).velocity as Vector3
+		top_speed = maxf(top_speed, Vector2(velocity.x, velocity.z).length())
+	var finish := ((server.players[bot_id] as Dictionary).transform as Dictionary).position as Vector3
+	_metrics.bot_distance = start.distance_to(finish)
+	_metrics.bot_top_speed = top_speed
+	_expect(start.distance_to(finish) > 30.0, "the bot sails under RiderSim (%.1f m in 20 s)" % start.distance_to(finish))
+	_expect(top_speed < 25.0, "the bot is bound by sailing physics, not the 44 m/s arcade cap (%.1f m/s)" % top_speed)
+
+
+func _test_respawn_and_knockback_reach_the_sim() -> void:
+	var server := ServerScript.new({"room_id": "shared"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	server.step(16, 1.0 / 60.0)
+	var rider := (server.players["2"] as Dictionary).transform as Dictionary
+	# What combat does on a respawn: move the rider in the room state.
+	rider.position = Vector3(30.0, 0.8, 30.0)
+	rider.yaw = 0.0
 	rider.velocity = Vector3.ZERO
-	server.handle_command(2, _input(2, 1.0), 1070)
-	server.step(1100, 1.0 / 30.0)
-	_expect(is_zero_approx(Vector2((rider.velocity as Vector3).x, (rider.velocity as Vector3).z).length()), "pushing the sail away (+1) does not power the rider")
-	server.handle_command(2, _input(3, -1.0), 1110)
-	server.step(1133, 1.0 / 30.0)
-	_expect(Vector2((rider.velocity as Vector3).x, (rider.velocity as Vector3).z).length() > 0.0, "pulling the sail in (-1) powers the rider, matching RiderIntent.sail")
+	server.step(32, 1.0 / 60.0)
+	var position := rider.position as Vector3
+	_expect(Vector2(position.x, position.z).distance_to(Vector2(30.0, 30.0)) < 0.1, "a room-side respawn moves the simulated rider")
+	rider.velocity = (rider.velocity as Vector3) + Vector3(0.0, 0.0, 9.0)
+	server.step(48, 1.0 / 60.0)
+	_expect((rider.velocity as Vector3).z > 6.0, "a room-side knockback reaches the simulated rider's velocity")
+
+
+## With a `body_factory`, the host's remote riders collide with world geometry
+## (islands, layer 1) instead of sailing through it.
+func _test_remote_rider_meets_islands() -> void:
+	var field := WindField.new()
+	field.waves.locked_flat = true
+	var free_ride := await _ride_toward(field, Callable())
+	var spawn := free_ride[0] as Vector3
+	var heading := Vector3((free_ride[1] as Vector3).x - spawn.x, 0.0, (free_ride[1] as Vector3).z - spawn.z).normalized()
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var wall_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60.0, 10.0, 2.0)
+	wall_shape.shape = box
+	wall.add_child(wall_shape)
+	root.add_child(wall)
+	wall.global_transform = Transform3D(Basis.looking_at(heading), spawn + heading * 12.0)
+	var bodies: Array = []
+	var factory := func() -> CharacterBody3D:
+		var body := CharacterBody3D.new()
+		body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+		body.collision_layer = 0
+		body.collision_mask = 1
+		body.add_child(WindSurfer.make_board_collision())
+		root.add_child(body)
+		bodies.append(body)
+		return body
+	await physics_frame
+	var blocked := await _ride_toward(field, factory)
+	var travelled := ((blocked[1] as Vector3) - spawn).dot(heading)
+	var unblocked := ((free_ride[1] as Vector3) - spawn).dot(heading)
+	_metrics.wall_margin = 12.0 - travelled
+	_expect(unblocked > 20.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
+	_expect(travelled < 11.0, "with a body the rider stops at the wall (%.1f m of 12)" % travelled)
+	_expect(bodies.size() == 2, "the factory makes one body per simulated rider (%d for 2)" % bodies.size())
+	await process_frame
+	_expect(bodies.all(func(body: Variant) -> bool: return not is_instance_valid(body)), "the room frees a rider's body when the room goes away")
+	wall.queue_free()
+	field.free()
+
+
+## Sails peer 2 straight for 5 s; returns [spawn, finish].
+func _ride_toward(field: WindField, body_factory: Callable) -> Array:
+	var server := ServerScript.new({"room_id": "shared", "wind_field": field, "body_factory": body_factory})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	var spawn := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	var now_ms := 0
+	for tick in 300:
+		await physics_frame
+		now_ms += 16
+		server.handle_command(2, _input(tick, -0.4 if tick < 30 else 0.0), now_ms)
+		field.simulation_time_seconds += 1.0 / 60.0
+		server.step(now_ms, 1.0 / 60.0)
+	var finish := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	return [spawn, finish]
 
 
 func _hello(display_name: String, color: String) -> Dictionary:

@@ -39,7 +39,7 @@ flowchart TD
     sim --> events["event_emitted<br/>Forwarded to GameEvents<br/>by WindSurfer"]
 ```
 
-In game WindSurfer supplies all three; a headless host supplies only a FreeBody.
+In game WindSurfer supplies all three; the network host gives each remote rider and bot a collision `CharacterBody3D`, and a standalone room (tests) uses a FreeBody.
 
 `WindSurfer` still exposes `heel_angle`, `is_wiped_out`, `trick_controller` and its other long-standing properties, forwarded to `sim`, so the camera, VFX, network bridge and HUD did not change. Since A20 the body model, including rig-body contact, runs in RiderStance for every rider, displayed or not.
 
@@ -113,7 +113,7 @@ Independent of that chain: A12/A13 (per-tick waste, now including the stance's h
 - **Scripted jumps via `Input` land one tick late.** `Input.action_press` inside a physics tick reports `just_pressed` on the next tick. Replays that fill `RiderIntent` directly have no lag; `rider_intent_test` presses one tick early to compare the two.
 - **Forwarding properties need setters and real types.** `WindSurfer.contact`, `rig_contact` and `trick_controller` must stay assignable (tests swap them), and must be typed with their scripts, or `:=` inference breaks in callers such as `rider_input_trials.gd`.
 - **`RiderSim` reads the body, never caches it.** Tests edit `surfer.global_position` and `surfer.velocity` between calls; the sim sees those edits because `WindSurfer` is the body. Keep it that way rather than copying transform state into the sim.
-- **`FreeBody` ignores collisions.** It only integrates position. A host running it will not stop riders at islands or rails.
+- **`FreeBody` ignores collisions.** It only integrates position. The game's host passes `NativeGameServer` a `body_factory` so its riders collide; a room built without one lets riders sail through islands.
 - **New `class_name` scripts need an import.** Run `Godot --headless --path godot --import` so the class cache and `.uid` files update; `.uid` files are committed for tests and scripts.
 - **Behavior baselines.** Before refactoring rider code, record a full-precision ride trace (`var_to_str` of transform, velocity, trim, events) and diff after. That is how A7 was proven identical.
 
