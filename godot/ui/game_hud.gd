@@ -28,6 +28,7 @@ var _camera_button: Button
 var _realism_button: Button
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
+var _rumble_button: Button
 var _readability_button: Button
 var _instrumented_hud_button: Button
 var _rider_lab_button: Button
@@ -49,6 +50,14 @@ var _course_progress: ProgressBar
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_remaining := 0.0
+## Light-wind pumping hint: shown once per session after a sustained stall
+## below planing.
+const PUMP_HINT_DELAY_SECONDS := 8.0
+const PUMP_HINT_MAX_PLANING := 0.35
+const PUMP_HINT_MIN_SPEED_MPS := 2.0
+const PUMP_HINT_MAX_WIND_MPS := 9.0
+var _pump_hint_seconds := 0.0
+var _pump_hint_shown := false
 var _trick_panel: PanelContainer
 var _trick_label: Label
 var _trick_score: Label
@@ -526,6 +535,8 @@ func _build_settings_panel(parent: Control) -> void:
 	_camera_shake_button = _option_button(column, "Camera impact feedback", _toggle_camera_shake)
 	var shake_help := _help_label("Adds restrained landing, gate, and wipeout impulses. Reduced motion always limits this feedback.")
 	column.add_child(shake_help)
+	_rumble_button = _option_button(column, "Controller rumble", _toggle_controller_rumble)
+	column.add_child(_help_label("Pulses a connected controller on gusts, getting onto the plane, landings, and wipeouts."))
 	_build_volume_control(column)
 	_readability_button = _option_button(column, "High readability", _toggle_readability)
 	var readability_help := _help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone.")
@@ -744,6 +755,26 @@ func _on_telemetry(data: Dictionary) -> void:
 	_compass.set_wind(true_vector, apparent_vector, heading, gust)
 	_compass.set_control_state(sail_rotation, drive, yaw_moment)
 	_update_control_effect(wind, drive, yaw_moment)
+	_update_pump_hint(data)
+
+## Shows one session hint when the rider is stuck just short of planing in light
+## wind, where pumping is the skill that gets them going.
+func _update_pump_hint(data: Dictionary) -> void:
+	if _pump_hint_shown:
+		return
+	var marginal := (
+		float(data.get("planing_factor", 0.0)) < PUMP_HINT_MAX_PLANING
+		and float(data.get("speed_mps", 0.0)) > PUMP_HINT_MIN_SPEED_MPS
+		and float(data.get("true_wind_mps", 0.0)) <= PUMP_HINT_MAX_WIND_MPS
+		and not bool(data.get("airborne", false))
+		and not bool(data.get("wiped_out", false))
+	)
+	_pump_hint_seconds = _pump_hint_seconds + 1.0 / GameConfig.PHYSICS_HZ if marginal else 0.0
+	if _pump_hint_seconds < PUMP_HINT_DELAY_SECONDS:
+		return
+	_pump_hint_shown = true
+	var pump_label := InputBindingsScript.primary_prompt(&"pump", _tutorial_device, "P" if _tutorial_device == "keyboard_mouse" else "LS")
+	_show_toast("LIGHT WIND   •   TAP %s IN A STEADY RHYTHM TO PUMP ONTO THE PLANE" % pump_label, 5.0, Color("#d9f6ff"))
 
 func _on_course_updated(data: Dictionary) -> void:
 	if _course_panel == null:
@@ -1038,6 +1069,7 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
+	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
 	_high_readability = bool(snapshot.get("high_readability", true))
 	_interface_theme.default_font_size = 17 if _high_readability else 15
 	_compass.set_high_readability(_high_readability)
@@ -1090,6 +1122,11 @@ func _toggle_camera_shake() -> void:
 	var settings := _settings()
 	if settings != null:
 		settings.set_camera_shake(not bool(settings.camera_shake))
+
+func _toggle_controller_rumble() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_controller_rumble(not bool(settings.controller_rumble))
 
 func _set_master_volume_percent(value: float) -> void:
 	if _volume_value != null:

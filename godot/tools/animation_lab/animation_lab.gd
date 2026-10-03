@@ -334,7 +334,15 @@ func _build_handles(world: Node3D) -> void:
 func _filter_catalog(query: String) -> void:
 	_catalog_list.clear()
 	var group := ""
-	for index in catalog.size():
+	# List clips by group in first-seen order, so a clip appended to the catalog
+	# still appears under its group while catalog indices stay stable.
+	var groups: Array = []
+	for clip in catalog:
+		if clip.group not in groups:
+			groups.append(clip.group)
+	var order := range(catalog.size())
+	order.sort_custom(func(a: int, b: int): return groups.find(catalog[a].group) * 1000 + a < groups.find(catalog[b].group) * 1000 + b)
+	for index in order:
 		var clip: Dictionary = catalog[index]
 		if not query.is_empty() and not (String(clip.name) + " " + String(clip.group)).to_lower().contains(query.to_lower()):
 			continue

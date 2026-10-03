@@ -18,6 +18,8 @@ var grab_right := false
 var jump := false
 var signature := false
 var reset := false
+## One sail-pumping stroke per press.
+var pump := false
 
 func sample_local_input() -> void:
 	steer = Input.get_axis("steer_left", "steer_right")
@@ -28,12 +30,14 @@ func sample_local_input() -> void:
 	jump = Input.is_action_just_pressed("jump")
 	signature = Input.is_action_just_pressed("trick_signature")
 	reset = Input.is_action_just_pressed("reset_board")
+	pump = Input.is_action_just_pressed("pump")
 
 ## Called after a tick consumes the intent so a one-shot press is not repeated.
 func clear_edges() -> void:
 	jump = false
 	signature = false
 	reset = false
+	pump = false
 
 func clear() -> void:
 	steer = 0.0
@@ -52,3 +56,4 @@ func copy_from(other: RiderIntent) -> void:
 	jump = other.jump
 	signature = other.signature
 	reset = other.reset
+	pump = other.pump

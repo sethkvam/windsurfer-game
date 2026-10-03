@@ -6,6 +6,9 @@ Issues and specs live in the workstream folders below. Each issue file holds its
 | --- | --- |
 | Architecture review | [A1–A26 and their migration history](architecture-review/README.md) |
 | Animation Lab | [Four follow-ups from the animation handoff](animation-lab/README.md) |
+| Game feel | [Planing feedback, pumping and skill challenges](game-feel/README.md) |
+
+[Claude's build prioritization thoughts](build-prioritization/claude-build-prioritization-thoughts.md) suggests an order across these workstreams.
 
 Find open issues from the repository root:
 

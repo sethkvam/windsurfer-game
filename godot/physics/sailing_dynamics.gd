@@ -19,6 +19,9 @@ const _YAW_INERTIA_KGM2 := 112.0
 const _MAX_ROLL_RATE_RPS := 1.45
 const _MAX_HEEL_RAD := deg_to_rad(31.0)
 const _BOOST_NO_GO_EFFICIENCY := 0.28
+## Peak forward thrust of a full-rhythm pumping stroke. Pumping helps the board
+## over the drag hump and fades out as the board planes.
+const PUMP_FORCE_NEWTONS := 420.0
 
 # Rider balance: an inverted pendulum pivoting at the feet. Body weight hangs
 # the rider out to windward and the boom pull holds them up; the rider corrects
@@ -64,6 +67,8 @@ class StepInput:
 	var rider_side := 0.0
 	var boost_requested := false
 	var boost_charge := 1.0
+	## Current pumping stroke strength, 0..1 (stroke shape times rhythm).
+	var pump_drive := 0.0
 	var effective_true_wind := Vector3.ZERO
 	var stability_assist := 0.0
 	var no_go_softening := 0.0
@@ -81,6 +86,7 @@ class StepOutput:
 	var yaw_delta_rad := 0.0
 	var boost_charge := 1.0
 	var boost_active := false
+	var pump_force_n := 0.0
 	var rider_lean_rad := 0.0
 	var rider_lean_rate_rps := 0.0
 	var rider_side := 1.0
@@ -235,6 +241,15 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var net_force := output.sail_force + hydrodynamic_force
 	if input.on_water:
 		net_force += _horizontal(input.surface_acceleration).limit_length(4.0) * GameConfig.TOTAL_MASS_KG
+	if (
+		input.pump_drive > 0.0
+		and input.on_water
+		and not input.tack_in_progress
+		and not output.wipeout_requested
+		and output.no_go_efficiency > _BOOST_NO_GO_EFFICIENCY
+	):
+		output.pump_force_n = PUMP_FORCE_NEWTONS * clampf(input.pump_drive, 0.0, 1.0) * (1.0 - output.planing_factor)
+		net_force += board_forward * output.pump_force_n
 	if output.boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
 		boost_charge = maxf(0.0, boost_charge - delta * 0.24)
@@ -507,6 +522,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.yaw_delta_rad = 0.0
 	output.boost_charge = 0.0
 	output.boost_active = false
+	output.pump_force_n = 0.0
 	output.rider_lean_rad = 0.0
 	output.rider_lean_rate_rps = 0.0
 	output.rider_side = 1.0

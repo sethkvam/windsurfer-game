@@ -33,6 +33,7 @@ static func clips() -> Array[Dictionary]:
 		{"id": "tail", "name": "Tail balance", "group": "RAILS", "kind": "grind", "balance": -0.7, "pose": "Grind", "duration": 4.0},
 		{"id": "recovery_port", "name": "Wipeout · port", "group": "RECOVERY", "kind": "recovery", "side": -1.0, "duration": 6.3},
 		{"id": "recovery_starboard", "name": "Wipeout · starboard", "group": "RECOVERY", "kind": "recovery", "side": 1.0, "duration": 6.3},
+		{"id": "pumping", "name": "Pumping", "group": "SAILING", "kind": "pumping", "duration": 4.0},
 	]
 
 static func phases(clip: Dictionary) -> Array:
@@ -92,6 +93,13 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 			f.rider_hang_rad = 0.58 * side
 			f.sail_force_n = 1050.0
 			f.forward_acceleration = sin(t * 1.5) * 2.0
+		"pumping":
+			# Strokes at the rhythm the sim rewards, from the sim's own stroke shape.
+			var interval := 0.8
+			var into_stroke := fmod(maxf(t - 0.65, 0.0), interval) if t >= 0.65 else -1.0
+			if into_stroke >= 0.0 and into_stroke < Sim.PUMP_STROKE_SECONDS:
+				f.pump_stroke = sin(PI * into_stroke / Sim.PUMP_STROKE_SECONDS)
+			f.forward_acceleration = f.pump_stroke * 3.0
 		"waves":
 			f.water_pitch = sin(t * TAU * 0.65) * 0.18
 			f.water_pitch_rate = cos(t * TAU * 0.65) * 0.18 * TAU * 0.65

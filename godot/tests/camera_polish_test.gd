@@ -47,6 +47,20 @@ func _run() -> void:
 	camera_rig._process(1.0)
 	_check(absf(camera_rig.lateral_framing) > 0.3 and absf(camera_rig.bank_degrees) > 1.0, "lateral travel adds restrained framing and bank")
 
+	target.velocity = Vector3(0.0, 0.0, -8.0)
+	camera_rig._process(1.0)
+	var cruising_fov := camera_rig.target_fov
+	var cruising_distance := camera_rig.global_position.distance_to(target.global_position)
+	events.planing_changed.emit(true)
+	for i in 30:
+		camera_rig._process(0.1)
+	_check(camera_rig.target_fov > cruising_fov + 2.0, "planing widens the view at the same speed")
+	_check(camera_rig.global_position.distance_to(target.global_position) > cruising_distance + 0.6, "planing eases the camera back")
+	events.planing_changed.emit(false)
+	for i in 30:
+		camera_rig._process(0.1)
+	_check(camera_rig.planing_blend < 0.05, "dropping off the plane returns the framing")
+
 	events.wipeout_started.emit("test", 900.0)
 	var wipeout_impulse := camera_rig.current_impulse_magnitude
 	camera_rig._process(0.1)

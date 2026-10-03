@@ -37,6 +37,7 @@ var input_remap_hud: Node
 var input_director: Node
 var playtest_director: Node
 var audio_director: AudioDirector
+var haptics_director: HapticsDirector
 
 func _ready() -> void:
 	name = "Windfall"
@@ -177,6 +178,10 @@ func _ready() -> void:
 	audio_director.name = "AudioDirector"
 	add_child(audio_director)
 	audio_director.configure(player, world)
+
+	haptics_director = HapticsDirector.new()
+	haptics_director.name = "HapticsDirector"
+	add_child(haptics_director)
 
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):

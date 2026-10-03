@@ -210,7 +210,8 @@ func advance(frame: Frame, delta: float) -> void:
 		_sail_surface_material.set_shader_parameter("airflow_strength", clampf(frame.apparent_wind.length() / 18.0, 0.0, 1.0))
 		_visual_wind_pressure = lerpf(_visual_wind_pressure, target_pressure, 1.0 - exp(-4.8 * delta))
 		_visual_gust_strength = lerpf(_visual_gust_strength, frame.gust_factor, 1.0 - exp(-7.2 * delta))
-		var sheet_tension := frame.sheet_tension
+		# Each pumping pull snaps the canopy taut for a moment.
+		var sheet_tension := minf(1.0, frame.sheet_tension + frame.pump_stroke * 0.35)
 		SailSurfaceMaterialScript.update_state(
 			_sail_surface_material,
 			_visual_wind_pressure,

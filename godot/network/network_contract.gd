@@ -6,7 +6,8 @@ extends RefCounted
 
 ## 2: input `sail` uses the RiderIntent sign and input carries grabs/signature.
 ## 3: input carries the rider's sailing `realism` level; the host runs RiderSim.
-const PROTOCOL_VERSION := 3
+## 4: input carries the one-shot `pump` sail stroke.
+const PROTOCOL_VERSION := 4
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -19,7 +20,7 @@ const DEFAULT_REALISM := 1
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
-const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
+const INPUT_EDGES: Array[String] = ["jump", "signature", "interact", "pump"]
 
 const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
 const MATCH_PHASES: Array[String] = ["idle", "lobby", "countdown", "active", "results"]
@@ -158,6 +159,7 @@ static func fill_rider_intent(command: Dictionary, intent: RiderIntent) -> void:
 	intent.grab_right = bool(command.get("grab_right", false))
 	intent.jump = bool(command.get("jump", false))
 	intent.signature = bool(command.get("signature", false))
+	intent.pump = bool(command.get("pump", false))
 	intent.reset = false
 
 
@@ -205,6 +207,7 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"grab_left": bool(command.get("grab_left", false)),
 		"grab_right": bool(command.get("grab_right", false)),
 		"signature": bool(command.get("signature", false)),
+		"pump": bool(command.get("pump", false)),
 		"realism": realism,
 	})
 
