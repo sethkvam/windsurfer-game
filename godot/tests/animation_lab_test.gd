@@ -144,6 +144,14 @@ func run() -> void:
 	check(lab.open_capture(bundle.get_basename() + ".json") == OK, "a capture bundle opens")
 	check(lab.selected == 14 and lab.lanes[1].tick == 100 and lab.tack_side < 0.0, "opening restores motion, frame and tack")
 	check(is_equal_approx(lab.camera_distance, 5.5) and lab.edited.limb_targets == bundled_edit.limb_targets, "opening restores camera and working copy")
+	# Targets are stored on port tack; starboard shows them on the mirrored limb.
+	lab.playing = false
+	lab._process(0.0)
+	var shown: Vector3 = lab.lanes[1].visual.stance.limb_endpoint("RightHand")
+	lab.pin_target("Sail Grab", "left_hand")
+	check(lab.edited.target("Sail Grab", "left_hand").is_equal_approx(Vector3(-shown.x, shown.y, shown.z)), "a starboard pin stores the port-tack position")
+	lab._process(0.0)
+	check(lab.handles["left_hand"].visible and lab.handles["left_hand"].global_position.is_equal_approx(lab.lanes[1].visual.to_global(shown)), "a starboard handle sits on the mirrored limb")
 	lab.free()
 	for suffix in [".png", ".tres", "-reference.tres", ".json"]:
 		DirAccess.remove_absolute(bundle.get_basename() + suffix)

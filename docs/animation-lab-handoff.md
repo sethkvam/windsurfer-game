@@ -212,14 +212,11 @@ controller feedback or independent animation-quality review yet.
 
 ### Remaining gaps
 
-- **Trick poses are not mirrored per tack.** Trick poses are authored in rider
-  space and ignore the stance side. In the air the rider stays on the same
-  board side whether the sail is to port or starboard; the original pose did
-  this too. On port the new lean goes into the rig. On starboard it leans away
-  from the sail, though the raised arm still reads at gameplay distance.
-  Mirroring trick poses by `stance_side` in `RiderStance` is a code change
-  that affects every trick. Verify it with both-tack gameplay renders.
-  Tracked as [01: tack mirroring](../.scratch/animation-lab/issues/01-trick-tack-mirroring.md).
+- **Trick poses now mirror by tack (2026-10-03).** Poses and tuning stay
+  authored on port tack. On starboard `RiderStance` mirrors them across the
+  centreline, so the Sail Grab leans into the rig on both tacks. A human look
+  is still pending. See
+  [01: tack mirroring](../.scratch/animation-lab/issues/01-trick-tack-mirroring.md).
 - The Sail Grab entry blends in over about 6 ticks because of torso response
   12. Shaping entry, hold and release needs the curve work below.
   Tracked as [02: phase and transition controls](../.scratch/animation-lab/issues/02-phase-transition-controls.md).
@@ -321,9 +318,6 @@ long work; report measured step/batch times. Spawn agents only with explicit
 authorization under the active instructions.
 
 ## Later recommendations
-
-Consider mirroring trick poses by tack first (see gaps), since it decides
-whether a lean goes into or away from the sail.
 
 The lab's **Play in game** button now runs any of eight air tricks through
 `trick_trial.gd` with the working copy. A free-play launch (the normal game with

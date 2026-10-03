@@ -58,8 +58,10 @@ between lanes and tacks, not as gameplay values.
 **Port tack / Starboard tack** stages every motion without its own direction
 (sailing, air tricks, rails, cancelled tack) with the sail to port (+X) or
 starboard (−X). Tacks, gybes and wipeouts already exist in both directions.
-Trick poses are authored in rider space and are not mirrored per tack, so check
-both sides before adopting a lean.
+Trick poses are authored on port tack. On starboard the stance mirrors them
+across the board's centreline: left and right limbs swap, and lateral offsets,
+yaw and roll change sign, so a lean into the rig stays a lean into the rig.
+Every edit therefore shows on both tacks; check both before adopting a pose.
 
 **Ghost** draws the reference rider and rig translucently inside the working
 copy view, so small differences show in one picture. **Trails** draws the
@@ -83,7 +85,10 @@ the tuning in each lane.
   metres: X starboard, Y up, Z aft) nudge it; **Clear** returns to angles. A
   target the limb cannot reach leaves it at full stretch toward it. Targets
   are stored per pose in board space, so a hand on the mast stays there
-  through spins. The procedural fallback rig aims its rigid limb instead.
+  through spins. They are stored as port-tack positions: on starboard a
+  handle sits on the mirrored limb (the left-hand handle on the right hand)
+  and the X/Y/Z fields still show the port value. Trails follow the physical
+  hands and feet, so their colours swap limbs on starboard. The procedural fallback rig aims its rigid limb instead.
 - Spins and flips share the **Airborne** pose; all rail balances share **Grind**.
 - Sailing/transfer controls adjust step duration and lift. These are shared
   across common motions and become visible when the solver requests a step.
