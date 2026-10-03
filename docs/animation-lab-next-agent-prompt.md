@@ -1,6 +1,12 @@
 # Animation Lab: next-agent initialization prompt
 
-Paste the following into a new agent session opened in the existing worktree:
+> **Status (2026-10-02):** The Sail Grab milestone this prompt assigns is done.
+> It was completed in worktree `t3code-cddca1b2`; the lab is merged on `main`.
+> The prompt is kept as a record of the request. For current state, gaps and
+> next recommendations, start from the
+> [handoff](animation-lab-handoff.md#adopted-sail-grab).
+
+Original prompt, used to start the Sail Grab session:
 
 ```text
 Continue Windfall's Animation Lab workstream in:

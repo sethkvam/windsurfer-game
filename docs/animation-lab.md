@@ -63,8 +63,14 @@ the tuning in each lane.
 - Recovery controls adjust catapult arc, swim cadence and recovery response.
   Recovery phase durations continue to come from the game's `RiderSim` constants.
 
-The production default resource contains the original values. Building or
-running the lab does not change the game's default motion.
+The production resource keeps every global default. It adds one adopted pose:
+in the **Sail Grab**, the left hand leaves the boom and reaches up to the
+mast/luff while the torso leans into the rig (`body` Z −15°, `left_arm`
+X 90° / Z −70°). Building or running the lab never changes the resource;
+only an explicit export does. Details and evidence are in the
+[handoff](animation-lab-handoff.md#adopted-sail-grab).
+
+![Original Sail Grab (top) and adopted pose (bottom), launch to settle](playtests/animation-lab/sail-grab/sail-grab-sequence-back.png)
 
 ## Keep a draft or bring it into gameplay
 
@@ -80,6 +86,12 @@ the game. That file is the shared resource the runtime stance loads. Re-run
 `./godot/scripts/validate.sh` and inspect the relevant motions in actual gameplay:
 stance tuning participates in body/rig contact and support, so an attractive
 isolated pose is not evidence of safe sailing behavior.
+
+For Sail Grab drafts, `res://tests/sail_grab_trial.gd` plays the real trick
+through `RiderIntent` in all three realism modes on both tacks. Pass
+`--profile=<draft.tres>` to try a draft without exporting it, and
+`--view=normal|close --output-dir=<dir>` (without `--headless`) for rendered
+entry/hold/release/landing/sailing frames.
 
 **Capture…** writes a PNG, working-copy `.tres`, reference `-reference.tres` and
 JSON with the clip, frame, rig, art style and camera. Keep these files together.
@@ -100,35 +112,38 @@ Backward seeks reset the stance, contacts, joint history and wind cue, then
 replay from a settled initial state. Meshes and shaders are reused. Sail and
 windsock shader time follows the playhead; gameplay continues to use wall time.
 
-Verified on Godot **4.7.2**, macOS, OpenGL Compatibility / Apple M3 Pro:
+Verified with the adopted Sail Grab profile on Godot **4.7.2**, macOS,
+OpenGL Compatibility / Apple M3 Pro (2026-10-02):
 
-- **58 regression scripts**, the six-case rolling-swell input replay and main
-  scene smoke passed in **72.8 s** with the original tuning defaults.
-- Final focused lab checks passed in **10.9 s**: all 23 motions with authored and
+- Focused lab checks passed in **10.0 s**: all 23 motions with authored and
   fallback rigs; forward, backward and direct seeks; fresh/reused rig equality;
   isolated edits; save/load; reference promotion; looping and frame stepping.
-- The final native render sweep captured **27 frames in 5.5 s**: all 23 motions,
-  edited authored/fallback comparisons and extra catapult/treading frames.
-  Selected artifacts are retained below.
-- Native UI checks exercised pause, phase jump, keyboard frame step, Close view,
-  numeric pose editing and export to a local `.tres`.
-
-The full suite ran before the final preview reset/camera/label refinements;
-focused checks and native rendering covered the subsequent preview work. See
-the handoff for the exact verification chronology.
+  The checks compare against the loaded profile, not an assumed empty one.
+- The native render sweep captured **27 frames in 5.5 s**.
+- The Sail Grab gameplay trial passed **6/6 cases in 2.1 s** (three realism
+  modes × both tacks). Rendered normal and close camera runs passed at 22.4 s each.
+- All 59 regression scripts, the six-case rolling-swell input replay and the
+  main-scene smoke passed. The sandbox interrupted the wrapper, so this was a
+  split run with no single suite time; see the handoff.
+- An exact transform comparison found that only the Sail Grab motion changed.
 
 These are agent-operated rendered and automated checks. They do not establish
-independent human animation-quality approval or controller feel. The displayed
-example uses deliberately exaggerated draft angles; those values are not the
-runtime defaults.
+independent human animation-quality approval or controller feel. The
+`edited-comparison` example below uses deliberately exaggerated draft angles;
+those values are not the runtime defaults.
 
 Selected captures: [pose comparison](playtests/animation-lab/edited-comparison.png),
 [fallback comparison](playtests/animation-lab/fallback-comparison.png),
 [720 spin](playtests/animation-lab/spin_720.png),
 [Storm Orbit](playtests/animation-lab/storm_orbit.png),
 [recovery](playtests/animation-lab/recovery_port.png).
+Sail Grab adoption: [lab bundle](playtests/animation-lab/sail-grab/sail-grab-authored-hold.png),
+gameplay hold [before](playtests/animation-lab/sail-grab/gameplay-port-close-hold-original.png)
+and [after](playtests/animation-lab/sail-grab/gameplay-port-close-hold-adopted.png),
+plus the rest of [`sail-grab/`](playtests/animation-lab/sail-grab/).
 
-Logs: [game regression suite](playtests/animation-lab/validation.txt),
+Logs from the lab implementation session (original profile):
+[game regression suite](playtests/animation-lab/validation.txt),
 [focused lab checks](playtests/animation-lab/lab-checks.txt),
 [native capture sweep](playtests/animation-lab/render-checks.txt).
 
@@ -140,6 +155,9 @@ Logs: [game regression suite](playtests/animation-lab/validation.txt),
 # Native screenshots, both tuning resources and JSON replay details.
 ./go.sh --audio-driver Dummy --log-file /tmp/animation-lab-capture.log \
   --script res://tests/capture_animation_lab.gd -- /tmp/animation-lab
+
+# Actual Sail Grab gameplay through RiderIntent (all modes, both tacks).
+./go.sh --headless --script res://tests/sail_grab_trial.gd
 
 # Complete gameplay regression suite.
 ./godot/scripts/validate.sh
