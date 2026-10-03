@@ -1,8 +1,9 @@
 # Architecture review — 2026-09
 
 A snapshot review of the Godot runtime at `0d8239c` (rig-body contact physics).
-Findings are ranked; each ends in numbered actions tracked in the
-[action list](#action-list). Line references are to that commit and will drift.
+Findings are ranked; their numbered actions are tracked as individual
+[Local Markdown issues](../.scratch/architecture-review/README.md).
+Line references are to that commit and will drift.
 
 ## Summary
 
@@ -289,33 +290,6 @@ can proceed in dependency order. Feature ideas include:
 
 ## Action list
 
-A1–A10, A20, A22 and A23 are complete. Remaining suggested order: A11 → A24 → rest.
+Actions A1–A26 were migrated to the [Local Markdown tracker](../.scratch/architecture-review/README.md) on 2026-10-02. Each action has its own file under `.scratch/architecture-review/issues/`, with its original ID, action wording, status, and source finding preserved.
 
-| ID | Finding | Action | Status |
-| --- | --- | --- | --- |
-| A1 | Milestone | Run the three uncoached playtests in `godot/docs/FIRST_SESSION_PLAYTEST.md` | Done (owner-confirmed 2026-10-01) |
-| A2 | F5 | Replace hard-coded `/tmp` test paths with `OS.get_environment("TMPDIR")` / `user://` | Done (`tests/test_temp.gd`) |
-| A3 | F5 | Add `PASS` lines to the five silent tests | Done |
-| A4 | F5 | Add a headless Godot GitHub Actions job running `validate.sh` | Done (`.github/workflows/validate.yml`); validation on `main` passed 2026-10-01 |
-| A5 | F5 | Make `go.sh` reuse `validate.sh`'s Godot discovery | Done (`godot/scripts/find_godot.sh`) |
-| A6 | F2 | Add `RiderIntent`; `WindSurfer` consumes one intent per tick and no longer reads `Input` | Done |
-| A7 | F2 | Extract a headless `RiderSim` (maneuver, recovery, trim, landing, grind state) from `WindSurfer` | Done |
-| A8 | F1 | Fix `LocalInputSource` edge loss: latch `jump`/`interact` between 30 Hz samples; host keeps edges until simulated | Done (`NetworkContract.INPUT_EDGES`) |
-| A9 | F1 | Align network `sail` sign with `RiderIntent.sail` and carry grabs/signature | Done (protocol 2; `NetworkContract.fill_rider_intent`) |
-| A10 | F1 | Run `RiderSim` on the host for every rider (and bots); remove the arcade model | Done (protocol 3 carries realism; see F1) |
-| A11 | F1 | Sync weather snapshot + simulation clock; drop the multiplayer flat-water lock | Open (after A10) |
-| A12 | F4 | Cache the grind-rail list; cache sailing tuning until settings change | Open |
-| A13 | F4 | Drop the second telemetry deep copy; publish HUD telemetry at 20–30 Hz | Open |
-| A14 | F3 | Split `GameHUD` into per-concern panels fed by one telemetry snapshot | Open |
-| A15 | F5 | Single-process test runner with a shared base test class | Open |
-| A16 | F6 | Move playtest evidence to Git LFS or release attachments; keep representative frames | Open (needs decision) |
-| A17 | Ideas | Ghost replays from recorded `RiderIntent` streams | Open (after A7) |
-| A18 | Ideas | Real-physics bots | Open (after A10) |
-| A19 | Ideas | Visible gusts, sail size, daily seeds, courses as data, rumble, photo mode | Backlog |
-| A20 | F7 | Move the physics-relevant stance model (sail smoothing, route hold, body/rig check) out of the presentation into a headless module (option A) | Done |
-| A21 | Ideas | Prototype one selectable big-wave condition inspired by Interstellar's scale and Jaws/Peʻahi surfing, with physically rideable swells; scope in `todo-interstellar-like-jaws-waves.txt` | Backlog (milestone prerequisite complete) |
-| A22 | Playtest | Investigate the sail disappearing during gameplay; establish reproduction steps, then fix and verify sail visibility | Done (ocean drew over the transparent canopy; ocean now draws first among transparents) |
-| A23 | Playtest | After Rematch, the chase camera sits inside the sail for the countdown (owner recording 2026-10-02, 1.5–4.5 s); snap the camera behind the respawned rider | Done (respawn left the stance on the centreline inside the sail until the first tick; `RiderSim` now settles the spawn stance before the countdown is shown) |
-| A24 | F1 | After a wipeout that starts mid-tack, recovery can leave the stance in a rig-contact deadlock (rider on the wrong side of the mast, sail stuck near 0°, until reset); fix the route restart in `RiderStance`/`RigBodyContact` | Open (handling change; needs playtest evidence) |
-| A25 | Playtest | Rider arms/legs look unnatural (owner screenshot 2026-10-02): wishbone/upside-down-U legs from a bow-legged authored skeleton (knees wider than hips and feet) and knee IK; shorts read narrow-at-hip/wide-at-knee because rigid segments are posed and stretched by `RiderPresentation._pose_segment`; arms slightly uncanny (rigid segments, elbow pole). Tricks rotate whole limbs rigidly and pop back to IK. Decide between re-authoring the Blender rider (proportions, shorts, skinned mesh) and runtime fixes (pole vectors, no segment stretch, IK trick limbs with blends); verify with Animation Lab and gameplay renders on both tacks | Open |
-| A26 | Playtest | Freeride ends too soon with session-complete results; keep it untimed until the rider deliberately chooses End session | Done (headless reproduction: automatic End session focus made Space/controller A finish the session; removed play-phase autofocus. Regression covers both jump inputs, a 24-hour activity-clock advance, and deliberate session ending; owner replay pending) |
+Use the individual issue files for current state and follow-up work. The findings and resolution notes above retain the review's historical evidence.

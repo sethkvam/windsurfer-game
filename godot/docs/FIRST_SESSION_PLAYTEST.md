@@ -88,8 +88,8 @@ evidence and must not be counted as new-player observations.
   findings from these checks.
 - Evidence: user report; no video was captured. Build, camera mode, triggering
   action, and reproduction frequency have not been recorded.
-- Follow-up: A22 in `docs/ARCHITECTURE_REVIEW.md`. Establish reproduction steps
-  and verify a fix. A later clip showing the camera mode and the actions just
+- Follow-up: [A22: sail visibility](../../.scratch/architecture-review/issues/22-sail-visibility.md).
+  Establish reproduction steps and verify a fix. A later clip showing the camera mode and the actions just
   before the disappearance would help narrow the cause.
 - Milestone status: the owner confirmed completion of the required qualifying
   uncoached new-player sessions and authorized closing A1 on 2026-10-01.

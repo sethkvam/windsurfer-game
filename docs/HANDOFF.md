@@ -4,11 +4,10 @@ Sep 29, 2026 · @Seth
 
 > Snapshot of the living handoff doc (https://claude.ai/code/artifact/cc0d4ef9-24de-4ceb-be0a-d29dd4d90e8c), exported 2026-09-29. Edit the doc, then re-export to refresh this copy.
 
-> Current status, 2026-10-01: A1 is closed on owner confirmation; A2–A5 are
-> complete and CI passes on `main`. The first-session milestone prerequisite for
-> A8–A11 is complete. A22 tracks the reported sail disappearance. The exported
-> snapshot below retains older statuses; use `TASKS.md` and the action list in
-> `docs/ARCHITECTURE_REVIEW.md` for current work.
+> Tracker migration, 2026-10-02: current A1–A26 issue state lives in the
+> [Local Markdown tracker](../.scratch/architecture-review/README.md).
+> The exported snapshot below retains its older statuses and decisions;
+> use the individual issue files and `TASKS.md` for current work.
 
 ## State of play
 

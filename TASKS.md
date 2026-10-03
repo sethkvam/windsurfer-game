@@ -145,7 +145,11 @@ evidence boundary.
 
 ## Engineering backlog
 
-The 2026-09 architecture review and its numbered action list live in
-`docs/ARCHITECTURE_REVIEW.md`. The first-session milestone is complete, so its
-networking actions (A8–A11) can proceed in dependency order. A6 and A7 are
-already complete.
+The [Local Markdown tracker](.scratch/architecture-review/README.md) holds the
+architecture review's A1–A26 as individual issues. Findings and historical
+resolution evidence remain in [the review](docs/ARCHITECTURE_REVIEW.md).
+
+The first-session milestone and networking actions A8–A10 are complete. Continue
+with [A11: synchronize weather and simulation time](.scratch/architecture-review/issues/11-multiplayer-weather-clock.md),
+then [A24: recovery rig-contact deadlock](.scratch/architecture-review/issues/24-recovery-rig-deadlock.md),
+following the review's suggested priority order.
