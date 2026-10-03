@@ -208,11 +208,26 @@ func _make_server(options: Dictionary = {}) -> NativeGameServer:
 		"modes": mode_options,
 		"wind_field": _player.wind_field if _player != null else null,
 		"rail_source": _grind_rails,
+		"body_factory": _make_host_rider_body,
 	})
 
 
 func _grind_rails() -> Array:
 	return get_tree().get_nodes_in_group("grind_rail") if is_inside_tree() else []
+
+
+## A collision body for a rider the host simulates. It hits islands and ramps
+## (layer 1) like the local rider, but sits on no layer, so riders never block
+## each other. The server frees it when the rider leaves.
+func _make_host_rider_body() -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	body.name = "HostRiderBody"
+	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	body.collision_layer = 0
+	body.collision_mask = 1
+	body.add_child(WindSurfer.make_board_collision())
+	add_child(body, true)
+	return body
 
 
 func _start_pending_mode(peer_id: int) -> void:

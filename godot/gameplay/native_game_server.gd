@@ -7,9 +7,10 @@ extends RefCounted
 ##
 ## Every rider the host does not drive itself (remote peers and bots) sails the
 ## same headless `RiderSim` as the local player, fed one `RiderIntent` per tick
-## from its latest input command. `FreeBody` carries no collisions, so these
-## riders pass through islands; grind rails come from the optional
-## `rail_source`.
+## from its latest input command. The optional `body_factory` returns a
+## collision body (the game passes a `CharacterBody3D` in its world) so these
+## riders meet islands and ramps; without it they use a `FreeBody` with no
+## collisions. Grind rails come from the optional `rail_source`.
 
 const Contract := preload("res://network/network_contract.gd")
 const CombatAuthorityScript := preload("res://gameplay/combat/combat_authority.gd")
@@ -67,6 +68,7 @@ var _bot_phase := 0.0
 var _wind_field: WindField
 var _owns_wind_field := false
 var _rail_source := Callable()
+var _body_factory := Callable()
 ## player_id -> RiderSim for every rider the host simulates.
 var _riders: Dictionary = {}
 ## player_id -> the pose last written from that rider's sim, so combat respawns
@@ -89,6 +91,7 @@ func _init(options: Dictionary = {}) -> void:
 		_wind_field.waves.locked_flat = true
 		_owns_wind_field = true
 	_rail_source = options.get("rail_source", Callable()) as Callable
+	_body_factory = options.get("body_factory", Callable()) as Callable
 	_combat = CombatAuthorityScript.new()
 	_combat.configure(options.get("combat", {}) as Dictionary)
 	_mode_options = (options.get("modes", {}) as Dictionary).duplicate(true)
@@ -97,7 +100,11 @@ func _init(options: Dictionary = {}) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and _owns_wind_field and is_instance_valid(_wind_field):
+	if what != NOTIFICATION_PREDELETE:
+		return
+	for rider in _riders.values():
+		_release_body(rider)
+	if _owns_wind_field and is_instance_valid(_wind_field):
 		_wind_field.free()
 
 
@@ -105,6 +112,8 @@ func reset(now_ms: int = 0) -> void:
 	players.clear()
 	_inputs.clear()
 	_externally_driven.clear()
+	for rider in _riders.values():
+		_release_body(rider)
 	_riders.clear()
 	_written_poses.clear()
 	_bot_stalled_seconds.clear()
@@ -327,6 +336,8 @@ func _rider_for(player_id: String, player: Dictionary) -> RiderSim:
 	if rider == null or written.position != position or not is_equal_approx(float(written.yaw), yaw):
 		if rider == null:
 			rider = RiderSimScript.new()
+			if _body_factory.is_valid():
+				rider.body = _body_factory.call()
 			rider.wind_field = _wind_field
 			rider.rail_source = _rail_source
 			_riders[player_id] = rider
@@ -500,12 +511,19 @@ func _remove_player(player_id: String) -> void:
 	players.erase(player_id)
 	_inputs.erase(player_id)
 	_externally_driven.erase(player_id)
+	_release_body(_riders.get(player_id, null))
 	_riders.erase(player_id)
 	_written_poses.erase(player_id)
 	_bot_stalled_seconds.erase(player_id)
 	_bot_fire_sequence.erase(player_id)
 	_combat.unregister_player(player_id)
 	_modes.remove_player(player_id)
+
+
+## Frees a factory-made body when its rider leaves the room.
+static func _release_body(rider: RiderSim) -> void:
+	if rider != null and is_instance_valid(rider.body) and rider.body is Node:
+		(rider.body as Node).queue_free()
 
 
 func _human_count() -> int:
