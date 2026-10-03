@@ -4,15 +4,16 @@ State: open
 Status: ready-for-human
 Category: enhancement
 Created: 2026-10-03
-Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md)
+Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md), [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md)
 
 ## What to do
 
-One hands-on session of about 20 minutes. It closes out three issues whose code
+One hands-on session of about 25 minutes. It closes out four issues whose code
 and headless tests are done:
 [game-feel 01](../../game-feel/issues/01-planing-feedback.md),
-[game-feel 02](../../game-feel/issues/02-pump-to-plane.md) and
-[A24](../../architecture-review/issues/24-recovery-rig-deadlock.md). It also
+[game-feel 02](../../game-feel/issues/02-pump-to-plane.md),
+[A24](../../architecture-review/issues/24-recovery-rig-deadlock.md) and
+[Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md). It also
 answers the question in
 [A28](../../architecture-review/issues/28-luffing-route-loop.md).
 
@@ -86,7 +87,21 @@ the wrong side, the sail stuck near 0° and the board drifting backward until R.
 
 Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no
 
-## 4. Optional: rough water
+## 4. Trick poses on both tacks (Animation Lab 01)
+
+Trick poses now mirror by tack, so leans and reaches should stay relative to
+the sail. Space jumps; in the air, hold Q for a Sail Grab, E for a Fin Reach,
+or both for a Rig Transfer, and let go before landing.
+
+- [ ] Jump and hold a **Sail Grab** 3 times on each tack. The hand nearer the
+      mast reaches up to it, and the body leans into the rig on both tacks.
+- [ ] Try **Fin Reach** and **Rig Transfer** on each tack. Does either pose
+      look wrong on one tack only?
+- [ ] Landings and the return to sailing look the same on both tacks.
+
+Result: looks right on both tacks? yes / no (which trick, which tack)
+
+## 5. Optional: rough water
 
 - [ ] Sea condition → Rolling Swell. Repeat two mid-tack wipeouts and one
       plane entry. Anything feel different or broken?
