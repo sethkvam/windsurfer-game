@@ -4,7 +4,12 @@
       "/Applications/Godot_mono.app/Contents/MacOS/Godot *",
       "/Applications/Blender.app/Contents/MacOS/Blender *",
       "/Applications/Blender.app/Contents/MacOS/Blender",
-      "/Applications/Godot_mono.app/Contents/MacOS/Godot"
+      "/Applications/Godot_mono.app/Contents/MacOS/Godot",
+      "git push *",
+      "gh pr create *",
+      "gh pr view *",
+      "gh pr checks *",
+      "gh run view *"
     ]
   },
   "permissions": {
