@@ -521,9 +521,11 @@ func _add_target_control(pose: String, end: String) -> void:
 		values.add_child(spin)
 
 ## Holds an end point where the working copy shows it now. Outside the pose,
-## this is the limb's rest reach, which still makes a sensible start.
+## this is the limb's rest reach, which still makes a sensible start. Targets
+## are stored on port tack; starboard shows them mirrored on the other limb.
 func pin_target(pose: String, end: String) -> void:
-	edited.set_target(pose, end, lanes[1].visual.stance.limb_endpoint(END_JOINTS[end]))
+	var stance: RiderStance = lanes[1].visual.stance
+	edited.set_target(pose, end, stance.mirror_trick_point(stance.limb_endpoint(stance.trick_end_joint(end))))
 	_tuning_changed()
 	_rebuild_inspector()
 
@@ -637,7 +639,8 @@ func _update_handles() -> void:
 		handle.visible = not pose.is_empty()
 		if not handle.visible or end == _dragging:
 			continue
-		var point := edited.target(pose, end) if edited.has_target(pose, end) else replay.visual.stance.limb_endpoint(END_JOINTS[end])
+		var stance: RiderStance = replay.visual.stance
+		var point := stance.mirror_trick_point(edited.target(pose, end)) if edited.has_target(pose, end) else stance.limb_endpoint(stance.trick_end_joint(end))
 		handle.global_position = replay.visual.to_global(point)
 
 func _pick_handle(position: Vector2) -> String:
@@ -659,7 +662,7 @@ func _drag_handle(position: Vector2) -> void:
 	if hit == null:
 		return
 	handles[_dragging].global_position = hit
-	edited.set_target(_drag_pose, _dragging, lanes[1].visual.to_local(hit))
+	edited.set_target(_drag_pose, _dragging, lanes[1].visual.stance.mirror_trick_point(lanes[1].visual.to_local(hit)))
 	_drag_dirty = true
 
 ## Hand and foot paths over the whole clip, replayed offscreen in the studio.

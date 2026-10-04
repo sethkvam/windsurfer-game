@@ -19,8 +19,9 @@ func _run() -> void:
 	await _test_skeleton_matches_asset()
 	await _test_presented_matches_headless()
 	await _test_mid_tack_wipeout_recovers()
+	_test_trick_poses_mirror_by_tack()
 	if failures.is_empty():
-		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage" % blocked_ticks)
+		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, trick poses mirror by tack" % blocked_ticks)
 		quit(0)
 	else:
 		for failure in failures:
@@ -165,6 +166,43 @@ func _test_mid_tack_wipeout_recovers() -> void:
 		_expect(longest_pin < 180, "a wipeout (push %+.0f) at route stage %d must recover clear of the mast (stage %d pinned for %d ticks, body x %.2f, sail %.1f°)" % [push_side, wipeout_stage, sim.rig_contact.stage, longest_pin, sim.stance.rider.origin.x, rad_to_deg(sim.sail_rotation_angle)])
 	field.queue_free()
 	await process_frame
+
+## Trick poses are authored on port tack (sail to +X). On starboard the same
+## tuning must show the exact mirror, including targets and offsets, while a
+## grind's balance keeps its physical side.
+func _test_trick_poses_mirror_by_tack() -> void:
+	var tuning: RiderAnimationTuning = RiderStanceScript.new().animation_tuning.duplicate(true)
+	tuning.set_offset("Fin Reach", "left_arm", Vector3(20.0, 15.0, -30.0))
+	tuning.set_target("Fin Reach", "right_hand", Vector3(0.35, 0.9, 0.2))
+	for pose in ["Sail Grab", "Fin Reach"]:
+		var port := _held_trick_stance(tuning, 1.0, pose, 0.0)
+		var starboard := _held_trick_stance(tuning, -1.0, pose, 0.0)
+		_expect(starboard.rider.origin.distance_to(starboard.mirror_trick_point(port.rider.origin)) < 0.0001, "%s body must mirror across the centreline (%s vs %s)" % [pose, port.rider.origin, starboard.rider.origin])
+		var port_euler := port.rider.basis.get_euler()
+		_expect(starboard.rider.basis.get_euler().distance_to(Vector3(port_euler.x, -port_euler.y, -port_euler.z)) < 0.0001, "%s body lean must mirror toward the sail" % pose)
+		for joint in ["LeftHand", "RightHand"]:
+			var opposite: String = "Right" + joint.trim_prefix("Left") if joint.begins_with("Left") else "Left" + joint.trim_prefix("Right")
+			var expected := starboard.mirror_trick_point(port.limb_endpoint(joint))
+			_expect(starboard.limb_endpoint(opposite).distance_to(expected) < 0.0005, "%s %s must show on the starboard %s (%s vs %s)" % [pose, joint, opposite, expected, starboard.limb_endpoint(opposite)])
+		var leg: Vector3 = port.limb_rotations[&"right_leg"]
+		_expect((starboard.limb_rotations[&"left_leg"] as Vector3).distance_to(Vector3(leg.x, -leg.y, -leg.z)) < 0.0001, "%s right leg must swap to the starboard left leg" % pose)
+	var port_grind := _held_trick_stance(tuning, 1.0, "Grind", 0.6)
+	var starboard_grind := _held_trick_stance(tuning, -1.0, "Grind", 0.6)
+	_expect(absf(port_grind.rider.origin.x - starboard_grind.rider.origin.x) < 0.0001 and port_grind.rider.origin.x > 0.0, "a grind balance must lean to the same board side on both tacks")
+
+func _held_trick_stance(tuning: RiderAnimationTuning, side: float, pose: String, balance: float) -> RiderStance:
+	var stance := RiderStanceScript.new()
+	stance.animation_tuning = tuning
+	stance.reset(0.66 * side)
+	stance.stance_side = side
+	var frame := RiderStanceScript.Frame.new()
+	frame.trick_active = true
+	frame.grinding = pose == "Grind"
+	frame.grind_balance = balance
+	frame.current_grab = "" if frame.grinding else pose
+	for tick in 240:
+		stance._update_trick_rider_pose(DT, frame)
+	return stance
 
 func _steady_field(speed_mps: float) -> WindField:
 	var field := WindField.new()

@@ -581,7 +581,27 @@ func _within_reach(start: Vector3, target: Vector3, upper: float, lower: float) 
 	var direction := offset.normalized() if offset.length_squared() > 0.000001 else Vector3.DOWN
 	return start + direction * clampf(offset.length(), absf(upper - lower) + 0.002, upper + lower - 0.002)
 
+## Trick poses and their tuning are authored on port tack, with the sail to +X.
+## On starboard they mirror across the board's centreline, so leans and reaches
+## stay relative to the sail: -1 while mirrored, otherwise 1.
+func trick_mirror() -> float:
+	return -1.0 if stance_side < 0.0 else 1.0
+
+## Reflects a rider- or board-rig point between authored and shown trick space.
+func mirror_trick_point(point: Vector3) -> Vector3:
+	return Vector3(point.x * trick_mirror(), point.y, point.z)
+
+## Joint that shows an authored trick end point ("left_hand") on this tack.
+func trick_end_joint(end: String) -> String:
+	if trick_mirror() < 0.0:
+		end = ("right" + end.trim_prefix("left")) if end.begins_with("left") else ("left" + end.trim_prefix("right"))
+	return end.to_pascal_case()
+
+static func _mirror_euler(euler: Vector3) -> Vector3:
+	return Vector3(euler.x, -euler.y, -euler.z)
+
 func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
+	var mirror := trick_mirror()
 	var pose_key := "Airborne"
 	var target_position := RIDER_BASE.origin
 	var target_rotation := Vector3.ZERO
@@ -591,7 +611,8 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 	var right_leg := Vector3.ZERO
 	if frame.grinding:
 		pose_key = "Grind"
-		var balance := frame.grind_balance
+		# Authored space, so the physical balance survives the mirror below.
+		var balance := frame.grind_balance * mirror
 		target_position.y -= 0.10
 		target_position.x += balance * 0.10
 		target_rotation.x += deg_to_rad(10.0)
@@ -642,6 +663,15 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 	right_arm = right_arm * animation_tuning.trick_arm_scale + animation_tuning.offset_radians(pose_key, "right_arm")
 	left_leg = left_leg * animation_tuning.trick_leg_scale + animation_tuning.offset_radians(pose_key, "left_leg")
 	right_leg = right_leg * animation_tuning.trick_leg_scale + animation_tuning.offset_radians(pose_key, "right_leg")
+	if mirror < 0.0:
+		target_position.x = -target_position.x
+		target_rotation = _mirror_euler(target_rotation)
+		var authored_left_arm := left_arm
+		var authored_left_leg := left_leg
+		left_arm = _mirror_euler(right_arm)
+		right_arm = _mirror_euler(authored_left_arm)
+		left_leg = _mirror_euler(right_leg)
+		right_leg = _mirror_euler(authored_left_leg)
 	var weight := 1.0 - exp(-animation_tuning.trick_response * maxf(delta, 0.0))
 	rider.origin = rider.origin.lerp(target_position, weight)
 	var rotation := rider.basis.get_euler()
@@ -657,10 +687,10 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 	active_pose = pose_key
 	var rider_inverse := rider.affine_inverse()
 	for end: String in AnimationTuning.TARGETS:
-		var role := StringName(AnimationTuning.TARGETS[end])
-		var side := "Left" if end.begins_with("left") else "Right"
-		var arm := end.ends_with("hand")
-		var tip := side + ("Hand" if arm else "Foot")
+		var tip := trick_end_joint(end)
+		var side := "Left" if tip.begins_with("Left") else "Right"
+		var arm := tip.ends_with("Hand")
+		var role := StringName(side.to_lower() + ("_arm" if arm else "_leg"))
 		if not animation_tuning.has_target(pose_key, end):
 			limb_endpoints.erase(role)
 			_posed_joints[tip] = _rotated_joint(role, JOINTS[tip])
@@ -669,7 +699,7 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 		# the torso's response, and never past the limb's length.
 		var root: Vector3 = JOINTS[side + ("Shoulder" if arm else "Hip")]
 		var middle: Vector3 = JOINTS[side + ("Elbow" if arm else "Knee")]
-		var goal := _within_reach(root, rider_inverse * animation_tuning.target(pose_key, end), root.distance_to(middle), middle.distance_to(JOINTS[tip]))
+		var goal := _within_reach(root, rider_inverse * mirror_trick_point(animation_tuning.target(pose_key, end)), root.distance_to(middle), middle.distance_to(JOINTS[tip]))
 		var reached: Vector3 = (limb_endpoints.get(role, _posed_joint(tip)) as Vector3).lerp(goal, weight)
 		limb_endpoints[role] = reached
 		_posed_joints[tip] = reached
