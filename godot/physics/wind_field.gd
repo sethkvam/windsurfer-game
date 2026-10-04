@@ -15,6 +15,9 @@ const TAU_F := TAU
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const WEATHER_RESPONSE_TAU_SECONDS := 4.0
 const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
+const GUST_WAVELENGTH_M := 128.0
+## Gust strength at which the water reaches its darkest gust shade.
+const GUST_SHADE_FULL_MPS := 6.0
 
 var waves := preload("res://physics/wave_surface.gd").new()
 var ocean_material: ShaderMaterial
@@ -34,6 +37,7 @@ func _physics_process(delta: float) -> void:
 		waves.set_sea_state(settings.sea_condition, simulation_time_seconds)
 	if ocean_material != null:
 		waves.apply_to(ocean_material, simulation_time_seconds)
+		apply_gusts_to(ocean_material, simulation_time_seconds)
 
 
 func set_weather(snapshot: Dictionary) -> void:
@@ -47,6 +51,21 @@ func set_weather(snapshot: Dictionary) -> void:
 	_transition_from = _parameters_at(clock_time)
 	_weather_target = target
 	_transition_start_time = clock_time
+
+
+## Publishes the travelling gust band to the ocean shader, which darkens the
+## water with the same phase and envelope that sample_at applies to riders.
+func apply_gusts_to(material: ShaderMaterial, simulation_time: float) -> void:
+	var parameters := _parameters_at(simulation_time)
+	var direction_3d := Vector3(parameters.direction)
+	var along := Vector2(direction_3d.x, direction_3d.z).normalized()
+	if along.length_squared() < 0.5:
+		along = Vector2.RIGHT
+	# Only the fractional cycle matters, and it keeps shader floats precise in long sessions.
+	material.set_shader_parameter("gust_cycles", fposmod(_gust_cycles_at(simulation_time), 1.0))
+	material.set_shader_parameter("gust_along", along)
+	material.set_shader_parameter("gust_wavelength", GUST_WAVELENGTH_M)
+	material.set_shader_parameter("gust_strength", clampf(float(parameters.gust_delta_mps) / GUST_SHADE_FULL_MPS, 0.0, 1.0))
 
 
 func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
@@ -72,7 +91,7 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 
 	# A wide travelling pressure band provides a periodic, spatially coherent gust.
 	var distance_along := Vector2(world_position.x, world_position.z).dot(along)
-	var gust_phase := TAU_F * (_gust_cycles_at(bounded_time) - distance_along / 128.0)
+	var gust_phase := TAU_F * (_gust_cycles_at(bounded_time) - distance_along / GUST_WAVELENGTH_M)
 	var gust_wave := 0.5 + 0.5 * sin(gust_phase)
 	# Smooth peaked gusts, while retaining a small coherent lull/veer component.
 	var gust_envelope := gust_wave * gust_wave * (3.0 - 2.0 * gust_wave)

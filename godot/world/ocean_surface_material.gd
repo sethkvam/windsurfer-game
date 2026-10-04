@@ -53,6 +53,11 @@ uniform float shore_foam_width : hint_range(0.2, 6.0) = 2.6;
 uniform float shore_foam_strength : hint_range(0.0, 2.0) = 0.78;
 uniform float shore_flow_speed : hint_range(0.0, 2.0) = 0.46;
 uniform vec3 sun_direction = vec3(-0.42, 0.78, -0.46);
+// WindField.apply_gusts_to publishes the travelling gust band.
+uniform float gust_cycles = 0.0;
+uniform vec2 gust_along = vec2(1.0, 0.0);
+uniform float gust_wavelength = 128.0;
+uniform float gust_strength = 0.0;
 
 varying float wave_crest;
 varying vec3 wave_world_position;
@@ -68,6 +73,16 @@ float noise(vec2 p) {
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
+// The same phase and envelope as WindField.sample_at. Noise wobbles the band
+// edges by up to 8 m and thins it into patches, so the gust reads as cat's paws
+// rather than a ruled stripe; it never shades water outside the band.
+float gust_presence(vec2 p) {
+    float edge = (noise(p * 0.02) - 0.5) * 0.12;
+    float wave = 0.5 + 0.5 * sin(TAU * (gust_cycles - dot(p, gust_along) / gust_wavelength + edge));
+    float patches = mix(0.5, 1.0, noise(p * 0.045 - gust_along * wave_time * 0.3));
+    return wave * wave * (3.0 - 2.0 * wave) * patches * gust_strength;
+}
+
 void vertex() {
     vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
     vec3 sample = surface(p);
@@ -80,6 +95,7 @@ void vertex() {
 void fragment() {
     vec2 p = wave_world_position.xz;
     vec3 sample = surface(p);
+    float gust = gust_presence(p);
     // Small capillary ripples perturb lighting only. Fade subpixel detail at
     // distance so the horizon does not sparkle or alias in first person.
     float distance_fade = 1.0 - smoothstep(18.0, 95.0, length(VERTEX));
@@ -87,7 +103,7 @@ void fragment() {
     vec2 ripples = vec2(
         sin(dot(p, vec2(7.1, 2.3)) - wave_time * 3.6 + ripple_warp) + 0.45 * sin(dot(p, vec2(-4.8, 8.2)) - wave_time * 4.2),
         cos(dot(p, vec2(3.7, 6.1)) - wave_time * 3.1 + ripple_warp) + 0.4 * cos(dot(p, vec2(9.2, -3.4)) - wave_time * 4.8)
-    ) * 0.012 * wave_gain * distance_fade;
+    ) * 0.012 * wave_gain * distance_fade * (1.0 + gust * 1.2);
     vec3 world_normal = normalize(vec3(-sample.y - ripples.x, 1.0, -sample.z - ripples.y));
     vec3 facet = normalize(cross(dFdx(wave_world_position), dFdy(wave_world_position)));
     facet *= sign(facet.y);
@@ -111,12 +127,15 @@ void fragment() {
     float shallows = exp(-water_to_scene * 0.32) * geometry_mask;
     float crest_light = smoothstep(-0.25, 0.85, sample.x);
     vec3 water = mix(deep_color.rgb, shallow_color.rgb, clamp(shallows * 0.7 + crest_light * 0.24, 0.0, 1.0));
+    // Gusts roughen the surface into darker cat's paws: deeper body colour
+    // and less mirrored sky, which is what keeps them visible at a distance.
+    water = mix(water, deep_color.rgb * 0.4, gust * 0.8);
     // Broad sky response plus a narrow warm glint. All directions are world
     // space: turning the camera must not rotate the sun on the ocean.
     vec3 reflected = reflect(-world_view, world_normal);
     float sky_height = smoothstep(-0.1, 0.65, reflected.y);
     vec3 sky = mix(sky_horizon.rgb, sky_zenith.rgb, sky_height);
-    water = mix(water, sky, fresnel * 0.72);
+    water = mix(water, sky, fresnel * 0.72 * (1.0 - gust * 0.55));
     // Sunlight scattering through thin wave crests: turquoise glow when the
     // camera looks toward the sun across the swell.
     vec3 sun_level = normalize(vec3(sun_direction.x, sun_direction.y * 0.35, sun_direction.z));
@@ -136,9 +155,9 @@ void fragment() {
     shoreline *= smoothstep(0.28, 0.70, breakup + 0.12 * sin(wave_time * shore_flow_speed + p.x)) * shore_foam_strength;
     float foam = clamp(crest_mask * foam_strength + shoreline, 0.0, 0.92);
     ALBEDO = mix(water, shore_foam_color.rgb * 0.7, foam);
-    ROUGHNESS = mix(0.30, 0.48, foam);
+    ROUGHNESS = mix(0.30, 0.48, foam) + gust * 0.12;
     METALLIC = 0.0;
-    SPECULAR = 0.24;
+    SPECULAR = 0.24 * (1.0 - gust * 0.6);
     EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);
 }
 """
