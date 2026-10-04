@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|windsock|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|windsock|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -51,6 +51,8 @@ func _capture() -> void:
 		_prepare_lean_capture(player, float(capture_mode.trim_prefix("lean-")))
 	elif capture_mode == "course":
 		_prepare_course_capture(game, player)
+	elif capture_mode == "ghost":
+		await _prepare_ghost_capture(game, player)
 	elif capture_mode == "board":
 		_prepare_board_capture(player)
 	elif capture_mode == "sail-shadow":
@@ -76,7 +78,7 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "ramp", "custom"] or capture_mode.begins_with("lean-"):
+	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
@@ -214,6 +216,30 @@ func _prepare_course_capture(game: Node, player: WindSurfer) -> void:
 	var camera_rig := player.find_child("SpringFollowCamera", true, false)
 	if camera_rig != null and camera_rig.has_method("_snap_to_target"):
 		camera_rig.call("_snap_to_target")
+
+## Replays a ghost lap made from the rider's own settled pose, placed ahead
+## and to windward so the translucent ghost and the live rider share a frame.
+func _prepare_ghost_capture(game: Node, player: WindSurfer) -> void:
+	player.velocity = -player.global_transform.basis.z * 7.0
+	for _frame in 30:
+		await physics_frame
+	var presentation := player.presentation
+	var rig := presentation.global_transform
+	rig.origin += player.global_transform.basis * Vector3(-4.5, 0.0, -9.0)
+	var lap := preload("res://gameplay/ghost_lap.gd").new()
+	lap.course_id = "windward-circuit"
+	lap.lap_seconds = 60.0
+	for time in [0.0, 60.0]:
+		lap.record(time, rig, presentation.sail_rig_transform(), presentation.rider_rig_transform(), true)
+	var course := game.get_node("CourseDirector")
+	course.set_physics_process(false)
+	course.best_seconds = 60.0
+	course.lap_active = true
+	course.elapsed_seconds = 30.0
+	var ghosts := game.get_node("GhostDirector")
+	ghosts.best_lap = lap
+	# The startup selector pauses the tree, so tick the director once here.
+	ghosts._physics_process(0.0)
 
 ## Holds a physical rider lean through the real stance and presentation, seen
 ## from astern so the roll about the feet is visible.

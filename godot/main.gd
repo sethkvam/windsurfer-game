@@ -16,12 +16,14 @@ const ProfileDirectorScript := preload("res://gameplay/profile_director.gd")
 const InputRemapHUDScript := preload("res://ui/input_remap_hud.gd")
 const InputDirectorScript := preload("res://gameplay/input_director.gd")
 const PlaytestDirectorScript := preload("res://gameplay/playtest_director.gd")
+const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
 var player: WindSurfer
 var recovery_feedback: Node3D
 var course_director: Node3D
+var ghost_director: Node3D
 var weather_director: Node
 var weather_presentation: Node3D
 var style_director: StyleDirector
@@ -76,6 +78,16 @@ func _ready() -> void:
 	course_director.name = "CourseDirector"
 	course_director.configure(player, world)
 	add_child(course_director)
+
+	# Added after the course so it reads each tick's lap state once it settles.
+	ghost_director = GhostDirectorScript.new()
+	ghost_director.name = "GhostDirector"
+	ghost_director.configure(
+		player,
+		course_director,
+		GhostDirectorScript.DEFAULT_PATH if DisplayServer.get_name() != "headless" else ""
+	)
+	add_child(ghost_director)
 
 	weather_director = WeatherDirectorScript.new()
 	weather_director.name = "WeatherDirector"
