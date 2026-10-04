@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|windsock|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|windsock|gusts|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -59,6 +59,8 @@ func _capture() -> void:
 		_prepare_sail_shadow_capture(game, player)
 	elif capture_mode == "windsock":
 		_prepare_windsock_capture(game, player)
+	elif capture_mode == "gusts":
+		_prepare_gust_capture(game, player)
 	elif capture_mode == "rail":
 		_prepare_rail_capture(game, player)
 	elif capture_mode == "ramp":
@@ -78,7 +80,7 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
+	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
@@ -313,6 +315,28 @@ func _prepare_sail_shadow_capture(game: Node, player: WindSurfer) -> void:
 	camera_rig.look_at(player.global_position + Vector3.UP * 1.58, Vector3.UP)
 	camera.fov = 36.0
 	camera.current = true
+
+
+## Looks downwind from chase height with strong, steady gusts so the darker
+## gust bands on the water can be compared before and after shader changes.
+func _prepare_gust_capture(game: Node, player: WindSurfer) -> void:
+	var field := game.get_node("WindField") as WindField
+	game.get_node("WeatherDirector").set_physics_process(false)
+	field.set_weather({"wind_mps": 9.0, "wind_from_degrees": 250.0, "gust_delta_mps": 8.0, "gust_period_seconds": 9.0})
+	field.simulation_time_seconds += 30.0
+	field.apply_gusts_to(field.ocean_material, field.simulation_time_seconds)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D if camera_rig != null else null
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	camera_rig.set_physics_process(false)
+	var downwind := Vector3(field.sample_at(player.global_position, field.simulation_time_seconds).base_velocity.normalized())
+	camera_rig.global_position = player.global_position - downwind * 10.0 + Vector3.UP * 5.0
+	camera_rig.look_at(player.global_position + downwind * 70.0, Vector3.UP)
+	camera.position = Vector3.ZERO
+	camera.rotation = Vector3.ZERO
+	camera.fov = 60.0
 
 
 func _prepare_windsock_capture(game: Node, player: WindSurfer) -> void:

@@ -15,6 +15,7 @@ func _run() -> void:
 	_test_shortest_arc_transition_and_continuity()
 	_test_idempotency_and_frame_independence()
 	_test_gust_and_turbulence_bounds()
+	_test_visible_gusts_follow_the_gust_band()
 
 	if _failures.is_empty():
 		print("PASS weather_wind_field_test: schema-v2 weather deterministically drives continuous local wind")
@@ -139,6 +140,33 @@ func _test_gust_and_turbulence_bounds() -> void:
 		_expect(sample.gust_velocity.length() <= 20.0001, "weather gust stays inside its schema bound")
 		_expect(sample.turbulence_velocity.length() <= 8.0001, "weather turbulence stays inside its schema bound")
 		_expect(sample.gust_factor >= 0.0 and sample.gust_factor <= 1.0, "gust diagnostic remains normalized")
+	field.free()
+
+
+func _test_visible_gusts_follow_the_gust_band() -> void:
+	var field := WindField.new()
+	# A long weather transition keeps cycles, direction and strength in motion.
+	field.set_weather(_weather({"wind_from_degrees": 200.0, "gust_delta_mps": 9.0, "gust_period_seconds": 5.0}))
+	var material := ShaderMaterial.new()
+	for time in [0.0, 3.7, 41.0, 3600.0]:
+		field.apply_gusts_to(material, time)
+		var along: Vector2 = material.get_shader_parameter("gust_along")
+		var cycles: float = material.get_shader_parameter("gust_cycles")
+		var wavelength: float = material.get_shader_parameter("gust_wavelength")
+		var strength: float = material.get_shader_parameter("gust_strength")
+		_expect(cycles >= 0.0 and cycles < 1.0, "visible gust phase stays shader-precise in long sessions")
+		for x in range(-150, 151, 25):
+			var point := Vector3(x, 0.0, x * -0.61 + 9.0)
+			# Mirrors gust_presence in the ocean shader, without its edge wobble.
+			var wave := 0.5 + 0.5 * sin(TAU * (cycles - Vector2(point.x, point.z).dot(along) / wavelength))
+			var shaded := wave * wave * (3.0 - 2.0 * wave)
+			var sample := field.sample_at(point, time)
+			var felt := sample.gust_velocity.length() / maxf(field._parameters_at(time).gust_delta_mps, 0.001)
+			_expect(absf(shaded - felt) < 0.002, "water darkens exactly where riders feel the gust (t=%.1f x=%d)" % [time, x])
+		_expect(strength > 0.0 and strength <= 1.0, "a gusty regime shades the water")
+	field.set_weather(_weather({"gust_delta_mps": 0.0}))
+	field.apply_gusts_to(material, 7200.0)
+	_expect(is_zero_approx(material.get_shader_parameter("gust_strength")), "gustless water carries no gust shading")
 	field.free()
 
 
