@@ -159,6 +159,14 @@ func get_sail_surface_material() -> ShaderMaterial:
 	return _sail_surface_material
 
 
+## Sail and rider rig transforms relative to this node, for ghost recording.
+func sail_rig_transform() -> Transform3D:
+	return _sail_pivot.transform if _sail_pivot != null else Transform3D.IDENTITY
+
+func rider_rig_transform() -> Transform3D:
+	return _rider_rig.transform if _rider_rig != null else Transform3D.IDENTITY
+
+
 ## Authoring tools can freeze fabric at a playhead. Negative restores wall time.
 func set_preview_time(seconds: float) -> void:
 	if _sail_surface_material != null:

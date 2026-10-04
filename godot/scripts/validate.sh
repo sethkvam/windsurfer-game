@@ -51,6 +51,7 @@ tests=(
   trick_system_test.gd
   trick_trial.gd
   course_director_test.gd
+  ghost_replay_test.gd
   grind_rail_course_test.gd
   camera_polish_test.gd
   planing_feedback_test.gd

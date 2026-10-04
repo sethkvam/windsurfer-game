@@ -4,16 +4,17 @@ State: open
 Status: ready-for-human
 Category: enhancement
 Created: 2026-10-03
-Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md), [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md)
+Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md), [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md), [A17](../../architecture-review/issues/17-ghost-replays.md)
 
 ## What to do
 
-One hands-on session of about 25 minutes. It closes out four issues whose code
+One hands-on session of about 30 minutes. It closes out five issues whose code
 and headless tests are done:
 [game-feel 01](../../game-feel/issues/01-planing-feedback.md),
 [game-feel 02](../../game-feel/issues/02-pump-to-plane.md),
-[A24](../../architecture-review/issues/24-recovery-rig-deadlock.md) and
-[Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md). It also
+[A24](../../architecture-review/issues/24-recovery-rig-deadlock.md),
+[Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md) and
+[A17](../../architecture-review/issues/17-ghost-replays.md). It also
 answers the question in
 [A28](../../architecture-review/issues/28-luffing-route-loop.md).
 
@@ -101,7 +102,20 @@ or both for a Rig Transfer, and let go before landing.
 
 Result: looks right on both tacks? yes / no (which trick, which tack)
 
-## 5. Optional: rough water
+## 5. Ghost lap (A17)
+
+Choose **Windward Circuit** from the activity menu.
+
+- [ ] Finish one lap. Start the next: a translucent ghost of that lap should
+      sail the course on the same clock from gate 1.
+- [ ] Is the ghost easy to spot on the water without distracting you? Does it
+      fade out cleanly when you pass close by?
+- [ ] Beat the ghost's time. On the next lap the ghost should be the faster lap.
+- [ ] Quit and relaunch, then start a lap. The ghost should still be there.
+
+Score 1–5: visibility ___ · usefulness as a pacer ___
+
+## 6. Optional: rough water
 
 - [ ] Sea condition → Rolling Swell. Repeat two mid-tack wipeouts and one
       plane entry. Anything feel different or broken?

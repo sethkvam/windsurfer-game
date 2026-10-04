@@ -1,0 +1,165 @@
+class_name GhostDirector
+extends Node3D
+
+const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
+const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
+const COURSE_ID := "windward-circuit"
+const DEFAULT_PATH := "user://ghosts/windward-circuit.ghost"
+
+## Records each Windward Circuit lap from the course director's timer and
+## replays the personal-best lap as a translucent rider on the same clock.
+## Presentation only: the ghost has no collision and never touches the sim.
+
+## The ghost fades out as the player closes in so it never fills the view.
+const NEAR_FADE_METERS := 3.0
+const FAR_FADE_METERS := 9.0
+const GHOST_ALPHA := 0.32
+
+var best_lap: GhostLap
+var recording: GhostLap
+
+var _player: Node3D
+var _course: Node
+var _save_path := ""
+var _was_lap_active := false
+var _lap_number_at_start := 0
+var _best_at_start := 0.0
+var _visual: Node3D
+var _sail_rig: Node3D
+var _rider_rig: Node3D
+var _material: StandardMaterial3D
+
+
+func configure(player: Node3D, course_director: Node, save_path := DEFAULT_PATH) -> void:
+	_player = player
+	_course = course_director
+	_save_path = save_path
+	best_lap = GhostLapScript.load_file(_save_path)
+
+
+func _ready() -> void:
+	_build_visual()
+
+
+func _physics_process(_delta: float) -> void:
+	if _course == null or not is_instance_valid(_course):
+		return
+	var lap_active: bool = _course.lap_active
+	if lap_active and not _was_lap_active:
+		_begin_lap()
+	elif _was_lap_active and not lap_active:
+		_end_lap()
+	_was_lap_active = lap_active
+	if lap_active:
+		_record_sample(float(_course.elapsed_seconds), false)
+	_show_ghost(float(_course.elapsed_seconds) if lap_active else -1.0)
+
+
+func playable_lap() -> GhostLap:
+	# A profile reset clears the course best; a ghost from before it is stale.
+	if best_lap == null or _course == null:
+		return null
+	var best := float(_course.best_seconds)
+	if best <= 0.0 or absf(best_lap.lap_seconds - best) > 0.01:
+		return null
+	return best_lap
+
+
+func _begin_lap() -> void:
+	recording = GhostLapScript.new()
+	recording.course_id = COURSE_ID
+	_lap_number_at_start = int(_course.lap_number)
+	_best_at_start = float(_course.best_seconds)
+
+
+func _end_lap() -> void:
+	var finished := recording
+	recording = null
+	# The course director resets its timer on completion, so a completed lap is
+	# read back from the lap counter and the best time it just set.
+	var best := float(_course.best_seconds)
+	var completed := int(_course.lap_number) > _lap_number_at_start
+	var new_best := best > 0.0 and (_best_at_start <= 0.0 or best < _best_at_start)
+	if finished == null or not completed or not new_best:
+		return
+	if best > GhostLapScript.MAX_LAP_SECONDS or finished.sample_count() < 2:
+		return
+	_record_into(finished, best, true)
+	finished.lap_seconds = best
+	best_lap = finished
+	finished.save_file(_save_path)
+
+
+func _record_sample(time: float, force: bool) -> void:
+	if recording != null and not _record_into(recording, time, force):
+		recording = null
+
+
+func _record_into(lap: GhostLap, time: float, force: bool) -> bool:
+	if _player == null or not is_instance_valid(_player):
+		return false
+	var presentation: Node3D = _player.get("presentation")
+	if presentation == null:
+		return lap.record(time, _player.global_transform, Transform3D.IDENTITY, Transform3D.IDENTITY, force)
+	return lap.record(
+		time,
+		presentation.global_transform,
+		presentation.sail_rig_transform(),
+		presentation.rider_rig_transform(),
+		force
+	)
+
+
+func _show_ghost(time: float) -> void:
+	if _visual == null:
+		return
+	var lap := playable_lap()
+	if lap == null or time < 0.0 or time > lap.duration():
+		_visual.visible = false
+		return
+	var pose := lap.pose_at(time)
+	_visual.global_transform = pose.rig
+	if _sail_rig != null:
+		_sail_rig.transform = pose.sail
+	if _rider_rig != null:
+		_rider_rig.transform = pose.rider
+	var alpha := GHOST_ALPHA
+	if _player != null and is_instance_valid(_player):
+		var distance := _player.global_position.distance_to(pose.rig.origin)
+		alpha *= smoothstep(NEAR_FADE_METERS, FAR_FADE_METERS, distance)
+	_material.albedo_color.a = alpha
+	_visual.visible = alpha > 0.01
+
+
+func _build_visual() -> void:
+	if _visual != null:
+		return
+	_material = StandardMaterial3D.new()
+	_material.albedo_color = Color(0.78, 0.95, 1.0, GHOST_ALPHA)
+	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_visual = Node3D.new()
+	_visual.name = "GhostRider"
+	_visual.set_meta("presentation_only", true)
+	_visual.visible = false
+	add_child(_visual)
+	if not ResourceLoader.exists(HERO_ASSET_PATH):
+		return
+	var packed := load(HERO_ASSET_PATH) as PackedScene
+	if packed == null:
+		return
+	var hero := packed.instantiate()
+	hero.name = "GhostHero"
+	_visual.add_child(hero)
+	_sail_rig = hero.find_child("SailRig", true, false) as Node3D
+	_rider_rig = hero.find_child("RiderRig", true, false) as Node3D
+	for node in hero.find_children("*", "", true, false):
+		if node is GeometryInstance3D:
+			var geometry := node as GeometryInstance3D
+			geometry.material_override = _material
+			# StyleDirector skips presentation effects, so it keeps the ghost tint.
+			geometry.set_meta("presentation_effect", "ghost")
+			geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif node is CollisionObject3D or node is Camera3D or node is AudioStreamPlayer3D:
+			node.queue_free()

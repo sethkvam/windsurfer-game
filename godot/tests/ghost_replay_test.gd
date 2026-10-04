@@ -1,0 +1,122 @@
+extends SceneTree
+
+## The personal-best Windward Circuit lap is recorded, saved, and replayed as
+## a ghost on the lap clock; slower, abandoned or stale laps never replace it.
+
+const TestTemp := preload("res://tests/test_temp.gd")
+const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
+const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
+
+var _failures := 0
+var _save_path := TestTemp.path("windfall-ghost-%d.ghost") % OS.get_process_id()
+
+
+class FakeCourse:
+	extends Node
+	var lap_active := false
+	var elapsed_seconds := 0.0
+	var best_seconds := 0.0
+	var lap_number := 1
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
+	var course := FakeCourse.new()
+	root.add_child(course)
+	var player := Node3D.new()
+	root.add_child(player)
+	var director := GhostDirectorScript.new()
+	director.configure(player, course, _save_path)
+	root.add_child(director)
+	director.set_physics_process(false)
+	await process_frame
+	var ghost := director.get_node("GhostRider") as Node3D
+
+	# Lap 1 runs east at 10 m/s for 4 s and sets the first best.
+	_sail_lap(course, director, player, 4.0, Vector3.RIGHT * 10.0)
+	_check(director.best_lap != null and is_equal_approx(director.best_lap.lap_seconds, 4.0), "the first completed lap becomes the ghost")
+	_check(director.best_lap.duration() == 4.0, "the final pose is recorded at the lap time")
+	var loaded := GhostLapScript.load_file(_save_path)
+	_check(loaded != null and loaded.samples == director.best_lap.samples, "the ghost round-trips through its save file")
+
+	# Lap 2 runs north; the ghost replays lap 1 on the same clock.
+	_start_lap(course, director)
+	player.global_position = Vector3(0.0, 0.0, -50.0)
+	course.elapsed_seconds = 2.0
+	director._physics_process(0.0)
+	_check(ghost.visible, "the ghost shows during the next lap")
+	_check(ghost.global_position.distance_to(Vector3(20.0, 0.0, 0.0)) < 0.01, "the ghost is where the best lap was at the same time")
+	player.global_position = ghost.global_position + Vector3(1.0, 0.0, 0.0)
+	director._physics_process(0.0)
+	_check(not ghost.visible, "the ghost fades out when the player is right beside it")
+
+	# A slower lap keeps the old ghost.
+	_finish_lap(course, director, 5.0, 4.0)
+	_check(is_equal_approx(director.best_lap.lap_seconds, 4.0), "a slower lap does not replace the ghost")
+	_check(not ghost.visible, "the ghost hides between laps")
+
+	# A reset mid-lap discards the recording even if its time would be faster.
+	_start_lap(course, director)
+	course.elapsed_seconds = 1.0
+	director._physics_process(0.0)
+	course.lap_active = false
+	course.elapsed_seconds = 0.0
+	director._physics_process(0.0)
+	_check(director.recording == null and is_equal_approx(director.best_lap.lap_seconds, 4.0), "an abandoned lap is discarded")
+
+	# A faster lap replaces it.
+	_sail_lap(course, director, player, 3.0, Vector3.BACK * 10.0)
+	_check(is_equal_approx(director.best_lap.lap_seconds, 3.0), "a faster lap replaces the ghost")
+	_check(director.best_lap.pose_at(1.5).rig.origin.distance_to(Vector3(0.0, 0.0, 15.0)) < 0.01, "poses interpolate between samples")
+
+	# Clearing the profile's best makes a saved ghost stale.
+	course.best_seconds = 0.0
+	_check(director.playable_lap() == null, "a ghost without a matching course best is not played")
+
+	# Tampered files load as no ghost.
+	var file := FileAccess.open(_save_path, FileAccess.WRITE)
+	file.store_var({"version": 1, "course_id": "windward-circuit", "lap_seconds": 3.0, "samples": PackedFloat32Array([0.0, 1.0])}, false)
+	file.close()
+	_check(GhostLapScript.load_file(_save_path) == null, "a malformed ghost file is rejected")
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
+	if _failures == 0:
+		print("PASS ghost_replay_test")
+	quit(1 if _failures > 0 else 0)
+
+
+func _sail_lap(course: FakeCourse, director: Node, player: Node3D, seconds: float, velocity: Vector3) -> void:
+	_start_lap(course, director)
+	var time := 0.0
+	while time < seconds:
+		player.global_position = velocity * time
+		course.elapsed_seconds = time
+		director._physics_process(1.0 / 60.0)
+		time += 1.0 / 60.0
+	player.global_position = velocity * seconds
+	var best := seconds if course.best_seconds <= 0.0 else minf(course.best_seconds, seconds)
+	_finish_lap(course, director, seconds, best)
+
+
+func _start_lap(course: FakeCourse, director: Node) -> void:
+	course.lap_active = true
+	course.elapsed_seconds = 0.0
+	director._physics_process(0.0)
+
+
+func _finish_lap(course: FakeCourse, director: Node, _seconds: float, best: float) -> void:
+	course.lap_active = false
+	course.elapsed_seconds = 0.0
+	course.best_seconds = best
+	course.lap_number += 1
+	director._physics_process(0.0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error("FAIL: %s" % message)
