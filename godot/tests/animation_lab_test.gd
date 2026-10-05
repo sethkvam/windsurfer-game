@@ -84,6 +84,24 @@ func run() -> void:
 	check(reloaded != null and reloaded.target("Sail Grab", "left_hand") == mast_point, "targets reload")
 	reaching.limb_targets["Sail Grab"]["left_hand"] = Vector3(0, 9, 0)
 	check(not reaching.is_valid(), "out-of-range targets are rejected")
+	# An authored entry sets how the shown limbs move into the pose: a linear
+	# half-second entry is about half way a quarter-second after the grab.
+	var paced := baseline.duplicate(true) as Tuning
+	paced.set_phase("Sail Grab", "entry", 0.5, Tween.TRANS_LINEAR, Tween.EASE_IN)
+	paced.clear_phase("Sail Grab", "release")
+	check(paced.is_valid(), "in-range pose phases are valid")
+	replay.configure(clips[14], paced, true)
+	var grab_tick := roundi(0.9 * Catalog.FPS)
+	var hand_at := func(tick: int) -> Vector3:
+		replay.seek(tick)
+		return replay.visual._skeleton_limbs.filter(func(limb): return limb.key == "LeftElbow")[0].shown_end.origin
+	var start: Vector3 = hand_at.call(grab_tick - 1)
+	var halfway: Vector3 = hand_at.call(grab_tick + 14)
+	var held: Vector3 = hand_at.call(grab_tick + 40)
+	var progress := start.distance_to(halfway) / maxf(start.distance_to(held), 0.001)
+	check(progress > 0.35 and progress < 0.65, "a linear 0.5 s entry is half way at 0.25 s (%.2f)" % progress)
+	paced.pose_phases["Sail Grab"]["entry"]["seconds"] = 0.0
+	check(not paced.is_valid(), "out-of-range pose phases are rejected")
 	# Starboard staging mirrors the sail, and physics readouts stay finite.
 	replay.configure(Catalog.on_tack(clips[14], -1.0), baseline, true)
 	replay.seek(120)

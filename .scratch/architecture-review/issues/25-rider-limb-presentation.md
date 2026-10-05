@@ -132,3 +132,9 @@ is unchanged.
 and Fin Reach in game on both tacks. Judge whether the legs, shorts and arms now
 read naturally and whether trick entry and landing look smooth. Then decide A30,
 taking items 1 and 2 above into account.
+
+2026-10-05 — Animation Lab [02](../../animation-lab/issues/02-phase-transition-controls.md)
+lets a pose replace the 0.22 s limb blend with an authored entry/release curve,
+shared with the torso. A pose without one keeps the blend described above.
+Sail Grab now uses a 0.18 s entry and a 0.12 s release, which also shortens
+item 5's window.
