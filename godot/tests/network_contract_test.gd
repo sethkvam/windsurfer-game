@@ -88,6 +88,7 @@ func _initialize() -> void:
 		Contract.default_match()
 	)
 	_expect(Contract.snapshot_is_valid(snapshot), "canonical snapshot validates")
+	_expect(int(snapshot.players["2"].sail_size) == Contract.DEFAULT_SAIL_SIZE, "a snapshot player carries its sail size, the all-round sail until input says otherwise")
 	player.health.current = 0
 	_expect(int(snapshot.players["2"].health.current) == 100, "snapshot is detached from authority state")
 	var with_world := snapshot.duplicate(true)

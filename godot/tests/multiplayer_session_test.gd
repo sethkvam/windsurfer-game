@@ -96,7 +96,14 @@ func _run() -> void:
 	_expect(not _tree_contains_local_only_nodes(rider), "remote presentation contains no camera or audio player")
 	var player := Contract.make_player("7", "Mira", "violet", false, Vector3.ZERO)
 	_expect(rider.apply_player_snapshot(player), "remote rider accepts canonical player snapshot")
+	var canopy := rider.find_child("SailCanopy", true, false) as MeshInstance3D
+	var canopy_top := _canopy_top(canopy)
 	var next_player := player.duplicate(true)
+	next_player.sail_size = 2
+	_expect(rider.apply_player_snapshot(next_player), "remote rider accepts a rider on the big sail")
+	var bigger := sqrt(RiderSim.SAIL_SIZES_M2[2] / GameConfig.SAIL_AREA_M2)
+	_expect(canopy != null and absf(_canopy_top(canopy) / canopy_top - bigger) < 0.001, "a remote rider on the 7.8 m² sail shows a canopy taller by its linear size")
+	next_player.sail_size = Contract.DEFAULT_SAIL_SIZE
 	next_player.transform.position = Vector3(10.0, 0.5, -4.0)
 	next_player.transform.yaw = PI
 	next_player.health.current = 72
@@ -106,6 +113,7 @@ func _run() -> void:
 	_expect(absf(rider.global_rotation.y) > 0.0 and absf(rider.global_rotation.y) < PI, "remote rider interpolates yaw on the shortest arc")
 	var metadata := rider.get_presentation_metadata()
 	_expect(str(metadata.identity.name) == "Mira" and int(metadata.health.current) == 72, "identity and health metadata are presented")
+	_expect(canopy != null and absf(_canopy_top(canopy) - canopy_top) < 0.001, "the all-round sail restores the authored canopy")
 	next_player.health.current = 1
 	_expect(int(rider.get_presentation_metadata().health.current) == 72, "remote presentation metadata is detached")
 	_expect(not rider.apply_player_snapshot({"identity": {}, "transform": {}, "health": {}}), "remote rider rejects malformed state")
@@ -135,6 +143,16 @@ func _valid_snapshot() -> Dictionary:
 		[],
 		Contract.default_match()
 	)
+
+
+## Height of the canopy's top above its sail rig's origin (the mast foot).
+func _canopy_top(canopy: MeshInstance3D) -> float:
+	if canopy == null:
+		return NAN
+	var top := -INF
+	for corner in 8:
+		top = maxf(top, (canopy.transform * canopy.get_aabb().get_endpoint(corner)).y)
+	return top
 
 
 func _tree_contains_local_only_nodes(root_node: Node) -> bool:
