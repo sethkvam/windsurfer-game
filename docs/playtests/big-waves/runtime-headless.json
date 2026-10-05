@@ -1,0 +1,116 @@
+{
+	"elapsed_seconds": 13.938,
+	"failures": [],
+	"transition_clearance": 0.14973261850124,
+	"trials": [
+		{
+			"air_ticks": 0,
+			"case": "climb",
+			"colliders": {},
+			"distance": 57.7352981567383,
+			"downhill_ticks": 241,
+			"heel_deg": 9.5022021882955,
+			"landings": 0,
+			"max_clearance": 0.136181532956125,
+			"min_clearance": -0.094874604604771,
+			"pitch_deg": 21.7555838863493,
+			"recovery_ticks": 0,
+			"uphill_ticks": 297,
+			"wind_mps": 5.0,
+			"worst_contact": {
+				"airborne": false,
+				"closing_speed": 0.234080448746681,
+				"position": "(86.16567, -2.980369, -54.92529)",
+				"recovering": false,
+				"support_acceleration": 5.1137702460587,
+				"tick": 333,
+				"touching": true,
+				"velocity": "(-4.488059, -3.687539, -0.293814)",
+				"water_height": -2.88549424801059
+			}
+		},
+		{
+			"air_ticks": 0,
+			"case": "descend",
+			"colliders": {},
+			"distance": 246.262008666992,
+			"downhill_ticks": 893,
+			"heel_deg": 31.0,
+			"landings": 0,
+			"max_clearance": 0.214469719664824,
+			"min_clearance": 0.0481341401708075,
+			"pitch_deg": 17.1048374393549,
+			"recovery_ticks": 0,
+			"uphill_ticks": 128,
+			"wind_mps": 11.0,
+			"worst_contact": {
+				"airborne": false,
+				"closing_speed": 0.132210522890091,
+				"position": "(66.55611, -2.505288, -45.72097)",
+				"recovering": false,
+				"support_acceleration": 1.38501011728775,
+				"tick": 811,
+				"touching": true,
+				"velocity": "(12.2513, 0.818332, 0.764189)",
+				"water_height": -2.55342250267386
+			}
+		},
+		{
+			"air_ticks": 0,
+			"case": "across",
+			"colliders": {},
+			"distance": 233.5654296875,
+			"downhill_ticks": 317,
+			"heel_deg": 31.0,
+			"landings": 0,
+			"max_clearance": 0.356803649317756,
+			"min_clearance": -0.0398378149016488,
+			"pitch_deg": 7.19300004152699,
+			"recovery_ticks": 0,
+			"uphill_ticks": 377,
+			"wind_mps": 11.0,
+			"worst_contact": {
+				"airborne": false,
+				"closing_speed": 0.822185397148132,
+				"position": "(8.827619, -0.100549, -190.8709)",
+				"recovering": false,
+				"support_acceleration": 4.73226219661033,
+				"tick": 768,
+				"touching": true,
+				"velocity": "(0.316743, -0.026691, -12.57063)",
+				"water_height": -0.0607108920471083
+			}
+		},
+		{
+			"air_ticks": 341,
+			"case": "crest-launch",
+			"colliders": {},
+			"distance": 218.152984619141,
+			"downhill_ticks": 184,
+			"heel_deg": 31.0,
+			"landings": 5,
+			"max_clearance": 6.11780237885386,
+			"min_clearance": -0.616693160492567,
+			"pitch_deg": 24.0642273954946,
+			"recovery_ticks": 0,
+			"uphill_ticks": 487,
+			"wind_mps": 11.0,
+			"worst_contact": {
+				"airborne": false,
+				"closing_speed": 1.72073566913605,
+				"position": "(-63.75148, -2.009902, -71.22552)",
+				"recovering": false,
+				"support_acceleration": 43.5650017159474,
+				"tick": 970,
+				"touching": true,
+				"velocity": "(-14.08651, 0.547932, -1.600572)",
+				"water_height": -1.3932086015161
+			}
+		},
+		{
+			"case": "recovery",
+			"completed": true,
+			"min_clearance": -0.0231596685166231
+		}
+	]
+}

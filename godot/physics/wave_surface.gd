@@ -15,13 +15,30 @@ const COMPONENTS := [
 	Vector4(-0.82, 0.92, 3.477, 0.022),
 ]
 const CREST_SHAPE := 0.18
-const SEA_GAINS := [0.0, 0.22, 1.0]
+## Closely spaced 96/120 m swells form sets through interference (~74 s
+## between envelopes at a fixed point). The 170 m swell adds a broad shoulder.
+## Keep short chop at Rolling Swell strength; scaling it makes an unrideable sea.
+const BIG_COMPONENTS := [
+	Vector4(0.062133895, 0.020568462, 0.801151510, 3.1),
+	Vector4(0.049707116, 0.016454769, 0.716571694, 2.1),
+	Vector4(0.032957639, 0.016728098, 0.602040644, 0.6),
+]
+const ALL_COMPONENTS := COMPONENTS + BIG_COMPONENTS
+const BIG_SEA_STATE := 3
+const SEA_GAINS := [0.0, 0.22, 1.0, 1.0]
 const TRANSITION_SECONDS := 2.0
+const BIG_TRANSITION_SECONDS := 12.0
+## Sum of all amplitudes * (1 + CREST_SHAPE), rounded up for shader culling.
+const MAX_DISPLACEMENT := 9.0
 const DIRECTION_TAU_SECONDS := 60.0
 var _from := 0.0
 var _from_rate := 0.0
 var _target := 0.0
 var _start := 0.0
+var _big_from := 0.0
+var _big_from_rate := 0.0
+var _big_target := 0.0
+var _big_start := 0.0
 var locked_flat := false
 var _direction_from := 0.0
 var _direction_rate := 0.0
@@ -57,34 +74,54 @@ func set_condition(chop: bool, time: float, immediate := false) -> void:
 
 func set_sea_state(condition: int, time: float, immediate := false) -> void:
 	var target: float = SEA_GAINS[clampi(condition, 0, SEA_GAINS.size() - 1)]
-	if target == _target and not immediate:
+	var big_target := 1.0 if condition == BIG_SEA_STATE else 0.0
+	if target == _target and big_target == _big_target and not immediate:
 		return
 	var current := gain_at(time)
+	var big_current := big_gain_at(time)
 	_from = current.x
 	_from_rate = current.y
 	_target = target
 	_start = time
+	_big_from = big_current.x
+	_big_from_rate = big_current.y
+	_big_target = big_target
+	_big_start = time
 	if immediate:
 		_from = target
 		_from_rate = 0.0
+		_big_from = big_target
+		_big_from_rate = 0.0
 
 func gain_at(time: float) -> Vector2:
 	if locked_flat:
 		return Vector2.ZERO
-	var u := clampf((time - _start) / TRANSITION_SECONDS, 0.0, 1.0)
+	return _blend_gain(_from, _from_rate, _target, (time - _start), TRANSITION_SECONDS)
+
+func big_gain_at(time: float) -> Vector2:
+	if locked_flat:
+		return Vector2.ZERO
+	return _blend_gain(_big_from, _big_from_rate, _big_target, (time - _big_start), BIG_TRANSITION_SECONDS)
+
+static func _blend_gain(from: float, rate: float, target: float, elapsed: float, duration: float) -> Vector2:
+	var u := clampf(elapsed / duration, 0.0, 1.0)
 	var blend := u * u * (3.0 - 2.0 * u)
 	var tangent := u * (1.0 - u) * (1.0 - u)
-	return Vector2(lerpf(_from, _target, blend) + _from_rate * TRANSITION_SECONDS * tangent, (_target - _from) * 6.0 * u * (1.0 - u) / TRANSITION_SECONDS + _from_rate * (1.0 - 4.0 * u + 3.0 * u * u))
+	return Vector2(lerpf(from, target, blend) + rate * duration * tangent, (target - from) * 6.0 * u * (1.0 - u) / duration + rate * (1.0 - 4.0 * u + 3.0 * u * u))
 
 func sample_at(position: Vector3, time: float) -> Dictionary:
-	var gain := gain_at(time)
+	var small_gain := gain_at(time)
+	var big_gain := big_gain_at(time)
 	var direction := direction_at(time)
 	var height := 0.0
 	var gradient := Vector2.ZERO
 	var vertical_speed := 0.0
 	var orbital := Vector2.ZERO
-	for i in COMPONENTS.size():
-		var component: Vector4 = COMPONENTS[i]
+	for i in ALL_COMPONENTS.size():
+		var gain := small_gain if i < COMPONENTS.size() else big_gain
+		if gain == Vector2.ZERO:
+			continue
+		var component: Vector4 = ALL_COMPONENTS[i]
 		var k := Vector2(component.x, component.y).rotated(direction.x)
 		var k_rate := Vector2(-k.y, k.x) * direction.y
 		var phase := k.x * position.x + k.y * position.z - component.z * time + float(i) * 1.71
@@ -104,10 +141,11 @@ func sample_at(position: Vector3, time: float) -> Dictionary:
 func apply_to(material: ShaderMaterial, time: float) -> void:
 	material.set_shader_parameter("wave_time", time)
 	material.set_shader_parameter("wave_gain", gain_at(time).x)
+	material.set_shader_parameter("big_wave_gain", big_gain_at(time).x)
 	material.set_shader_parameter("crest_shape", CREST_SHAPE)
 	var angle := direction_at(time).x
-	for i in COMPONENTS.size():
-		var component: Vector4 = COMPONENTS[i]
+	for i in ALL_COMPONENTS.size():
+		var component: Vector4 = ALL_COMPONENTS[i]
 		var k := Vector2(component.x, component.y).rotated(angle)
 		material.set_shader_parameter("wave_%d" % i, Vector4(k.x, k.y, component.z, component.w))
 
@@ -117,6 +155,7 @@ static func shader_code() -> String:
 	return """
 uniform float wave_time = 0.0;
 uniform float wave_gain = 0.0;
+uniform float big_wave_gain = 0.0;
 uniform float crest_shape = 0.18;
 uniform vec4 wave_0;
 uniform vec4 wave_1;
@@ -124,16 +163,27 @@ uniform vec4 wave_2;
 uniform vec4 wave_3;
 uniform vec4 wave_4;
 uniform vec4 wave_5;
-// The same six waves and bound harmonic as WaveSurface.sample_at.
+uniform vec4 wave_6;
+uniform vec4 wave_7;
+uniform vec4 wave_8;
+vec3 wave_sample(vec2 p, vec4 wave, float offset, float gain) {
+    float phase = dot(p, wave.xy) - wave.z * wave_time + offset;
+    float shape = sin(phase) - crest_shape * cos(2.0 * phase);
+    float derivative = cos(phase) + 2.0 * crest_shape * sin(2.0 * phase);
+    return vec3(shape, derivative * wave.xy) * wave.w * gain;
+}
+// The same long swells supply both contact geometry and crest cues.
+vec3 big_surface(vec2 p) {
+    return wave_sample(p, wave_6, 6.0 * 1.71, big_wave_gain)
+        + wave_sample(p, wave_7, 7.0 * 1.71, big_wave_gain)
+        + wave_sample(p, wave_8, 8.0 * 1.71, big_wave_gain);
+}
+// The same nine waves and bound harmonic as WaveSurface.sample_at.
 vec3 surface(vec2 p) {
     vec4 waves[6] = vec4[6](wave_0, wave_1, wave_2, wave_3, wave_4, wave_5);
-    vec3 result = vec3(0.0);
+    vec3 result = big_surface(p);
     for (int i = 0; i < 6; i++) {
-        float phase = dot(p, waves[i].xy) - waves[i].z * wave_time + float(i) * 1.71;
-        float shape = sin(phase) - crest_shape * cos(2.0 * phase);
-        float derivative = cos(phase) + 2.0 * crest_shape * sin(2.0 * phase);
-        result.x += shape * waves[i].w * wave_gain;
-        result.yz += derivative * waves[i].w * waves[i].xy * wave_gain;
+        result += wave_sample(p, waves[i], float(i) * 1.71, wave_gain);
     }
     return result;
 }

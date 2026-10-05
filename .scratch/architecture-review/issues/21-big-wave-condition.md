@@ -1,7 +1,7 @@
 # 21: Prototype massive physically rideable waves (A21)
 
 Legacy ID: A21
-State: open
+State: closed
 Status: needs-triage
 Category: enhancement
 Finding: Ideas
@@ -35,18 +35,38 @@ initial condition is readable and rideable.
 
 ## Acceptance criteria
 
-- [ ] Approaching wave sets and crests give players time to choose a line.
-- [ ] Players can climb, descend, and sail across steep wave faces.
-- [ ] Wave motion affects board movement, rider balance, and wipeouts.
-- [ ] Visual cues clearly communicate the crest and direction of travel.
-- [ ] Riding and recovery remain usable in the new condition.
+- [x] Approaching wave sets and crests give players time to choose a line.
+- [x] Players can climb, descend, and sail across steep wave faces.
+- [x] Wave motion affects board movement, rider balance, and wipeouts.
+- [x] Visual cues clearly communicate the crest and direction of travel.
+- [x] Riding and recovery remain usable in the new condition.
 
 ## Next step
 
-Define a bounded wave preset and prototype it in a native sailing session.
-Evaluate readability, rideability, and recovery before deciding whether curling
-crests and whitewater justify the additional breaking-wave simulation work.
+Owner playtest the completed open-ocean prototype using the checklist in
+[Big Wave Sets](../../../docs/big-wave-sets.md). Use that feedback before deciding
+whether curling crests and whitewater justify breaking-wave simulation work.
 
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-04: Built the bounded prototype on `t3code/build-big-wave-story`.
+Settings → Sea condition → **Big Wave Sets** selects and persists three long
+swells on top of Rolling Swell, forming approximately 74-second sets with
+3.2–11.9 m measured relief. Physical contact, orbiting water, downhill force,
+board attitude, existing balance/wipeout behavior, and recovery consume the
+shared wave sampler. Crest caps and darker leading faces follow the physical
+ridge. Long swells fade continuously over 12 seconds; chase-camera clearance
+and ocean culling bounds cover the larger displacement.
+
+Validation: 63 regression scripts plus six rig-input replay cases and main-scene
+smoke passed in 115.01 s. Focused native riding/recovery replay passed in 23.24 s;
+GPU readback across all four sea states passed (big-wave maximum error 0.0558 m,
+including quantization/interpolation). All three art styles were inspected.
+The checklist above records implementation and agent verification; owner
+assessment of readability, challenge and feel is still pending. The prototype
+retains the existing offline sea boundary and defers breaking surf. Reef-shelf
+pinning discovered in a separate obstacle-contact replay is tracked as
+[A29](29-big-wave-reef-contact.md). Controls, reproducible commands and numeric
+receipts are in [the feature notes](../../../docs/big-wave-sets.md).

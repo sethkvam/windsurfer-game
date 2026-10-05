@@ -59,9 +59,14 @@ A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
 most recently used device.
 
-Settings → **Sea condition** offers Flat Water, Gentle Chop, and **Rolling Swell**.
+Settings → **Sea condition** offers Flat Water, Gentle Chop, **Rolling Swell**,
+and **Big Wave Sets**. Big Wave Sets adds long, grouped swells with bright crest
+cues and physical faces; allow 12 seconds for the sets to build. Use open water,
+choose a line across the face, and ease the sail before a fast head-on crest.
+See [Big Wave Sets](../docs/big-wave-sets.md) for controls, verification, and the
+fixed-reef limitation of this prototype.
 Rolling Swell is the default for new profiles; existing saved sea choices remain
-available. Six traveling waves drive the rendered ocean, buoyancy, downhill
+available. Shared traveling waves drive the rendered ocean, buoyancy, downhill
 wave-face acceleration, and water-relative drag. The wake follows that same sea.
 Settings → **View** also selects First Person, and both choices persist locally.
 Recovery temporarily uses chase view, then restores the selected view. Reduced

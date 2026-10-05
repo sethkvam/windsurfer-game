@@ -1,0 +1,130 @@
+{
+  "date": "2026-10-04",
+  "base_commit": "54acb3b",
+  "engine": "4.7.2.stable.mono.official.ed1daf0bf",
+  "renderer": "Compatibility",
+  "gpu": "Apple M3 Pro",
+  "full_validation": {
+    "passed": true,
+    "elapsed_seconds": 115.01,
+    "regression_script_count": 63,
+    "rig_replay_cases": 6,
+    "main_scene_smoke": true,
+    "scripts": [
+      "test_wind_physics.gd",
+      "weather_wind_field_test.gd",
+      "sailing_dynamics_test.gd",
+      "sailing_realism_test.gd",
+      "rider_balance_test.gd",
+      "wave_contact_test.gd",
+      "water_overhaul_test.gd",
+      "big_wave_test.gd",
+      "big_wave_runtime_test.gd",
+      "wave_runtime_test.gd",
+      "weather_sailing_integration_test.gd",
+      "telemetry_observation_test.gd",
+      "tutorial_controller_test.gd",
+      "activity_controller_test.gd",
+      "activity_hud_test.gd",
+      "activity_director_test.gd",
+      "player_profile_test.gd",
+      "profile_hud_test.gd",
+      "profile_director_test.gd",
+      "input_bindings_test.gd",
+      "input_remap_hud_test.gd",
+      "input_director_test.gd",
+      "playtest_session_test.gd",
+      "playtest_director_test.gd",
+      "network_contract_test.gd",
+      "multiplayer_session_test.gd",
+      "combat_authority_test.gd",
+      "mode_authority_test.gd",
+      "warboard_authority_test.gd",
+      "native_game_server_test.gd",
+      "local_input_source_test.gd",
+      "multiplayer_hud_test.gd",
+      "test_wind_surfer.gd",
+      "rider_intent_test.gd",
+      "rider_sim_test.gd",
+      "rider_stance_test.gd",
+      "rider_presentation_test.gd",
+      "animation_lab_test.gd",
+      "rig_body_physics_test.gd",
+      "rig_body_contact_repro.gd",
+      "rider_contact_test.gd",
+      "rider_transfer_clearance_test.gd",
+      "trick_system_test.gd",
+      "trick_trial.gd",
+      "course_director_test.gd",
+      "ghost_replay_test.gd",
+      "grind_rail_course_test.gd",
+      "camera_polish_test.gd",
+      "planing_feedback_test.gd",
+      "first_person_test.gd",
+      "recovery_feedback_test.gd",
+      "world_structure_test.gd",
+      "asset_import_test.gd",
+      "board_asset_quality_test.gd",
+      "board_surface_material_test.gd",
+      "rider_customization_test.gd",
+      "model_texture_asset_test.gd",
+      "model_texture_runtime_test.gd",
+      "weather_condition_test.gd",
+      "weather_presentation_test.gd",
+      "graphics_fx_test.gd",
+      "presentation_test.gd",
+      "integration_smoke_test.gd"
+    ]
+  },
+  "sampler": {
+    "height_min_m": -5.231,
+    "height_max_m": 6.64,
+    "set_relief_min_m": 3.205,
+    "set_relief_max_m": 11.871,
+    "max_slope": 0.542,
+    "derivative_error": 0.000293,
+    "resting_clearance_m": 0.176,
+    "simulated_support_seconds": 300
+  },
+  "gpu_readback": {
+    "passed": true,
+    "seas": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "times_seconds": [
+      0,
+      13.75,
+      3600
+    ],
+    "samples_per_case": 324,
+    "max_error_m_by_sea": [
+      0.007843256,
+      0.012675874,
+      0.015900334,
+      0.055739409
+    ],
+    "note": "8-bit encoded height; wider 18 m range for big swells includes quantization and mesh interpolation error."
+  },
+  "native_capture": {
+    "runtime_seconds": 23.241,
+    "art_styles": [
+      "Natural Realism",
+      "Coastal Ink",
+      "Stormglass"
+    ],
+    "camera_views": [
+      "Chase",
+      "First Person",
+      "Reduced motion First Person after recovery"
+    ]
+  },
+  "limits": [
+    "Agent replay and native inspection, no independent owner handling feedback.",
+    "Open-ocean swells; no breaking surf or shore-depth treatment.",
+    "Fixed reef underside can pin a rider: A29.",
+    "Online and bot events retain Flat Water."
+  ]
+}

@@ -138,7 +138,7 @@ func _build_water() -> void:
 		_wind_field.ocean_material = material
 		_wind_field.waves.apply_to(material, _wind_field.simulation_time_seconds)
 	water.mesh = plane
-	water.extra_cull_margin = 3.0
+	water.extra_cull_margin = WaveSurface.MAX_DISPLACEMENT
 	water.position.y = GameConfig.WATER_LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mark_style(water, "style_water", "water")
