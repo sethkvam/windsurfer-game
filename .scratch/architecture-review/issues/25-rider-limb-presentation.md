@@ -2,7 +2,7 @@
 
 Legacy ID: A25
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Finding: Playtest
 Original status: Open
@@ -32,3 +32,5 @@ The source records an owner screenshot dated 2026-10-02 and a pending choice bet
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
 
 2026-10-03: Related Animation Lab follow-ups now track [tack mirroring](../../animation-lab/issues/01-trick-tack-mirroring.md) and [phase/transition controls](../../animation-lab/issues/02-phase-transition-controls.md). Coordinate shared limb-blend work with those issues.
+
+2026-10-05 — Decision (owner): runtime fixes first (pole vectors, no segment stretch, IK-driven limbs during tricks with blends), verified in the Animation Lab and gameplay renders on both tacks. Re-authoring the Blender rider gets its own follow-up, decided once the runtime result has been rendered.

@@ -2,7 +2,7 @@
 
 Legacy ID: A15
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Finding: F5
 Original status: Open
@@ -25,3 +25,5 @@ No prerequisite recorded in the source. Confirm during triage.
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-05 — Triage: the suite is 63 scripts plus a replay, each a separate Godot launch. A single runner speeds every later change in the backlog.

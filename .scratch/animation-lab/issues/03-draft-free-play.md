@@ -1,7 +1,7 @@
 # 03: Play freely with a draft animation profile
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-03
 Source: [Animation Lab later recommendations](../../../docs/animation-lab-handoff.md#later-recommendations)
@@ -28,3 +28,5 @@ No hard prerequisite recorded in the source. Confirm dependencies during triage.
 ## Comments
 
 2026-10-03: Captured at the owner's request. The existing scripted Play in game trial remains useful for repeatable checks.
+
+2026-10-05 — Triage: small. Add a Play freely button that launches normal Freeride with the exported working profile passed as a launch argument.

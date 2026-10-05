@@ -1,7 +1,7 @@
 # 27: Measure the host's simulated-rider cost in a full room
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Finding: F7
 Filed: 2026-10-03
@@ -31,3 +31,5 @@ The review names the likely hot spots: string-keyed joint lookups inside the sta
 ## Comments
 
 Filed 2026-10-03 from a review of the A6/A7/A20 handoff. The architecture review recorded the stance cost as evidence, but no ticket tracked it after A10 made it matter.
+
+2026-10-05 — Triage: proposed budget is 4 ms of the 16.7 ms host tick for seven simulated riders, a quarter of the frame, which leaves room for rendering on the player's machine. Optimise `RiderStance` only if the measurement exceeds it.

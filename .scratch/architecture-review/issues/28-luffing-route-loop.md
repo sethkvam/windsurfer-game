@@ -1,7 +1,7 @@
 # 28: Stop the mast route looping while the board luffs head to wind
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Created: 2026-10-03
 Source: found while fixing [A24](24-recovery-rig-deadlock.md)
@@ -47,3 +47,5 @@ leaves irons. Check it in the playtest before scheduling a fix.
       left luffing.
 
 ## Comments
+
+2026-10-05 — Triage: the stage-6 stall is a plain bug (route mode never ends, so no counterbalance), and hysteresis on route starts is cheap and testable headlessly. Fix both now; section 3 of playtest 01 still checks the result in play.

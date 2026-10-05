@@ -1,7 +1,7 @@
 # 04: Complete animation and lab verification
 
 State: open
-Status: needs-triage
+Status: ready-for-human
 Category: enhancement
 Created: 2026-10-03
 Source: [Remaining animation gaps](../../../docs/animation-lab-handoff.md#remaining-gaps) and [studio verification](../../../docs/animation-lab-handoff.md#animation-studio-upgrades-2026-10-02)
@@ -30,3 +30,5 @@ The current gaps can be checked against the existing profile and controls. Futur
 ## Comments
 
 2026-10-03: Captured at the owner's request. Human input-device feedback and animation-quality review are still pending; the capture fix itself is already implemented.
+
+2026-10-05 — Triage: the agent-runnable parts (Accessible and Simulation renders, the Play in game button path, hidden-window capture) are done in the animation wave. Keyboard/gamepad feel, drag-handle use and quality judgement need the owner.

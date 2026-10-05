@@ -2,7 +2,7 @@
 
 Legacy ID: A18
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Finding: Ideas
 Original status: Open (after A10)
@@ -25,3 +25,5 @@ The F1 resolution for A10 already records bots using the shared rider physics, a
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-05 — Triage: scope is (1) bots that round course marks and gybe downwind instead of only tacking upwind, (2) bots that steer around islands and the reef, and (3) a way out of irons. Each is checked with a headless bot probe on `NativeGameServer`.

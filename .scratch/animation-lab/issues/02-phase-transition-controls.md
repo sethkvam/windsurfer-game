@@ -1,7 +1,7 @@
 # 02: Shape animation phases and transitions
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-03
 Source: [Animation Lab later recommendations](../../../docs/animation-lab-handoff.md#later-recommendations)
@@ -37,3 +37,5 @@ No hard prerequisite recorded in the source. Confirm dependencies during triage.
 ## Comments
 
 2026-10-03: Captured at the owner's request. The authoring approach and implementation scope still need triage.
+
+2026-10-05 — Triage: schedule after A25's runtime limb fixes, which change the shared limb blends. Start with Sail Grab entry/hold/release as the bounded example.

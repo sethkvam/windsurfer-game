@@ -1,7 +1,7 @@
 # 01: Make getting onto the plane feel like a payoff
 
 State: open
-Status: ready-for-agent
+Status: ready-for-human
 Category: enhancement
 Created: 2026-10-03
 Source: [Claude's build prioritization thoughts](../../build-prioritization/claude-build-prioritization-thoughts.md#new-ideas)
@@ -59,3 +59,5 @@ this open until that session.
 
 The hands-on checks are section 2 of
 [playtest 01](../../playtests/issues/01-game-feel-and-recovery-session.md).
+
+2026-10-05 — Triage: every build criterion is done; only the hands-on check in playtest 01 section 2 remains.

@@ -1,7 +1,7 @@
 # 03: Add short skill challenges
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-03
 Source: [Claude's build prioritization thoughts](../../build-prioritization/claude-build-prioritization-thoughts.md#new-ideas)
@@ -32,3 +32,5 @@ ghost of the best attempt gives something to beat.
 - [ ] Reach challenges from the existing activity-selection flow.
 
 ## Comments
+
+2026-10-05 — Triage: build after courses as data and daily seeds (A19). Start with three code-defined challenges reached from activity selection, storing the best result per challenge in the profile.

@@ -2,7 +2,7 @@
 
 Legacy ID: A16
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Finding: F6
 Original status: Open (needs decision)
@@ -25,3 +25,5 @@ Choose Git LFS or release attachments for the playtest evidence and keep represe
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-05 — Decision (owner): Git LFS, and rewrite history with `git lfs migrate` so the repository shrinks. Measured today: `docs/playtests` is 335 MB (764 PNG, 4 MP4, 65 JSON); `.git` is 466 MB. The rewrite runs last, once no other branches are open, and the owner force-pushes `main`.

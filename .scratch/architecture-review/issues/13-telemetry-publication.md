@@ -2,7 +2,7 @@
 
 Legacy ID: A13
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Finding: F4
 Original status: Open
@@ -26,3 +26,5 @@ No prerequisite recorded in the source. Confirm during triage.
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-05 — Triage: done together with A14, because the HUD panels consume the telemetry snapshot.

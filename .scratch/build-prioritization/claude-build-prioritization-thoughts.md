@@ -80,3 +80,24 @@ off on courses as data until a second course is being added.
 
 **Suggested next PR:** A24, then tack mirroring. Both are tightly scoped, both
 are bugs players hit, and both clear the way for limb polish and big waves.
+
+## Update 2026-10-05: build order for the rest of the backlog
+
+A24, tack mirroring, A17, visible gusts, planing feedback, pumping and A21 are
+built and wait on playtests 01 and 02. The remaining agent work runs in this
+order:
+
+1. **Bugs and foundations, in parallel.** A11 (multiplayer weather and clock),
+   A28 (luffing route loop), A14 with A13 (HUD panels and telemetry), A15
+   (single-process tests), A12 with A27 (caching, host cost). A14 moved up
+   because photo mode, sail size and challenges all add HUD.
+2. **A19 features.** Courses as data, daily seeds, sail size, photo mode; the
+   owner chose all four.
+3. **Built on those.** Skill challenges (game-feel 03) and draft free play
+   (Animation Lab 03).
+4. **Rider look.** A25 runtime limb fixes, then Animation Lab 02 phase shaping,
+   then the agent-runnable parts of Animation Lab 04. A30 decides on
+   re-authoring the Blender rider from A25's renders.
+5. **Bots.** A18.
+6. **Last.** A16 moves playtest evidence to Git LFS with a history rewrite,
+   once no other branches are open.

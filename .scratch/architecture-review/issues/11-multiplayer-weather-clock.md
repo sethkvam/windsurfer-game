@@ -2,7 +2,7 @@
 
 Legacy ID: A11
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Finding: F1
 Original status: Open (after A10)
@@ -30,3 +30,5 @@ The F1 resolution records shared host-side rider physics as complete under A10. 
 ## Comments
 
 Migrated from the architecture review on 2026-10-02. Original wording and status are preserved above.
+
+2026-10-05 — Triage: multiplayer needs the same weather and sea as solo play, and Big Wave Sets online depend on it. Scheduled in the first build wave.
