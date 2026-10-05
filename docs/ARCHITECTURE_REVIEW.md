@@ -301,7 +301,8 @@ can proceed in dependency order. Feature ideas include:
    `RiderSim.SAIL_SIZES_M2`, sent with each input since protocol 6).
 5. **Daily seeded conditions** with a local best per seed.
 6. **Courses as data** instead of code in `world_builder.gd`.
-7. **Polish:** controller rumble on gusts/landings/catapults; photo mode.
+7. **Polish:** controller rumble on gusts/landings/catapults; photo mode
+   (built 2026-10-05: `ui/photo_mode.gd`, H / D-pad right, offline only).
 
 ## Action list
 

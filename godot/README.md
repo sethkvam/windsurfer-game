@@ -43,6 +43,7 @@ Controls:
 | R | Immediately reset to the launch point (optional recovery shortcut) |
 | V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
 | Escape | Pause and open settings |
+| H | Photo mode (offline only): pause, hide the HUD and orbit a free camera (mouse drag, A/D, W/S; wheel or Q/E zoom). Space saves `user://screenshots/windfall-<timestamp>.png`; H or Escape returns |
 | 1 | Cycle art direction |
 | 2 | Cycle graphics quality |
 | 3 | Cycle sailing realism |
@@ -54,7 +55,7 @@ The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, LB/RB for grabs, X for a signature trick or reload
 in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
-cancel, right-stick click for Chase / First Person, Start for Settings, and Back for Rider Lab. D-pad/left-stick navigation,
+cancel, right-stick click for Chase / First Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
 most recently used device.

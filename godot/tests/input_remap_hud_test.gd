@@ -6,7 +6,7 @@ const CURATED_ACTIONS := [
 	"steer_left", "steer_right", "sail_in", "sail_out", "jump", "boost", "reset_board",
 	"trick_grab_left", "trick_grab_right", "trick_signature",
 	"combat_fire", "combat_reload", "cycle_weapon", "interact",
-	"toggle_settings", "toggle_customization",
+	"toggle_settings", "toggle_customization", "photo_mode",
 ]
 
 var _failures: Array[String] = []
@@ -70,7 +70,7 @@ func _run() -> void:
 	_expect(is_equal_approx(steering.min_value, 0.05) and is_equal_approx(steering.max_value, 0.80), "deadzone sliders expose the complete accepted range")
 	_expect(close.focus_mode == Control.FOCUS_ALL and reset.focus_mode == Control.FOCUS_ALL, "footer actions are keyboard/controller focusable")
 	_expect(close.focus_neighbor_bottom == (hud.find_child("Rebind_steer_left", true, false) as Button).get_path(), "controller focus enters the first remappable action")
-	_expect((hud.find_child("Rebind_toggle_customization", true, false) as Button).focus_neighbor_bottom == steering.get_path(), "controller focus traverses every binding into deadzone controls")
+	_expect((hud.find_child("Rebind_photo_mode", true, false) as Button).focus_neighbor_bottom == steering.get_path(), "controller focus traverses every binding into deadzone controls")
 	_expect(sail.focus_neighbor_bottom == reset.get_path(), "controller focus reaches reset without a mouse")
 	_expect(is_equal_approx(steering.value, 0.24) and is_equal_approx(sail.value, 0.31), "deadzone snapshot renders without emitting intent")
 	_expect(_steering_values.is_empty() and _sail_values.is_empty(), "snapshot application is presentation-only")
