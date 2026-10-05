@@ -45,13 +45,17 @@ var _joint_bends: Dictionary = {}
 var _joint_offsets: Dictionary = {}
 var _joint_points: Dictionary = {}
 var _pose_delta := 1.0 / 60.0
-## Skinned rider: segment proxies (RiderLeftThigh, ...) drive skeleton bones.
-const SKELETON_SEGMENT_BONES := {
-	"Thigh": "thigh", "Shin": "calf", "Foot": "foot",
-	"UpperArm": "upperarm", "Forearm": "lowerarm", "Hand": "hand",
-}
+## Skinned rider: segment proxies (RiderLeftThigh, ...) place the skeleton's limbs.
 var _skeleton: Skeleton3D
-var _skeleton_links: Array[Dictionary] = []
+var _skeleton_limbs: Array[Dictionary] = []
+## Elbow/knee bend directions the contact solve chose this tick, in rider space.
+var _solved_bends: Dictionary = {}
+## Trick limb poses ease from and back to the sailing contacts over this time.
+const LIMB_BLEND_SECONDS := 0.22
+## Furthest the collarbone swings a shoulder toward an out-of-reach hand.
+const CLAVICLE_REACH_RAD := deg_to_rad(32.0)
+var _limb_blend := 1.0
+var _limb_pose := ""
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -101,7 +105,7 @@ func clear_trick_pose(heel_angle: float, preserve_rider_pose := false) -> void:
 	if not preserve_rider_pose:
 		_show_rig()
 		_restore_rider_part_transforms()
-	_sync_skeleton()
+	# The skin keeps its trick pose; the next tick eases it into the stance.
 
 
 ## Explicit respawn/reset settles the sail; ordinary recovery keeps its pose.
@@ -120,6 +124,8 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	rotation = Vector3(0.0, 0.0, heel_angle)
 	_show_rig()
 	_restore_rider_part_transforms()
+	_limb_blend = 1.0
+	_limb_pose = ""
 	_sync_skeleton()
 
 
@@ -130,7 +136,6 @@ func smooth_snap(local_offset: Vector3, yaw_offset: float) -> void:
 	position = local_offset
 	_visual_snap_yaw_offset = yaw_offset
 	_restore_rider_part_transforms()
-	_sync_skeleton()
 
 
 ## Recovery contact expressed in the board parent's coordinates.
@@ -192,6 +197,16 @@ func advance(frame: Frame, delta: float) -> void:
 	if _owns_stance:
 		stance.advance(frame, delta)
 	_pose_delta = maxf(delta, 0.0)
+	_solved_bends.clear()
+	# Sailing contacts, or the trick pose the limbs show (a grab changes it mid-air).
+	var limb_pose := stance.active_pose if stance.limbs_rotated else ""
+	if limb_pose != _limb_pose:
+		_limb_pose = limb_pose
+		_limb_blend = 0.0
+		for limb in _skeleton_limbs:
+			limb.from_end = limb.shown_end
+			limb.from_bend = limb.shown_bend
+	_limb_blend = minf(1.0, _limb_blend + _pose_delta / LIMB_BLEND_SECONDS)
 	_apply_trick_visual_pose(delta, frame)
 	_show_rig()
 	if _mast_windsock != null:
@@ -267,6 +282,9 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 	if _sailing_joints.size() != 12:
 		_fallback_limb_pose(frame)
 		return
+	# Knees bend over the toes, which point across the deck toward the sail and
+	# turn with the deck stance rather than the torso.
+	var toes := stance.rider.basis.inverse() * (Basis(Vector3.UP, -stance.stance_side * RiderStanceScript.STANCE_FOOT_YAW) * Vector3.FORWARD)
 	for side in ["Left", "Right"]:
 		if not stance.planted_feet.has(side) or not stance.posed_hands.has(side):
 			continue
@@ -274,7 +292,7 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		var knee: Vector3 = _sailing_joints[side + "Knee"]
 		var hip: Vector3 = _sailing_joints[side + "Hip"]
 		var planted: Vector3 = stance.planted_feet[side]
-		var bent_knee := _two_bone_joint(hip, planted, hip.distance_to(knee), knee.distance_to(foot), Vector3(0.0, 0.0, -1.0), side + "Knee")
+		var bent_knee := _two_bone_joint(hip, planted, hip.distance_to(knee), knee.distance_to(foot), toes, side + "Knee")
 		_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
 		_pose_segment(side + "Shin", foot, knee, planted, bent_knee)
 		_pose_endpoint(side + "Foot", foot, planted)
@@ -283,7 +301,7 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		var elbow: Vector3 = _sailing_joints[side + "Elbow"]
 		var hand: Vector3 = _sailing_joints[side + "Hand"]
 		var hand_target: Vector3 = stance.posed_hands[side]
-		var bent_elbow := _two_bone_joint(shoulder, hand_target, shoulder.distance_to(elbow), elbow.distance_to(hand), Vector3(0.0, -1.0, 0.15), side + "Elbow")
+		var bent_elbow := _two_bone_joint(shoulder, hand_target, shoulder.distance_to(elbow), elbow.distance_to(hand), _elbow_pole(side), side + "Elbow")
 		_pose_segment(side + "UpperArm", shoulder, elbow, shoulder, bent_elbow)
 		_pose_segment(side + "Forearm", elbow, hand, bent_elbow, hand_target)
 		_pose_endpoint(side + "Hand", hand, hand_target)
@@ -306,7 +324,7 @@ func _reach_trick_limbs() -> void:
 			var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
 			var elbow: Vector3 = _sailing_joints[side + "Elbow"]
 			var hand: Vector3 = _sailing_joints[side + "Hand"]
-			var bent_elbow := _two_bone_joint(shoulder, end, shoulder.distance_to(elbow), elbow.distance_to(hand), Vector3(0.0, -1.0, 0.15), side + "Elbow")
+			var bent_elbow := _two_bone_joint(shoulder, end, shoulder.distance_to(elbow), elbow.distance_to(hand), _elbow_pole(side), side + "Elbow")
 			_pose_segment(side + "UpperArm", shoulder, elbow, shoulder, bent_elbow)
 			_pose_segment(side + "Forearm", elbow, hand, bent_elbow, end)
 			_pose_endpoint(side + "Hand", hand, end)
@@ -318,6 +336,10 @@ func _reach_trick_limbs() -> void:
 			_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
 			_pose_segment(side + "Shin", foot, knee, end, bent_knee)
 			_pose_endpoint(side + "Foot", foot, end)
+
+## Elbows hang down and slightly out from the body, as in the authored rest pose.
+func _elbow_pole(side: String) -> Vector3:
+	return Vector3(-0.55 if side == "Left" else 0.55, -0.83, 0.05)
 
 ## Without the authored skeleton, limbs only suggest the stance.
 func _fallback_limb_pose(frame: Frame) -> void:
@@ -392,19 +414,16 @@ func _two_bone_joint(start: Vector3, end: Vector3, upper: float, lower: float, p
 			var turn := previous.signed_angle_to(bend, direction)
 			bend = previous.rotated(direction, clampf(turn, -3.0 * _pose_delta, 3.0 * _pose_delta))
 	_joint_bends[key] = bend
+	_solved_bends[key] = bend
 	_joint_offsets[key] = end - start
 	var joint := start + direction * along + bend * height
 	_joint_points[key] = to_local(_rider_rig.to_global(joint))
 	return joint
 
+## Rigidly aims a segment proxy; the joint solve keeps its length, so it never stretches.
 func _pose_segment(key: String, base_start: Vector3, base_end: Vector3, start: Vector3, end: Vector3) -> void:
 	var part: Node3D = _sailing_parts[key]
-	var original := base_end - base_start
-	var target := end - start
-	var axis := original.normalized()
-	var stretch := target.length() / maxf(original.length(), 0.001) - 1.0
-	var scale_basis := Basis(Vector3.RIGHT + axis * axis.x * stretch, Vector3.UP + axis * axis.y * stretch, Vector3.BACK + axis * axis.z * stretch)
-	var pose_basis := Basis(Quaternion(axis, target.normalized())) * scale_basis
+	var pose_basis := Basis(Quaternion((base_end - base_start).normalized(), (end - start).normalized()))
 	var mapping := Transform3D(pose_basis, start - pose_basis * base_start)
 	part.global_transform = _rider_rig.global_transform * mapping * _rider_part_base_rig_transforms[part]
 
@@ -561,45 +580,166 @@ func _torso_center_in_rider_space() -> Vector3:
 		return _part_center_in_rider_space(torso, torso_transform)
 	return Vector3(0.0, 1.2, 0.2)
 
-## Pair each segment proxy with its bone, keeping the rest offset between the
-## two so axis conventions from the glTF export never matter.
+## Skinned rider: each limb is solved on its own bones. The stance's joint
+## table differs from the imported bones by several centimetres, so copying
+## the segment proxies onto the bones pulled the knees and elbows apart. The
+## proxies supply where the hand or foot goes and which way the joint bends.
 func _bind_skeleton() -> void:
-	_skeleton_links.clear()
+	_skeleton_limbs.clear()
 	var skeletons := _rider_rig.find_children("*", "Skeleton3D", true, false)
 	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
 	if _skeleton == null:
 		return
-	var skeleton_inverse := _skeleton.global_transform.affine_inverse()
+	var rig_from_skeleton := _rider_rig.global_transform.affine_inverse() * _skeleton.global_transform
 	for side in ["Left", "Right"]:
 		var suffix := "_l" if side == "Left" else "_r"
-		# Proximal segments first so children resolve against posed parents.
-		for segment in ["Thigh", "Shin", "Foot", "UpperArm", "Forearm", "Hand"]:
-			var proxy := _rider_rig.find_child("Rider" + side + segment, true, false) as Node3D
-			var bone := _skeleton.find_bone(SKELETON_SEGMENT_BONES[segment] + suffix)
-			if proxy == null or bone < 0 or proxy is MeshInstance3D:
+		for chain in [["thigh", "calf", "foot", "Thigh", "Foot", "Knee"], ["upperarm", "lowerarm", "hand", "UpperArm", "Hand", "Elbow"]]:
+			var bones: Array[int] = []
+			var rests: Array[Transform3D] = []
+			for index in 3:
+				var bone := _skeleton.find_bone(chain[index] + suffix)
+				bones.append(bone)
+				rests.append(rig_from_skeleton * _skeleton.get_bone_global_rest(bone) if bone >= 0 else Transform3D.IDENTITY)
+			var upper_proxy := _sailing_parts.get(side + chain[3]) as Node3D
+			var end_proxy := _sailing_parts.get(side + chain[4]) as Node3D
+			if bones.has(-1) or upper_proxy == null or end_proxy == null or upper_proxy is MeshInstance3D:
 				continue
-			var proxy_rest := skeleton_inverse * proxy.global_transform
-			_skeleton_links.append({
-				"proxy": proxy,
-				"bone": bone,
-				"offset": proxy_rest.affine_inverse() * _skeleton.get_bone_global_rest(bone),
-				"endpoint": segment in ["Foot", "Hand"],
+			var root := rests[0].origin
+			var joint := rests[1].origin
+			var tip := rests[2].origin
+			var reach := (tip - root).normalized()
+			var rest_bend := ((joint - root) - reach * (joint - root).dot(reach)).normalized()
+			var hinge := rest_bend.cross(reach).normalized()
+			var leg: bool = chain[0] == "thigh"
+			var turn := Basis.IDENTITY
+			if leg:
+				# The authored feet (and knees) turn out to the sides. Point the toes
+				# where the rider faces, so the knees bend forward over them.
+				var ball := (rig_from_skeleton * _skeleton.get_bone_global_rest(_skeleton.find_bone("ball" + suffix))).origin
+				turn = Basis(Vector3.UP, Vector3(ball.x - tip.x, 0.0, ball.z - tip.z).signed_angle_to(Vector3.FORWARD, Vector3.UP))
+			var end_rest: Transform3D = _rider_part_base_rig_transforms[end_proxy]
+			# Feet place the ankle. Hands place the joint table's grip point in the
+			# palm, beyond the wrist.
+			var end_point: Vector3 = tip if leg else _sailing_joints.get(side + "Hand", tip)
+			var end_pose := Transform3D(turn * rests[2].basis, end_point)
+			var clavicle := -1 if leg else _skeleton.find_bone("clavicle" + suffix)
+			_skeleton_limbs.append({
+				"end_point": end_point,
+				"hand_length": end_point.distance_to(tip),
+				"clavicle": clavicle,
+				"clavicle_rest": rig_from_skeleton * _skeleton.get_bone_global_rest(clavicle) if clavicle >= 0 else Transform3D.IDENTITY,
+				"key": side + chain[5],
+				"bones": bones,
+				"root": root,
+				"upper_length": root.distance_to(joint),
+				"lower_length": joint.distance_to(tip),
+				"upper_local": _hinge_frame(joint - root, hinge).inverse() * rests[0].basis,
+				"lower_local": _hinge_frame(tip - joint, hinge).inverse() * rests[1].basis,
+				"hand_local": rests[1].basis.inverse() * rests[2].basis,
+				"grip_local": rests[2].basis.inverse() * (end_point - tip),
+				"end_rest": rests[2],
+				"turn": turn,
+				"end_proxy": end_proxy,
+				"end_proxy_rest": end_rest,
+				"upper_proxy": upper_proxy,
+				"upper_proxy_rest": (_rider_part_base_rig_transforms[upper_proxy] as Transform3D).basis,
+				# Knees bend forward, elbows down and out, whenever the limb is
+				# rotated as a whole rather than reaching for a contact.
+				"neutral_bend": Vector3.FORWARD if leg else rest_bend,
+				"shown_end": end_pose, "shown_bend": rest_bend,
+				"from_end": end_pose, "from_bend": rest_bend,
 			})
 
-## Copy the posed segment proxies onto the skeleton. Hands and feet only take
-## orientation; their position follows the forearm and shin bones.
+static func _hinge_frame(direction: Vector3, hinge: Vector3) -> Basis:
+	var along := direction.normalized()
+	return Basis(along, hinge, along.cross(hinge))
+
+## Two-bone solve on the real bone lengths: a hand or foot out of reach stops
+## short instead of stretching the limb. Each joint turns only about its hinge,
+## so knees and elbows flex the way the skin was modelled. Entering or leaving
+## a trick eases the hand/foot and bend from the pose last shown.
 func _sync_skeleton() -> void:
-	if _skeleton == null or _skeleton_links.is_empty():
+	if _skeleton == null or _skeleton_limbs.is_empty():
 		return
-	var skeleton_inverse := _skeleton.global_transform.affine_inverse()
-	for link in _skeleton_links:
-		var proxy := link["proxy"] as Node3D
-		var bone: int = link["bone"]
-		var pose: Transform3D = skeleton_inverse * proxy.global_transform * (link["offset"] as Transform3D)
-		pose.basis = pose.basis.orthonormalized()
-		if link["endpoint"]:
-			pose.origin = _skeleton.get_bone_global_pose(bone).origin
-		_skeleton.set_bone_global_pose(bone, pose)
+	var rig_inverse := _rider_rig.global_transform.affine_inverse()
+	var skeleton_from_rig := _skeleton.global_transform.affine_inverse() * _rider_rig.global_transform
+	var weight := smoothstep(0.0, 1.0, _limb_blend)
+	for limb in _skeleton_limbs:
+		var end_rest: Transform3D = limb.end_proxy_rest
+		var end_proxy := rig_inverse * (limb.end_proxy as Node3D).global_transform
+		var end_turn := end_proxy.basis * end_rest.basis.inverse() * (limb.turn as Basis)
+		var end_bone: Transform3D = limb.end_rest
+		var hand_length: float = limb.hand_length
+		var end := Transform3D(end_turn * end_bone.basis, end_proxy * (end_rest.affine_inverse() * (limb.end_point as Vector3)))
+		var bend: Vector3
+		if _solved_bends.has(limb.key):
+			bend = _solved_bends[limb.key]
+		else:
+			var upper_proxy := rig_inverse * (limb.upper_proxy as Node3D).global_transform
+			bend = upper_proxy.basis * (limb.upper_proxy_rest as Basis).inverse() * (limb.neutral_bend as Vector3)
+		bend = bend.normalized()
+		if weight < 1.0:
+			end = (limb.from_end as Transform3D).interpolate_with(end, weight)
+			bend = (limb.from_bend as Vector3).slerp(bend, weight).normalized()
+		var root: Vector3 = limb.root
+		var upper: float = limb.upper_length
+		var lower: float = limb.lower_length
+		if limb.clavicle >= 0:
+			root = _reach_shoulder(limb, end.origin, upper + lower + hand_length, skeleton_from_rig)
+		# The hand continues the forearm with a straight wrist. A few passes move
+		# the wrist until the palm, not the wrist, lands on the grip.
+		var wrist := end.origin - (end.origin - root).normalized() * hand_length
+		var out := Vector3.ZERO
+		var joint := root
+		var tip := root
+		var hinge := Vector3.ZERO
+		var lower_basis := Basis.IDENTITY
+		var end_basis := end.basis
+		for iteration in (3 if hand_length > 0.0 else 1):
+			var offset := wrist - root
+			var reach := offset.normalized()
+			var distance := clampf(offset.length(), absf(upper - lower) + 0.001, upper + lower - 0.001)
+			var along := (upper * upper - lower * lower + distance * distance) / (2.0 * distance)
+			out = bend - reach * bend.dot(reach)
+			if out.length_squared() < 0.000001:
+				out = limb.shown_bend
+				out -= reach * out.dot(reach)
+			out = out.normalized()
+			joint = root + reach * along + out * sqrt(maxf(upper * upper - along * along, 0.0))
+			tip = root + reach * distance
+			hinge = out.cross(reach).normalized()
+			lower_basis = _hinge_frame(tip - joint, hinge) * (limb.lower_local as Basis)
+			if hand_length > 0.0:
+				end_basis = lower_basis * (limb.hand_local as Basis)
+				wrist += end.origin - (tip + end_basis * (limb.grip_local as Vector3))
+		limb.shown_end = end
+		limb.shown_bend = out
+		var bones: Array[int] = limb.bones
+		_set_bone_pose(bones[0], Transform3D(_hinge_frame(joint - root, hinge) * (limb.upper_local as Basis), root), skeleton_from_rig)
+		_set_bone_pose(bones[1], Transform3D(lower_basis, joint), skeleton_from_rig)
+		_set_bone_pose(bones[2], Transform3D(end_basis, tip), skeleton_from_rig)
+
+## The skinned arms are shorter than the stance's arm reach, so a hand target
+## beyond the arm first swings the shoulder toward it about the collarbone.
+## Returns the shoulder joint the arm then reaches from.
+func _reach_shoulder(limb: Dictionary, target: Vector3, reach: float, skeleton_from_rig: Transform3D) -> Vector3:
+	var rest: Transform3D = limb.clavicle_rest
+	var shoulder: Vector3 = limb.root
+	var arm := shoulder - rest.origin
+	var toward := target - rest.origin
+	var shortfall := shoulder.distance_to(target) - reach * 0.98
+	var swing := Basis.IDENTITY
+	var angle := arm.angle_to(toward)
+	if shortfall > 0.0 and angle > 0.001:
+		var turn := minf(minf(CLAVICLE_REACH_RAD, shortfall / arm.length()), angle)
+		swing = Basis(arm.cross(toward).normalized(), turn)
+	_set_bone_pose(limb.clavicle, Transform3D(swing * rest.basis, rest.origin), skeleton_from_rig)
+	return rest.origin + swing * arm
+
+func _set_bone_pose(bone: int, rig_pose: Transform3D, skeleton_from_rig: Transform3D) -> void:
+	var pose := skeleton_from_rig * rig_pose
+	pose.basis = pose.basis.orthonormalized()
+	_skeleton.set_bone_global_pose(bone, pose)
 
 func _try_build_authored_rig() -> bool:
 	if _hero_asset_path.is_empty() or not ResourceLoader.exists(_hero_asset_path):
