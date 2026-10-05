@@ -17,6 +17,7 @@ const InputRemapHUDScript := preload("res://ui/input_remap_hud.gd")
 const InputDirectorScript := preload("res://gameplay/input_director.gd")
 const PlaytestDirectorScript := preload("res://gameplay/playtest_director.gd")
 const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
+const PhotoModeScript := preload("res://ui/photo_mode.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
@@ -40,6 +41,7 @@ var input_director: Node
 var playtest_director: Node
 var audio_director: AudioDirector
 var haptics_director: HapticsDirector
+var photo_mode: Node
 ## Path of the Animation Lab draft the local rider uses for this launch, if any.
 var draft_animation_profile := ""
 
@@ -198,6 +200,12 @@ func _ready() -> void:
 	haptics_director = HapticsDirector.new()
 	haptics_director.name = "HapticsDirector"
 	add_child(haptics_director)
+
+	photo_mode = PhotoModeScript.new()
+	photo_mode.name = "PhotoMode"
+	add_child(photo_mode)
+	photo_mode.configure(player, func() -> bool:
+		return network_bridge.session != null and network_bridge.session.is_online())
 
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):

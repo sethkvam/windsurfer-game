@@ -315,6 +315,7 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 		return
 	Contract.fill_rider_intent(input, _intent)
 	rider.tuning = RiderSimScript.tuning_for_realism(int(input.get("realism", Contract.DEFAULT_REALISM)))
+	rider.sail_area_m2 = RiderSimScript.sail_area_for_size(int(input.get("sail_size", Contract.DEFAULT_SAIL_SIZE)))
 	if int((player.inventory as Dictionary).get("tailwind_until_ms", -1)) > now_ms:
 		rider.boost_charge = 1.0
 	rider.step(delta, _intent)
@@ -417,8 +418,11 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 	for edge in Contract.INPUT_EDGES:
 		command[edge] = false
 	if now_ms - int(buffered.get("received_at_ms", 0)) > INPUT_TIMEOUT_MS:
-		# A stalled client lets go of the controls but keeps its handling.
-		return {"realism": input.get("realism", Contract.DEFAULT_REALISM)}
+		# A stalled client lets go of the controls but keeps its handling and sail.
+		return {
+			"realism": input.get("realism", Contract.DEFAULT_REALISM),
+			"sail_size": input.get("sail_size", Contract.DEFAULT_SAIL_SIZE),
+		}
 	return input
 
 

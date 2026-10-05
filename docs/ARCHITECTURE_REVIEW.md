@@ -297,10 +297,12 @@ can proceed in dependency order. Feature ideas include:
    stream plus weather seed, a few KB each.
 2. **Real-physics bots** that must tack upwind, driving the same sim.
 3. **Visible gusts** darkening the water where `WindField`'s gust band travels.
-4. **Sail size choice** (fixed 6.2 m² today, `core/game_config.gd`).
+4. **Sail size choice** (built 2026-10-05: 4.7 / 6.2 / 7.8 m² in Settings,
+   `RiderSim.SAIL_SIZES_M2`, sent with each input since protocol 6).
 5. **Daily seeded conditions** with a local best per seed.
 6. **Courses as data** instead of code in `world_builder.gd`.
-7. **Polish:** controller rumble on gusts/landings/catapults; photo mode.
+7. **Polish:** controller rumble on gusts/landings/catapults; photo mode
+   (built 2026-10-05: `ui/photo_mode.gd`, H / D-pad right, offline only).
 
 ## Action list
 

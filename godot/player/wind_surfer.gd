@@ -130,6 +130,7 @@ func _physics_process(delta: float) -> void:
 	if reads_local_input:
 		intent.sample_local_input()
 	sim.tuning = _get_sailing_tuning()
+	_rig_sail(_get_sail_area_m2())
 	sim.step(delta, intent)
 	intent.clear_edges()
 
@@ -207,6 +208,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"sail_trim": inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sim.sail_sheet_angle),
 		"sail_trim_degrees": rad_to_deg(sim.sail_sheet_angle),
 		"sail_rotation_degrees": rad_to_deg(sim.sail_rotation_angle),
+		"sail_area_m2": sim.sail_area_m2,
 		"drive_force_n": maxf(0.0, output.sail_force.dot(-global_transform.basis.z)),
 		"sail_force_n": output.sail_force_n,
 		"lateral_sail_force_n": output.lateral_sail_force_n,
@@ -267,6 +269,19 @@ func _get_sailing_tuning() -> Dictionary:
 	if settings != null and settings.has_method("get_sailing_tuning"):
 		return settings.call("get_sailing_tuning")
 	return RiderSimScript.DEFAULT_TUNING
+
+func _get_sail_area_m2() -> float:
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and settings.has_method("get_sail_area_m2"):
+		return settings.call("get_sail_area_m2")
+	return sim.sail_area_m2
+
+## Simulates and shows the rider's chosen sail.
+func _rig_sail(area_m2: float) -> void:
+	if is_equal_approx(area_m2, sim.sail_area_m2) and is_equal_approx(area_m2, presentation.sail_area_m2):
+		return
+	sim.sail_area_m2 = area_m2
+	presentation.set_sail_area(area_m2)
 
 func _emit_event(signal_name: StringName, arguments: Array = []) -> void:
 	var events := get_node_or_null("/root/GameEvents")

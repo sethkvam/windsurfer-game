@@ -29,6 +29,7 @@ const ACTION_CATALOG := [
 	{"action": &"cycle_weapon", "label": "Cycle Weapon", "group": "Combat"},
 	{"action": &"toggle_settings", "label": "Settings", "group": "Menus"},
 	{"action": &"toggle_customization", "label": "Rider Lab", "group": "Menus"},
+	{"action": &"photo_mode", "label": "Photo Mode", "group": "Menus"},
 ]
 
 const REQUIRED_ACTIONS := [
@@ -36,6 +37,7 @@ const REQUIRED_ACTIONS := [
 	&"reset_board", &"interact", &"trick_grab_left", &"trick_grab_right",
 	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
 	&"toggle_settings", &"toggle_customization", &"toggle_camera",
+	&"photo_mode",
 ]
 
 const STEERING_ACTIONS := [&"steer_left", &"steer_right"]

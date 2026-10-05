@@ -11,6 +11,7 @@ const DT := 1.0 / 60.0
 var failures: Array[String] = []
 var reach_speed := 0.0
 var upwind_speed := 0.0
+var sail_table := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -23,9 +24,10 @@ func _run() -> void:
 	_test_wipeout_recovery(field)
 	_test_reset(field)
 	_test_pumping()
+	_test_sail_sizes()
 	field.free()
 	if failures.is_empty():
-		print("PASS rider_sim_test: headless reach (%.1f m/s), jump, determinism, no-go limit (%.2f m/s upwind), wipeout recovery and reset" % [reach_speed, upwind_speed])
+		print("PASS rider_sim_test: headless reach (%.1f m/s), jump, determinism, no-go limit (%.2f m/s upwind), wipeout recovery, reset and sail sizes 4.7/6.2/7.8 m² (%s)" % [reach_speed, upwind_speed, sail_table])
 		quit(0)
 	else:
 		for failure in failures:
@@ -159,6 +161,56 @@ func _test_reset(field: WindField) -> void:
 	_expect(reset_events[0] == 1, "a reset intent must emit run_reset once")
 	_expect(Vector2(origin.x, origin.z).distance_to(Vector2(40.0, 30.0)) < 0.001, "reset must return the body to spawn")
 	_expect(sim.body.velocity == Vector3.ZERO and is_equal_approx(sim.boost_charge, 1.0), "reset must clear velocity and refill boost")
+
+## Sail size trades light-wind power for squall control. In a steady 7 m/s
+## the 7.8 m² planes on a held beam reach and the smaller sails cannot; in a
+## 20 m/s squall (±60 % gusts every 4.5 s) on a broad reach the 4.7 m² is
+## catapulted least and so covers the most water.
+func _test_sail_sizes() -> void:
+	var light: Array[Dictionary] = []
+	var squall: Array[Dictionary] = []
+	for area in RiderSimScript.SAIL_SIZES_M2:
+		light.append(_sail_trial(area, 7.0, false, 0.0, 2400))
+		squall.append(_sail_trial(area, 20.0, true, -40.0, 2400))
+	sail_table = "7 m/s %.1f/%.1f/%.1f m/s, 20 m/s squall %d/%d/%d wipeouts" % [
+		light[0].speed, light[1].speed, light[2].speed,
+		squall[0].wipeouts, squall[1].wipeouts, squall[2].wipeouts,
+	]
+	_expect(light[0].speed < light[1].speed and light[1].speed < light[2].speed, "a bigger sail must be faster in light wind (%s)" % sail_table)
+	_expect(light[2].planed and not light[1].planed and not light[0].planed, "only the 7.8 m² sail must plane in a steady 7 m/s")
+	_expect(squall[0].wipeouts < squall[2].wipeouts, "a squall must catapult the 7.8 m² sail more often than the 4.7 (%s)" % sail_table)
+	_expect(squall[0].progress > squall[2].progress, "the 4.7 m² sail must cover more water in a squall (%.1f vs %.1f m/s)" % [squall[0].progress, squall[2].progress])
+
+## Rides a heading-held course from rest; reports the mean speed over the last
+## 20 s, whether it planed, wipeouts, and the mean progress over the whole run.
+func _sail_trial(area: float, wind_mps: float, squall: bool, heading_degrees: float, ticks: int) -> Dictionary:
+	var field := WindField.new()
+	field.base_speed_mps = wind_mps
+	field.prevailing_direction = Vector3.RIGHT
+	field.gust_delta_mps = wind_mps * 0.6 if squall else 0.0
+	field.gust_period_seconds = 4.5
+	field.turbulence_limit_mps = 4.0 if squall else 0.0
+	field.waves.set_sea_state(1, 1200.0, true)
+	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
+	var sim := _make_sim(field, heading_degrees)
+	sim.sail_area_m2 = area
+	var start: Vector3 = sim.body.global_transform.origin
+	var target_yaw := deg_to_rad(heading_degrees)
+	var result := {"speed": 0.0, "planed": false, "wipeouts": 0, "progress": 0.0}
+	sim.event_emitted.connect(func(event_name: StringName, _arguments: Array):
+		if event_name == &"wipeout_started":
+			result.wipeouts += 1)
+	var tail_ticks := 1200
+	_ride(sim, field, ticks, func(tick: int, intent: RiderIntentScript):
+		var yaw: float = sim.body.global_transform.basis.get_euler().y
+		intent.steer = clampf(-wrapf(target_yaw - yaw, -PI, PI) * 1.5, -1.0, 1.0)
+		result.planed = result.planed or sim.sailing_output.planing_factor >= 0.6
+		if tick >= ticks - tail_ticks:
+			result.speed += _speed(sim) / tail_ticks)
+	var travelled: Vector3 = sim.body.global_transform.origin - start
+	result.progress = Vector2(travelled.x, travelled.z).length() / (ticks * DT)
+	field.free()
+	return result
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

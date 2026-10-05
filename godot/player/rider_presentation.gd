@@ -27,6 +27,10 @@ var _rider_rig: Node3D
 const FIRST_PERSON_HIDDEN_LAYER := 1 << 19
 var _eye_anchor: MeshInstance3D
 var _sail_surface_material: ShaderMaterial
+## Rigged sail area shown; see set_sail_area().
+var sail_area_m2 := GameConfig.SAIL_AREA_M2
+var _sail_part_base_transforms: Dictionary = {}
+var _mast_top_base := 4.30
 var _visual_wind_pressure := 0.0
 var _visual_gust_strength := 0.0
 var _uses_authored_visuals := false
@@ -69,6 +73,9 @@ func _ready() -> void:
 	_build_mast_windsock()
 	if _sail_pivot != null:
 		_sail_base_position = _sail_pivot.position
+		for part in _sail_pivot.get_children():
+			if part is MeshInstance3D and (part.name.begins_with("Sail") or part.name == "Mast"):
+				_sail_part_base_transforms[part] = (part as Node3D).transform
 	if _rider_rig != null:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
@@ -162,6 +169,20 @@ func eye_position() -> Vector3:
 
 func get_sail_surface_material() -> ShaderMaterial:
 	return _sail_surface_material
+
+
+## Shows a rigged sail of this area. The canopy, battens, luff sleeve and mast
+## scale about the mast foot by the sail's linear size; the booms and their
+## grips stay put, so the hands and stance are unchanged.
+func set_sail_area(area_m2: float) -> void:
+	sail_area_m2 = area_m2
+	var linear := sqrt(maxf(area_m2, 0.1) / GameConfig.SAIL_AREA_M2)
+	for part: Node3D in _sail_part_base_transforms:
+		var vertical_only := part.name.contains("Mast") or part.name.contains("Luff")
+		var scale_basis := Basis.from_scale(Vector3(1.0, linear, 1.0 if vertical_only else linear))
+		part.transform = Transform3D(scale_basis, Vector3.ZERO) * (_sail_part_base_transforms[part] as Transform3D)
+	if _mast_windsock != null:
+		_mast_windsock.position.y = _mast_top_base * linear + 0.16
 
 
 ## Sail and rider rig transforms relative to this node, for ghost recording.
@@ -827,7 +848,8 @@ func _build_mast_windsock() -> void:
 		return
 	_mast_windsock = MastWindsockScript.new()
 	_mast_windsock.name = "MastWindsock"
-	_mast_windsock.position = Vector3(0.0, _mast_top_in_sail_rig() + 0.16, 0.0)
+	_mast_top_base = _mast_top_in_sail_rig()
+	_mast_windsock.position = Vector3(0.0, _mast_top_base + 0.16, 0.0)
 	_sail_pivot.add_child(_mast_windsock)
 	var settings := get_node_or_null("/root/GameSettings")
 	_mast_windsock.set_reduced_motion(bool(settings.reduced_motion) if settings != null else false)

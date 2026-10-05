@@ -45,6 +45,7 @@ const ACTION_GROUPS := [
 		"actions": [
 			["toggle_settings", "Settings"],
 			["toggle_customization", "Rider Lab"],
+			["photo_mode", "Photo mode"],
 		],
 	},
 ]

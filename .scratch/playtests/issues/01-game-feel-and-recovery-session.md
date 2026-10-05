@@ -8,7 +8,7 @@ Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-fee
 
 ## What to do
 
-One hands-on session of about 30 minutes. It closes out five issues whose code
+One hands-on session of about 60 minutes (split it if you like). It closes out five issues whose code
 and headless tests are done:
 [game-feel 01](../../game-feel/issues/01-planing-feedback.md),
 [game-feel 02](../../game-feel/issues/02-pump-to-plane.md),
@@ -16,7 +16,10 @@ and headless tests are done:
 [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md) and
 [A17](../../architecture-review/issues/17-ghost-replays.md). It also
 answers the question in
-[A28](../../architecture-review/issues/28-luffing-route-loop.md).
+[A28](../../architecture-review/issues/28-luffing-route-loop.md). Sections 7–9
+add the checks for the Daily Circuit, Skill trials, sail size and photo mode
+from [A19](../../architecture-review/issues/19-later-feature-ideas.md) and
+[game-feel 03](../../game-feel/issues/03-skill-challenges.md).
 
 ## Setup
 
@@ -154,6 +157,32 @@ an attempt; Retry on the results screen starts over.
 - [ ] Results show passed / not passed and the best. Bests survive a restart.
 
 Score 1–5 per trial: carve gybe ___ · gust gates ___ · pump ___ · card ___
+
+## 9. Sail size and photo mode (A19), about 10 minutes
+
+Settings → **Sail size** cycles 4.7 / 6.2 / 7.8 m². Turn on **Instrumented
+HUD** to see SAIL SIZE in the telemetry panel.
+
+- [ ] In the clear phase (light wind), try 7.8 then 4.7 on a beam reach. The
+      7.8 should get onto the plane on its own where the 4.7 cannot, and
+      pumping the 7.8 should feel stronger.
+- [ ] In the squall (20 m/s, about minute 6 onward), try 7.8 then 4.7 on a
+      broad reach. The 7.8 should feel overpowered and catapult more often;
+      the 4.7 should feel controllable. Is the difference big enough to make
+      the choice matter?
+- [ ] Does the canopy visibly change size, and does any size clip the rider
+      during tacks and gybes?
+- [ ] Press **H** (D-pad right on a controller) while sailing: the game
+      freezes, every HUD panel disappears and a hint line appears at the
+      bottom. Orbit with a mouse drag, A/D and W/S, or the sticks; zoom with
+      the wheel, Q/E or LB/RB.
+- [ ] Press **Space** (A) to save a photo. A "Saved windfall-….png" note
+      appears; open the file from the Godot user folder (`screenshots/`) and
+      check that neither the note nor the hint is in the picture.
+- [ ] Press H or Esc: the chase camera, the HUD and the sailing come back
+      exactly as they were.
+
+Score 1–5: sail choice matters ___ · canopy look ___ · photo camera ___
 
 ## Acceptance criteria
 
