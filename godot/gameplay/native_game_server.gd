@@ -556,7 +556,10 @@ func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> vo
 		return
 	var position := (player.transform as Dictionary).get("position", Vector3.ZERO) as Vector3
 	for pickup in _pickups:
-		if not bool(pickup.active) or position.distance_squared_to(pickup.position as Vector3) > PICKUP_RADIUS * PICKUP_RADIUS:
+		# Horizontal reach only: pickups ride the sea, which on Big Wave Sets
+		# lifts and drops a rider several metres from the pickup's calm height.
+		var offset := position - (pickup.position as Vector3)
+		if not bool(pickup.active) or Vector2(offset.x, offset.z).length_squared() > PICKUP_RADIUS * PICKUP_RADIUS:
 			continue
 		var inventory := player.inventory as Dictionary
 		var kind := str(pickup.kind)
