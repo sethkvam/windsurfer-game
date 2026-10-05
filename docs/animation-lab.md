@@ -134,6 +134,19 @@ airtime or flow than the staged jump gives. From a terminal:
   --tack=starboard --profile=/path/draft.tres     # default: sail_grab, all modes, both tacks
 ```
 
+**Play freely** opens the normal game with the working copy, so you can try any
+motion with your own keyboard or controller: pick an activity, sail, jump and
+hold tricks as usual. It saves the same `working-copy.tres` and launches the
+game with `-- --animation-profile=<path>`. Only that launch's local rider uses
+the draft; the window title and a gold **DRAFT ANIMATION** label at the top of
+the screen name it. Nothing else changes: the runtime profile
+(`player/rider_animation_defaults.tres`) and your saved drafts stay as they
+are, and a normal `./go.sh` launch uses the runtime profile. From a terminal:
+
+```bash
+./go.sh -- --animation-profile=/path/draft.tres
+```
+
 ## Captures, filmstrips and variant grids
 
 All three render offscreen and read their own viewports, so they finish even

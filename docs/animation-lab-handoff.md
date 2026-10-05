@@ -320,9 +320,8 @@ authorization under the active instructions.
 ## Later recommendations
 
 The lab's **Play in game** button now runs any of eight air tricks through
-`trick_trial.gd` with the working copy. A free-play launch (the normal game with
-a draft profile) still does not exist.
-Tracked as [03: draft free play](../.scratch/animation-lab/issues/03-draft-free-play.md).
+`trick_trial.gd` with the working copy, and **Play freely** opens the normal
+game with it ([03: draft free play](../.scratch/animation-lab/issues/03-draft-free-play.md)).
 
 Then evaluate entry/hold/release weighting, using Godot `Curve` resources if
 they fit the requirement and keeping authoritative timing in `RiderSim` and

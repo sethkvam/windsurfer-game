@@ -40,6 +40,8 @@ var input_director: Node
 var playtest_director: Node
 var audio_director: AudioDirector
 var haptics_director: HapticsDirector
+## Path of the Animation Lab draft the local rider uses for this launch, if any.
+var draft_animation_profile := ""
 
 func _ready() -> void:
 	name = "Windfall"
@@ -64,6 +66,7 @@ func _ready() -> void:
 	player.configure(wind_field)
 	add_child(player)
 	player.set_spawn_transform(world.get_spawn_transform())
+	apply_draft_animation_profile(OS.get_cmdline_user_args())
 
 	recovery_feedback = RecoveryFeedbackScript.new()
 	recovery_feedback.name = "RecoveryFeedback"
@@ -198,6 +201,35 @@ func _ready() -> void:
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):
 		events.telemetry_updated.connect(_on_player_telemetry)
+
+## The Animation Lab's Play freely launches the normal game with
+## `-- --animation-profile=<path>`. The local rider uses that draft for this
+## launch only; nothing is saved, and the window and screen name the draft.
+func apply_draft_animation_profile(arguments: PackedStringArray) -> void:
+	for argument in arguments:
+		if not argument.begins_with("--animation-profile="):
+			continue
+		var path := argument.trim_prefix("--animation-profile=")
+		var draft := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as RiderAnimationTuning
+		if draft == null or not draft.is_valid():
+			push_warning("Ignoring animation profile %s: it is missing or invalid" % path)
+			return
+		player.sim.stance.animation_tuning = draft
+		draft_animation_profile = path
+		get_window().title = "%s · draft animation %s" % [ProjectSettings.get_setting("application/config/name"), path.get_file()]
+		var layer := CanvasLayer.new()
+		layer.name = "DraftAnimationBadge"
+		layer.layer = 100
+		var badge := Label.new()
+		badge.text = "DRAFT ANIMATION · " + path.get_file()
+		badge.add_theme_font_size_override("font_size", 14)
+		badge.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+		badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		badge.position.y = 6.0
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(badge)
+		add_child(layer)
+		return
 
 func _on_player_telemetry(data: Dictionary) -> void:
 	if not is_instance_valid(weather_director):

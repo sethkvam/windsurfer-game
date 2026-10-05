@@ -21,6 +21,7 @@ The handoff records scripted headless Sail Grab coverage for all three realism m
 - [ ] Verify capture, filmstrip, and variant-grid output while the native window is genuinely hidden or occluded.
 - [ ] Use the actual Play in game button to launch a rendered gameplay trial and verify that it uses the working profile.
 - [ ] Record human use of the drag handles and the resulting saved/loaded tuning.
+- [ ] Use **Play freely** ([03](03-draft-free-play.md)) to try an edited Sail Grab with real input through entry, hold, release, landing and the return to sailing, then close 03.
 - [ ] Append results, evidence paths, and any newly discovered follow-ups here, distinguishing human observations from scripted and synthetic checks.
 
 ## Blocked by

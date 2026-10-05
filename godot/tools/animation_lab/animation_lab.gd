@@ -121,6 +121,7 @@ func _build_ui() -> void:
 	_button(header, "Variant grid…", func(): _open_file_dialog("variants")).tooltip_text = "Render several tuning files beside the reference and working copy at this frame"
 	_button(header, "Open capture…", func(): _open_file_dialog("open")).tooltip_text = "Restore a capture's motion, frame, camera, tack and both profiles"
 	_play_button = _button(header, "Play in game", play_in_game)
+	_button(header, "Play freely", play_freely).tooltip_text = "Open the normal game with the working copy for this launch only; your saved drafts and the runtime profile stay unchanged"
 	var toolbar := HBoxContainer.new()
 	all.add_child(toolbar)
 	for view in Studio.VIEWS:
@@ -913,12 +914,9 @@ func play_in_game() -> Error:
 	if _play_pid > 0 and OS.is_process_running(_play_pid):
 		_status.text = "Play in game is already running (pid %d)" % _play_pid
 		return ERR_BUSY
-	DirAccess.make_dir_recursive_absolute(PLAY_DIR)
-	var profile := ProjectSettings.globalize_path(PLAY_DIR.path_join("working-copy.tres"))
-	var error := ResourceSaver.save(edited, profile)
-	if error != OK:
-		_status.text = "Play in game could not save the working copy: " + error_string(error)
-		return error
+	var profile := _save_play_profile()
+	if profile.is_empty():
+		return ERR_FILE_CANT_WRITE
 	var output := ProjectSettings.globalize_path(PLAY_DIR)
 	DirAccess.remove_absolute(output.path_join(TrickTrial.REPORT))
 	_play_pid = OS.create_process(OS.get_executable_path(), [
@@ -929,6 +927,30 @@ func play_in_game() -> Error:
 	])
 	_status.text = ("Playing %s on %s in the game with the working copy…" % [catalog[selected].name, tack_name()]) if _play_pid > 0 else "Play in game could not start Godot"
 	return OK if _play_pid > 0 else ERR_CANT_FORK
+
+## Opens the normal interactive game with the working copy, so its motions can
+## be tried with real input. The game applies it for that launch only.
+func play_freely() -> Error:
+	var profile := _save_play_profile()
+	if profile.is_empty():
+		return ERR_FILE_CANT_WRITE
+	var pid := OS.create_process(OS.get_executable_path(), free_play_arguments(profile))
+	_status.text = ("Playing freely with the working copy (%s)" % profile.get_file()) if pid > 0 else "Play freely could not start Godot"
+	return OK if pid > 0 else ERR_CANT_FORK
+
+static func free_play_arguments(profile: String) -> PackedStringArray:
+	return PackedStringArray(["--path", ProjectSettings.globalize_path("res://"), "--", "--animation-profile=" + profile])
+
+## Saves the working copy where the game launches read it, apart from both the
+## runtime profile and the author's drafts. Returns "" when it cannot.
+func _save_play_profile() -> String:
+	DirAccess.make_dir_recursive_absolute(PLAY_DIR)
+	var profile := ProjectSettings.globalize_path(PLAY_DIR.path_join("working-copy.tres"))
+	var error := ResourceSaver.save(edited, profile)
+	if error != OK:
+		_status.text = "Could not save the working copy to play it: " + error_string(error)
+		return ""
+	return profile
 
 func _poll_play_in_game() -> void:
 	if _play_pid <= 0 or OS.is_process_running(_play_pid):

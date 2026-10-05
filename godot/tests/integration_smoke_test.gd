@@ -7,6 +7,7 @@ const WeatherPresentationScript := preload("res://world/weather_presentation.gd"
 const SimulatedWeatherProviderScript := preload("res://world/simulated_weather_provider.gd")
 const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
 const NetworkGameplayBridgeScript := preload("res://network/network_gameplay_bridge.gd")
+const TestTemp := preload("res://tests/test_temp.gd")
 
 var _telemetry_packets := 0
 var _last_telemetry: Dictionary = {}
@@ -283,6 +284,23 @@ func _run() -> void:
 	):
 		return
 	if not _require(int(settings.sailing_realism) == original_realism, "weather and equipment condition never change the selected sailing realism mode"):
+		return
+
+	# Animation Lab "Play freely": an ordinary launch keeps the runtime profile;
+	# a draft path applies to this launch's local rider only.
+	var player_stance: RiderStance = (game.get_node("WindSurfer") as WindSurfer).sim.stance
+	if not _require(player_stance.animation_tuning.resource_path == "res://player/rider_animation_defaults.tres" and str(game.draft_animation_profile).is_empty(), "an ordinary launch uses the runtime animation profile"):
+		return
+	var draft := (player_stance.animation_tuning as RiderAnimationTuning).duplicate(true) as RiderAnimationTuning
+	draft.trick_response = 7.5
+	var draft_path := TestTemp.path("windfall-draft-%d.tres" % OS.get_process_id())
+	if not _require(ResourceSaver.save(draft, draft_path) == OK, "a draft animation profile saves"):
+		return
+	game.apply_draft_animation_profile(PackedStringArray(["--animation-profile=" + draft_path]))
+	DirAccess.remove_absolute(draft_path)
+	if not _require(is_equal_approx(player_stance.animation_tuning.trick_response, 7.5) and game.draft_animation_profile == draft_path and game.has_node("DraftAnimationBadge"), "a draft animation profile drives the local rider and is labelled"):
+		return
+	if not _require(not is_equal_approx(preload("res://player/rider_animation_defaults.tres").trick_response, 7.5), "playing a draft leaves the runtime profile unchanged"):
 		return
 
 	print("PASS integration_smoke_test: %d telemetry packets" % _telemetry_packets)
