@@ -166,12 +166,11 @@ suppress profile saves. `playtest_waves.gd -- realtime jump` runs one contact ca
 
 ## Boundaries
 
-Network host/client participants and server-simulated solo bot activities are
-explicitly forced to **Flat Water**, shown in connection status. This covers both
-the local controller and snapshot-driven remote riders; leaving the activity
-restores the chosen local condition. The server's existing movement/ride-height
-model is unchanged. Live multi-machine synchronization was not playtested and
-wave-phase replication is outside this increment.
+Online, the host's sea condition applies to everyone, and solo bot activities
+keep the player's own (A11; this replaced the earlier Flat Water lock). Host
+snapshots carry the wind and sea state, so clients sample the same waves at
+the same simulation time; see [Big Wave Sets](big-wave-sets.md). Live
+multi-machine play has not been playtested.
 
 The sea uses gentle swell that slowly aligns with weather, not a weather-generated wave spectrum. It
 has no breaking waves, horizontal water-particle orbits, or rigid-body hull

@@ -130,13 +130,38 @@ func run() -> void:
 	check(field.simulation_time_seconds>time and field.simulation_time_seconds-time<0.1,"resume advances without time jump")
 	field.set_physics_process(false)
 	game.network_bridge.start_solo_activity("gale-run")
-	check(field.waves.locked_flat and field.waves.sample_at(player.position,time).height == 0,"server-simulated solo and remote riders share flat sea")
+	field._physics_process(DT)
+	check(field.waves.gain_at(field.simulation_time_seconds).x == 1.0 and field.ocean_material.get_shader_parameter("wave_gain") == 1.0, "a bot event keeps the chosen Rolling Swell")
 	game.network_bridge.go_offline()
-	check(not field.waves.locked_flat,"offline restores chosen sea")
+	check_client_follows_host(game, field, settings)
 	print("Runtime waves: failures=%d duration=%.3fs scores=%d" % [failures,(Time.get_ticks_msec()-start)/1000.0,scores])
 	if failures == 0:
 		print("PASS wave_runtime_test")
 	quit(1 if failures else 0)
+## An online client sails and shows the host's sea and weather whatever it chose
+## itself, and gets its own choice back offline.
+func check_client_follows_host(game: Node, field: WindField, settings: Node) -> void:
+	var host := WindField.new()
+	host.simulation_time_seconds = 500.0
+	host.waves.set_sea_state(3, 495.0)
+	host.set_weather({"condition_name": "squall", "wind_mps": 19.0, "wind_from_degrees": 40.0, "precipitation": 1.0})
+	settings.sea_condition = 0
+	game.network_bridge._follow_host_world(host.host_state())
+	field._physics_process(DT)
+	var t := field.simulation_time_seconds
+	var p := Vector3(40.0, 0.0, -60.0)
+	check(field.follows_host and is_equal_approx(t, 500.0 + DT), "a client adopts the host's clock")
+	check(field.waves.sample_at(p, t) == host.waves.sample_at(p, t) and field.sample_at(p, t).velocity == host.sample_at(p, t).velocity, "a client samples the host's wind and sea")
+	check(host.waves.big_gain_at(t).x > 0.1 and field.ocean_material.get_shader_parameter("big_wave_gain") == host.waves.big_gain_at(t).x, "a client renders the host's Big Wave Sets over its own Flat Water choice")
+	var director: WeatherDirector = game.weather_director
+	check(director.weather_snapshot().condition_name == "squall", "a client shows the host's weather")
+	game.network_bridge.go_offline()
+	field._physics_process(DT)
+	check(not field.follows_host and field.waves.sea_condition == 0 and director.weather_snapshot().condition_name != "squall", "offline restores the player's own sea and weather")
+	settings.sea_condition = 2
+	host.free()
+
+
 func freeze(node: Node) -> void:
 	node.set_process(false)
 	node.set_physics_process(false)

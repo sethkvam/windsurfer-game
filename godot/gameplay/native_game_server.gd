@@ -84,11 +84,11 @@ func _init(options: Dictionary = {}) -> void:
 		room_id = Contract.DEFAULT_ROOM_ID
 	_spawn_origin = options.get("spawn_origin", Vector3.ZERO) as Vector3
 	# The game passes its own wind field so remote riders sail the same wind as
-	# the host. A standalone room owns a flat-water field and advances its clock.
+	# the host. A standalone room owns a field outside the tree, which stays on
+	# Flat Water, and advances its clock.
 	_wind_field = options.get("wind_field", null) as WindField
 	if _wind_field == null:
 		_wind_field = WindField.new()
-		_wind_field.waves.locked_flat = true
 		_owns_wind_field = true
 	_rail_source = options.get("rail_source", Callable()) as Callable
 	_body_factory = options.get("body_factory", Callable()) as Callable
@@ -296,7 +296,8 @@ func snapshot(now_ms: int) -> Dictionary:
 		_combat.projectile_snapshot(),
 		_pickups,
 		_modes.match_snapshot(),
-		_modes.warboard_snapshot()
+		_modes.warboard_snapshot(),
+		_wind_field.host_state()
 	)
 
 

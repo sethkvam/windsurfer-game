@@ -87,9 +87,23 @@ The arcade model and its constants are gone.
   so remote riders and bots stop at islands and meet ramps as the client's
   predicted rider does, and never block each other. A standalone room (tests)
   falls back to a collision-free `FreeBody`. Grind rails come from the scene.
-- **Known gap.** Host and clients still sample wind at their own clocks and
-  multiplayer is still flat water, so the client's 18 % snapshot correction
-  stays until A11.
+- **Known gap (closed by A11).** Host and clients sampled wind at their own
+  clocks and multiplayer was locked to flat water.
+
+**A11 (done, 2026-10-05).** Every host snapshot carries a `world` entry,
+`WindField.host_state()`: the simulation clock, the wind's weather transition,
+the sea's gain and direction transitions (`WaveSurface.export_state`), the sea
+condition and the weather snapshot (protocol 5). A client's
+`WindField.apply_host_state` copies it and follows the host: its own sea choice
+and weather wait until it goes offline, and `WeatherDirector` shows the host's
+weather. The client clock jumps to the host's on join, then slews at most 5 ms
+per snapshot. The Flat Water lock (`WaveSurface.locked_flat`) is gone: online
+play uses the host's sea condition and bot events the player's own. In
+`native_game_server_test`, a client fed one snapshot through the wire encoding
+samples the host's wind and Big Wave Sets height with zero difference over
+10 s at the same sim time. The client's 18 % snapshot correction is unchanged;
+it now corrects only latency and the client clock's offset, not different
+water.
 - **Found during A10 (A24).** A wipeout that starts mid-tack can recover into
   a rig-contact deadlock: the route around the mast restarts (stage 1) with
   the rider on the wrong side of the mast. The body cannot pass the rig and

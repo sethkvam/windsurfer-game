@@ -38,9 +38,17 @@ contact, wake and rendering agree. This resolves
 [A29](../.scratch/architecture-review/issues/29-big-wave-reef-contact.md).
 
 This is the agreed open-ocean swell prototype. Curling breakers and whitewater
-remain future work. Online and server-simulated bot events use the existing
-Flat Water boundary; returning offline restores the chosen condition. Course
-gates and the beacon are not shoaled and can still be submerged by a set.
+remain future work. Course gates and the beacon are not shoaled and can still
+be submerged by a set.
+
+Big Wave Sets also work online and in bot events (A11). The host's sea
+condition applies to everyone. Every host snapshot carries the host's wind and
+sea state (clock, weather transition, sea transitions and weather snapshot).
+Each client copies that state, so it samples the same wind, gusts and waves as
+the host at the same simulation time. A joining client's clock jumps to the
+host's; after that it slews at most 5 ms per snapshot, so it never runs
+backward. While connected, the client's own sea choice and weather wait; going
+offline restores them. Solo bot events run on the player's own sea.
 
 ## Verification
 
@@ -51,13 +59,14 @@ trials use 11 m/s wind, all in Balanced realism.
 
 | Check | Evidence |
 | --- | --- |
-| Sampler, derivatives, transitions, flat lock, saved selection, shoaling | `big_wave_test.gd` passed in 0.93 s; finite-difference error 0.000268 including every shoaling band; exact Rolling Swell height at every island shore and the reef; arena-wide maximum slope 0.58; 5 simulated minutes of support, maximum resting clearance 0.176 m |
+| Sampler, derivatives, transitions, client state import (A11), saved selection, shoaling | `big_wave_test.gd` passed in 0.93 s; finite-difference error 0.000268 including every shoaling band; exact Rolling Swell height at every island shore and the reef; arena-wide maximum slope 0.58; 5 simulated minutes of support, maximum resting clearance 0.176 m |
 | Slower climb | 20 s, 57.7 m travelled, 21.8° pitch; clearance −0.095 to +0.136 m; no airborne or recovery ticks |
 | Descending / across the face | 20 s each, no airborne or recovery ticks; maximum clearance 0.215 / 0.357 m; heel reaches 31° |
 | Fast head-on crest launch | Six returns to water contact; maximum separation 5.32 m; deepest landing immersion 1.16 m, below −0.65 m for at most 4 ticks |
 | Recovery and transitions | Automatic recovery completed, returned to Reduced motion First Person; maximum transition clearance 0.150 m |
 | Islands and reef (A29) | Reef-pinning start and a line into Home Island both touch the obstacle and sail on; immersion peaks at 0.91 / 1.00 m and stays below −0.65 m for at most 16 ticks (both on landings). Without shoaling, the same replays pin the board 5.23 m under ReefShelf16 for 33 ticks and 2.74 m against Home Island for 42 |
-| Native replay | Four riding lines, the two obstacle lines, recovery, reset, camera clearance, and bot-event flat-water fallback passed in 24.57 s (18.0 s headless) |
+| Native replay | Four riding lines, the two obstacle lines, recovery, reset, camera clearance, and the bot event keeping Big Wave Sets (A11; previously a Flat Water fallback) passed in 24.57 s (18.0 s headless) |
+| Online sea and wind (A11) | `native_game_server_test`: a client fed one host snapshot through the wire encoding samples the host's wind and Big Wave Sets height with zero difference over 10 s, picks up a new host forecast in the next snapshot, and slews a 0.2 s clock lag by 5 ms. `wave_runtime_test`: in the main scene a client set to Flat Water renders and rides the host's Big Wave Sets and shows the host's weather; offline restores its own choice |
 | GPU geometry | All four sea conditions, a translated water tile inside Home Island's shoaling band (half strength), three times including 3,600 s; maximum error 0.0568 m for Big Wave Sets, including 8-bit readback and mesh interpolation |
 | Native appearance | Chase, recovery / First Person, and all three art styles inspected; before/after captures use the same location and phase |
 | Full regression | 63 scripts, six rig-input replay cases and main-scene smoke passed in 120 s after the A29 change; no script-load or assertion failures |
@@ -103,7 +112,8 @@ and [geometry culling bounds](https://docs.godotengine.org/en/4.7/classes/class_
 - Allow a wipeout to recover, then confirm steering and sail input work again.
   Check Chase, First Person, and Reduced motion during this sequence.
 - Switch back to Flat Water and wait 12 seconds. Restart the game and confirm
-  the saved sea choice. Confirm online/bot events display Flat Water and leaving
-  them restores the offline choice.
+  the saved sea choice. Start a bot event on Big Wave Sets and confirm the sets
+  stay. Online, confirm the client sees the host's sea (shown in the
+  connection status) and that leaving restores the client's own choice.
 
 Evaluate these before expanding the story into breaking surf.

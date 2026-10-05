@@ -20,9 +20,10 @@ func _run() -> void:
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
 	_test_respawn_and_knockback_reach_the_sim()
+	_test_client_samples_host_world()
 	await _test_remote_rider_meets_islands()
 	if _failures.is_empty():
-		print("PASS native_game_server_test: room authority runs RiderSim for remote riders (%.4f m from a local sim after 10 s) and bots (%.0f m in 20 s, top %.1f m/s); sail in %.1f vs out %.1f m/s; a remote rider stops %.1f m short of a wall it passes through without a body; combat, pickups and modes integrate" % [_metrics.gap, _metrics.bot_distance, _metrics.bot_top_speed, _metrics.pulled, _metrics.pushed, _metrics.wall_margin])
+		print("PASS native_game_server_test: room authority runs RiderSim for remote riders (%.4f m from a local sim after 10 s) and bots (%.0f m in 20 s, top %.1f m/s); sail in %.1f vs out %.1f m/s; a remote rider stops %.1f m short of a wall it passes through without a body; a client on the host's snapshot world matches its wind within %.7f m/s and Big Wave Sets height (crests to %.1f m) within %.7f m over 10 s; combat, pickups and modes integrate" % [_metrics.gap, _metrics.bot_distance, _metrics.bot_top_speed, _metrics.pulled, _metrics.pushed, _metrics.wall_margin, _metrics.wind_gap, _metrics.crest, _metrics.height_gap])
 		quit(0)
 	else:
 		for failure in _failures:
@@ -159,7 +160,6 @@ func _ride_straight(sail: float) -> float:
 ## same wind give the same ride, so client prediction has nothing to correct.
 func _test_remote_rider_matches_local_sim() -> void:
 	var field := WindField.new()
-	field.waves.locked_flat = true
 	var server := ServerScript.new({"room_id": "shared", "wind_field": field})
 	server.join_peer(1, _hello("Mira", "coral"), 0)
 	server.join_peer(2, _hello("Ivo", "ocean"), 0)
@@ -238,11 +238,69 @@ func _test_respawn_and_knockback_reach_the_sim() -> void:
 	_expect((rider.velocity as Vector3).z > 6.0, "a room-side knockback reaches the simulated rider's velocity")
 
 
+## Every snapshot carries the host's WindField state. A client that adopts it,
+## through the wire encoding, samples the host's wind and sea (Big Wave Sets
+## included) at the same sim time, whatever its own clock and weather were.
+func _test_client_samples_host_world() -> void:
+	var host := WindField.new()
+	host.simulation_time_seconds = 300.0
+	host.set_weather({"wind_mps": 14.0, "wind_from_degrees": 300.0, "gust_delta_mps": 7.0})
+	host.simulation_time_seconds = 302.0
+	# A second forecast mid-transition, so the client must copy transition history.
+	host.set_weather({"condition_name": "squall", "wind_mps": 18.0, "wind_from_degrees": 320.0, "gust_delta_mps": 9.0, "gust_period_seconds": 6.0})
+	host.waves.set_sea_state(3, 296.0)
+	var server := ServerScript.new({"room_id": "shared", "wind_field": host})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.join_peer(2, _hello("Ivo", "ocean"), 0)
+	var client := WindField.new()
+	client.simulation_time_seconds = 12.0
+	client.set_weather({"wind_mps": 6.0, "wind_from_degrees": 90.0})
+	var wire := bytes_to_var(var_to_bytes(server.snapshot(1000))) as Dictionary
+	_expect(Contract.snapshot_is_valid(wire) and client.apply_host_state(wire.world as Dictionary), "a client adopts the world from a host snapshot after wire encoding")
+	_expect(client.follows_host and client.simulation_time_seconds == host.simulation_time_seconds, "a joining client's clock jumps to the host's")
+	_expect(str(client.weather.condition_name) == "squall" and client.waves.sea_condition == 3, "a client gets the host's weather and sea condition")
+	# Local weather waits while following the host.
+	client.set_weather({"wind_mps": 3.0})
+	var points: Array[Vector3] = [Vector3(40.0, 0.0, -60.0), Vector3(-90.0, 1.0, 20.0), Vector3(15.0, 0.5, 110.0)]
+	var dt := 1.0 / 60.0
+	var wind_gap := 0.0
+	var height_gap := 0.0
+	var crest := 0.0
+	for tick in 600:
+		host.simulation_time_seconds += dt
+		client.simulation_time_seconds += dt
+		var t := host.simulation_time_seconds
+		for point in points:
+			wind_gap = maxf(wind_gap, (host.sample_at(point, t).velocity - client.sample_at(point, t).velocity).length())
+			var height: float = host.waves.sample_at(point, t).height
+			height_gap = maxf(height_gap, absf(height - float(client.waves.sample_at(point, t).height)))
+			crest = maxf(crest, height)
+	_metrics.wind_gap = wind_gap
+	_metrics.height_gap = height_gap
+	_metrics.crest = crest
+	_expect(wind_gap < 0.000001 and height_gap < 0.000001, "host and client sample the same wind (%.7f m/s) and waves (%.7f m) over 10 s" % [wind_gap, height_gap])
+	_expect(host.waves.big_gain_at(host.simulation_time_seconds).x == 1.0 and crest > 1.5, "the shared sea is Big Wave Sets, not Flat Water (crest %.1f m)" % crest)
+	# A new host forecast reaches the client in the next snapshot.
+	host.set_weather({"wind_mps": 9.0, "wind_from_degrees": 200.0})
+	var point := points[0]
+	var later := host.simulation_time_seconds + 2.0
+	_expect(not host.sample_at(point, later).velocity.is_equal_approx(client.sample_at(point, later).velocity), "a host weather change differs until the next snapshot")
+	# A client running 0.2 s behind slews its clock instead of jumping.
+	client.simulation_time_seconds -= 0.2
+	var behind := client.simulation_time_seconds
+	client.apply_host_state(server.snapshot(2000).world as Dictionary)
+	_expect(is_equal_approx(client.simulation_time_seconds - behind, WindField.CLOCK_SLEW_SECONDS), "a client slews a small clock error (%.3f s)" % (client.simulation_time_seconds - behind))
+	_expect(host.sample_at(point, later).velocity == client.sample_at(point, later).velocity, "the next snapshot brings the host's new weather")
+	_expect(not client.apply_host_state({"time": 1.0, "sea": PackedFloat64Array()}), "a malformed world is ignored")
+	server = null
+	host.free()
+	client.free()
+
+
 ## With a `body_factory`, the host's remote riders collide with world geometry
 ## (islands, layer 1) instead of sailing through it.
 func _test_remote_rider_meets_islands() -> void:
 	var field := WindField.new()
-	field.waves.locked_flat = true
 	var free_ride := await _ride_toward(field, Callable())
 	var spawn := free_ride[0] as Vector3
 	var heading := Vector3((free_ride[1] as Vector3).x - spawn.x, 0.0, (free_ride[1] as Vector3).z - spawn.z).normalized()

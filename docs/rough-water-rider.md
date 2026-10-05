@@ -35,8 +35,8 @@ Blender-authored rig and its contact anchors; no asset rebuild is required.
 `WindSurfer` owns input, forces, maneuvers and recovery timing. `BoardContact`
 owns heave and pitch; `SailingDynamics` remains the sole roll-restoring owner.
 `RiderPresentation` reads physical facts and changes only the visible pose.
-Flat Water remains an exact comparison condition. Network participants and
-server-simulated bot activities retain the existing flat-water restriction.
+Flat Water remains an exact comparison condition. Online, everyone sails the
+host's sea condition; bot activities keep the player's own (A11).
 
 ## Verification
 

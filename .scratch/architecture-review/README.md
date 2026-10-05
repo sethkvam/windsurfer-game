@@ -57,6 +57,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | [28: Stop the mast route looping while the board luffs head to wind](issues/28-luffing-route-loop.md) | A24 fix |
 | [29: Keep big-wave contact usable around islands and reef shelves](issues/29-big-wave-reef-contact.md) | A21 prototype |
 | [30: Decide whether to re-author the Blender rider](issues/30-reauthor-blender-rider.md) | A25 decision |
+| [31: Keep event pickups and markers on the moving sea](issues/31-event-items-on-swell.md) | A11 follow-up |
 
 ## Related work
 

@@ -18,10 +18,20 @@ const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
 const GUST_WAVELENGTH_M := 128.0
 ## Gust strength at which the water reaches its darkest gust shade.
 const GUST_SHADE_FULL_MPS := 6.0
+## A client clock this far from the host's jumps to it; closer, it slews by at
+## most CLOCK_SLEW_SECONDS per host update, so it never runs backward.
+const CLOCK_SNAP_SECONDS := 0.5
+const CLOCK_SLEW_SECONDS := 0.005
+const PARAMETER_KEYS: Array[String] = ["speed_mps", "direction", "gust_delta_mps", "gust_period_seconds", "direction_variation_degrees", "turbulence_mps"]
 
 var waves := preload("res://physics/wave_surface.gd").new()
 var ocean_material: ShaderMaterial
 var simulation_time_seconds := 0.0
+## True on an online client: the host's state (apply_host_state) decides the
+## wind and sea, so local weather and sea-condition choices wait until offline.
+var follows_host := false
+## The weather snapshot behind the current wind; clients present the host's.
+var weather: Dictionary = WeatherContractScript.default_weather()
 var _weather_target: Dictionary = {}
 var _transition_from: Dictionary = {}
 var _transition_start_time := 0.0
@@ -33,7 +43,7 @@ var _transition_gust_cycles := 0.0
 func _physics_process(delta: float) -> void:
 	simulation_time_seconds += maxf(delta, 0.0)
 	var settings := get_node_or_null("/root/GameSettings")
-	if settings != null:
+	if settings != null and not follows_host:
 		waves.set_sea_state(settings.sea_condition, simulation_time_seconds)
 	if ocean_material != null:
 		waves.apply_to(ocean_material, simulation_time_seconds)
@@ -41,7 +51,10 @@ func _physics_process(delta: float) -> void:
 
 
 func set_weather(snapshot: Dictionary) -> void:
+	if follows_host:
+		return
 	var sanitized := WeatherContractScript.sanitize_weather(snapshot)
+	weather = sanitized
 	var target := _wind_parameters_from_weather(sanitized)
 	if not _weather_target.is_empty() and _parameters_match(target, _weather_target):
 		return
@@ -51,6 +64,54 @@ func set_weather(snapshot: Dictionary) -> void:
 	_transition_from = _parameters_at(clock_time)
 	_weather_target = target
 	_transition_start_time = clock_time
+
+
+## Everything that decides the wind and sea at a given time: the clock, the
+## weather transition, the sea state, and the weather they came from. The host
+## sends it in every snapshot so clients sample the same wind and waves.
+func host_state() -> Dictionary:
+	return {
+		"time": simulation_time_seconds,
+		"weather": weather.duplicate(),
+		"target": _weather_target.duplicate(),
+		"from": _transition_from.duplicate(),
+		"start": _transition_start_time,
+		"gust_cycles": _transition_gust_cycles,
+		"sea_condition": waves.sea_condition,
+		"sea": waves.export_state(),
+	}
+
+
+## Adopts a host_state and starts following the host. The clock jumps on the
+## first update and then slews toward the host's. Malformed state is ignored.
+func apply_host_state(state: Dictionary) -> bool:
+	var target := _valid_parameters(state.get("target", null))
+	var from := _valid_parameters(state.get("from", null))
+	var host_time: Variant = state.get("time", null)
+	var start: Variant = state.get("start", null)
+	var gust_cycles: Variant = state.get("gust_cycles", null)
+	if (
+		target.size() != from.size()
+		or not state.get("weather", null) is Dictionary
+		or not _is_finite_number(host_time)
+		or not _is_finite_number(start)
+		or not _is_finite_number(gust_cycles)
+		or not waves.import_state(state.get("sea", null))
+	):
+		return false
+	weather = WeatherContractScript.sanitize_weather(state.weather as Dictionary)
+	_weather_target = target
+	_transition_from = from
+	_transition_start_time = float(start)
+	_transition_gust_cycles = float(gust_cycles)
+	waves.sea_condition = clampi(int(state.get("sea_condition", 0)), 0, WaveSurface.SEA_GAINS.size() - 1)
+	var clock_error := float(host_time) - simulation_time_seconds
+	if not follows_host or absf(clock_error) > CLOCK_SNAP_SECONDS:
+		simulation_time_seconds = float(host_time)
+	else:
+		simulation_time_seconds += clampf(clock_error, -CLOCK_SLEW_SECONDS, CLOCK_SLEW_SECONDS)
+	follows_host = true
+	return true
 
 
 ## Publishes the travelling gust band to the ocean shader, which darkens the
@@ -184,6 +245,25 @@ func _wind_parameters_from_weather(weather: Dictionary) -> Dictionary:
 		"direction_variation_degrees": float(weather.direction_variation_degrees),
 		"turbulence_mps": float(weather.turbulence_mps),
 	}
+
+
+## A copy of a host's wind parameters, or empty when absent or malformed.
+static func _valid_parameters(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	var source := value as Dictionary
+	var result := {}
+	for key in PARAMETER_KEYS:
+		var item: Variant = source.get(key, null)
+		var valid := item is Vector3 and (item as Vector3).is_finite() if key == "direction" else _is_finite_number(item)
+		if not valid:
+			return {}
+		result[key] = item
+	return result
+
+
+static func _is_finite_number(value: Variant) -> bool:
+	return (value is float or value is int) and is_finite(float(value))
 
 
 func _parameters_match(first: Dictionary, second: Dictionary) -> bool:

@@ -76,7 +76,7 @@ The measured mean increase is **3.39 ms / 25.7%**. This includes the denser sea 
 
 This remains an analytic height-field sea with buoyancy probes and bounded sailing forces. It does not simulate overturning breakers, shallow-water refraction, fluid-volume conservation, or a rigid-body hull. Crest foam is shading, and water orbital motion is an analytic approximation. Fast full-swell crossings may briefly launch off a crest; the existing jump/landing policy handles those events. Calm resting wave motion does not farm score.
 
-Network participants and server-simulated bot activities still use the existing coherent **Flat Water** boundary; wave phase and orbital flow are not replicated. The tests and captures are agent-driven evidence. Independent human feedback, physical-controller handling, other GPUs, and live multi-machine play remain unverified.
+Since A11, online play uses the host's sea condition, replicated with the host's wave clock and transitions, and bot activities keep the player's own; the Flat Water lock described above is gone. The tests and captures are agent-driven evidence. Independent human feedback, physical-controller handling, other GPUs, and live multi-machine play remain unverified.
 
 ## Reproduce
 

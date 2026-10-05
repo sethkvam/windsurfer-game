@@ -10,6 +10,7 @@ const SessionScript := preload("res://network/multiplayer_session.gd")
 const InputSourceScript := preload("res://network/local_input_source.gd")
 const RemoteRiderScript := preload("res://network/remote_rider.gd")
 const NativeGameServerScript := preload("res://gameplay/native_game_server.gd")
+const SEA_NAMES: Array = preload("res://core/game_settings.gd").SEA_NAMES
 
 const SNAPSHOT_PERIOD := 1.0 / float(Contract.SNAPSHOT_HZ)
 
@@ -35,6 +36,8 @@ var _last_local_eliminated := false
 var _solo_activity := false
 var _pending_activity := "freeride"
 var _local_activity_player_id := ""
+## The host's sea condition last shown in a client's status, or -1.
+var _host_sea := -1
 
 
 func configure(
@@ -82,8 +85,7 @@ func _physics_process(delta: float) -> void:
 
 
 func go_offline() -> void:
-	if _player != null and _player.wind_field != null:
-		_player.wind_field.waves.locked_flat = false
+	_stop_following_host()
 	if session != null:
 		session.go_offline()
 	_server = null
@@ -117,7 +119,6 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 	go_offline()
 	_pending_activity = activity_id
 	_solo_activity = true
-	_player.wind_field.waves.locked_flat = true
 	_local_activity_player_id = "1"
 	_server = _make_server(options)
 	var hello := {
@@ -131,7 +132,7 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 		go_offline()
 		return false
 	_server.reconcile_solo_bot(Time.get_ticks_msec())
-	_hud.set_network_status("local", "Solo with Squall bot • Flat Water")
+	_hud.set_network_status("local", "Solo with Squall bot")
 	_hud.set_local_player_id(_local_activity_player_id)
 	input_source.set_active(true)
 	_start_pending_mode(1)
@@ -276,11 +277,10 @@ func _on_join_requested(options: Dictionary) -> void:
 
 
 func _on_status_changed(status: String, detail: String) -> void:
-	if _player != null and _player.wind_field != null:
-		_player.wind_field.waves.locked_flat = status != session.STATUS_OFFLINE
-	_hud.set_network_status(status, detail + (" • Flat Water" if status != session.STATUS_OFFLINE else ""))
+	_hud.set_network_status(status, detail)
 	activity_status_changed.emit(status, detail)
 	if status == session.STATUS_OFFLINE:
+		_stop_following_host()
 		input_source.set_active(false)
 	elif status in [session.STATUS_HOSTING, session.STATUS_CONNECTED]:
 		input_source.set_active(true)
@@ -351,6 +351,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
+	if not _solo_activity and session.is_online() and not session.is_authority():
+		_follow_host_world(snapshot.get("world", {}) as Dictionary)
 	var local_id := _local_activity_player_id if _solo_activity else str(session.get_local_peer_id())
 	if local_id == "0":
 		return
@@ -363,6 +365,36 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_sync_pickups(snapshot)
 	_sync_storm_marker(snapshot)
 	match_updated.emit((snapshot.get("match", {}) as Dictionary).duplicate(true), snapshot.duplicate(true))
+
+
+## A client sails the host's clock, wind and sea condition and shows the host's
+## weather, so its predicted rider and the host's copy of it ride the same water.
+func _follow_host_world(world: Dictionary) -> void:
+	if world.is_empty() or _player == null or _player.wind_field == null:
+		return
+	if not _player.wind_field.apply_host_state(world):
+		return
+	var director := _weather_director()
+	if director != null:
+		director.follow_host_weather(_player.wind_field.weather)
+	var sea := _player.wind_field.waves.sea_condition
+	if sea != _host_sea:
+		_host_sea = sea
+		_hud.set_network_status(session.get_status(), "%s • Host's sea: %s" % [session.get_status_detail(), SEA_NAMES[sea]])
+
+
+## Offline, the local weather and the player's own sea condition apply again.
+func _stop_following_host() -> void:
+	_host_sea = -1
+	if _player != null and _player.wind_field != null:
+		_player.wind_field.follows_host = false
+	var director := _weather_director()
+	if director != null:
+		director.follow_host_weather({})
+
+
+func _weather_director() -> WeatherDirector:
+	return get_tree().get_first_node_in_group("weather_director") as WeatherDirector if is_inside_tree() else null
 
 
 func _on_event_received(event: Dictionary) -> void:
