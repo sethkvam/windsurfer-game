@@ -80,6 +80,8 @@ signal gate_cleared(gate_index: int, gate_count: int, split_seconds: float)
 signal lap_completed(lap_number: int, lap_seconds: float, best_seconds: float, is_personal_best: bool)
 signal style_applied(snapshot: Dictionary)
 signal run_reset()
+## The running Skill trial's clock and status (SkillTrialDirector).
+signal skill_trial_updated(data: Dictionary)
 
 ## The only telemetry publishing interface. Input facts may use legacy names;
 ## the observation always uses the canonical schema below. It is built fresh

@@ -6,8 +6,12 @@ extends Node
 ## without allowing presentation code to decide gameplay state.
 
 const ActivityControllerScript := preload("res://ui/activity_controller.gd")
+const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
+const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
+const COURSE_ACTIVITIES := ["windward-circuit", "daily-circuit", "trial-gust-gates"]
 
 var controller: RefCounted
+var skill_trials: SkillTrialDirectorScript
 
 var _player: Node
 var _course_director: Node
@@ -20,6 +24,13 @@ var _previous_phase := ""
 var _connection_setup := false
 var _tutorial_session := false
 var _tutorial_starting := false
+## The activity whose fixed wind, sea and record are in place, if any.
+var _conditions_activity_id := ""
+var _daily_date := ""
+var _home_spawn := Transform3D.IDENTITY
+var _profile_director: Node
+## Session bests when no profile is attached.
+var _session_trial_bests: Dictionary = {}
 
 
 func configure(
@@ -37,6 +48,14 @@ func configure(
 	_activity_hud = activity_hud
 	_multiplayer_hud = multiplayer_hud
 	_network_bridge = network_bridge
+	_home_spawn = _player.sim.spawn_transform
+	if skill_trials == null:
+		skill_trials = SkillTrialDirectorScript.new()
+		skill_trials.name = "SkillTrials"
+		skill_trials.process_mode = Node.PROCESS_MODE_PAUSABLE
+		add_child(skill_trials)
+		skill_trials.finished.connect(_on_skill_trial_finished)
+	skill_trials.configure(player)
 	controller = ActivityControllerScript.new()
 	controller.changed.connect(_on_activity_changed)
 	_connect_hud()
@@ -55,6 +74,11 @@ func _process(_delta: float) -> void:
 
 func snapshot() -> Dictionary:
 	return controller.snapshot() if controller != null else {}
+
+
+## Skill trial bests come from, and are saved to, the player's profile.
+func set_profile_director(profile_director: Node) -> void:
+	_profile_director = profile_director
 
 
 ## Public coordination seam used by the tutorial and observed-playtest flows.
@@ -177,14 +201,100 @@ func _apply_snapshot(next: Dictionary) -> void:
 	var phase := str(next.get("phase", "selection"))
 	var gameplay_active := phase == "play"
 	var tutorial_active := gameplay_active and activity_id == "freeride" and _tutorial_session
+	var entering := phase != _previous_phase or activity_id != _previous_activity_id
+	if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
+		_restore_conditions()
+	if phase == "countdown" and entering:
+		_apply_conditions(activity_id)
+	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
+		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.today())
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
-	_course_director.set_activity_enabled(gameplay_active and (activity_id == "windward-circuit" or tutorial_active))
+	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
-	if gameplay_active and (phase != _previous_phase or activity_id != _previous_activity_id):
+	if not gameplay_active:
+		skill_trials.stop()
+	if gameplay_active and entering:
+		if activity_id.begins_with("trial-"):
+			skill_trials.start(activity_id, _trial_best_label(activity_id))
 		_reset_player()
 	get_tree().paused = phase != "play"
 	_previous_activity_id = activity_id
 	_previous_phase = phase
+
+
+## Sets an activity's fixed wind, sea and record while its countdown holds the
+## world paused, so each attempt starts from the same conditions. The Daily
+## Circuit takes its conditions and record from today's UTC date; a Skill
+## trial brings its own conditions and start position, and times gates under
+## its own record so no Windward best or ghost appears.
+func _apply_conditions(activity_id: String) -> void:
+	var conditions := {}
+	var record_id := activity_id
+	var trial := SkillTrialDirectorScript.trial(activity_id)
+	if activity_id == DailyCircuitScript.ACTIVITY_ID:
+		_daily_date = DailyCircuitScript.today()
+		conditions = DailyCircuitScript.conditions(_daily_date)
+		record_id = DailyCircuitScript.record_id(_daily_date)
+	elif not trial.is_empty():
+		conditions = trial.conditions
+		var spawn: Vector4 = trial.get("spawn", Vector4.INF)
+		_player.set_spawn_transform(_home_spawn if not spawn.is_finite() else Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
+	if conditions.is_empty():
+		return
+	_conditions_activity_id = activity_id
+	var field: WindField = _player.wind_field
+	var weather := _weather_director()
+	if weather != null:
+		weather.start_fixed_weather(int(conditions.weather_seed), float(conditions.weather_start_seconds), conditions.weather)
+		field.start_fixed_conditions(weather.weather_snapshot(), int(conditions.sea_condition))
+	else:
+		var pinned: Dictionary = field.weather.duplicate()
+		pinned.merge(conditions.weather, true)
+		field.start_fixed_conditions(pinned, int(conditions.sea_condition))
+	_course_director.set_record_id(record_id)
+	# The countdown already shows the start position on the fixed water.
+	_reset_player()
+
+
+## Leaving a fixed-conditions activity returns the player's own weather, where
+## their provider paused, their sea setting, spawn and the course's own record.
+func _restore_conditions() -> void:
+	_conditions_activity_id = ""
+	var weather := _weather_director()
+	if weather != null:
+		weather.stop_fixed_weather()
+	_player.wind_field.stop_fixed_conditions()
+	_player.set_spawn_transform(_home_spawn)
+	_course_director.set_record_id("")
+
+
+func _on_skill_trial_finished(result: Dictionary) -> void:
+	var trial_id := str(result.trial_id)
+	var passed := bool(result.passed)
+	var new_best := false
+	if passed:
+		if _profile_director != null:
+			new_best = _profile_director.observe_skill_trial(trial_id, float(result.score))
+		elif SkillTrialDirectorScript.is_better(trial_id, float(result.score), float(_session_trial_bests.get(trial_id, 0.0))):
+			_session_trial_bests[trial_id] = float(result.score)
+			new_best = true
+	var summary := str(result.summary)
+	if new_best:
+		summary += " New best!"
+	else:
+		summary += " Best: %s." % _trial_best_label(trial_id)
+	controller.observe_trial_result(trial_id, passed, summary)
+
+
+func _trial_best_label(trial_id: String) -> String:
+	var best := float(_session_trial_bests.get(trial_id, 0.0))
+	if _profile_director != null:
+		best = _profile_director.skill_trial_best(trial_id)
+	return SkillTrialDirectorScript.format_score(trial_id, best) if best > 0.0 else "not passed yet"
+
+
+func _weather_director() -> WeatherDirector:
+	return get_tree().get_first_node_in_group("weather_director") as WeatherDirector if is_inside_tree() else null
 
 
 func _reset_player() -> void:

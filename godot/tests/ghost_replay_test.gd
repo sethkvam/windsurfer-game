@@ -13,6 +13,7 @@ var _save_path := TestTemp.path("windfall-ghost-%d.ghost") % OS.get_process_id()
 
 class FakeCourse:
 	extends Node
+	signal record_changed(record_id: String)
 	var course_id := "windward-circuit"
 	var lap_active := false
 	var elapsed_seconds := 0.0
@@ -87,9 +88,44 @@ func _run() -> void:
 	_check(GhostLapScript.load_file(_save_path) == null, "a malformed ghost file is rejected")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
+	await _test_daily_ghosts(player)
 	if _failures == 0:
 		print("PASS ghost_replay_test")
 	quit(1 if _failures > 0 else 0)
+
+
+## Each Daily Circuit day races its own ghost beside the course's, and only the
+## latest day's ghost file is kept.
+func _test_daily_ghosts(player: Node3D) -> void:
+	var directory := TestTemp.path("windfall-ghosts-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(directory)
+	var course := FakeCourse.new()
+	root.add_child(course)
+	var director := GhostDirectorScript.new()
+	director.configure(player, course, directory.path_join("windward-circuit.ghost"))
+	root.add_child(director)
+	director.set_physics_process(false)
+	await process_frame
+	_sail_lap(course, director, player, 4.0, Vector3.RIGHT * 10.0)
+	for day in ["2026-10-04", "2026-10-05"]:
+		course.course_id = "windward-circuit@" + day
+		course.best_seconds = 0.0
+		course.record_changed.emit(course.course_id)
+		_check(director.best_lap == null, "%s starts without a ghost" % day)
+		_sail_lap(course, director, player, 5.0, Vector3.BACK * 10.0)
+		_check(director.best_lap != null and director.best_lap.course_id == course.course_id, "%s records its own ghost" % day)
+	var files := DirAccess.get_files_at(directory)
+	_check(files.has("windward-circuit@2026-10-05.ghost") and not files.has("windward-circuit@2026-10-04.ghost"), "only today's daily ghost is kept (%s)" % [files])
+	_check(files.has("windward-circuit.ghost"), "the course's own ghost is untouched by daily runs")
+	course.course_id = "windward-circuit"
+	course.best_seconds = 4.0
+	course.record_changed.emit(course.course_id)
+	_check(director.best_lap != null and is_equal_approx(director.best_lap.lap_seconds, 4.0), "leaving the daily returns to the course's ghost")
+	for file in DirAccess.get_files_at(directory):
+		DirAccess.remove_absolute(directory.path_join(file))
+	DirAccess.remove_absolute(directory)
+	director.queue_free()
+	course.queue_free()
 
 
 func _sail_lap(course: FakeCourse, director: Node, player: Node3D, seconds: float, velocity: Vector3) -> void:

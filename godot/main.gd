@@ -164,6 +164,7 @@ func _ready() -> void:
 		DisplayServer.get_name() != "headless"
 	)
 	hud.set_profile_director(profile_director)
+	activity_director.set_profile_director(profile_director)
 
 	input_remap_hud = InputRemapHUDScript.new()
 	input_remap_hud.name = "InputRemapHUD"

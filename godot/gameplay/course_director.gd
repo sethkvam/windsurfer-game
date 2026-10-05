@@ -5,10 +5,16 @@ extends Node3D
 ## for the gate the rider should cross next. Gates, order and trigger size come
 ## from the configured CourseDefinition.
 
+## The personal best and ghost now key to a different record id.
+signal record_changed(record_id: String)
+
 var course: CourseDefinition
-## Keys this course's personal best and saved ghost.
+## Keys this course's personal best and saved ghost: the course's own id, or a
+## record set with set_record_id, such as a Daily Circuit date.
 var course_id: String:
 	get:
+		if not _record_id.is_empty():
+			return _record_id
 		return course.id if course != null else ""
 var gate_count := 0
 var next_gate_index := 0
@@ -19,6 +25,7 @@ var best_seconds := 0.0
 var activity_enabled := true
 
 var _player: Node3D
+var _record_id := ""
 var _gates: Array[Transform3D] = []
 var _was_inside_next_gate := false
 var _active_beacon: Node3D
@@ -184,6 +191,17 @@ func get_checkpoint_route() -> Array[Dictionary]:
 			"order": index,
 		})
 	return route
+
+
+## Times the same gates against another record, such as
+## `windward-circuit@2026-10-05`; an empty id returns to the course's own. The
+## best clears until its owner (ProfileDirector) supplies the record's best.
+func set_record_id(record_id: String) -> void:
+	if record_id == _record_id:
+		return
+	_record_id = record_id
+	best_seconds = 0.0
+	record_changed.emit(course_id)
 
 
 func set_activity_enabled(enabled: bool) -> void:
