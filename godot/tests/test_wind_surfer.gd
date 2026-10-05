@@ -71,6 +71,10 @@ func _run() -> void:
 	_expect(surfer.find_child("WakeTrail", true, false) is MeshInstance3D, "wake trail visual is missing")
 	_expect(surfer.find_child("ChaseCamera", true, false) is Camera3D, "spring follow camera is missing")
 	_expect(telemetry_count > 0, "player must publish telemetry during physics updates")
+	var packets_before := telemetry_count
+	for _tick in int(GameConfig.PHYSICS_HZ):
+		surfer._physics_process(1.0 / GameConfig.PHYSICS_HZ)
+	_expect(telemetry_count - packets_before == int(WindSurfer.TELEMETRY_HZ), "steady sailing publishes telemetry at TELEMETRY_HZ, not every physics tick")
 	settings.call("set_sailing_realism", 0)
 	var accessible: Dictionary = surfer._get_sailing_tuning()
 	settings.call("set_sailing_realism", 2)

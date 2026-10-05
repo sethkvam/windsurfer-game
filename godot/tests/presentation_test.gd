@@ -190,13 +190,13 @@ func _run() -> void:
 		"interactive first-ride tutorial starts with an observed acceleration objective"
 	)
 	_check(replay_tutorial != null, "settings expose tutorial replay")
-	hud._toggle_tutorial_advanced()
+	(hud.find_child("TutorialTechnique", true, false) as Button).pressed.emit()
 	_check(
 		bool(hud.tutorial_snapshot().advanced)
 		and "Advanced:" in (hud.find_child("TutorialDetail", true, false) as Label).text,
 		"advanced tutorial technique is optional and explicitly revealable"
 	)
-	hud._toggle_tutorial_advanced()
+	(hud.find_child("TutorialTechnique", true, false) as Button).pressed.emit()
 	events.publish_telemetry({
 		"speed_mps": 9.0,
 		"speed_knots": 1.0,
@@ -217,26 +217,28 @@ func _run() -> void:
 		"gust_factor": 0.78,
 	})
 	await process_frame
-	_check(hud.get_node("SafeArea/TelemetryPanel") != null, "HUD builds responsive telemetry")
+	var gauges := hud.get_node("SafeArea/TelemetryPanel")
+	var compass_control := hud.find_child("WindCompass", true, false) as WindCompass
+	_check(gauges != null, "HUD builds responsive telemetry")
 	_check(
-		(hud._telemetry_rows["speed"] as Control).visible
-		and (hud._telemetry_rows["trim"] as Control).visible
-		and (hud._telemetry_rows["point"] as Control).visible
-		and (hud._telemetry_rows["maneuver"] as Control).visible,
+		(gauges.rows["speed"] as Control).visible
+		and (gauges.rows["trim"] as Control).visible
+		and (gauges.rows["point"] as Control).visible
+		and (gauges.rows["maneuver"] as Control).visible,
 		"focused HUD retains essential sailing and progress telemetry"
 	)
 	_check(
-		not (hud._telemetry_rows["wind"] as Control).visible
-		and not (hud._telemetry_rows["apparent"] as Control).visible
-		and not (hud._telemetry_rows["drive"] as Control).visible
-		and not (hud._telemetry_rows["heel"] as Control).visible
-		and not (hud._telemetry_rows["flow"] as Control).visible,
+		not (gauges.rows["wind"] as Control).visible
+		and not (gauges.rows["apparent"] as Control).visible
+		and not (gauges.rows["drive"] as Control).visible
+		and not (gauges.rows["heel"] as Control).visible
+		and not (gauges.rows["flow"] as Control).visible,
 		"focused HUD hides advanced sailing diagnostics by default"
 	)
 	_check(
-		(hud._telemetry_labels["speed"] as Label).text == "17.5 kn"
-		and (hud._telemetry_labels["wind"] as Label).text == "23.3 kn"
-		and (hud._telemetry_labels["apparent"] as Label).text == "29.2 kn",
+		(gauges.values["speed"] as Label).text == "17.5 kn"
+		and (gauges.values["wind"] as Label).text == "23.3 kn"
+		and (gauges.values["apparent"] as Label).text == "29.2 kn",
 		"HUD consumes GameEvents-derived canonical knot values"
 	)
 	var control_effect := hud.find_child("WindControlEffect", true, false) as Label
@@ -255,7 +257,7 @@ func _run() -> void:
 		"control minimap explains physical sail and board choices"
 	)
 	_check(control_effect.text.contains("790 N DRIVE") and control_effect.text.contains("TURNING LEFT"), "control minimap explains the live wind-to-sail result")
-	_check(is_equal_approx(rad_to_deg(hud._compass._target_sail_rotation), 38.0) and is_equal_approx(hud._compass._target_yaw_moment_nm, 180.0), "control minimap receives sail pose and physical yaw tendency")
+	_check(is_equal_approx(rad_to_deg(compass_control._target_sail_rotation), 38.0) and is_equal_approx(compass_control._target_yaw_moment_nm, 180.0), "control minimap receives sail pose and physical yaw tendency")
 	var instrumented_hud_button := hud.find_child("InstrumentedHud", true, false) as Button
 	_check(
 		instrumented_hud_button != null and "OFF" in instrumented_hud_button.text
@@ -267,11 +269,11 @@ func _run() -> void:
 	_check(
 		hud.is_instrumented_hud_enabled()
 		and bool(settings.instrumented_hud)
-		and (hud._telemetry_rows["wind"] as Control).visible
-		and (hud._telemetry_rows["apparent"] as Control).visible
-		and (hud._telemetry_rows["drive"] as Control).visible
-		and (hud._telemetry_rows["heel"] as Control).visible
-		and (hud._telemetry_rows["flow"] as Control).visible
+		and (gauges.rows["wind"] as Control).visible
+		and (gauges.rows["apparent"] as Control).visible
+		and (gauges.rows["drive"] as Control).visible
+		and (gauges.rows["heel"] as Control).visible
+		and (gauges.rows["flow"] as Control).visible
 		and "ON" in instrumented_hud_button.text,
 		"instrumented HUD setting reveals all sailing telemetry"
 	)
@@ -339,10 +341,10 @@ func _run() -> void:
 	settings.set_outfit_style(2)
 	settings.set_board_livery(3)
 	await process_frame
-	var camera_button := hud._camera_shake_button
+	var camera_button := hud.find_child("CameraImpactFeedback", true, false) as Button
 	_check(camera_button != null and "OFF" in camera_button.text, "settings expose live camera-impact control")
 	_check(master_volume != null and is_equal_approx(master_volume.value, 55.0), "master-volume setting is reflected without a signal loop")
-	_check("Storm Tech" in hud._outfit_button.text and "Night Voltage" in hud._board_livery_button.text, "Rider Lab reflects live clothing and equipment choices")
+	_check("Storm Tech" in (hud.find_child("Outfit", true, false) as Button).text and "Night Voltage" in (hud.find_child("BoardLivery", true, false) as Button).text, "Rider Lab reflects live clothing and equipment choices")
 	var customized_torso := rider_torso.get_surface_override_material(0) as StandardMaterial3D
 	_check(customized_torso != null and not customized_torso.albedo_color.is_equal_approx(rider_torso_material.albedo_color), "StyleDirector applies Rider Lab clothing to rider meshes")
 	var customized_board := board_shell.get_surface_override_material(0) as StandardMaterial3D

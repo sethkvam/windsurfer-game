@@ -3,7 +3,9 @@ extends Node
 ## Event seam between the simulation, presentation, and HUD. Telemetry publishers
 ## cross this seam through publish_telemetry(); consumers receive one canonical,
 ## detached observation whose names, units, defaults, and shared derivations live
-## here rather than in each caller.
+## here rather than in each caller. The local rider publishes at
+## WindSurfer.TELEMETRY_HZ, not every physics tick; moments that need tick
+## accuracy travel as their own signals below.
 
 const TELEMETRY_SCHEMA_VERSION := 1
 const KNOTS_PER_MPS := 1.943844
@@ -80,12 +82,14 @@ signal style_applied(snapshot: Dictionary)
 signal run_reset()
 
 ## The only telemetry publishing interface. Input facts may use legacy names;
-## emitted observations always use the canonical schema below and never retain a
-## reference to the caller's Dictionary.
+## the observation always uses the canonical schema below. It is built fresh
+## from value types, so it never shares state with the caller's Dictionary, and
+## it is read-only, so every listener and the caller can share this one copy.
 func publish_telemetry(facts: Dictionary) -> Dictionary:
 	var observation := _canonical_telemetry(facts)
-	telemetry_updated.emit(observation.duplicate(true))
-	return observation.duplicate(true)
+	observation.make_read_only()
+	telemetry_updated.emit(observation)
+	return observation
 
 
 func _canonical_telemetry(facts: Dictionary) -> Dictionary:

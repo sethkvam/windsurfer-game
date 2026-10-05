@@ -39,6 +39,14 @@ var is_planing := false
 const PLANING_ENTER_FACTOR := 0.6
 const PLANING_EXIT_FACTOR := 0.35
 var _owns_wind_field := false
+## Telemetry feeds the HUD, audio and tutorial, which read fine at 30 Hz, so the
+## observation is built every other physics tick. A recovery phase change
+## publishes at once so the reported phase never trails the rider; gusts,
+## planing, pumps and landings are their own per-tick GameEvents signals.
+const TELEMETRY_HZ := 30.0
+const TELEMETRY_STRIDE_TICKS := int(GameConfig.PHYSICS_HZ / TELEMETRY_HZ)
+var _ticks_since_telemetry := TELEMETRY_STRIDE_TICKS
+var _published_recovery_phase := ""
 
 # Rider state lives in `sim`; these keep the node's long-standing surface.
 var wind_field: WindField:
@@ -155,7 +163,12 @@ func publish_rider_step(
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, airborne, delta)
 	_emit_wind_events(wind_sample)
 	_update_planing(planing_factor, airborne)
-	_emit_telemetry(wind_sample, apparent)
+	_ticks_since_telemetry += 1
+	var recovery_phase_name := sim.recovery_phase_name()
+	if _ticks_since_telemetry >= TELEMETRY_STRIDE_TICKS or recovery_phase_name != _published_recovery_phase:
+		_ticks_since_telemetry = 0
+		_published_recovery_phase = recovery_phase_name
+		_emit_telemetry(wind_sample, apparent)
 
 # ------------------------------------------------------------------------------
 
