@@ -13,6 +13,7 @@ const KNOTS_PER_MPS := 1.943844
 const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"sail_trim_degrees",
 	&"sail_rotation_degrees",
+	&"sail_area_m2",
 	&"sail_force_n",
 	&"lateral_sail_force_n",
 	&"sail_heel_moment_nm",

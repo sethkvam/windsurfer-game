@@ -96,6 +96,13 @@ const REALISM_TUNING: Array[Dictionary] = [
 	},
 ]
 const DEFAULT_REALISM := 1
+## Rigged sail areas (m²), a common three-sail freeride quiver for an 82 kg
+## rider: 4.7 for strong wind and squalls (more control, little power in light
+## air), the all-round 6.2, and 7.8 to plane early in light wind (overpowered
+## and wipeout-prone once it blows). Like realism, the size is the rider's own
+## choice and travels with their input, so the host simulates it identically.
+const SAIL_SIZES_M2: Array[float] = [4.7, 6.2, 7.8]
+const DEFAULT_SAIL_SIZE := 1
 
 ## Kinematic stand-in for a CharacterBody3D when no collision world exists.
 class FreeBody:
@@ -113,6 +120,8 @@ var presenter: Object = null
 var rail_source := Callable()
 var wind_field: WindField
 var tuning: Dictionary = DEFAULT_TUNING
+## One of SAIL_SIZES_M2; owners set it from the rider's sail-size choice.
+var sail_area_m2: float = SAIL_SIZES_M2[DEFAULT_SAIL_SIZE]
 
 var contact: BoardContactScript = BoardContactScript.new()
 var stance: RiderStanceScript = RiderStanceScript.new()
@@ -163,6 +172,9 @@ var _frame := RiderStanceScript.Frame.new()
 
 static func tuning_for_realism(level: int) -> Dictionary:
 	return REALISM_TUNING[clampi(level, 0, REALISM_TUNING.size() - 1)]
+
+static func sail_area_for_size(size: int) -> float:
+	return SAIL_SIZES_M2[clampi(size, 0, SAIL_SIZES_M2.size() - 1)]
 
 func _init() -> void:
 	trick_controller = TrickControllerScript.new()
@@ -246,6 +258,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.stability_assist = float(tuning.stability_assist)
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
 	sailing_input.drag_scale = float(tuning.drag_scale)
+	sailing_input.sail_area_m2 = sail_area_m2
 	SailingDynamicsScript.step(sailing_input, sailing_output)
 
 	velocity.x = sailing_output.horizontal_velocity.x

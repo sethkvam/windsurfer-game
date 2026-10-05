@@ -158,6 +158,7 @@ func _ride_straight(sail: float) -> float:
 ## The host's copy of a remote rider is the same RiderSim the client predicts
 ## with: identical intents through the room and through a bare RiderSim on the
 ## same wind give the same ride, so client prediction has nothing to correct.
+## The rider sails the 7.8 m² sail, so the host must also honour the sail size.
 func _test_remote_rider_matches_local_sim() -> void:
 	var field := WindField.new()
 	var server := ServerScript.new({"room_id": "shared", "wind_field": field})
@@ -167,6 +168,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 	var local := RiderSimScript.new()
 	local.wind_field = field
 	local.tuning = RiderSimScript.tuning_for_realism(0)
+	local.sail_area_m2 = RiderSimScript.SAIL_SIZES_M2[2]
 	local.spawn_transform = Transform3D(Basis.IDENTITY, spawn)
 	local.reset_to_spawn()
 	var intent := RiderIntentScript.new()
@@ -178,6 +180,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 		command.steer = 0.7 if tick >= 200 and tick < 320 else 0.0
 		command.boost = tick >= 400 and tick < 440
 		command.realism = 0
+		command.sail_size = 2
 		server.handle_command(2, command, now_ms)
 		Contract.fill_rider_intent(Contract.sanitize_command(command).value as Dictionary, intent)
 		field.simulation_time_seconds += dt

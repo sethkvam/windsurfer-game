@@ -33,6 +33,10 @@ func _initialize() -> void:
 	var unknown_realism := (input.value as Dictionary).duplicate()
 	unknown_realism.realism = 7
 	_expect(not bool(Contract.sanitize_command(unknown_realism).ok), "an unknown realism level is rejected")
+	_expect(int(input.value.sail_size) == Contract.DEFAULT_SAIL_SIZE, "missing sail size defaults to the all-round sail")
+	var unknown_sail := (input.value as Dictionary).duplicate()
+	unknown_sail.sail_size = 3
+	_expect(not bool(Contract.sanitize_command(unknown_sail).ok), "an unknown sail size is rejected")
 	var trick := Contract.sanitize_command({
 		"type": "input",
 		"sequence": 9,

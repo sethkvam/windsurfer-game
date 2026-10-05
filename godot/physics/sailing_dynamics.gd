@@ -19,8 +19,10 @@ const _YAW_INERTIA_KGM2 := 112.0
 const _MAX_ROLL_RATE_RPS := 1.45
 const _MAX_HEEL_RAD := deg_to_rad(31.0)
 const _BOOST_NO_GO_EFFICIENCY := 0.28
-## Peak forward thrust of a full-rhythm pumping stroke. Pumping helps the board
-## over the drag hump and fades out as the board planes.
+## Peak forward thrust of a full-rhythm pumping stroke with the reference
+## 6.2 m² sail. A stroke fans air with the whole sail, so the thrust scales with
+## sail area. Pumping helps the board over the drag hump and fades out as the
+## board planes.
 const PUMP_FORCE_NEWTONS := 420.0
 
 # Rider balance: an inverted pendulum pivoting at the feet. Body weight hangs
@@ -73,6 +75,10 @@ class StepInput:
 	var stability_assist := 0.0
 	var no_go_softening := 0.0
 	var drag_scale := 1.0
+	## Rigged sail area. A bigger sail drives harder and carries its centre of
+	## effort higher, so it also heels the rig harder; a smaller one does the
+	## opposite.
+	var sail_area_m2 := GameConfig.SAIL_AREA_M2
 
 
 class StepOutput:
@@ -144,6 +150,9 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var no_go_softening := clampf(input.no_go_softening, 0.0, 1.0)
 	var drag_scale := maxf(input.drag_scale, 0.0)
 	var boost_charge := clampf(input.boost_charge, 0.0, 1.0)
+	var sail_area_m2 := maxf(input.sail_area_m2, 0.0)
+	# The luff, and with it the centre of effort, grows with the sail's linear size.
+	var sail_scale := sqrt(sail_area_m2 / GameConfig.SAIL_AREA_M2)
 
 	_reset_output(output)
 	output.effective_true_wind = input.effective_true_wind
@@ -154,6 +163,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		board_forward,
 		sail_chord,
 		no_go_softening,
+		sail_area_m2,
 		output
 	)
 	var water_relative_velocity := velocity - _horizontal(input.water_velocity)
@@ -169,7 +179,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var lateral_sail_force_n := output.sail_force.dot(board_right)
 	output.sail_force_n = output.sail_force.length()
 	output.lateral_sail_force_n = lateral_sail_force_n
-	output.sail_heel_moment_nm = -lateral_sail_force_n * _SAIL_CENTER_OF_EFFORT_HEIGHT_M
+	output.sail_heel_moment_nm = -lateral_sail_force_n * _SAIL_CENTER_OF_EFFORT_HEIGHT_M * sail_scale
 
 	var maximum_righting_moment := GameConfig.RIDER_MASS_KG * GameConfig.GRAVITY * _RIDER_RIGHTING_ARM_M
 	var counterbalance := output.sail_heel_moment_nm / maxf(maximum_righting_moment, 1.0)
@@ -248,7 +258,12 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		and not output.wipeout_requested
 		and output.no_go_efficiency > _BOOST_NO_GO_EFFICIENCY
 	):
-		output.pump_force_n = PUMP_FORCE_NEWTONS * clampf(input.pump_drive, 0.0, 1.0) * (1.0 - output.planing_factor)
+		output.pump_force_n = (
+			PUMP_FORCE_NEWTONS
+			* (sail_area_m2 / GameConfig.SAIL_AREA_M2)
+			* clampf(input.pump_drive, 0.0, 1.0)
+			* (1.0 - output.planing_factor)
+		)
 		net_force += board_forward * output.pump_force_n
 	if output.boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
@@ -397,6 +412,7 @@ static func _calculate_aerodynamics(
 	board_forward: Vector3,
 	sail_chord: Vector3,
 	no_go_softening: float,
+	sail_area_m2: float,
 	output: StepOutput
 ) -> void:
 	var apparent := _horizontal(apparent_wind)
@@ -409,7 +425,7 @@ static func _calculate_aerodynamics(
 	var alpha := clampf(minf(wrapped_alpha, PI - wrapped_alpha), 0.0, PI * 0.5)
 	var lift_coefficient := _lift_coefficient(alpha)
 	var drag_coefficient := _drag_coefficient(alpha, lift_coefficient)
-	var projected_area := GameConfig.SAIL_AREA_M2 * (0.24 + 0.76 * absf(sin(alpha)))
+	var projected_area := sail_area_m2 * (0.24 + 0.76 * absf(sin(alpha)))
 	var dynamic_pressure := 0.5 * GameConfig.AIR_DENSITY * apparent.length_squared()
 	var lift_direction := Vector3.UP.cross(flow).normalized()
 	# Signed incidence determines the loaded face. A backed sail can brake;

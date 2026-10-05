@@ -66,6 +66,13 @@ func _exercise_rig(authored: bool) -> void:
 	for corner in 8:
 		var mast_point := mast.to_global(mast.get_aabb().get_endpoint(corner))
 		_expect(windsock.position.y > sail.to_local(mast_point).y, "windsock clears every mast corner")
+	var canopy := visual.find_child("SailCanopy", true, false) as MeshInstance3D
+	var canopy_top := _top_in(canopy, sail)
+	visual.set_sail_area(7.8)
+	_expect(absf(_top_in(canopy, sail) / canopy_top - sqrt(7.8 / GameConfig.SAIL_AREA_M2)) < 0.001, "a 7.8 m² sail shows a canopy taller by its linear size")
+	_expect(windsock.position.y > _top_in(mast, sail), "windsock rides the taller mast")
+	visual.set_sail_area(GameConfig.SAIL_AREA_M2)
+	_expect(absf(_top_in(canopy, sail) - canopy_top) < 0.001, "the default sail restores the authored canopy")
 	var material := visual.get_sail_surface_material()
 	_expect(float(material.get_shader_parameter("wind_pressure")) > 0.0, "sail responds to supplied wind and force")
 	var settings := root.get_node("GameSettings")
@@ -120,3 +127,10 @@ func _exercise_rig(authored: bool) -> void:
 func _expect(condition: bool, message: String) -> void:
 	if not condition:
 		_failures.append("FAIL rider_presentation_test: " + message)
+
+## Highest corner of a mesh's bounds in `space`'s local frame.
+func _top_in(mesh: MeshInstance3D, space: Node3D) -> float:
+	var top := -INF
+	for corner in 8:
+		top = maxf(top, space.to_local(mesh.to_global(mesh.get_aabb().get_endpoint(corner))).y)
+	return top

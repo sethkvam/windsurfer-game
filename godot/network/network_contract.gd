@@ -9,7 +9,8 @@ extends RefCounted
 ## 4: input carries the one-shot `pump` sail stroke.
 ## 5: snapshots carry the host's `world` (WindField.host_state): clock, weather
 ##    and sea state. Clients sail the host's wind and sea, not Flat Water.
-const PROTOCOL_VERSION := 5
+## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
+const PROTOCOL_VERSION := 6
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -19,6 +20,9 @@ const SNAPSHOT_HZ := 20
 ## Sailing-realism levels (Accessible, Balanced, Simulation); see RiderSim.
 const REALISM_LEVELS := 3
 const DEFAULT_REALISM := 1
+## Sail sizes (4.7, 6.2, 7.8 m²); see RiderSim.SAIL_SIZES_M2.
+const SAIL_SIZES := 3
+const DEFAULT_SAIL_SIZE := 1
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
@@ -199,6 +203,9 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 	var realism := int(command.get("realism", DEFAULT_REALISM))
 	if realism < 0 or realism >= REALISM_LEVELS:
 		return _denied("invalid-input", "Sailing realism level is unknown.")
+	var sail_size := int(command.get("sail_size", DEFAULT_SAIL_SIZE))
+	if sail_size < 0 or sail_size >= SAIL_SIZES:
+		return _denied("invalid-input", "Sail size is unknown.")
 	return _accepted({
 		"type": "input",
 		"sequence": sequence,
@@ -215,6 +222,7 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"signature": bool(command.get("signature", false)),
 		"pump": bool(command.get("pump", false)),
 		"realism": realism,
+		"sail_size": sail_size,
 	})
 
 

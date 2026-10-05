@@ -4,7 +4,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## sail and follow the next objective; diagnostic forces and duplicate wind/flow
 ## readouts appear only with the Instrumented HUD setting.
 
-const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "drive", "heel", "flow"]
+const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "drive", "heel", "flow"]
 
 ## Row containers and value labels keyed by gauge id ("speed", "wind", ...).
 var rows: Dictionary = {}
@@ -24,6 +24,7 @@ func _init() -> void:
 		["speed", "BOARD SPEED", "0.0 kn"],
 		["wind", "TRUE WIND", "0.0 kn"],
 		["apparent", "APPARENT WIND", "0.0 kn"],
+		["sail", "SAIL SIZE", "—"],
 		["trim", "SAIL TRIM", "0 %"],
 		["drive", "SAIL DRIVE", "0 N"],
 		["heel", "HEEL", "0.0 deg"],
@@ -39,6 +40,8 @@ func show_telemetry(data: Dictionary) -> void:
 	_set_value("speed", "%.1f kn" % float(data.get("speed_knots", 0.0)))
 	_set_value("wind", "calm" if wind < WindCompass.CALM_THRESHOLD_MPS else "%.1f kn" % float(data.get("true_wind_knots", 0.0)))
 	_set_value("apparent", "%.1f kn" % float(data.get("apparent_wind_knots", 0.0)))
+	var sail_area := float(data.get("sail_area_m2", 0.0))
+	_set_value("sail", "%.1f m²" % sail_area if sail_area > 0.0 else "—")
 	_set_value("trim", "%.0f deg" % float(data.get("sail_trim_degrees", 0.0)))
 	_set_value("drive", "%d N" % roundi(float(data.get("drive_force_n", 0.0))))
 	_set_value("heel", "%.1f deg" % float(data.get("heel_degrees", 0.0)))

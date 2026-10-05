@@ -37,6 +37,8 @@ const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultra
 var art_style: ArtStyle = ArtStyle.COASTAL_INK
 var graphics_quality: GraphicsQuality = GraphicsQuality.BALANCED
 var sailing_realism: SailingRealism = SailingRealism.BALANCED
+## Index into RiderSim.SAIL_SIZES_M2.
+var sail_size := RiderSimScript.DEFAULT_SAIL_SIZE
 const SEA_NAMES := ["Flat Water", "Gentle Chop", "Rolling Swell", "Big Wave Sets"]
 const CAMERA_NAMES := ["Chase", "First Person"]
 var sea_condition := 2
@@ -67,6 +69,9 @@ func snapshot() -> Dictionary:
 		"model_texture_tier_name": "High resolution" if graphics_quality == GraphicsQuality.HIGH else "Standard resolution",
 		"sailing_realism": sailing_realism,
 		"sailing_realism_name": REALISM_NAMES[sailing_realism],
+		"sail_size": sail_size,
+		"sail_area_m2": get_sail_area_m2(),
+		"sail_size_name": "%.1f m²" % get_sail_area_m2(),
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
 		"controller_rumble": controller_rumble,
@@ -95,6 +100,10 @@ func set_graphics_quality(value: int) -> void:
 
 func set_sailing_realism(value: int) -> void:
 	sailing_realism = wrapi(value, 0, REALISM_NAMES.size()) as SailingRealism
+	_emit_change()
+
+func set_sail_size(value: int) -> void:
+	sail_size = wrapi(value, 0, RiderSimScript.SAIL_SIZES_M2.size())
 	_emit_change()
 
 func set_sea_condition(value: int) -> void:
@@ -157,6 +166,7 @@ func apply_persisted(values: Dictionary) -> void:
 	art_style = clampi(int(values.get("art_style", art_style)), 0, ART_STYLE_NAMES.size() - 1) as ArtStyle
 	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
 	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism
+	sail_size = clampi(int(values.get("sail_size", sail_size)), 0, RiderSimScript.SAIL_SIZES_M2.size() - 1)
 	reduced_motion = bool(values.get("reduced_motion", reduced_motion))
 	camera_shake = bool(values.get("camera_shake", camera_shake))
 	controller_rumble = bool(values.get("controller_rumble", controller_rumble))
@@ -172,6 +182,9 @@ func apply_persisted(values: Dictionary) -> void:
 
 func get_sailing_tuning() -> Dictionary:
 	return RiderSimScript.tuning_for_realism(sailing_realism)
+
+func get_sail_area_m2() -> float:
+	return RiderSimScript.sail_area_for_size(sail_size)
 
 func get_graphics_budget() -> Dictionary:
 	match graphics_quality:
