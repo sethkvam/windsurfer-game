@@ -2,7 +2,7 @@
 
 This is the native Godot interpretation of Windfall. It combines the deeper 60 Hz sailing playground with an explicit host-authoritative multiplayer layer, combat, bots, Gale Run, Storm Crown, and Warboard while retaining runtime-selectable art and realism.
 
-Physics, collisions, course layout, water, wind cues, interface, and audio remain authored in code. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. The freeride board uses a sculpted rocker and rails, segmented EVA traction, mast-track hardware, swept carbon fin, rail paint, deck graphics, and physically differentiated PBR finishes without changing the authoritative collision. Solo play requires no account or network service; native multiplayer is an explicit direct host/join action.
+Physics, collisions, water, wind cues, interface, and audio remain authored in code. Race courses are data: each is a `CourseDefinition` resource in `gameplay/courses/` listing its ordered gates, their headings and trigger size, and its route buoys, and its id keys personal bests and the saved ghost. A small checked-in Blender/GLB set now supplies the hero windsurfer, beacon, gates, buoys, and reef rocks; each has a procedural Godot fallback, and Blender is not required to run the game. The freeride board uses a sculpted rocker and rails, segmented EVA traction, mast-track hardware, swept carbon fin, rail paint, deck graphics, and physically differentiated PBR finishes without changing the authoritative collision. Solo play requires no account or network service; native multiplayer is an explicit direct host/join action.
 
 ## Run it
 

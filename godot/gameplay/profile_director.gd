@@ -112,7 +112,7 @@ func _restore_runtime(profile_snapshot: Dictionary) -> void:
 	profile.update_settings(settings.snapshot())
 	var bests: Dictionary = (profile_snapshot.get("records", {}) as Dictionary).get("course_best_seconds", {}) as Dictionary
 	if _course_director != null:
-		_course_director.best_seconds = maxf(0.0, float(bests.get("windward-circuit", 0.0)))
+		_course_director.best_seconds = maxf(0.0, float(bests.get(_course_director.course_id, 0.0)))
 
 
 func _on_settings_changed(settings_snapshot: Dictionary) -> void:
@@ -121,8 +121,8 @@ func _on_settings_changed(settings_snapshot: Dictionary) -> void:
 
 
 func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: float, _personal_best: bool) -> void:
-	if profile != null:
-		profile.observe_lap("windward-circuit", lap_seconds)
+	if profile != null and _course_director != null:
+		profile.observe_lap(_course_director.course_id, lap_seconds)
 
 
 func _on_trick_state_updated(data: Dictionary) -> void:

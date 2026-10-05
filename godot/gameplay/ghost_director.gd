@@ -3,12 +3,10 @@ extends Node3D
 
 const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
-const COURSE_ID := "windward-circuit"
-const DEFAULT_PATH := "user://ghosts/windward-circuit.ghost"
 
-## Records each Windward Circuit lap from the course director's timer and
-## replays the personal-best lap as a translucent rider on the same clock.
-## Presentation only: the ghost has no collision and never touches the sim.
+## Records each course lap from the course director's timer and replays the
+## personal-best lap as a translucent rider on the same clock. Presentation
+## only: the ghost has no collision and never touches the sim.
 
 ## The ghost fades out as the player closes in so it never fills the view.
 const NEAR_FADE_METERS := 3.0
@@ -30,7 +28,12 @@ var _rider_rig: Node3D
 var _material: StandardMaterial3D
 
 
-func configure(player: Node3D, course_director: Node, save_path := DEFAULT_PATH) -> void:
+## Each course keeps one personal-best ghost, keyed by the course id.
+static func save_path_for(course_id: String) -> String:
+	return "user://ghosts/%s.ghost" % course_id
+
+
+func configure(player: Node3D, course_director: Node, save_path: String) -> void:
 	_player = player
 	_course = course_director
 	_save_path = save_path
@@ -67,7 +70,7 @@ func playable_lap() -> GhostLap:
 
 func _begin_lap() -> void:
 	recording = GhostLapScript.new()
-	recording.course_id = COURSE_ID
+	recording.course_id = str(_course.course_id)
 	_lap_number_at_start = int(_course.lap_number)
 	_best_at_start = float(_course.best_seconds)
 

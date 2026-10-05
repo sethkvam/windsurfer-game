@@ -1,6 +1,10 @@
 extends SceneTree
 
 const CourseDirectorScript := preload("res://gameplay/course_director.gd")
+## A test-only second course: seven gates in a line whose first two overlap,
+## with smaller trigger volumes and a last gate turned 90°.
+const STRAIGHT_COURSE := preload("res://tests/fixtures/straight_test_course.tres")
+const WINDWARD_CIRCUIT := preload("res://gameplay/courses/windward_circuit.tres")
 
 var _failures: Array[String] = []
 var _gate_events: Array[Dictionary] = []
@@ -8,7 +12,6 @@ var _lap_events: Array[Dictionary] = []
 var _course_packets: Array[Dictionary] = []
 var _player: Node3D
 var _director
-var _ordered_gates: Array[Node3D] = []
 
 
 func _initialize() -> void:
@@ -32,30 +35,26 @@ func _run() -> void:
 		root.add_child(settings)
 	var original_settings: Dictionary = settings.snapshot()
 
-	var world := _build_fake_world()
-	root.add_child(world)
+	_check_windward_circuit_data()
+
 	_player = Node3D.new()
 	_player.name = "CourseTestPlayer"
 	_player.position = Vector3(0.0, 0.0, 10.0)
 	root.add_child(_player)
 
-	# A course gate elsewhere in the tree must never enter discovery.
-	var unrelated_gate := Node3D.new()
-	unrelated_gate.name = "UnrelatedCourseGate"
-	unrelated_gate.set_meta("course_order", -20)
-	unrelated_gate.add_to_group("course_gate")
-	root.add_child(unrelated_gate)
-
 	# Configure before _ready to exercise the main composition order.
 	_director = CourseDirectorScript.new()
 	_director.name = "CourseDirectorUnderTest"
-	_director.configure(_player, world)
+	_director.configure(_player, STRAIGHT_COURSE)
 	root.add_child(_director)
 	_director.set_physics_process(false)
 	_director.set_process(false)
 	await process_frame
 
-	_expect(_director.gate_count == 7, "configuration discovers exactly seven descendant gates")
+	_expect(_director.gate_count == 7, "configuration loads exactly the definition's seven gates")
+	_expect(_director.course_id == "straight-test-course", "the director reports the configured course's id")
+	var route: Array[Dictionary] = _director.get_checkpoint_route()
+	_expect(route.size() == 7 and is_equal_approx(float(route[0].radius), 5.0) and (route[2].position as Vector3).is_equal_approx(_gate(2)), "the Gale Run route follows the definition's gates and trigger size")
 	_expect(_director.next_gate_index == 0, "a fresh course awaits the zero-based first gate")
 	_expect(_director.lap_number == 1 and not _director.lap_active, "a fresh course awaits lap one")
 	var beacon := _director.find_child("ActiveGateBeacon", true, false) as Node3D
@@ -65,7 +64,7 @@ func _run() -> void:
 	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 0, "guidance initially identifies gate one")
 	var beacon_beam := beacon.find_child("ActiveGateBeam", true, false) as MeshInstance3D if beacon != null else null
 	_expect(beacon_beam != null and beacon_beam.get_meta("presentation_effect", "") == "course_guidance", "guidance geometry is protected from global scenery restyling")
-	_expect(beacon != null and beacon.global_position.is_equal_approx(_ordered_gates[0].global_position), "gate sorting follows course_order rather than tree insertion order")
+	_expect(beacon != null and beacon.global_position.is_equal_approx(_gate(0)), "guidance starts at the definition's first gate")
 
 	# Configuration after _ready must also tolerate absent dependencies and then
 	# become usable when dependencies arrive.
@@ -76,14 +75,14 @@ func _run() -> void:
 	late_director.set_process(false)
 	await process_frame
 	late_director.configure(null, null)
-	_expect(late_director.gate_count == 0, "absent player/world configuration is safe")
-	late_director.configure(_player, world)
-	_expect(late_director.gate_count == 7, "configuration after ready discovers the course")
+	_expect(late_director.gate_count == 0, "absent player/course configuration is safe")
+	late_director.configure(_player, STRAIGHT_COURSE)
+	_expect(late_director.gate_count == 7, "configuration after ready loads the course")
 	late_director.queue_free()
 	await process_frame
 
 	# Gate one starts the clock and counts as the first clear.
-	_step(0.25, _ordered_gates[0].global_position)
+	_step(0.25, _gate(0))
 	_expect(_director.lap_active, "entering gate one starts the lap")
 	_expect(_director.next_gate_index == 1, "gate one advances to gate two")
 	_expect(is_zero_approx(_director.elapsed_seconds), "the starting crossing defines time zero")
@@ -91,18 +90,21 @@ func _run() -> void:
 
 	# Gates one and two deliberately overlap. Remaining in the shared volume must
 	# not advance a second time; an out-of-order gate also must not clear it.
-	_step(0.50, _ordered_gates[0].global_position)
+	_step(0.50, _gate(0))
 	_expect(_gate_events.size() == 1 and _director.next_gate_index == 1, "remaining inside cannot clear an overlapping next gate")
-	_step(0.40, _ordered_gates[2].global_position)
+	_step(0.40, _gate(2))
 	_expect(_gate_events.size() == 1 and _director.next_gate_index == 1, "an out-of-order gate cannot advance the course")
-	_step(0.60, _ordered_gates[1].global_position)
+	_step(0.60, _gate(1))
 	_expect(_gate_events.size() == 2 and int(_gate_events[1].gate_index) == 2, "exiting and re-entering clears the expected gate")
 	_expect(is_equal_approx(_director.elapsed_seconds, 1.50), "lap time accumulates only supplied physics delta")
 	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 2, "active guidance switches to the newly expected gate")
-	_expect(beacon != null and beacon.global_position.is_equal_approx(_ordered_gates[2].global_position), "active guidance moves to the next ordered gate")
+	_expect(beacon != null and beacon.global_position.is_equal_approx(_gate(2)), "active guidance moves to the next ordered gate")
 
-	for gate_index in range(2, 7):
-		_step(0.50, _ordered_gates[gate_index].global_position)
+	for gate_index in range(2, 6):
+		_step(0.50, _gate(gate_index))
+	# Gate seven is turned 90°, so 4 m along Z is inside its 5 m half-width but
+	# outside the 2 m half-depth an unturned gate would have there.
+	_step(0.50, _gate(6) + Vector3(0.0, 0.0, 4.0))
 	_expect(_gate_events.size() == 7, "all seven ordered gates clear exactly once")
 	_expect(_lap_events.size() == 1, "gate seven completes exactly one lap")
 	_expect(is_equal_approx(float(_lap_events[0].lap_seconds), 4.0), "first lap reports deterministic split time")
@@ -113,11 +115,11 @@ func _run() -> void:
 	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 0, "completion returns active guidance to gate one")
 
 	# A slower second lap completes normally without replacing the session best.
-	_step(0.10, _ordered_gates[0].global_position)
-	_step(1.00, _ordered_gates[2].global_position)
-	_step(1.00, _ordered_gates[1].global_position)
+	_step(0.10, _gate(0))
+	_step(1.00, _gate(2))
+	_step(1.00, _gate(1))
 	for gate_index in range(2, 7):
-		_step(1.00, _ordered_gates[gate_index].global_position)
+		_step(1.00, _gate(gate_index))
 	_expect(_lap_events.size() == 2, "a second ordered traversal completes another lap")
 	_expect(is_equal_approx(float(_lap_events[1].lap_seconds), 7.0), "second lap reports its slower deterministic time")
 	_expect(not bool(_lap_events[1].is_personal_best), "a slower lap is not marked as a personal best")
@@ -125,7 +127,7 @@ func _run() -> void:
 
 	# Reset cancels only the current attempt; completed-lap numbering and best are
 	# session state and survive.
-	_step(0.10, _ordered_gates[0].global_position)
+	_step(0.10, _gate(0))
 	_step(2.00, Vector3(0.0, 0.0, 10.0))
 	_expect(_director.lap_active and _director.elapsed_seconds >= 2.0, "third attempt is active before reset")
 	events.emit_signal("run_reset")
@@ -155,12 +157,10 @@ func _run() -> void:
 
 	_director.queue_free()
 	_player.queue_free()
-	world.queue_free()
-	unrelated_gate.queue_free()
 	await process_frame
 
 	if _failures.is_empty():
-		print("PASS course_director_test: ordered seven-gate timing, debounce, best, reset, events and guidance")
+		print("PASS course_director_test: Windward Circuit data, and a second course drives ordered seven-gate timing, debounce, best, reset, events and guidance")
 		quit(0)
 	else:
 		for failure in _failures:
@@ -168,31 +168,29 @@ func _run() -> void:
 		quit(1)
 
 
-func _build_fake_world() -> Node3D:
-	var world := Node3D.new()
-	world.name = "FakeCourseWorld"
-	var gate_root := Node3D.new()
-	gate_root.name = "NestedGateRoot"
-	world.add_child(gate_root)
-	var positions := [
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(0.0, 0.0, 0.0),
-		Vector3(20.0, 0.0, 0.0),
-		Vector3(40.0, 0.0, 0.0),
-		Vector3(60.0, 0.0, 0.0),
-		Vector3(80.0, 0.0, 0.0),
-		Vector3(100.0, 0.0, 0.0),
-	]
-	_ordered_gates.resize(7)
-	for course_order in [4, 0, 6, 2, 1, 5, 3]:
-		var gate := Node3D.new()
-		gate.name = "Gate%02d" % (course_order + 1)
-		gate.position = positions[course_order]
-		gate.set_meta("course_order", course_order)
-		gate.add_to_group("course_gate")
-		gate_root.add_child(gate)
-		_ordered_gates[course_order] = gate
-	return world
+## Personal bests and saved ghosts are keyed by course id and only stay fair
+## while the layout is unchanged, so the shipped data must match the gates
+## WorldBuilder generated before courses became data.
+func _check_windward_circuit_data() -> void:
+	var course: CourseDefinition = WINDWARD_CIRCUIT
+	_expect(course.id == "windward-circuit", "Windward Circuit keeps the id its bests and ghost are saved under")
+	_expect(course.gate_count() == 7 and course.gate_positions.size() == course.gate_yaw_degrees.size(), "Windward Circuit defines seven complete gates")
+	_expect(course.gate_half_extents.is_equal_approx(Vector3(7.0, 6.5, 3.5)), "Windward Circuit keeps its gate trigger size")
+	_expect(course.marker_positions.size() == 20, "Windward Circuit keeps its twenty route buoys")
+	var angles := [18.0, 68.0, 117.0, 164.0, 212.0, 260.0, 310.0]
+	for index in mini(angles.size(), course.gate_count()):
+		var angle := deg_to_rad(angles[index])
+		var tangent := Vector3(-sin(angle), 0.0, cos(angle))
+		var legacy := Transform3D(Basis.looking_at(-tangent, Vector3.UP), Vector3(cos(angle), 0.0, sin(angle)) * 88.0)
+		var gate := course.gate_transform(index)
+		_expect(
+			gate.origin.is_equal_approx(legacy.origin) and gate.basis.is_equal_approx(legacy.basis),
+			"Windward Circuit gate %d keeps its pre-data position and heading" % (index + 1)
+		)
+
+
+func _gate(index: int) -> Vector3:
+	return STRAIGHT_COURSE.gate_positions[index]
 
 
 func _step(delta: float, player_position: Vector3) -> void:

@@ -2,12 +2,14 @@ class_name CourseDirector
 extends Node3D
 
 ## Deterministic ordered-course timing plus a small, presentation-only marker
-## for the gate the rider should cross next.
+## for the gate the rider should cross next. Gates, order and trigger size come
+## from the configured CourseDefinition.
 
-const GATE_HALF_WIDTH := 7.0
-const GATE_HALF_DEPTH := 3.5
-const GATE_HALF_HEIGHT := 6.5
-
+var course: CourseDefinition
+## Keys this course's personal best and saved ghost.
+var course_id: String:
+	get:
+		return course.id if course != null else ""
 var gate_count := 0
 var next_gate_index := 0
 var lap_number := 1
@@ -17,8 +19,7 @@ var best_seconds := 0.0
 var activity_enabled := true
 
 var _player: Node3D
-var _world: Node3D
-var _gates: Array[Node3D] = []
+var _gates: Array[Transform3D] = []
 var _was_inside_next_gate := false
 var _active_beacon: Node3D
 var _beacon_material: StandardMaterial3D
@@ -30,14 +31,18 @@ var _reduced_motion := false
 var _graphics_quality := 1
 
 
-func configure(player_node: Node3D, world_node: Node3D) -> void:
+func configure(player_node: Node3D, course_definition: CourseDefinition) -> void:
 	_player = player_node
-	_world = world_node
-	_discover_gates()
+	course = course_definition
+	_gates.clear()
+	if course != null:
+		for index in course.gate_count():
+			_gates.append(course.gate_transform(index))
+	gate_count = _gates.size()
 	next_gate_index = 0
 	lap_active = false
 	elapsed_seconds = 0.0
-	_was_inside_next_gate = _player_inside_gate(_next_gate())
+	_was_inside_next_gate = _player_inside_next_gate()
 	_ensure_guidance()
 	_sync_active_guidance()
 	_connect_runtime_signals()
@@ -75,51 +80,28 @@ func _process(delta: float) -> void:
 		_beacon_material.emission_energy_multiplier = quality_energy + pulse * 0.16
 
 
-func _discover_gates() -> void:
-	_gates.clear()
-	if _world == null or not is_instance_valid(_world):
-		gate_count = 0
-		return
-	_collect_course_gates(_world)
-	_gates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
-		var a_order := int(a.get_meta("course_order", 0))
-		var b_order := int(b.get_meta("course_order", 0))
-		if a_order == b_order:
-			return String(a.get_path()) < String(b.get_path())
-		return a_order < b_order
-	)
-	gate_count = _gates.size()
-
-
-func _collect_course_gates(parent: Node) -> void:
-	for child in parent.get_children():
-		if child is Node3D and child.is_in_group("course_gate"):
-			_gates.append(child as Node3D)
-		_collect_course_gates(child)
-
-
 func _detect_expected_gate_entry() -> void:
-	var gate := _next_gate()
-	var inside := _player_inside_gate(gate)
+	var inside := _player_inside_next_gate()
 	if inside and not _was_inside_next_gate:
 		_clear_expected_gate()
 		# The newly expected gate may overlap the one just cleared. Latching its
 		# current occupancy forces a genuine exit/re-entry before another clear.
-		_was_inside_next_gate = _player_inside_gate(_next_gate())
+		_was_inside_next_gate = _player_inside_next_gate()
 	else:
 		_was_inside_next_gate = inside
 
 
-func _player_inside_gate(gate: Node3D) -> bool:
-	if gate == null or not is_instance_valid(gate):
+func _player_inside_next_gate() -> bool:
+	if not _has_next_gate():
 		return false
 	if _player == null or not is_instance_valid(_player):
 		return false
-	var local_position := gate.to_local(_player.global_position)
+	var local_position := _gates[next_gate_index].affine_inverse() * _player.global_position
+	var half_extents := course.gate_half_extents
 	return (
-		absf(local_position.x) <= GATE_HALF_WIDTH
-		and absf(local_position.y) <= GATE_HALF_HEIGHT
-		and absf(local_position.z) <= GATE_HALF_DEPTH
+		absf(local_position.x) <= half_extents.x
+		and absf(local_position.y) <= half_extents.y
+		and absf(local_position.z) <= half_extents.z
 	)
 
 
@@ -159,23 +141,19 @@ func _on_run_reset() -> void:
 	next_gate_index = 0
 	lap_active = false
 	elapsed_seconds = 0.0
-	_was_inside_next_gate = _player_inside_gate(_next_gate())
+	_was_inside_next_gate = _player_inside_next_gate()
 	_sync_active_guidance()
 	_emit_course_update()
 
 
-func _next_gate() -> Node3D:
-	if next_gate_index < 0 or next_gate_index >= _gates.size():
-		return null
-	var gate := _gates[next_gate_index]
-	return gate if is_instance_valid(gate) else null
+func _has_next_gate() -> bool:
+	return next_gate_index >= 0 and next_gate_index < _gates.size()
 
 
 func _course_snapshot() -> Dictionary:
-	var gate := _next_gate()
 	var distance_to_next := 0.0
-	if gate != null and _player != null and is_instance_valid(_player):
-		distance_to_next = _player.global_position.distance_to(gate.global_position)
+	if _has_next_gate() and _player != null and is_instance_valid(_player):
+		distance_to_next = _player.global_position.distance_to(_gates[next_gate_index].origin)
 	var progress := 0.0
 	if lap_active and gate_count > 0:
 		progress = clampf(float(next_gate_index) / float(gate_count), 0.0, 1.0)
@@ -192,19 +170,17 @@ func _course_snapshot() -> Dictionary:
 	}
 
 
-## Exposes the authored native gate order to the host-owned Gale Run authority.
-## The returned route is detached and contains no mutable Node references.
+## Exposes the course's gate order to the host-owned Gale Run authority.
+## The returned route is a detached copy of the course data.
 func get_checkpoint_route() -> Array[Dictionary]:
 	var route: Array[Dictionary] = []
 	for index in _gates.size():
-		var gate := _gates[index]
-		if gate == null or not is_instance_valid(gate):
-			continue
+		var gate_name := course.gate_name(index)
 		route.append({
-			"id": str(gate.name).to_snake_case(),
-			"label": str(gate.name).replace("_", " ").capitalize(),
-			"position": gate.global_position,
-			"radius": GATE_HALF_WIDTH,
+			"id": gate_name.to_snake_case(),
+			"label": gate_name.replace("_", " ").capitalize(),
+			"position": _gates[index].origin,
+			"radius": course.gate_half_extents.x,
 			"order": index,
 		})
 	return route
@@ -220,7 +196,7 @@ func set_activity_enabled(enabled: bool) -> void:
 		elapsed_seconds = 0.0
 		_was_inside_next_gate = false
 	elif _player != null and is_instance_valid(_player):
-		_was_inside_next_gate = _player_inside_gate(_next_gate())
+		_was_inside_next_gate = _player_inside_next_gate()
 	_sync_active_guidance()
 	_emit_course_update()
 
@@ -359,15 +335,15 @@ func _apply_guidance_budget() -> void:
 func _sync_active_guidance() -> void:
 	if _active_beacon == null:
 		return
-	var gate := _next_gate()
-	_active_beacon.visible = activity_enabled and gate != null
-	_active_beacon.set_meta("active_gate_index", next_gate_index if gate != null else -1)
-	_active_beacon.set_meta("active_gate_number", next_gate_index + 1 if gate != null else 0)
-	if gate == null:
+	var has_gate := _has_next_gate()
+	_active_beacon.visible = activity_enabled and has_gate
+	_active_beacon.set_meta("active_gate_index", next_gate_index if has_gate else -1)
+	_active_beacon.set_meta("active_gate_number", next_gate_index + 1 if has_gate else 0)
+	if not has_gate:
 		return
-	if is_inside_tree() and gate.is_inside_tree():
-		_active_beacon.global_transform = gate.global_transform
+	if is_inside_tree():
+		_active_beacon.global_transform = _gates[next_gate_index]
 	else:
-		_active_beacon.transform = gate.global_transform
+		_active_beacon.transform = _gates[next_gate_index]
 	if _reduced_motion:
 		_active_beacon.scale = Vector3.ONE

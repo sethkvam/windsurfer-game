@@ -12,13 +12,16 @@ const ROCK_ASSET_PATH := "res://assets/models/reef_rock.glb"
 const ISLAND_ASSET_PATH := "res://assets/models/islands.glb"
 const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
 
-## Authors Windfall's complete 350 m coastal arena at runtime. Course layout,
-## collision, and fallbacks stay deterministic in code while compact Blender
-## props add detail. StyleDirector reskins both without touching physics.
+## Authors Windfall's complete 350 m coastal arena at runtime. Collision and
+## fallbacks stay deterministic in code while compact Blender props add detail.
+## The race course comes from a CourseDefinition resource. StyleDirector
+## reskins everything without touching physics.
 
 const WATER_SIZE := 350.0
-const COURSE_RADIUS := 88.0
+const WINDWARD_CIRCUIT: CourseDefinition = preload("res://gameplay/courses/windward_circuit.tres")
 
+## Set before configure() to build a different course's gates and markers.
+var course: CourseDefinition = WINDWARD_CIRCUIT
 var _wind_field
 var _built := false
 var _spawn_transform := Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.0)), GameConfig.START_POSITION)
@@ -264,26 +267,19 @@ func _build_course_loop() -> void:
 	course_root.add_to_group("course_loop")
 	add_child(course_root)
 
-	# Clockwise gates make the intended loop readable from spawn. Alternating
-	# coral and gold markers retain contrast in every StyleDirector palette.
-	var gate_angles := [18.0, 68.0, 117.0, 164.0, 212.0, 260.0, 310.0]
-	for index in gate_angles.size():
-		var angle := deg_to_rad(gate_angles[index])
-		var position := Vector3(cos(angle) * COURSE_RADIUS, 0.0, sin(angle) * COURSE_RADIUS)
-		var tangent := Vector3(-sin(angle), 0.0, cos(angle))
-		_create_gate(course_root, "Gate%02d" % (index + 1), position, tangent, index)
+	# Alternating coral and gold markers retain contrast in every StyleDirector
+	# palette.
+	for index in course.gate_count():
+		_create_gate(course_root, course.gate_name(index), course.gate_transform(index), index)
 
 	# Two broad launch ramps are placed on long downwind reaches.
 	_create_ramp(course_root, "WestLaunchRamp", Vector3(-100.0, 0.55, 45.0), deg_to_rad(28.0))
 	_create_ramp(course_root, "SouthLaunchRamp", Vector3(12.0, 0.55, 105.0), deg_to_rad(-82.0))
 	_build_trick_lines(course_root)
 
-	# Shallow stone arcs guide the eye between gates without fencing the rider in.
-	for index in 20:
-		var angle := TAU * float(index) / 20.0 + 0.10
-		var radius := COURSE_RADIUS + (4.0 if index % 2 == 0 else -4.0)
-		var position := Vector3(cos(angle) * radius, -0.55, sin(angle) * radius)
-		_create_course_buoy(course_root, "LoopBuoy%02d" % index, position, index)
+	# Shallow buoys guide the eye between gates without fencing the rider in.
+	for index in course.marker_positions.size():
+		_create_course_buoy(course_root, "LoopBuoy%02d" % index, course.marker_positions[index], index)
 
 
 func _build_trick_lines(course_root: Node3D) -> void:
@@ -390,13 +386,11 @@ func _create_grind_rail(
 	parent.add_child(rail)
 
 
-func _create_gate(parent: Node3D, label: String, position: Vector3, tangent: Vector3, index: int) -> void:
+func _create_gate(parent: Node3D, label: String, gate_transform: Transform3D, index: int) -> void:
 	var gate := Node3D.new()
 	gate.name = label
-	gate.position = position
+	gate.transform = gate_transform
 	gate.add_to_group("course_gate")
-	gate.set_meta("course_order", index)
-	gate.basis = Basis.looking_at(-tangent, Vector3.UP)
 	parent.add_child(gate)
 
 	var material := _course_accent_material if index % 2 == 0 else _course_material
