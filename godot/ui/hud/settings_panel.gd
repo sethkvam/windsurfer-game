@@ -1,0 +1,170 @@
+extends "res://ui/hud/hud_panel.gd"
+
+## Pause-menu settings. Writes choices straight to GameSettings and reflects
+## each settings snapshot; GameHUD owns opening, closing and pausing.
+
+signal close_requested()
+signal controls_requested()
+signal rider_lab_requested()
+signal tutorial_restart_requested()
+signal instrumented_hud_toggled()
+
+const InputBindingsScript := preload("res://core/input_bindings.gd")
+
+const REALISM_EXPLANATIONS: Array[String] = [
+	"Accessible: strong auto-trim and stability help, softer no-go response, gentler gusts.",
+	"Balanced: moderate trim and stability help with credible apparent-wind handling.",
+	"Simulation: manual trim, minimal stability help, full gust response and strict no-go behavior.",
+]
+
+var _device := "keyboard_mouse"
+var _art_button: Button
+var _graphics_button: Button
+var _sea_button: Button
+var _camera_button: Button
+var _realism_button: Button
+var _reduced_motion_button: Button
+var _camera_shake_button: Button
+var _rumble_button: Button
+var _readability_button: Button
+var _instrumented_hud_button: Button
+var _rider_lab_button: Button
+var _volume_slider: HSlider
+var _volume_value: Label
+var _realism_help: Label
+
+func _init() -> void:
+	super()
+	name = "SettingsPanel"
+	set_anchors_preset(Control.PRESET_CENTER)
+	position = Vector2(-295.0, -370.0)
+	custom_minimum_size = Vector2(590.0, 740.0)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	var scroll := ScrollContainer.new()
+	scroll.name = "SettingsScroll"
+	scroll.custom_minimum_size = Vector2(550.0, 680.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 10)
+	scroll.add_child(column)
+	column.add_child(caption_label("SETTINGS  /  ESC TO CLOSE", 22, Color("#8eeaff")))
+	column.add_child(HSeparator.new())
+	_art_button = option_button(column, "Art style", cycle_art)
+	column.add_child(help_label("Coastal Ink is graphic and calligraphic; Natural Realism is restrained and atmospheric; Stormglass is cinematic, violet, and high contrast."))
+	_graphics_button = option_button(column, "Graphics", cycle_graphics)
+	column.add_child(help_label("Changes particles, shadows, and presentation effects only. High also loads the optional 2× model textures. It never changes wind or board physics."))
+	_realism_button = option_button(column, "Sailing realism", cycle_realism)
+	_sea_button = option_button(column, "Sea condition", func() -> void:
+		var settings := _settings()
+		settings.set_sea_condition(settings.sea_condition + 1))
+	column.add_child(help_label("Big Wave Sets brings long, steep swells to offline sailing. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online and bot events use Flat Water."))
+	_camera_button = option_button(column, "View", func() -> void:
+		var settings := _settings()
+		settings.set_camera_view(settings.camera_view + 1))
+	_realism_help = help_label("")
+	column.add_child(_realism_help)
+	_reduced_motion_button = option_button(column, "Reduced motion", _toggle_setting.bind("reduced_motion", "set_reduced_motion"))
+	column.add_child(help_label("Reduces camera and interface motion while preserving readable wind feedback."))
+	_camera_shake_button = option_button(column, "Camera impact feedback", _toggle_setting.bind("camera_shake", "set_camera_shake"))
+	_camera_shake_button.name = "CameraImpactFeedback"
+	column.add_child(help_label("Adds restrained landing, gate, and wipeout impulses. Reduced motion always limits this feedback."))
+	_rumble_button = option_button(column, "Controller rumble", _toggle_setting.bind("controller_rumble", "set_controller_rumble"))
+	column.add_child(help_label("Pulses a connected controller on gusts, getting onto the plane, landings, and wipeouts."))
+	_build_volume_control(column)
+	_readability_button = option_button(column, "High readability", _toggle_setting.bind("high_readability", "set_high_readability"))
+	column.add_child(help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone."))
+	_instrumented_hud_button = option_button(column, "Instrumented HUD", func() -> void: instrumented_hud_toggled.emit())
+	_instrumented_hud_button.name = "InstrumentedHud"
+	show_instrumented_hud(false)
+	var controls_button := option_button(column, "Remap controls and analog dead zones", func() -> void: controls_requested.emit())
+	controls_button.name = "OpenInputRemapping"
+	_rider_lab_button = option_button(column, "Open Rider Lab                                      [C]", func() -> void: rider_lab_requested.emit())
+	var replay_tutorial := option_button(column, "Restart first-ride tutorial", func() -> void: tutorial_restart_requested.emit())
+	replay_tutorial.name = "ReplayTutorial"
+	var close := Button.new()
+	close.text = "Resume sailing"
+	close.pressed.connect(func() -> void: close_requested.emit())
+	column.add_child(close)
+
+func set_open(enabled: bool) -> void:
+	visible = enabled
+	if enabled:
+		_art_button.grab_focus()
+	else:
+		_art_button.release_focus()
+
+func show_instrumented_hud(enabled: bool) -> void:
+	_instrumented_hud_button.text = "Instrumented HUD                            %s" % ("ON" if enabled else "OFF")
+
+func refresh_prompts(device: String) -> void:
+	_device = device
+
+func apply_settings(snapshot: Dictionary) -> void:
+	var keyboard_hints := _device == "keyboard_mouse"
+	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
+	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
+	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
+	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
+	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
+	_reduced_motion_button.text = "Reduced motion                                %s" % ("ON" if snapshot.reduced_motion else "OFF")
+	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
+	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
+	_readability_button.text = "High readability                               %s" % ("ON" if bool(snapshot.get("high_readability", true)) else "OFF")
+	var volume_percent := roundi(clampf(float(snapshot.master_volume), 0.0, 1.0) * 100.0)
+	_volume_slider.set_value_no_signal(volume_percent)
+	_volume_value.text = "%d %%" % volume_percent
+	_rider_lab_button.text = "Open Rider Lab                                      [%s]" % InputBindingsScript.primary_prompt("toggle_customization", _device, "C" if keyboard_hints else "BACK")
+	_realism_help.text = REALISM_EXPLANATIONS[clampi(int(snapshot.sailing_realism), 0, 2)]
+
+func cycle_art() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_art_style(int(settings.art_style) + 1)
+
+func cycle_graphics() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_graphics_quality(int(settings.graphics_quality) + 1)
+
+func cycle_realism() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_sailing_realism(int(settings.sailing_realism) + 1)
+
+func _toggle_setting(property: StringName, setter: StringName) -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.call(setter, not bool(settings.get(property)))
+
+func _build_volume_control(parent: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var caption := Label.new()
+	caption.text = "Master volume"
+	caption.custom_minimum_size.x = 150.0
+	row.add_child(caption)
+	_volume_slider = HSlider.new()
+	_volume_slider.name = "MasterVolume"
+	_volume_slider.min_value = 0.0
+	_volume_slider.max_value = 100.0
+	_volume_slider.step = 5.0
+	_volume_slider.value = 80.0
+	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_volume_slider.value_changed.connect(_set_master_volume_percent)
+	row.add_child(_volume_slider)
+	_volume_value = Label.new()
+	_volume_value.text = "80 %"
+	_volume_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_volume_value.custom_minimum_size.x = 62.0
+	row.add_child(_volume_value)
+
+func _set_master_volume_percent(value: float) -> void:
+	_volume_value.text = "%d %%" % roundi(value)
+	var settings := _settings()
+	if settings != null:
+		settings.set_master_volume(value / 100.0)

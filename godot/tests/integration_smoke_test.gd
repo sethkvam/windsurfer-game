@@ -85,7 +85,7 @@ func _run() -> void:
 		return
 	if not _require(game.get_node_or_null("PlaytestDirector") != null and activity_hud.find_child("StartPlaytest", true, false) is Button, "anonymous local first-session evidence recording is composed"):
 		return
-	if not _require(not bool(root.get_node("GameSettings").instrumented_hud) and not (game.get_node("GameHUD")._telemetry_rows["wind"] as Control).visible, "startup uses the focused HUD with advanced telemetry disabled"):
+	if not _require(not bool(root.get_node("GameSettings").instrumented_hud) and not game.get_node("GameHUD").find_child("TelemetryWind", true, false).visible, "startup uses the focused HUD with advanced telemetry disabled"):
 		return
 	activity_director.start_first_ride()
 	var tutorial_start := Time.get_ticks_msec()
