@@ -11,6 +11,8 @@ const PHASE_SELECTION := "selection"
 const PHASE_COUNTDOWN := "countdown"
 const PHASE_PLAY := "play"
 const PHASE_RESULTS := "results"
+const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
+## Local alongside every Skill trial (ids start with "trial-").
 const LOCAL_ACTIVITIES := ["freeride", "windward-circuit", "daily-circuit"]
 const CIRCUIT_ACTIVITIES := ["windward-circuit", "daily-circuit"]
 const AUTHORITY_ACTIVITIES := ["gale-run", "storm-crown", "warboard"]
@@ -143,6 +145,22 @@ func observe_local_lap(lap_seconds: float, best_seconds: float, personal_best: b
 	_emit_if_changed()
 
 
+## A Skill trial's verdict ends its attempt in results; retry is a rematch.
+func observe_trial_result(trial_id: String, passed: bool, summary: String) -> void:
+	if _selected_activity_id != trial_id or _phase != PHASE_PLAY:
+		return
+	_result = {
+		"kind": "skill-trial",
+		"title": "%s — %s" % [str(_activity(trial_id).title), "passed" if passed else "not passed"],
+		"summary": summary,
+		"passed": passed,
+	}
+	_phase = PHASE_RESULTS
+	_countdown_ends_at_ms = -1
+	_countdown_observed_at_ms = -1
+	_emit_if_changed()
+
+
 func finish_local(summary: String) -> void:
 	if _selected_activity_id != "freeride" or _phase != PHASE_PLAY:
 		return
@@ -223,7 +241,7 @@ func _emit_if_changed() -> void:
 
 
 func _is_local_selected() -> bool:
-	return _selected_activity_id in LOCAL_ACTIVITIES and _play_mode == "solo"
+	return (_selected_activity_id in LOCAL_ACTIVITIES or _selected_activity_id.begins_with("trial-")) and _play_mode == "solo"
 
 
 func _is_authority_selected() -> bool:
@@ -262,6 +280,23 @@ func _authority_result(match: Dictionary) -> Dictionary:
 
 
 static func _catalog() -> Array:
+	var skill_trials: Array = []
+	for trial: Dictionary in SkillTrialDirectorScript.TRIALS:
+		skill_trials.append({
+			"id": trial.id,
+			"title": trial.title,
+			"short_objective": trial.objective,
+			"player_requirement_label": "Skill trial · %d s limit" % int(trial.limit_seconds),
+			"solo_supported": true,
+			"multiplayer_supported": false,
+			"authority_backed": false,
+			"group": "skill-trial",
+			"start_label": "Start",
+		})
+	return _activities() + skill_trials
+
+
+static func _activities() -> Array:
 	return [
 		{
 			"id": "freeride",

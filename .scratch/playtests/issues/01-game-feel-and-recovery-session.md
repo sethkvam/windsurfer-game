@@ -120,6 +120,41 @@ Score 1–5: visibility ___ · usefulness as a pacer ___
 - [ ] Sea condition → Rolling Swell. Repeat two mid-tack wipeouts and one
       plane entry. Anything feel different or broken?
 
+## 7. Daily Circuit (A19)
+
+On the activity menu, the Windward Circuit card has a **Daily · YYYY-MM-DD**
+button for today's UTC date.
+
+- [ ] Start the Daily. Do the wind and sea feel deliberately different from
+      your own session, while being the same on every retry? Retry twice and
+      compare the gusts at gate 1.
+- [ ] Finish a lap. Results say "Today's best", and the card shows
+      "Today's best mm:ss.ss". Your normal Windward Circuit best is unchanged.
+- [ ] Sail a second daily lap: the ghost is today's lap, not your Windward
+      ghost.
+- [ ] Go back to Activities. Your own weather resumes where it was, and your
+      Settings sea condition never changed.
+
+Score 1–5: conditions feel "of the day" ___ · reason to come back tomorrow ___
+
+## 8. Skill trials (game-feel 03)
+
+The **Skill trials** list is at the bottom of the activity menu. R restarts
+an attempt; Retry on the results screen starts over.
+
+- [ ] **Carve gybe on the plane**: you start planing on a port broad reach in
+      10 m/s. Bear away (D) firmly and gybe. Does a committed carve pass and a
+      slow, timid one drop you off the plane? Is "dropped off mid-gybe" fair?
+- [ ] **Gust gates**: clear gates 1–3 in gusty 11 m/s (+7 gusts) inside 60 s.
+      Is the limit tight but fair for a competent rider? Is gate 1 easy to find?
+- [ ] **Pump onto the plane**: 7 m/s, start at rest, plane within 15 s by
+      pumping (P). Is 15 s enough on a first try once you know the rhythm?
+- [ ] The trial card at the top (status, clock against the limit, best) is
+      readable at a glance and doesn't hide anything important.
+- [ ] Results show passed / not passed and the best. Bests survive a restart.
+
+Score 1–5 per trial: carve gybe ___ · gust gates ___ · pump ___ · card ___
+
 ## Acceptance criteria
 
 - [ ] Every section above has scores or a result recorded under `## Comments`.

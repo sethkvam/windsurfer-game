@@ -6,6 +6,7 @@ extends Node
 
 const PlayerProfileScript := preload("res://core/player_profile.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
+const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
 
 const COSMETIC_OPTIONS := {
 	"outfit": ["outfit:ocean-pro", "outfit:sunset-heat", "outfit:storm-tech", "outfit:retro-wave"],
@@ -70,6 +71,21 @@ func cycle_cosmetic(kind: String) -> bool:
 			_set_cosmetic_index(settings, kind, next)
 			return true
 	return false
+
+
+## Saves a passed Skill trial's score; true when it is a new best.
+func observe_skill_trial(trial_id: String, score: float) -> bool:
+	if profile == null:
+		return false
+	var higher_is_better := str(SkillTrialDirectorScript.trial(trial_id).get("score", "")) == "exit_speed"
+	return profile.observe_skill_trial(trial_id, score, higher_is_better)
+
+
+## The best passing score for a Skill trial, or 0 before its first pass.
+func skill_trial_best(trial_id: String) -> float:
+	if profile == null:
+		return 0.0
+	return float(profile.snapshot().records.skill_trial_bests.get(trial_id, 0.0))
 
 
 func show_progress() -> void:
@@ -164,13 +180,17 @@ func _on_profile_changed(next: Dictionary) -> void:
 	_refresh_activity_notes(next)
 
 
-## Activity selection shows today's Daily Circuit best.
+## Activity selection shows today's Daily Circuit best and each Skill trial's.
 func _refresh_activity_notes(source: Dictionary) -> void:
 	if _activity_hud == null or not _activity_hud.has_method("set_activity_note"):
 		return
 	var bests: Dictionary = source.records.course_best_seconds
 	var today_best := float(bests.get(DailyCircuitScript.record_id(DailyCircuitScript.today()), 0.0))
 	_activity_hud.set_activity_note(DailyCircuitScript.ACTIVITY_ID, "Today's best %s" % _format_time(today_best) if today_best > 0.0 else "")
+	var trial_bests: Dictionary = source.records.skill_trial_bests
+	for trial: Dictionary in SkillTrialDirectorScript.TRIALS:
+		var best := float(trial_bests.get(trial.id, 0.0))
+		_activity_hud.set_activity_note(trial.id, "Best %s" % SkillTrialDirectorScript.format_score(trial.id, best) if best > 0.0 else "Not passed yet")
 
 
 static func _format_time(seconds: float) -> String:

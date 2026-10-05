@@ -171,6 +171,21 @@ func observe_lap(course_id: String, lap_seconds: float) -> bool:
 	return true
 
 
+## Keeps a passed Skill trial's score when it beats the stored one. Returns
+## true for a new best.
+func observe_skill_trial(trial_id: String, score: float, higher_is_better: bool) -> bool:
+	var clean_id := trial_id.strip_edges()
+	if clean_id.is_empty() or not is_finite(score) or score <= 0.0:
+		return false
+	var bests: Dictionary = _profile.records.skill_trial_bests
+	var old_best := float(bests.get(clean_id, 0.0))
+	if old_best > 0.0 and (score <= old_best if higher_is_better else score >= old_best):
+		return false
+	bests[clean_id] = score
+	_publish_change()
+	return true
+
+
 func observe_trick_score(score: int) -> bool:
 	if score <= 0:
 		return false
@@ -241,6 +256,8 @@ func _default_profile() -> Dictionary:
 		"records": {
 			"course_best_seconds": {},
 			"freestyle_high_score": 0,
+			# Best passing score per Skill trial id: exit speed in m/s or seconds.
+			"skill_trial_bests": {},
 		},
 		"settings": SETTINGS_DEFAULTS.duplicate(true),
 		"challenges": challenges,
@@ -279,6 +296,14 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 				var seconds := float(bests[raw_course_id])
 				if not course_id.is_empty() and not is_nan(seconds) and not is_inf(seconds) and seconds > 0.0:
 					clean.records.course_best_seconds[course_id] = seconds
+		# Profiles saved before Skill trials simply have no trial bests yet.
+		var trial_bests: Variant = records.get("skill_trial_bests")
+		if trial_bests is Dictionary:
+			for raw_trial_id in trial_bests:
+				var trial_id := str(raw_trial_id).strip_edges()
+				var score := float(trial_bests[raw_trial_id])
+				if not trial_id.is_empty() and is_finite(score) and score > 0.0:
+					clean.records.skill_trial_bests[trial_id] = score
 
 	var settings: Variant = candidate.get("settings")
 	if settings is Dictionary:

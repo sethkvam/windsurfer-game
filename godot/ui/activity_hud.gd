@@ -373,6 +373,7 @@ func _rebuild_catalog(catalog: Array) -> void:
 	_activity_rows.clear()
 	_connection_labels.clear()
 	_note_labels.clear()
+	var group := ""
 	for value in catalog:
 		if not value is Dictionary:
 			continue
@@ -380,6 +381,9 @@ func _rebuild_catalog(catalog: Array) -> void:
 		var activity_id := str(activity.get("id", ""))
 		if activity_id.is_empty() or not bool(activity.get("listed", true)):
 			continue
+		if str(activity.get("group", "")) == "skill-trial" and group != "skill-trial":
+			_add_skill_trials_heading()
+		group = str(activity.get("group", ""))
 		var key := _node_key(activity_id)
 		var row := _make_panel()
 		row.name = "Activity_%s_Row" % key
@@ -432,7 +436,7 @@ func _rebuild_catalog(catalog: Array) -> void:
 		if bool(activity.get("solo_supported", false)):
 			var solo := Button.new()
 			solo.name = "Activity_%s_Solo" % key
-			solo.text = "Solo"
+			solo.text = str(activity.get("start_label", "Solo"))
 			solo.focus_mode = Control.FOCUS_ALL
 			solo.pressed.connect(func() -> void: solo_requested.emit(activity_id))
 			actions.add_child(solo)
@@ -457,6 +461,21 @@ func _rebuild_catalog(catalog: Array) -> void:
 		_update_note_label(_node_key(note_id))
 
 
+func _add_skill_trials_heading() -> void:
+	var heading := Label.new()
+	heading.name = "SkillTrialsHeading"
+	heading.text = "SKILL TRIALS"
+	heading.add_theme_font_size_override("font_size", 20)
+	heading.add_theme_color_override("font_color", Color("#88ecff"))
+	_catalog_box.add_child(heading)
+	var help := Label.new()
+	help.text = "Short objectives in fixed wind and sea. Reset the board to restart an attempt."
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.add_theme_font_size_override("font_size", 13)
+	help.add_theme_color_override("font_color", Color("#b9cbd1"))
+	_catalog_box.add_child(help)
+
+
 func _apply_countdown(selected: Dictionary, remaining_ms: int, ratio: float) -> void:
 	_countdown_title.text = str(selected.get("title", "Activity"))
 	var seconds := maxi(0, ceili(float(remaining_ms) / 1000.0))
@@ -477,6 +496,7 @@ func _apply_results(selected: Dictionary, result: Dictionary, can_rematch: bool,
 	var fallback_title := "%s complete" % str(selected.get("title", "Activity"))
 	_results_title.text = str(result.get("title", fallback_title))
 	_results_summary.text = str(result.get("summary", ""))
+	_rematch_button.text = "Retry" if str(selected.get("group", "")) == "skill-trial" else "Rematch"
 	_rematch_button.visible = can_rematch
 	_exit_button.visible = can_exit
 
