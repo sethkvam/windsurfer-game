@@ -151,9 +151,17 @@ void fragment() {
     float breakup = noise(foam_uv) * 0.7 + noise(foam_uv * 3.1) * 0.3;
     float crest_mask = smoothstep(0.32, 0.85, sample.x) * smoothstep(0.48, 0.73, breakup);
     crest_mask *= smoothstep(0.08, 0.28, length(sample.yz)) * wave_gain;
+    // A narrow cap follows the actual long-swell ridge, including set lulls.
+    // Darken its leading face (negative along-travel gradient) to read travel.
+    vec3 swell = big_surface(p);
+    float along_slope = dot(swell.yz, normalize(wave_6.xy));
+    float cap = smoothstep(0.6, 1.5, swell.x) * (1.0 - smoothstep(0.025, 0.10, abs(along_slope)));
+    float leading_face = smoothstep(0.02, 0.22, -along_slope) * big_wave_gain;
+    water = mix(water, deep_color.rgb * 0.65, leading_face * 0.3);
+    crest_mask = mix(crest_mask, max(crest_mask * 0.25, cap * (0.65 + 0.35 * breakup)), big_wave_gain);
     float shoreline = (1.0 - smoothstep(0.06, shore_foam_width * 0.28, water_to_scene)) * geometry_mask;
     shoreline *= smoothstep(0.28, 0.70, breakup + 0.12 * sin(wave_time * shore_flow_speed + p.x)) * shore_foam_strength;
-    float foam = clamp(crest_mask * foam_strength + shoreline, 0.0, 0.92);
+    float foam = clamp(crest_mask * max(foam_strength, big_wave_gain * 0.85) + shoreline, 0.0, 0.92);
     ALBEDO = mix(water, shore_foam_color.rgb * 0.7, foam);
     ROUGHNESS = mix(0.30, 0.48, foam) + gust * 0.12;
     METALLIC = 0.0;

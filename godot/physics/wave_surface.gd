@@ -15,13 +15,38 @@ const COMPONENTS := [
 	Vector4(-0.82, 0.92, 3.477, 0.022),
 ]
 const CREST_SHAPE := 0.18
-const SEA_GAINS := [0.0, 0.22, 1.0]
+## Closely spaced 96/120 m swells form sets through interference (~74 s
+## between envelopes at a fixed point). The 170 m swell adds a broad shoulder.
+## Keep short chop at Rolling Swell strength; scaling it makes an unrideable sea.
+const BIG_COMPONENTS := [
+	Vector4(0.062133895, 0.020568462, 0.801151510, 3.1),
+	Vector4(0.049707116, 0.016454769, 0.716571694, 2.1),
+	Vector4(0.032957639, 0.016728098, 0.602040644, 0.6),
+]
+const ALL_COMPONENTS := COMPONENTS + BIG_COMPONENTS
+const BIG_SEA_STATE := 3
+const SEA_GAINS := [0.0, 0.22, 1.0, 1.0]
 const TRANSITION_SECONDS := 2.0
+const BIG_TRANSITION_SECONDS := 12.0
+## Sum of all amplitudes * (1 + CREST_SHAPE), rounded up for shader culling.
+const MAX_DISPLACEMENT := 9.0
 const DIRECTION_TAU_SECONDS := 60.0
+## Long swells shoal to calm water before fixed obstacles, so a trough cannot
+## carry a board under an island or reef shelf and a crest cannot cover one.
+## Calm begins this far beyond an island's waterline radius...
+const SHORE_CALM_MARGIN := 3.0
+## ...and inside the boundary reef's inner edge (WORLD_RADIUS - 8.4 m).
+const REEF_CALM_RADIUS := 160.0
+const SHOAL_DISTANCE := 40.0
+static var _shoals: Array[Vector4] = []
 var _from := 0.0
 var _from_rate := 0.0
 var _target := 0.0
 var _start := 0.0
+var _big_from := 0.0
+var _big_from_rate := 0.0
+var _big_target := 0.0
+var _big_start := 0.0
 var locked_flat := false
 var _direction_from := 0.0
 var _direction_rate := 0.0
@@ -57,34 +82,59 @@ func set_condition(chop: bool, time: float, immediate := false) -> void:
 
 func set_sea_state(condition: int, time: float, immediate := false) -> void:
 	var target: float = SEA_GAINS[clampi(condition, 0, SEA_GAINS.size() - 1)]
-	if target == _target and not immediate:
+	var big_target := 1.0 if condition == BIG_SEA_STATE else 0.0
+	if target == _target and big_target == _big_target and not immediate:
 		return
 	var current := gain_at(time)
+	var big_current := big_gain_at(time)
 	_from = current.x
 	_from_rate = current.y
 	_target = target
 	_start = time
+	_big_from = big_current.x
+	_big_from_rate = big_current.y
+	_big_target = big_target
+	_big_start = time
 	if immediate:
 		_from = target
 		_from_rate = 0.0
+		_big_from = big_target
+		_big_from_rate = 0.0
 
 func gain_at(time: float) -> Vector2:
 	if locked_flat:
 		return Vector2.ZERO
-	var u := clampf((time - _start) / TRANSITION_SECONDS, 0.0, 1.0)
+	return _blend_gain(_from, _from_rate, _target, (time - _start), TRANSITION_SECONDS)
+
+func big_gain_at(time: float) -> Vector2:
+	if locked_flat:
+		return Vector2.ZERO
+	return _blend_gain(_big_from, _big_from_rate, _big_target, (time - _big_start), BIG_TRANSITION_SECONDS)
+
+static func _blend_gain(from: float, rate: float, target: float, elapsed: float, duration: float) -> Vector2:
+	var u := clampf(elapsed / duration, 0.0, 1.0)
 	var blend := u * u * (3.0 - 2.0 * u)
 	var tangent := u * (1.0 - u) * (1.0 - u)
-	return Vector2(lerpf(_from, _target, blend) + _from_rate * TRANSITION_SECONDS * tangent, (_target - _from) * 6.0 * u * (1.0 - u) / TRANSITION_SECONDS + _from_rate * (1.0 - 4.0 * u + 3.0 * u * u))
+	return Vector2(lerpf(from, target, blend) + rate * duration * tangent, (target - from) * 6.0 * u * (1.0 - u) / duration + rate * (1.0 - 4.0 * u + 3.0 * u * u))
 
 func sample_at(position: Vector3, time: float) -> Dictionary:
-	var gain := gain_at(time)
+	var small_gain := gain_at(time)
+	var big_gain := big_gain_at(time)
 	var direction := direction_at(time)
 	var height := 0.0
 	var gradient := Vector2.ZERO
 	var vertical_speed := 0.0
 	var orbital := Vector2.ZERO
-	for i in COMPONENTS.size():
-		var component: Vector4 = COMPONENTS[i]
+	var swell_height := 0.0
+	var swell_gradient := Vector2.ZERO
+	var swell_speed := 0.0
+	var swell_orbital := Vector2.ZERO
+	for i in ALL_COMPONENTS.size():
+		var big := i >= COMPONENTS.size()
+		var gain := big_gain if big else small_gain
+		if gain == Vector2.ZERO:
+			continue
+		var component: Vector4 = ALL_COMPONENTS[i]
 		var k := Vector2(component.x, component.y).rotated(direction.x)
 		var k_rate := Vector2(-k.y, k.x) * direction.y
 		var phase := k.x * position.x + k.y * position.z - component.z * time + float(i) * 1.71
@@ -93,30 +143,74 @@ func sample_at(position: Vector3, time: float) -> Dictionary:
 		var shape := sin(phase) - CREST_SHAPE * cos(2.0 * phase)
 		var derivative := cos(phase) + 2.0 * CREST_SHAPE * sin(2.0 * phase)
 		var wave := component.w * shape
-		height += gain.x * wave
-		gradient += k * component.w * derivative * gain.x
-		vertical_speed += gain.y * wave + gain.x * component.w * (k_rate.dot(Vector2(position.x, position.z)) - component.z) * derivative
-		orbital += k.normalized() * component.z * component.w * shape * gain.x
+		var wave_height := gain.x * wave
+		var wave_gradient := k * component.w * derivative * gain.x
+		var wave_speed := gain.y * wave + gain.x * component.w * (k_rate.dot(Vector2(position.x, position.z)) - component.z) * derivative
+		var wave_orbital := k.normalized() * component.z * component.w * shape * gain.x
+		if big:
+			swell_height += wave_height
+			swell_gradient += wave_gradient
+			swell_speed += wave_speed
+			swell_orbital += wave_orbital
+		else:
+			height += wave_height
+			gradient += wave_gradient
+			vertical_speed += wave_speed
+			orbital += wave_orbital
+	if big_gain != Vector2.ZERO:
+		var shelter := swell_shelter(position.x, position.z)
+		height += shelter.x * swell_height
+		gradient += shelter.x * swell_gradient + swell_height * Vector2(shelter.y, shelter.z)
+		vertical_speed += shelter.x * swell_speed
+		orbital += shelter.x * swell_orbital
 	# The fluid moves horizontally along the traveling crest. Its vertical
 	# velocity satisfies the surface kinematic boundary: Dh/Dt = dh/dt + u.grad(h).
 	return {"height": GameConfig.WATER_LEVEL + height, "normal": Vector3(-gradient.x, 1.0, -gradient.y).normalized(), "velocity": Vector3(orbital.x, vertical_speed + orbital.dot(gradient), orbital.y), "elevation_rate": vertical_speed, "gradient": gradient}
 
+## Long-swell strength (1 open water, 0 calm) and its XZ gradient.
+static func swell_shelter(x: float, z: float) -> Vector3:
+	var strength := 1.0
+	var gradient := Vector2.ZERO
+	for shoal in shoals():
+		var offset := Vector2(x - shoal.x, z - shoal.y)
+		var distance := maxf(offset.length(), 0.0001)
+		var u := clampf((distance - shoal.z) / (shoal.w - shoal.z), 0.0, 1.0)
+		var fade := u * u * (3.0 - 2.0 * u)
+		var fade_gradient := offset / distance * 6.0 * u * (1.0 - u) / (shoal.w - shoal.z)
+		gradient = gradient * fade + fade_gradient * strength
+		strength *= fade
+	return Vector3(strength, gradient.x, gradient.y)
+
+## Centre XZ, calm distance and open-water distance; the reef fades outward.
+static func shoals() -> Array[Vector4]:
+	if _shoals.is_empty():
+		for island in GameConfig.ISLANDS:
+			var calm: float = island[2] + SHORE_CALM_MARGIN
+			_shoals.append(Vector4(island[1].x, island[1].z, calm, calm + SHOAL_DISTANCE))
+		_shoals.append(Vector4(0.0, 0.0, REEF_CALM_RADIUS, REEF_CALM_RADIUS - SHOAL_DISTANCE))
+	return _shoals
+
 func apply_to(material: ShaderMaterial, time: float) -> void:
 	material.set_shader_parameter("wave_time", time)
 	material.set_shader_parameter("wave_gain", gain_at(time).x)
+	material.set_shader_parameter("big_wave_gain", big_gain_at(time).x)
 	material.set_shader_parameter("crest_shape", CREST_SHAPE)
 	var angle := direction_at(time).x
-	for i in COMPONENTS.size():
-		var component: Vector4 = COMPONENTS[i]
+	for i in ALL_COMPONENTS.size():
+		var component: Vector4 = ALL_COMPONENTS[i]
 		var k := Vector2(component.x, component.y).rotated(angle)
 		material.set_shader_parameter("wave_%d" % i, Vector4(k.x, k.y, component.z, component.w))
 
 
 ## Shared shader fragment for ocean geometry and water-conforming wake ribbons.
 static func shader_code() -> String:
+	var shoal_calls := ""
+	for shoal in shoals():
+		shoal_calls += "    shelter = shoal(p, vec4(%.4f, %.4f, %.4f, %.4f), shelter);\n" % [shoal.x, shoal.y, shoal.z, shoal.w]
 	return """
 uniform float wave_time = 0.0;
 uniform float wave_gain = 0.0;
+uniform float big_wave_gain = 0.0;
 uniform float crest_shape = 0.18;
 uniform vec4 wave_0;
 uniform vec4 wave_1;
@@ -124,16 +218,38 @@ uniform vec4 wave_2;
 uniform vec4 wave_3;
 uniform vec4 wave_4;
 uniform vec4 wave_5;
-// The same six waves and bound harmonic as WaveSurface.sample_at.
+uniform vec4 wave_6;
+uniform vec4 wave_7;
+uniform vec4 wave_8;
+vec3 wave_sample(vec2 p, vec4 wave, float offset, float gain) {
+    float phase = dot(p, wave.xy) - wave.z * wave_time + offset;
+    float shape = sin(phase) - crest_shape * cos(2.0 * phase);
+    float derivative = cos(phase) + 2.0 * crest_shape * sin(2.0 * phase);
+    return vec3(shape, derivative * wave.xy) * wave.w * gain;
+}
+// WaveSurface.swell_shelter: long swells calm before islands and the reef.
+vec3 shoal(vec2 p, vec4 s, vec3 shelter) {
+    vec2 offset = p - s.xy;
+    float d = max(length(offset), 0.0001);
+    float u = clamp((d - s.z) / (s.w - s.z), 0.0, 1.0);
+    float fade = u * u * (3.0 - 2.0 * u);
+    vec2 fade_gradient = offset / d * 6.0 * u * (1.0 - u) / (s.w - s.z);
+    return vec3(shelter.x * fade, shelter.yz * fade + fade_gradient * shelter.x);
+}
+// The same long swells supply both contact geometry and crest cues.
+vec3 big_surface(vec2 p) {
+    vec3 swell = wave_sample(p, wave_6, 6.0 * 1.71, big_wave_gain)
+        + wave_sample(p, wave_7, 7.0 * 1.71, big_wave_gain)
+        + wave_sample(p, wave_8, 8.0 * 1.71, big_wave_gain);
+    vec3 shelter = vec3(1.0, 0.0, 0.0);
+""" + shoal_calls + """    return vec3(shelter.x * swell.x, shelter.x * swell.yz + swell.x * shelter.yz);
+}
+// The same nine waves and bound harmonic as WaveSurface.sample_at.
 vec3 surface(vec2 p) {
     vec4 waves[6] = vec4[6](wave_0, wave_1, wave_2, wave_3, wave_4, wave_5);
-    vec3 result = vec3(0.0);
+    vec3 result = big_surface(p);
     for (int i = 0; i < 6; i++) {
-        float phase = dot(p, waves[i].xy) - waves[i].z * wave_time + float(i) * 1.71;
-        float shape = sin(phase) - crest_shape * cos(2.0 * phase);
-        float derivative = cos(phase) + 2.0 * crest_shape * sin(2.0 * phase);
-        result.x += shape * waves[i].w * wave_gain;
-        result.yz += derivative * waves[i].w * waves[i].xy * wave_gain;
+        result += wave_sample(p, waves[i], float(i) * 1.71, wave_gain);
     }
     return result;
 }

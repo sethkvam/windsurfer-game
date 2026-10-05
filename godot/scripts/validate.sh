@@ -15,6 +15,8 @@ tests=(
   rider_balance_test.gd
   wave_contact_test.gd
   water_overhaul_test.gd
+  big_wave_test.gd
+  big_wave_runtime_test.gd
   wave_runtime_test.gd
   weather_sailing_integration_test.gd
   telemetry_observation_test.gd

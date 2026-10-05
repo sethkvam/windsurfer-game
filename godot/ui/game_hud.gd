@@ -524,6 +524,7 @@ func _build_settings_panel(parent: Control) -> void:
 	_sea_button = _option_button(column, "Sea condition", func():
 		var settings := get_node("/root/GameSettings")
 		settings.set_sea_condition(settings.sea_condition + 1))
+	column.add_child(_help_label("Big Wave Sets brings long, steep swells to offline sailing. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online and bot events use Flat Water."))
 	_camera_button = _option_button(column, "View", func():
 		var settings := get_node("/root/GameSettings")
 		settings.set_camera_view(settings.camera_view + 1))

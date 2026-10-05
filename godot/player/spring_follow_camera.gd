@@ -106,6 +106,7 @@ func _process(delta: float) -> void:
 	desired_look += shake_offset * 0.32
 
 	global_position = global_position.lerp(desired_position, _response_weight(position_response, delta))
+	_keep_above_water()
 	_look_point = _look_point.lerp(desired_look, _response_weight(look_response, delta))
 	look_at(_look_point, Vector3.UP)
 	rotate_object_local(Vector3.FORWARD, deg_to_rad(_bank_degrees))
@@ -153,6 +154,11 @@ func _horizontal_velocity() -> Vector3:
 		var body := target as CharacterBody3D
 		return Vector3(body.velocity.x, 0.0, body.velocity.z)
 	return Vector3.ZERO
+
+func _keep_above_water() -> void:
+	if target is WindSurfer and is_instance_valid(target.wind_field):
+		var sea: Dictionary = target.wind_field.waves.sample_at(global_position, target.simulation_time)
+		global_position.y = maxf(global_position.y, float(sea.height) + 0.8)
 
 func _response_weight(response: float, delta: float) -> float:
 	return 1.0 - exp(-response * maxf(delta, 0.0))
@@ -294,6 +300,7 @@ func _snap_to_target() -> void:
 		_camera.fov = FIRST_PERSON_FOV
 		return
 	global_position = target.global_position - forward * follow_distance + Vector3.UP * follow_height
+	_keep_above_water()
 	_look_point = target.global_position + forward * look_ahead + Vector3.UP * 0.8
 	_bank_degrees = 0.0
 	bank_degrees = 0.0

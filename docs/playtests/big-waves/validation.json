@@ -1,0 +1,182 @@
+{
+  "date": "2026-10-04",
+  "base_commit": "2dbc452",
+  "engine": "4.7.2.stable.mono.official.ed1daf0bf",
+  "renderer": "Compatibility",
+  "gpu": "Apple M3 Pro",
+  "full_validation": {
+    "passed": true,
+    "elapsed_seconds": 120,
+    "regression_script_count": 63,
+    "rig_replay_cases": 6,
+    "main_scene_smoke": true,
+    "scripts": [
+      "test_wind_physics.gd",
+      "weather_wind_field_test.gd",
+      "sailing_dynamics_test.gd",
+      "sailing_realism_test.gd",
+      "rider_balance_test.gd",
+      "wave_contact_test.gd",
+      "water_overhaul_test.gd",
+      "big_wave_test.gd",
+      "big_wave_runtime_test.gd",
+      "wave_runtime_test.gd",
+      "weather_sailing_integration_test.gd",
+      "telemetry_observation_test.gd",
+      "tutorial_controller_test.gd",
+      "activity_controller_test.gd",
+      "activity_hud_test.gd",
+      "activity_director_test.gd",
+      "player_profile_test.gd",
+      "profile_hud_test.gd",
+      "profile_director_test.gd",
+      "input_bindings_test.gd",
+      "input_remap_hud_test.gd",
+      "input_director_test.gd",
+      "playtest_session_test.gd",
+      "playtest_director_test.gd",
+      "network_contract_test.gd",
+      "multiplayer_session_test.gd",
+      "combat_authority_test.gd",
+      "mode_authority_test.gd",
+      "warboard_authority_test.gd",
+      "native_game_server_test.gd",
+      "local_input_source_test.gd",
+      "multiplayer_hud_test.gd",
+      "test_wind_surfer.gd",
+      "rider_intent_test.gd",
+      "rider_sim_test.gd",
+      "rider_stance_test.gd",
+      "rider_presentation_test.gd",
+      "animation_lab_test.gd",
+      "rig_body_physics_test.gd",
+      "rig_body_contact_repro.gd",
+      "rider_contact_test.gd",
+      "rider_transfer_clearance_test.gd",
+      "trick_system_test.gd",
+      "trick_trial.gd",
+      "course_director_test.gd",
+      "ghost_replay_test.gd",
+      "grind_rail_course_test.gd",
+      "camera_polish_test.gd",
+      "planing_feedback_test.gd",
+      "first_person_test.gd",
+      "recovery_feedback_test.gd",
+      "world_structure_test.gd",
+      "asset_import_test.gd",
+      "board_asset_quality_test.gd",
+      "board_surface_material_test.gd",
+      "rider_customization_test.gd",
+      "model_texture_asset_test.gd",
+      "model_texture_runtime_test.gd",
+      "weather_condition_test.gd",
+      "weather_presentation_test.gd",
+      "graphics_fx_test.gd",
+      "presentation_test.gd",
+      "integration_smoke_test.gd"
+    ],
+    "note": "Re-run after A29 shoaling. Every script passed in one runner; animation_lab_test was re-run outside the tool sandbox, which blocks its OS temp-dir writes."
+  },
+  "sampler": {
+    "height_min_m": -5.231,
+    "height_max_m": 6.64,
+    "set_relief_min_m": 3.205,
+    "set_relief_max_m": 11.871,
+    "max_slope": 0.542,
+    "derivative_error": 0.000268,
+    "resting_clearance_m": 0.176,
+    "simulated_support_seconds": 300,
+    "arena_max_slope": 0.58,
+    "shore_and_reef_error_m": 0.0
+  },
+  "gpu_readback": {
+    "passed": true,
+    "seas": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "times_seconds": [
+      0,
+      13.75,
+      3600
+    ],
+    "samples_per_case": 324,
+    "max_error_m_by_sea": [
+      0.007843256,
+      0.01265009,
+      0.015014558,
+      0.056775041
+    ],
+    "note": "8-bit encoded height; wider 18 m range for big swells includes quantization and mesh interpolation error. Tile sits in Home Island's shoaling band so the shader shelter gradient is read back.",
+    "tile_center": [
+      -17,
+      0,
+      -21
+    ],
+    "long_swell_shelter": 0.5004
+  },
+  "native_capture": {
+    "runtime_seconds": 23.241,
+    "art_styles": [
+      "Natural Realism",
+      "Coastal Ink",
+      "Stormglass"
+    ],
+    "camera_views": [
+      "Chase",
+      "First Person",
+      "Reduced motion First Person after recovery"
+    ],
+    "note": "Screenshots and art-style inspection are from the original A21 run; the A29 shoaling change was verified numerically, not re-captured."
+  },
+  "limits": [
+    "Agent replay and native inspection, no independent owner handling feedback.",
+    "Online and bot events retain Flat Water.",
+    "Open-ocean swells shoal near islands and the reef; no breaking surf. Course gates and the beacon are not shoaled."
+  ],
+  "a29_shoaling": {
+    "shore_calm_margin_m": 3.0,
+    "shoal_distance_m": 40.0,
+    "reef_calm_radius_m": 160.0,
+    "replays": {
+      "reef-shelf": {
+        "start": [
+          0,
+          0,
+          -55
+        ],
+        "without_shoaling": {
+          "collider": "ReefShelf16",
+          "min_clearance_m": -5.235,
+          "longest_deep_ticks": 33
+        },
+        "with_shoaling": {
+          "min_clearance_m": -0.909,
+          "longest_deep_ticks": 16,
+          "distance_m": 238.9
+        }
+      },
+      "home-island": {
+        "start": [
+          0,
+          0,
+          -20
+        ],
+        "without_shoaling": {
+          "collider": "HomeIsland",
+          "min_clearance_m": -2.74,
+          "longest_deep_ticks": 42
+        },
+        "with_shoaling": {
+          "min_clearance_m": -1.002,
+          "longest_deep_ticks": 16,
+          "distance_m": 219.1
+        }
+      }
+    },
+    "runtime_seconds_headless": 18.0,
+    "runtime_seconds_native": 24.57
+  }
+}

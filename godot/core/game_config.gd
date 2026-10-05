@@ -30,4 +30,12 @@ const PLANING_THRESHOLD_MPS := 6.2
 
 const WORLD_RADIUS := 175.0
 const WATER_LEVEL := 0.0
+## Name, collision centre, waterline radius and height. WorldBuilder builds
+## them; WaveSurface shoals the long swells to calm water around them.
+const ISLANDS := [
+	["HomeIsland", Vector3(-68.0, -1.0, -20.0), 28.0, 5.8],
+	["NorthIslet", Vector3(48.0, -1.4, -100.0), 17.0, 4.1],
+	["EastIslet", Vector3(117.0, -1.2, 32.0), 20.0, 4.7],
+	["SouthIslet", Vector3(-18.0, -1.5, 124.0), 14.0, 3.8],
+]
 
