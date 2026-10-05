@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const Contract := preload("res://network/network_contract.gd")
 const ServerScript := preload("res://gameplay/native_game_server.gd")
@@ -38,7 +38,7 @@ func _test_room_movement_combat_and_snapshots() -> void:
 	_expect(bool(first.ok) and bool(second.ok), "two peers join one authoritative room")
 	_expect(not bool(server.join_peer(3, {"protocol": 99, "name": "Bad"}, 1000).ok), "invalid hello never enters room state")
 
-	var input := _input(0, -1.0)
+	var input := _step_input(0, -1.0)
 	_expect(not server.handle_command(2, input, 1000).has("error"), "bounded remote input is accepted")
 	var before := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
 	server.step(1050, 0.05)
@@ -107,18 +107,18 @@ func _test_buffered_input_presses_and_sail_sign() -> void:
 	server.join_peer(2, _hello("Ivo", "ocean"), 1000)
 	var rider := (server.players["2"] as Dictionary).transform as Dictionary
 	# Get the board planing first so the jump has a launch speed.
-	server.handle_command(2, _input(0, 0.0), 1000)
+	server.handle_command(2, _step_input(0, 0.0), 1000)
 	var now_ms := 1000
 	for tick in 120:
 		now_ms += 16
 		server.step(now_ms, 1.0 / 60.0)
 		if tick % 4 == 0:
-			server.handle_command(2, _input(1 + tick, 0.0), now_ms)
+			server.handle_command(2, _step_input(1 + tick, 0.0), now_ms)
 	var sequence := 200
-	var jump := _input(sequence, 0.0)
+	var jump := _step_input(sequence, 0.0)
 	jump.jump = true
 	server.handle_command(2, jump, now_ms)
-	server.handle_command(2, _input(sequence + 1, 0.0), now_ms + 5)
+	server.handle_command(2, _step_input(sequence + 1, 0.0), now_ms + 5)
 	now_ms += 16
 	server.step(now_ms, 1.0 / 60.0)
 	_expect((rider.velocity as Vector3).y > 1.0, "a jump survives a newer command arriving before the host simulates it")
@@ -147,7 +147,7 @@ func _ride_straight(sail: float) -> float:
 	for tick in 180:
 		now_ms += 16
 		if tick % 2 == 0:
-			var input := _input(tick, sail)
+			var input := _step_input(tick, sail)
 			input.realism = 2
 			server.handle_command(2, input, now_ms)
 		server.step(now_ms, 1.0 / 60.0)
@@ -174,7 +174,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 	var now_ms := 0
 	for tick in 600:
 		now_ms += 16
-		var command := _input(tick, -0.4 if tick < 30 else 0.0)
+		var command := _step_input(tick, -0.4 if tick < 30 else 0.0)
 		command.steer = 0.7 if tick >= 200 and tick < 320 else 0.0
 		command.boost = tick >= 400 and tick < 440
 		command.realism = 0
@@ -347,7 +347,7 @@ func _ride_toward(field: WindField, body_factory: Callable) -> Array:
 	for tick in 300:
 		await physics_frame
 		now_ms += 16
-		server.handle_command(2, _input(tick, -0.4 if tick < 30 else 0.0), now_ms)
+		server.handle_command(2, _step_input(tick, -0.4 if tick < 30 else 0.0), now_ms)
 		field.simulation_time_seconds += 1.0 / 60.0
 		server.step(now_ms, 1.0 / 60.0)
 	var finish := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
@@ -358,7 +358,7 @@ func _hello(display_name: String, color: String) -> Dictionary:
 	return {"protocol": Contract.PROTOCOL_VERSION, "name": display_name, "color": color, "room_id": "shared"}
 
 
-func _input(sequence: int, sail: float) -> Dictionary:
+func _step_input(sequence: int, sail: float) -> Dictionary:
 	return {
 		"type": "input",
 		"sequence": sequence,

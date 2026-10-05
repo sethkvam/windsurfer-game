@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const ProfileHUDScript := preload("res://ui/profile_hud.gd")
 

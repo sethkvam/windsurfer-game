@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Contract-level guard for the authored windsurfer board. This intentionally
 ## validates presentation data only: WindSurfer owns the runtime collision.

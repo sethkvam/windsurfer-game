@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
 

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
 

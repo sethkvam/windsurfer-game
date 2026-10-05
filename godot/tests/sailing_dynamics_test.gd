@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
 const FIXED_DELTA := 1.0 / 60.0
@@ -30,7 +30,7 @@ func _run() -> void:
 
 func _test_force_chain_and_complete_state_transition() -> void:
 	var sample := _sample(Vector3(14.0, 0.0, 0.0))
-	var input := _input()
+	var input := _step_input()
 	input.heel_angle_rad = deg_to_rad(6.0)
 	input.roll_rate_rps = 0.12
 	input.yaw_rate_rps = 0.08
@@ -70,7 +70,7 @@ func _test_physical_choices_require_wind_for_drive() -> void:
 
 
 func _test_rider_board_and_moment_driven_steering() -> void:
-	var loaded := _input()
+	var loaded := _step_input()
 	loaded.heel_angle_rad = deg_to_rad(12.0)
 	loaded.roll_rate_rps = 0.2
 	loaded.stability_assist = 0.5
@@ -79,17 +79,17 @@ func _test_rider_board_and_moment_driven_steering() -> void:
 	_expect(signf(loaded_output.rider_righting_moment_nm) == -signf(loaded_output.sail_heel_moment_nm), "automatic rider stance must oppose sail heel")
 	_expect(loaded_output.board_restoring_moment_nm < 0.0, "board buoyancy and damping must oppose positive heel")
 
-	var neutral := _input()
+	var neutral := _step_input()
 	neutral.yaw_rate_rps = 0.7
 	neutral.effective_true_wind = Vector3.ZERO
 	var neutral_output := _step(neutral)
 	_expect(neutral_output.yaw_rate_rps < neutral.yaw_rate_rps, "fin damping must reduce the next positive yaw rate")
 
-	var right := _input()
+	var right := _step_input()
 	right.steering = 1.0
 	right.effective_true_wind = Vector3.ZERO
 	var right_output := _step(right)
-	var left := _input()
+	var left := _step_input()
 	left.steering = -1.0
 	left.effective_true_wind = Vector3.ZERO
 	var left_output := _step(left)
@@ -98,7 +98,7 @@ func _test_rider_board_and_moment_driven_steering() -> void:
 
 
 func _test_air_attitude_damping() -> void:
-	var input := _input()
+	var input := _step_input()
 	input.on_water = false
 	input.roll_rate_rps = 1.0
 	input.yaw_rate_rps = -0.8
@@ -136,7 +136,7 @@ func _test_boost_gating_and_charge() -> void:
 
 
 func _test_speed_cap() -> void:
-	var input := _input()
+	var input := _step_input()
 	input.delta_seconds = 0.0
 	input.horizontal_velocity = Vector3(80.0, 0.0, -60.0)
 	input.effective_true_wind = Vector3.ZERO
@@ -145,7 +145,7 @@ func _test_speed_cap() -> void:
 
 
 func _test_wipeout_ordering_suppresses_boost_and_preserves_caps() -> void:
-	var input := _input()
+	var input := _step_input()
 	input.horizontal_velocity = Vector3.FORWARD * 31.0
 	input.sail_chord = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(19.0))
 	input.sail_sheet_angle_rad = deg_to_rad(12.0)
@@ -168,7 +168,7 @@ func _test_input_immutability_and_determinism() -> void:
 	var sample := _sample(Vector3(11.0, 0.0, 4.0))
 	sample.base_velocity = Vector3(8.0, 0.0, 3.0)
 	sample.gust_velocity = Vector3(2.0, 0.0, 0.7)
-	var input := _input()
+	var input := _step_input()
 	input.steering = 0.35
 	input.stability_assist = 0.74
 	input.effective_true_wind = SailingDynamicsScript.resolve_true_wind(sample)
@@ -184,7 +184,7 @@ func _test_input_immutability_and_determinism() -> void:
 	_expect(first.sail_force == second.sail_force and first.sail_force_n == second.sail_force_n, "identical input must produce identical observable loads")
 
 
-func _input() -> SailingDynamics.StepInput:
+func _step_input() -> SailingDynamics.StepInput:
 	var input := SailingDynamicsScript.StepInput.new()
 	input.delta_seconds = FIXED_DELTA
 	input.horizontal_velocity = Vector3(1.0, 0.0, -5.0)
@@ -199,7 +199,7 @@ func _boost_input(
 	tack_in_progress: bool,
 	charge: float
 ) -> SailingDynamics.StepInput:
-	var input := _input()
+	var input := _step_input()
 	input.horizontal_velocity = Vector3.ZERO
 	input.board_forward = board_forward
 	input.sail_chord = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(19.0))

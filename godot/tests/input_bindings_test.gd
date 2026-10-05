@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const TestTemp := preload("res://tests/test_temp.gd")
 

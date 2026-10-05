@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const TEXTURE_MANIFEST_PATH := "res://assets/textures/models/model_texture_manifest.json"
 const HERO_MANIFEST_PATH := "res://assets/models/windsurfer_hero.manifest.json"

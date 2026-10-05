@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const ModeAuthorityScript := preload("res://gameplay/modes/mode_authority.gd")
 const StormCrownScript := preload("res://gameplay/modes/storm_crown_authority.gd")

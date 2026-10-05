@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const SpringFollowCameraScript := preload("res://player/spring_follow_camera.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")

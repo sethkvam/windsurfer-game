@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 const Waves := preload("res://physics/wave_surface.gd")
 const Contact := preload("res://physics/board_contact.gd")
 class SlopingWater:

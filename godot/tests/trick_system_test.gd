@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const TrickControllerScript := preload("res://player/trick_controller.gd")
 

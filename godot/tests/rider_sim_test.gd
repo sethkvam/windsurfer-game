@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## RiderSim runs without the scene tree, Input or autoloads: a FreeBody, an
 ## unparented WindField and scripted RiderIntents are enough to sail, jump,

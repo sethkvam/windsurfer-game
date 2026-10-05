@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## The personal-best Windward Circuit lap is recorded, saved, and replayed as
 ## a ghost on the lap clock; slower, abandoned or stale laps never replace it.

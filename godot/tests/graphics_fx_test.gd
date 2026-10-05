@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const BoardVFXScript := preload("res://player/board_vfx.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")

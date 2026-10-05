@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const ModelTextureContractScript := preload("res://styles/model_texture_contract.gd")
 const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")

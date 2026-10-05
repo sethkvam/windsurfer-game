@@ -84,12 +84,12 @@ numeric receipts.
 # Native main-scene sailing replay and PNG captures; add --realtime to watch.
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path godot \
   --audio-driver Dummy --log-file /tmp/windfall-big-wave-native.log \
-  --script res://tests/big_wave_runtime_test.gd -- --capture
+  --script res://tests/run_tests.gd -- big_wave_runtime_test --capture
 
 # Same-location Rolling Swell / Big Wave Sets comparison, including all styles.
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path godot \
   --audio-driver Dummy --log-file /tmp/windfall-big-wave-comparison.log \
-  --script res://tests/big_wave_runtime_test.gd -- --capture --comparison-only
+  --script res://tests/run_tests.gd -- big_wave_runtime_test --capture --comparison-only
 
 # Native GPU readback of the production wave displacement shader.
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path godot \

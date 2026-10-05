@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Main-scene physics/input replay. Add -- --capture for native screenshots or
 ## -- --realtime for a watchable replay. All trial output stays in TMPDIR.

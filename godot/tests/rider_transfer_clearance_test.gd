@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const Presentation := preload("res://player/rider_presentation.gd")
 const DT := 1.0 / 60.0

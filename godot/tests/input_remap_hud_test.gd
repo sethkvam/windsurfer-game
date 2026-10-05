@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const InputRemapHUDScript := preload("res://ui/input_remap_hud.gd")
 

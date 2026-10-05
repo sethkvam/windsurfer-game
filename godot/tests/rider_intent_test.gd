@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## RiderIntent is the only control seam into WindSurfer: local bindings sample
 ## into it, and an owner-filled intent reproduces the same ride without Input.
