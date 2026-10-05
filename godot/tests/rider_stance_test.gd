@@ -19,9 +19,10 @@ func _run() -> void:
 	await _test_skeleton_matches_asset()
 	await _test_presented_matches_headless()
 	await _test_mid_tack_wipeout_recovers()
+	await _test_luffing_board_settles()
 	_test_trick_poses_mirror_by_tack()
 	if failures.is_empty():
-		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, trick poses mirror by tack" % blocked_ticks)
+		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, a luffing board stops routing round the mast, trick poses mirror by tack" % blocked_ticks)
 		quit(0)
 	else:
 		for failure in failures:
@@ -164,6 +165,44 @@ func _test_mid_tack_wipeout_recovers() -> void:
 			longest_pin = maxi(longest_pin, pinned_ticks)
 			last_stage = stage
 		_expect(longest_pin < 180, "a wipeout (push %+.0f) at route stage %d must recover clear of the mast (stage %d pinned for %d ticks, body x %.2f, sail %.1f°)" % [push_side, wipeout_stage, sim.rig_contact.stage, longest_pin, sim.stance.rider.origin.x, rad_to_deg(sim.sail_rotation_angle)])
+	field.queue_free()
+	await process_frame
+
+## A board left head to wind flaps its sail across the centreline. The rider
+## must not keep walking round the mast and back, and a route that ends with the
+## sail near the centreline must still finish (A28).
+func _test_luffing_board_settles() -> void:
+	var field := _steady_field(13.0)
+	for case in [["a tack released at route stage 3", 3, false], ["a wipeout at route stage 5", 5, true]]:
+		var sim := RiderSimScript.new()
+		sim.wind_field = field
+		sim.body.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(25.0)), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))
+		sim.body.velocity = -sim.body.global_transform.basis.z * 6.0
+		var intent := RiderIntentScript.new()
+		var released := false
+		for tick in 900:
+			intent.clear()
+			if not released:
+				intent.steer = -1.0 if tick >= 80 else 0.0
+				if tick >= 80 and sim.rig_contact.stage == case[1]:
+					if case[2]:
+						sim.begin_wipeout(Vector3.ZERO, 400.0, false, -sim.body.global_transform.basis.x)
+					released = true
+			sim.step(DT, intent)
+			if released and not sim.is_wiped_out:
+				break
+		var routing_ticks := 0
+		var stage_changes := 0
+		var last_stage := sim.rig_contact.stage
+		for tick in 1560:
+			intent.clear()
+			sim.step(DT, intent)
+			routing_ticks += 1 if sim.rig_contact.stage != 0 else 0
+			stage_changes += 1 if sim.rig_contact.stage != last_stage else 0
+			last_stage = sim.rig_contact.stage
+		# On main the released tack routed for all 1560 ticks with 31 stage
+		# changes, and the wipeout held the settle step for over 1100 ticks.
+		_expect(routing_ticks < 780 and stage_changes <= 14 and sim.rig_contact.stage == 0, "after %s the luffing rider must settle (routing %d/1560 ticks, %d stage changes, final stage %d)" % [case[0], routing_ticks, stage_changes, sim.rig_contact.stage])
 	field.queue_free()
 	await process_frame
 
