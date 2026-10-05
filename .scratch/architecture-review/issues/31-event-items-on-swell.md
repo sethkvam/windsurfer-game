@@ -2,7 +2,7 @@
 
 Legacy ID: A31
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Finding: A11 follow-up
 Created: 2026-10-05
