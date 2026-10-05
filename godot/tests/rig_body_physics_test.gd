@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const Contact := preload("res://physics/rig_body_contact.gd")
 const Dynamics := preload("res://physics/sailing_dynamics.gd")

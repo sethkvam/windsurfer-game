@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const RiderCustomizationScript := preload("res://player/rider_customization.gd")
 

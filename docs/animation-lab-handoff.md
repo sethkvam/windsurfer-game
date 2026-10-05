@@ -286,7 +286,7 @@ git status --short
 
 # Focused replay/editor checks.
 ./go.sh --headless --log-file /tmp/animation-lab-test.log \
-  --script res://tests/animation_lab_test.gd
+  --script res://tests/run_tests.gd -- animation_lab_test
 
 # Native render capture sweep.
 ./go.sh --audio-driver Dummy --log-file /tmp/animation-lab-capture.log \

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## The rider's lean about the feet decides sailing wipeouts: steady overpowering
 ## only deepens the lean, losing pull suddenly while hanging deep drops the rider

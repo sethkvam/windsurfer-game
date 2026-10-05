@@ -77,5 +77,5 @@ known defect. Run it explicitly; exit status 1 is expected until contact is fixe
 
 ```bash
 ./go.sh --headless --audio-driver Dummy --log-file /tmp/rig-body-contact.log \
-  --script res://tests/rig_body_contact_repro.gd
+  --script res://tests/run_tests.gd -- rig_body_contact_repro
 ```

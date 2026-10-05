@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const Contract := preload("res://network/network_contract.gd")
 const InputSourceScript := preload("res://network/local_input_source.gd")

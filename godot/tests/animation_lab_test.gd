@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const Catalog := preload("res://tools/animation_lab/catalog.gd")
 const Replay := preload("res://tools/animation_lab/replay.gd")

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
@@ -66,18 +66,18 @@ func _test_weather_change_has_no_force_impulse() -> void:
 	var point := Vector3(6.0, 1.0, -3.0)
 	field.set_weather(_weather(9.0, 270.0))
 	var before_wind := field.sample_at(point, SETTLED_TIME)
-	var before := _step_sample(before_wind, _input())
+	var before := _step_sample(before_wind, _step_input())
 
 	field.set_weather(_weather(24.0, 270.0))
 	var immediate_wind := field.sample_at(point, SETTLED_TIME)
-	var immediate := _step_sample(immediate_wind, _input())
+	var immediate := _step_sample(immediate_wind, _step_input())
 	_expect(before_wind.velocity.is_equal_approx(immediate_wind.velocity), "a weather update must not jump true wind at its application time")
 	_expect(before.effective_true_wind.is_equal_approx(immediate.effective_true_wind), "resolved true wind must not jump at weather application time")
 	_expect(is_equal_approx(before.sail_force_n, immediate.sail_force_n), "a weather update must not create an instantaneous sail-force impulse")
 	_expect(before.horizontal_velocity.is_equal_approx(immediate.horizontal_velocity), "a weather update must not create an instantaneous velocity impulse")
 
 	var next_wind := field.sample_at(point, SETTLED_TIME + FIXED_DELTA)
-	var next := _step_sample(next_wind, _input())
+	var next := _step_sample(next_wind, _step_input())
 	var bounded_step := maxf(before.sail_force_n * 0.03, 2.0)
 	_expect(absf(next.sail_force_n - before.sail_force_n) < bounded_step, "the first fixed step after a weather update must remain bounded")
 	field.free()
@@ -90,7 +90,7 @@ func _evaluate_weather(
 	var field := WindField.new()
 	field.set_weather(weather)
 	var wind := field.sample_at(Vector3(0.0, 1.0, 0.0), SETTLED_TIME)
-	var input := _input()
+	var input := _step_input()
 	input.sail_chord = sail_chord
 	var output := _step_sample(wind, input)
 	field.free()
@@ -100,7 +100,7 @@ func _evaluate_weather(
 func _run_fixed_step_scenario() -> Dictionary:
 	var field := WindField.new()
 	field.set_weather(_weather(16.0, 285.0, 4.0, 1.2))
-	var input := _input()
+	var input := _step_input()
 	input.steering = 0.2
 	var output := SailingDynamicsScript.StepOutput.new()
 	var load_checksum := 0.0
@@ -142,7 +142,7 @@ func _step_sample(
 	return output
 
 
-func _input() -> SailingDynamics.StepInput:
+func _step_input() -> SailingDynamics.StepInput:
 	var input := SailingDynamicsScript.StepInput.new()
 	input.delta_seconds = FIXED_DELTA
 	input.horizontal_velocity = Vector3.ZERO

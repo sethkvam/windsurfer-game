@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const GameEventsScript := preload("res://core/game_events.gd")
 const KNOTS_PER_MPS := 1.943844

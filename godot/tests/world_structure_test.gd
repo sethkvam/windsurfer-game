@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Headless contract smoke test for the runtime-authored world. This intentionally
 ## does not duplicate wind math; its stub only proves WorldBuilder consumes the

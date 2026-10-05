@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const StyleDirectorScript := preload("res://styles/style_director.gd")
 const GameHUDScript := preload("res://ui/game_hud.gd")

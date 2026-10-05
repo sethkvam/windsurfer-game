@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
 const AudioDirectorScript := preload("res://audio/audio_director.gd")

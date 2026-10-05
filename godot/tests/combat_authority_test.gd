@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const CombatAuthorityScript := preload("res://gameplay/combat/combat_authority.gd")
 const NetworkContractScript := preload("res://network/network_contract.gd")

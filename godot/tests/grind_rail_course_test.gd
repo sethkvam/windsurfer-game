@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Structural contract for the deterministic, visual-only trick-line network.
 

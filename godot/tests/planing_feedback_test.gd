@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Plane entry/exit is detected once per transition and routed to spray and
 ## controller rumble only where the player can feel it.

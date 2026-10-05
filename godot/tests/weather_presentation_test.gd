@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
 const VisualProfilesScript := preload("res://styles/visual_profiles.gd")

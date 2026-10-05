@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## RiderStance is the rider's body model for every rider. Its skeleton table
 ## must match the authored hero, and a displayed rider must sail exactly like a

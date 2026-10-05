@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 ## Verifies that Blender exports survive Godot's glTF importer with the names
 ## the runtime integration relies on. Physics intentionally remains separate.

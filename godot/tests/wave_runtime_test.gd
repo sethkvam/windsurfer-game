@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 const DT := 1.0 / 60.0
 var failures := 0
 var impacts: Array[float] = []

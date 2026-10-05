@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 const CourseDirectorScript := preload("res://gameplay/course_director.gd")
 

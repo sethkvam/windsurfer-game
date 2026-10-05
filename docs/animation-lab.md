@@ -212,7 +212,7 @@ Logs from the lab implementation session (original profile):
 ```bash
 # Deterministic replay, editor lifecycle and resource round-trip checks.
 ./go.sh --headless --log-file /tmp/animation-lab-test.log \
-  --script res://tests/animation_lab_test.gd
+  --script res://tests/run_tests.gd -- animation_lab_test
 
 # Native screenshots, both tuning resources and JSON replay details.
 ./go.sh --audio-driver Dummy --log-file /tmp/animation-lab-capture.log \
