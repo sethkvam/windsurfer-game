@@ -256,10 +256,15 @@ in 10.96 s with new target/tack/readout/bundle checks; `trick_trial` PASS for
 all 8 tricks × both tacks in Balanced (≈1.1 s each) and Sail Grab 6/6 in 2.23 s;
 native capture sweep 27 bundles in 8.43 s through the offscreen path; CLI
 filmstrip (2 profiles × 5 phases × 3 cameras) in 1.45 s; synthetic native
-handle drag set and reached a target at about 50 ms per drag frame. Not
-verified: a real hidden/occluded window (no way to occlude it from the agent
-session), the rendered Play-in-game launch from the button, and human use of
-the drag handles.
+handle drag set and reached a target at about 50 ms per drag frame. Since
+2026-10-05 (issue 04):
+- The Play in game button launches a rendered trial with the working copy
+  (verified through its `pressed` signal).
+- Capture, filmstrip and variant grid render pixel-identical output with the
+  window minimized.
+
+Still not verified: occlusion by another app's window, and human use of the
+drag handles.
 These outstanding checks are tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
 
 ## Earlier lab verification
