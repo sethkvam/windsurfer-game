@@ -58,6 +58,10 @@ func run() -> void:
 	# The same sailing input policy takes all three lines across a moving set.
 	for trial in [["climb", PI / 2.0, 5.0], ["descend", -PI / 2.0, 11.0], ["across", 0.0, 11.0], ["crest-launch", PI / 2.0, 11.0]]:
 		await sailing_trial(trial[0], trial[1], trial[2])
+	# A29: the original reef-pinning start, and a line straight at Home Island.
+	# Obstacle contact is allowed; being held under the water is not.
+	await sailing_trial("reef-shelf", PI / 2.0, 11.0, Vector3(0, 0, -55))
+	await sailing_trial("home-island", PI / 2.0, 11.0, Vector3(0, 0, -20))
 	# Calm-wind recovery isolates the wave from sail overload. V selects rider-eye
 	# view; during recovery the existing chase fallback must clear the water too.
 	settings.set_camera_view(1)
@@ -107,7 +111,7 @@ func run() -> void:
 	print("PASS big_wave_runtime_test" if failures.is_empty() else "FAIL big_wave_runtime_test")
 	quit(0 if failures.is_empty() else 1)
 
-func setup(heading: float, wind: float) -> void:
+func setup(heading: float, wind: float, start := Vector3.INF) -> void:
 	field._weather_target = {}
 	field._has_sample_time = false
 	field.simulation_time_seconds = 0.0
@@ -119,14 +123,15 @@ func setup(heading: float, wind: float) -> void:
 	field.waves.set_wind_direction(Vector3.RIGHT, 0.0, true)
 	# Start the head/following lines on opposite sides of the clear central lane
 	# so a 20-second replay measures water contact before reaching the reef.
-	var start_x := 100.0 * signf(heading)
-	player.set_spawn_transform(Transform3D(Basis(Vector3.UP, heading), Vector3(start_x, 0, -55)))
+	if not start.is_finite():
+		start = Vector3(100.0 * signf(heading), 0, -55)
+	player.set_spawn_transform(Transform3D(Basis(Vector3.UP, heading), start))
 	player.reset_to_spawn()
 	player.velocity = -player.basis.z * (6.0 if wind > 0 else 0.0)
 	camera._snap_to_target()
 
-func sailing_trial(label: String, heading: float, wind: float) -> void:
-	setup(heading, wind)
+func sailing_trial(label: String, heading: float, wind: float, start := Vector3.INF) -> void:
+	setup(heading, wind, start)
 	var minimum := INF
 	var maximum := -INF
 	var pitch := 0.0
@@ -138,6 +143,8 @@ func sailing_trial(label: String, heading: float, wind: float) -> void:
 	var landings := 0
 	var was_airborne := false
 	var worst_contact := {}
+	var deep_ticks := 0
+	var longest_deep := 0
 	var colliders := {}
 	var start_position := player.position
 	for tick in 1200:
@@ -154,6 +161,8 @@ func sailing_trial(label: String, heading: float, wind: float) -> void:
 			var name := str(player.get_slide_collision(i).get_collider().name)
 			colliders[name] = int(colliders.get(name, 0)) + 1
 		minimum = minf(minimum, clearance)
+		deep_ticks = deep_ticks + 1 if clearance < -0.65 else 0
+		longest_deep = maxi(longest_deep, deep_ticks)
 		maximum = maxf(maximum, clearance)
 		pitch = maxf(pitch, absf(player.contact.pitch))
 		heel = maxf(heel, absf(player.heel_angle))
@@ -170,14 +179,18 @@ func sailing_trial(label: String, heading: float, wind: float) -> void:
 	Input.action_release("steer_left")
 	Input.action_release("steer_right")
 	check(player.position.is_finite() and player.velocity.is_finite(), "%s stays finite" % label)
-	check(colliders.is_empty(), "%s water-contact replay stays clear of authored obstacles" % label)
-	check(minimum > -0.65 and maximum < (8.0 if label == "crest-launch" else 1.5), "%s has bounded water contact and crest separation" % label)
+	if start.is_finite():
+		check(not colliders.is_empty(), "%s replay reaches its obstacle" % label)
+	else:
+		check(colliders.is_empty(), "%s water-contact replay stays clear of authored obstacles" % label)
+	# Hard landings may briefly plunge deeper; pinning (A29) holds a board under.
+	check(minimum > (-2.0 if air_ticks > 0 else -0.65) and longest_deep < 20 and maximum < (8.0 if air_ticks > 0 else 1.5), "%s has bounded water contact and crest separation" % label)
 	if label == "crest-launch":
 		check(air_ticks > 0 and landings > 0, "a fast head-on crest launch returns to water contact")
 	if label == "climb":
 		check(uphill_ticks > 120, "a slower head-on approach climbs the face under sail")
 	check(recovery_ticks < 360 and player.position.distance_to(start_position) > 30.0, "%s line remains sailable" % label)
-	results.append({"case": label, "wind_mps": wind, "min_clearance": minimum, "max_clearance": maximum, "pitch_deg": rad_to_deg(pitch), "heel_deg": rad_to_deg(heel), "air_ticks": air_ticks, "landings": landings, "recovery_ticks": recovery_ticks, "uphill_ticks": uphill_ticks, "downhill_ticks": downhill_ticks, "distance": player.position.distance_to(start_position), "worst_contact": worst_contact, "colliders": colliders})
+	results.append({"case": label, "wind_mps": wind, "min_clearance": minimum, "longest_deep_ticks": longest_deep, "max_clearance": maximum, "pitch_deg": rad_to_deg(pitch), "heel_deg": rad_to_deg(heel), "air_ticks": air_ticks, "landings": landings, "recovery_ticks": recovery_ticks, "uphill_ticks": uphill_ticks, "downhill_ticks": downhill_ticks, "distance": player.position.distance_to(start_position), "worst_contact": worst_contact, "colliders": colliders})
 	print(JSON.stringify(results.back()))
 
 func step() -> void:

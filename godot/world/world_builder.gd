@@ -201,10 +201,8 @@ func _ocean_mesh() -> ArrayMesh:
 
 func _build_islands() -> void:
 	# The home island opens toward the spawn, then smaller islets frame the loop.
-	_create_island("HomeIsland", Vector3(-68.0, -1.0, -20.0), 28.0, 5.8)
-	_create_island("NorthIslet", Vector3(48.0, -1.4, -100.0), 17.0, 4.1)
-	_create_island("EastIslet", Vector3(117.0, -1.2, 32.0), 20.0, 4.7)
-	_create_island("SouthIslet", Vector3(-18.0, -1.5, 124.0), 14.0, 3.8)
+	for island in GameConfig.ISLANDS:
+		_create_island(island[0], island[1], island[2], island[3])
 
 	# A tall, unmistakable navigation landmark is visible from the entire arena.
 	var lighthouse_base := Vector3(-68.0, 6.1, -20.0)

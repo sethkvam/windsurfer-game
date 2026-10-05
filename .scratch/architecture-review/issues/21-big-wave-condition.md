@@ -1,8 +1,8 @@
 # 21: Prototype massive physically rideable waves (A21)
 
 Legacy ID: A21
-State: closed
-Status: needs-triage
+State: open
+Status: ready-for-human
 Category: enhancement
 Finding: Ideas
 Original status: Backlog (milestone prerequisite complete)
@@ -35,17 +35,18 @@ initial condition is readable and rideable.
 
 ## Acceptance criteria
 
-- [x] Approaching wave sets and crests give players time to choose a line.
+- [ ] Approaching wave sets and crests give players time to choose a line.
 - [x] Players can climb, descend, and sail across steep wave faces.
 - [x] Wave motion affects board movement, rider balance, and wipeouts.
-- [x] Visual cues clearly communicate the crest and direction of travel.
+- [ ] Visual cues clearly communicate the crest and direction of travel.
 - [x] Riding and recovery remain usable in the new condition.
 
 ## Next step
 
-Owner playtest the completed open-ocean prototype using the checklist in
-[Big Wave Sets](../../../docs/big-wave-sets.md). Use that feedback before deciding
-whether curling crests and whitewater justify breaking-wave simulation work.
+Owner playtest the open-ocean prototype in
+[playtest 02](../../playtests/issues/02-big-wave-sets-session.md). Use that
+feedback before deciding whether curling crests and whitewater justify
+breaking-wave simulation work.
 
 ## Comments
 
@@ -70,3 +71,10 @@ retains the existing offline sea boundary and defers breaking surf. Reef-shelf
 pinning discovered in a separate obstacle-contact replay is tracked as
 [A29](29-big-wave-reef-contact.md). Controls, reproducible commands and numeric
 receipts are in [the feature notes](../../../docs/big-wave-sets.md).
+
+2026-10-04 (review): Reopened as `ready-for-human`. Like A17 and A24, the code
+and replays are done but crest readability and warning time need an owner
+playtest, so those two criteria stay unchecked until
+[playtest 02](../../playtests/issues/02-big-wave-sets-session.md). The reef
+pinning in A29 also applied to islands; both are fixed by shoaling the long
+swells near fixed obstacles (see A29).

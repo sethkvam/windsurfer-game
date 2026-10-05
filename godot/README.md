@@ -63,8 +63,8 @@ Settings → **Sea condition** offers Flat Water, Gentle Chop, **Rolling Swell**
 and **Big Wave Sets**. Big Wave Sets adds long, grouped swells with bright crest
 cues and physical faces; allow 12 seconds for the sets to build. Use open water,
 choose a line across the face, and ease the sail before a fast head-on crest.
-See [Big Wave Sets](../docs/big-wave-sets.md) for controls, verification, and the
-fixed-reef limitation of this prototype.
+Long swells shoal to calm water near islands and the boundary reef. See
+[Big Wave Sets](../docs/big-wave-sets.md) for controls and verification.
 Rolling Swell is the default for new profiles; existing saved sea choices remain
 available. Shared traveling waves drive the rendered ocean, buoyancy, downhill
 wave-face acceleration, and water-relative drag. The wake follows that same sea.

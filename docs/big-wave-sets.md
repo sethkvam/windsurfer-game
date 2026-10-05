@@ -28,13 +28,19 @@ to sustained weather. Crest caps follow the physical ridge, with darker shading
 on its forward face. Art style, graphics quality and Reduced motion keep the
 same physical sea. The ocean's culling bounds include the maximum displacement.
 
-This is the agreed open-ocean swell prototype. Curling breakers, whitewater and
-shore-depth interaction remain future work. Online and server-simulated bot
-events use the existing Flat Water boundary; returning offline restores the
-chosen condition. Fixed reefs and course structures can be submerged, and
-sailing underneath a reef shelf can pin the board: see
+Near fixed obstacles the long swells shoal to calm water: their height fades
+over the last 40 m before each island (starting 3 m beyond its waterline) and
+inside the boundary reef (calm from 160 m radius). Rolling Swell continues
+there, so water stays within the islands' and reef shelves' collision heights.
+A trough cannot carry a board under a shelf and a crest cannot carry it over an
+island. The fade and its exact gradient are part of the shared sampler, so
+contact, wake and rendering agree. This resolves
 [A29](../.scratch/architecture-review/issues/29-big-wave-reef-contact.md).
-Use clear water for this prototype; `R` remains the immediate reset.
+
+This is the agreed open-ocean swell prototype. Curling breakers and whitewater
+remain future work. Online and server-simulated bot events use the existing
+Flat Water boundary; returning offline restores the chosen condition. Course
+gates and the beacon are not shoaled and can still be submerged by a set.
 
 ## Verification
 
@@ -45,15 +51,16 @@ trials use 11 m/s wind, all in Balanced realism.
 
 | Check | Evidence |
 | --- | --- |
-| Sampler, derivatives, transitions, flat lock, saved selection | `big_wave_test.gd` passed in 0.61 s; finite-difference error 0.000293; 5 simulated minutes of support, maximum resting clearance 0.176 m |
+| Sampler, derivatives, transitions, flat lock, saved selection, shoaling | `big_wave_test.gd` passed in 0.93 s; finite-difference error 0.000268 including every shoaling band; exact Rolling Swell height at every island shore and the reef; arena-wide maximum slope 0.58; 5 simulated minutes of support, maximum resting clearance 0.176 m |
 | Slower climb | 20 s, 57.7 m travelled, 21.8° pitch; clearance −0.095 to +0.136 m; no airborne or recovery ticks |
 | Descending / across the face | 20 s each, no airborne or recovery ticks; maximum clearance 0.215 / 0.357 m; heel reaches 31° |
-| Fast head-on crest launch | Five returns to water contact; maximum separation 6.12 m; deepest landing immersion 0.617 m |
+| Fast head-on crest launch | Six returns to water contact; maximum separation 5.32 m; deepest landing immersion 1.16 m, below −0.65 m for at most 4 ticks |
 | Recovery and transitions | Automatic recovery completed, returned to Reduced motion First Person; maximum transition clearance 0.150 m |
-| Native replay | Four riding lines, recovery, reset, camera clearance, and bot-event flat-water fallback passed in 23.24 s |
-| GPU geometry | All four sea conditions, translated water tile, three times including 3,600 s; maximum error 0.0558 m for Big Wave Sets, including 8-bit readback and mesh interpolation |
+| Islands and reef (A29) | Reef-pinning start and a line into Home Island both touch the obstacle and sail on; immersion peaks at 0.91 / 1.00 m and stays below −0.65 m for at most 16 ticks (both on landings). Without shoaling, the same replays pin the board 5.23 m under ReefShelf16 for 33 ticks and 2.74 m against Home Island for 42 |
+| Native replay | Four riding lines, the two obstacle lines, recovery, reset, camera clearance, and bot-event flat-water fallback passed in 24.57 s (18.0 s headless) |
+| GPU geometry | All four sea conditions, a translated water tile inside Home Island's shoaling band (half strength), three times including 3,600 s; maximum error 0.0568 m for Big Wave Sets, including 8-bit readback and mesh interpolation |
 | Native appearance | Chase, recovery / First Person, and all three art styles inspected; before/after captures use the same location and phase |
-| Full regression | 63 scripts, six rig-input replay cases and main-scene smoke passed in 115.01 s; no script-load or assertion failures |
+| Full regression | 63 scripts, six rig-input replay cases and main-scene smoke passed in 120 s after the A29 change; no script-load or assertion failures |
 
 Numeric receipts are in [playtests/big-waves](playtests/big-waves/). PNG captures
 stay under `$TMPDIR/windfall-big-waves` (or `/tmp/windfall-big-waves`) and are

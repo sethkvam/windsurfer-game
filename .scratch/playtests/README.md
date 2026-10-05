@@ -7,5 +7,6 @@ go under `## Comments`.
 | Issue | Outcome |
 | --- | --- |
 | [01: Playtest planing feedback, pumping and mid-tack recovery](issues/01-game-feel-and-recovery-session.md) | Scores and decisions for game-feel 01, game-feel 02, A24 and A28 |
+| [02: Playtest Big Wave Sets](issues/02-big-wave-sets-session.md) | Scores and a breaking-surf decision for A21 |
 
 See [all tracked work](../README.md) for the other workstreams.

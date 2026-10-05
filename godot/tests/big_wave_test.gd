@@ -42,9 +42,15 @@ func run() -> void:
 
 	var derivative_error := 0.0
 	waves.set_wind_direction(Vector3.FORWARD, 30.0)
+	# The diagonal line plus one point inside every shoaling band.
+	var derivative_points: Array[Vector3] = []
+	for x in range(-150, 151, 30):
+		derivative_points.append(Vector3(x, 0, x * 0.37))
+	for shoal in Waves.shoals():
+		var middle := (shoal.z + shoal.w) * 0.5
+		derivative_points.append(Vector3(shoal.x + middle * 0.6, 0, shoal.y + middle * 0.8))
 	for time in [0.5, 30.0, 47.0, 3600.0]:
-		for x in range(-150, 151, 30):
-			var p := Vector3(x, 0, x * 0.37)
+		for p in derivative_points:
 			var sample := waves.sample_at(p, time)
 			var epsilon := 0.005
 			var dx: float = (waves.sample_at(p + Vector3.RIGHT * epsilon, time).height - waves.sample_at(p - Vector3.RIGHT * epsilon, time).height) / (2.0 * epsilon)
@@ -52,7 +58,28 @@ func run() -> void:
 			var dt: float = (waves.sample_at(p, time + epsilon).height - waves.sample_at(p, time - epsilon).height) / (2.0 * epsilon)
 			derivative_error = maxf(derivative_error, maxf(absf(dx - sample.gradient.x), maxf(absf(dz - sample.gradient.y), absf(dt - sample.elevation_rate))))
 			check(absf(sample.velocity.y - sample.elevation_rate - Vector2(sample.velocity.x, sample.velocity.z).dot(sample.gradient)) < 0.00001, "water velocity follows the moving big-wave surface")
-	check(derivative_error < 0.004, "big-wave contact derivatives match finite differences, including turning swell")
+	check(derivative_error < 0.004, "big-wave contact derivatives match finite differences, including turning swell and shoaling")
+
+	# A29: long swells are calm wherever a board can meet an island or the
+	# reef, so water stays inside their fixed collision heights.
+	var rolling := Waves.new()
+	rolling.set_sea_state(2, 0.0, true)
+	rolling.set_wind_direction(Vector3.RIGHT, 0.0, true)
+	waves.set_wind_direction(Vector3.RIGHT, 0.0, true)
+	var shore_error := 0.0
+	for shoal in Waves.shoals():
+		for step in 48:
+			var angle := TAU * step / 48.0
+			var shore := Vector3(shoal.x + cos(angle) * shoal.z, 0, shoal.y + sin(angle) * shoal.z)
+			for t in [0.0, 37.0, 74.0, 111.0]:
+				shore_error = maxf(shore_error, absf(waves.sample_at(shore, t).height - rolling.sample_at(shore, t).height))
+	check(shore_error < 0.000001, "long swells are calm at every island shore and the reef")
+	var arena_slope := 0.0
+	for x in range(-160, 161, 4):
+		for z in range(-160, 161, 4):
+			for t in [0.0, 37.0]:
+				arena_slope = maxf(arena_slope, Vector2(waves.sample_at(Vector3(x, 0, z), t).gradient).length())
+	check(arena_slope < 0.85, "shoaling keeps faces a rideable height field across the arena")
 
 	var p := Vector3(40, 0, -35)
 	var time := 200.0
@@ -100,6 +127,6 @@ func run() -> void:
 	settings.apply_persisted(loaded.snapshot().settings)
 	check(settings.sea_condition == 3 and settings.snapshot().sea_condition_name == "Big Wave Sets", "selection survives profile sanitization and settings restore")
 	DirAccess.remove_absolute(path)
-	print("Big wave sampler: height=[%.3f, %.3f] set_relief=[%.3f, %.3f] max_slope=%.3f derivative_error=%.6f resting_clearance=%.3f elapsed=%.2fs" % [low, high, smallest_set, largest_set, slope, derivative_error, clearance, (Time.get_ticks_msec() - started) / 1000.0])
+	print("Big wave sampler: height=[%.3f, %.3f] set_relief=[%.3f, %.3f] max_slope=%.3f derivative_error=%.6f arena_slope=%.3f resting_clearance=%.3f elapsed=%.2fs" % [low, high, smallest_set, largest_set, slope, derivative_error, arena_slope, clearance, (Time.get_ticks_msec() - started) / 1000.0])
 	print("PASS big_wave_test" if failures.is_empty() else "FAIL big_wave_test")
 	quit(0 if failures.is_empty() else 1)

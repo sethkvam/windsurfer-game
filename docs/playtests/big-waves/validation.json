@@ -1,12 +1,12 @@
 {
   "date": "2026-10-04",
-  "base_commit": "54acb3b",
+  "base_commit": "2dbc452",
   "engine": "4.7.2.stable.mono.official.ed1daf0bf",
   "renderer": "Compatibility",
   "gpu": "Apple M3 Pro",
   "full_validation": {
     "passed": true,
-    "elapsed_seconds": 115.01,
+    "elapsed_seconds": 120,
     "regression_script_count": 63,
     "rig_replay_cases": 6,
     "main_scene_smoke": true,
@@ -74,7 +74,8 @@
       "graphics_fx_test.gd",
       "presentation_test.gd",
       "integration_smoke_test.gd"
-    ]
+    ],
+    "note": "Re-run after A29 shoaling. Every script passed in one runner; animation_lab_test was re-run outside the tool sandbox, which blocks its OS temp-dir writes."
   },
   "sampler": {
     "height_min_m": -5.231,
@@ -82,9 +83,11 @@
     "set_relief_min_m": 3.205,
     "set_relief_max_m": 11.871,
     "max_slope": 0.542,
-    "derivative_error": 0.000293,
+    "derivative_error": 0.000268,
     "resting_clearance_m": 0.176,
-    "simulated_support_seconds": 300
+    "simulated_support_seconds": 300,
+    "arena_max_slope": 0.58,
+    "shore_and_reef_error_m": 0.0
   },
   "gpu_readback": {
     "passed": true,
@@ -102,11 +105,17 @@
     "samples_per_case": 324,
     "max_error_m_by_sea": [
       0.007843256,
-      0.012675874,
-      0.015900334,
-      0.055739409
+      0.01265009,
+      0.015014558,
+      0.056775041
     ],
-    "note": "8-bit encoded height; wider 18 m range for big swells includes quantization and mesh interpolation error."
+    "note": "8-bit encoded height; wider 18 m range for big swells includes quantization and mesh interpolation error. Tile sits in Home Island's shoaling band so the shader shelter gradient is read back.",
+    "tile_center": [
+      -17,
+      0,
+      -21
+    ],
+    "long_swell_shelter": 0.5004
   },
   "native_capture": {
     "runtime_seconds": 23.241,
@@ -119,12 +128,55 @@
       "Chase",
       "First Person",
       "Reduced motion First Person after recovery"
-    ]
+    ],
+    "note": "Screenshots and art-style inspection are from the original A21 run; the A29 shoaling change was verified numerically, not re-captured."
   },
   "limits": [
     "Agent replay and native inspection, no independent owner handling feedback.",
-    "Open-ocean swells; no breaking surf or shore-depth treatment.",
-    "Fixed reef underside can pin a rider: A29.",
-    "Online and bot events retain Flat Water."
-  ]
+    "Online and bot events retain Flat Water.",
+    "Open-ocean swells shoal near islands and the reef; no breaking surf. Course gates and the beacon are not shoaled."
+  ],
+  "a29_shoaling": {
+    "shore_calm_margin_m": 3.0,
+    "shoal_distance_m": 40.0,
+    "reef_calm_radius_m": 160.0,
+    "replays": {
+      "reef-shelf": {
+        "start": [
+          0,
+          0,
+          -55
+        ],
+        "without_shoaling": {
+          "collider": "ReefShelf16",
+          "min_clearance_m": -5.235,
+          "longest_deep_ticks": 33
+        },
+        "with_shoaling": {
+          "min_clearance_m": -0.909,
+          "longest_deep_ticks": 16,
+          "distance_m": 238.9
+        }
+      },
+      "home-island": {
+        "start": [
+          0,
+          0,
+          -20
+        ],
+        "without_shoaling": {
+          "collider": "HomeIsland",
+          "min_clearance_m": -2.74,
+          "longest_deep_ticks": 42
+        },
+        "with_shoaling": {
+          "min_clearance_m": -1.002,
+          "longest_deep_ticks": 16,
+          "distance_m": 219.1
+        }
+      }
+    },
+    "runtime_seconds_headless": 18.0,
+    "runtime_seconds_native": 24.57
+  }
 }
