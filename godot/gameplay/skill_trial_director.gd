@@ -44,6 +44,9 @@ const TRIALS := [
 		"score": "seconds",
 		# A simple steer-at-the-gate autopilot needs 34–45 s.
 		"limit_seconds": 60.0,
+		# The world start, turned 10° off the dead run so the sail starts on a
+		# definite side; straight downwind the leeward side is a coin toss.
+		"spawn": Vector4(0.0, 0.12, 18.0, 190.0),
 		"conditions": {
 			"weather_seed": 2202,
 			"weather_start_seconds": 510.0,

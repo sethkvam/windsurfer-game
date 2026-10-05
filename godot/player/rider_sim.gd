@@ -766,7 +766,9 @@ func reset_to_spawn() -> void:
 	_dry_time = 0.0
 	body.velocity = Vector3.ZERO
 	sail_sheet_angle = 0.66
-	sail_rotation_angle = 0.66
+	# Sheet onto the leeward side for the spawn heading; a fixed +X sail would
+	# start a starboard-tack spawn backwinded.
+	sail_rotation_angle = _signed_sheet_angle(wind_field.sample_at(transform.origin, simulation_time).velocity, transform.basis.x)
 	boost_charge = 1.0
 	_reset_pump()
 	heel_angle = 0.0

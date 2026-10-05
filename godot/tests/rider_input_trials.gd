@@ -147,13 +147,17 @@ func _run_case(player: WindSurfer, field: WindField, mode: int, wind_speed: floa
 	field.prevailing_direction = Vector3.RIGHT
 	field.gust_delta_mps = 0.0
 	field.turbulence_limit_mps = 0.0
-	player.reset_to_spawn()
-	player.simulation_time = 1200.0
 	var start_heading := 30.0
 	if scenario in ["tack_port", "tack_starboard", "interruption"]:
 		start_heading = 155.0 if scenario == "tack_starboard" else 25.0
 	elif scenario in ["gybe_port", "gybe_starboard"]:
 		start_heading = -145.0 if scenario == "gybe_starboard" else -45.0
+	# Spawn on the trial's heading so the reset sheets to its leeward side.
+	var world_spawn := player.sim.spawn_transform
+	player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(start_heading)), world_spawn.origin))
+	player.reset_to_spawn()
+	player.set_spawn_transform(world_spawn)
+	player.simulation_time = 1200.0
 	player.rotation.y = deg_to_rad(start_heading)
 	# Keep the probe away from authored shore/course collisions.
 	player.global_position = Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0)

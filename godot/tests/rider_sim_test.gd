@@ -75,6 +75,11 @@ func _test_reach_and_jump(field: WindField) -> void:
 	_expect(reach_speed > 3.0, "a trimmed beam reach must accelerate headlessly (%.2f m/s)" % reach_speed)
 	_expect(not sim.is_airborne and not sim.is_wiped_out, "a steady reach must stay on the water")
 	_expect(absf(sim.sail_rotation_angle) > 0.1, "a headless reach must hold a trimmed sail rotation")
+	# A spawn on the other tack starts with the sail to leeward, not backwinded.
+	var other_tack := _make_sim(field, 180.0)
+	var other_start_sail := other_tack.sail_rotation_angle
+	_ride(other_tack, field, 600, func(_tick: int, _intent: RiderIntentScript): pass)
+	_expect(signf(other_start_sail) == -signf(sim.sail_rotation_angle) and _speed(other_tack) > 3.0, "a spawn on the other tack must sheet to leeward and sail away (sail %.2f rad, %.2f m/s)" % [other_start_sail, _speed(other_tack)])
 	_ride(sim, field, 90, func(tick: int, intent: RiderIntentScript): intent.jump = tick == 0)
 	_expect(events.has(&"jump_started"), "a scripted jump must emit jump_started")
 	_expect(events.has(&"landing_scored") or events.has(&"water_impact"), "a headless jump must land within 1.5 s")
