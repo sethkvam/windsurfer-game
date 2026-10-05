@@ -298,7 +298,8 @@ can proceed in dependency order. Feature ideas include:
 2. **Real-physics bots** that must tack upwind, driving the same sim.
 3. **Visible gusts** darkening the water where `WindField`'s gust band travels.
 4. **Sail size choice** (built 2026-10-05: 4.7 / 6.2 / 7.8 m² in Settings,
-   `RiderSim.SAIL_SIZES_M2`, sent with each input since protocol 6).
+   `RiderSim.SAIL_SIZES_M2`, sent with each input since protocol 6 and shown
+   on remote riders from snapshots since protocol 7).
 5. **Daily seeded conditions** with a local best per seed.
 6. **Courses as data** instead of code in `world_builder.gd`.
 7. **Polish:** controller rumble on gusts/landings/catapults; photo mode

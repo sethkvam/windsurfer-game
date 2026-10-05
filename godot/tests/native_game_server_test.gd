@@ -193,6 +193,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 	var travelled := Vector2((remote.position as Vector3).x - spawn.x, (remote.position as Vector3).z - spawn.z).length()
 	_expect(travelled > 20.0, "a remote rider sails away from spawn under real physics (%.1f m)" % travelled)
 	_expect((remote.position as Vector3).y < 0.5, "a remote rider rides on the water, not at the old arcade height")
+	_expect(int((server.snapshot(now_ms).players["2"] as Dictionary).sail_size) == 2, "snapshots carry the sail size the rider's input chose")
 	server = null
 	field.free()
 
