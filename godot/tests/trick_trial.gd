@@ -141,7 +141,11 @@ func _run_case(player: WindSurfer, spec: Dictionary, mode: int, tack: String, vi
 	field.prevailing_direction = Vector3.RIGHT
 	field.gust_delta_mps = 0.0
 	field.turbulence_limit_mps = 0.0
+	# Spawn on the port heading so the reset sheets to its leeward side.
+	var world_spawn := player.sim.spawn_transform
+	player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(PORT_HEADING)), world_spawn.origin))
 	player.reset_to_spawn()
+	player.set_spawn_transform(world_spawn)
 	player.simulation_time = 1200.0
 	player.rotation.y = deg_to_rad(PORT_HEADING)
 	player.global_position = Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0)
