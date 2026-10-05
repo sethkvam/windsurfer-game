@@ -27,3 +27,13 @@ the part runtime fixes can only hide, not correct.
       and the asset-import and rider-customization tests they touch.
 
 ## Comments
+
+2026-10-05: A25's runtime fixes and before/after renders are in. Its comment
+lists what the runtime can't fix. Two points matter most here:
+
+- **Hip skin.** The legs are turned in about 90° from the turned-out rest pose,
+  which bulges the hip and shorts skin.
+- **Arm length.** The skinned arms are about 0.15 m shorter than the
+  stance's joint table, so a gripping palm can sit 5–13 cm off the boom while
+  planing or tacking. A re-author would also need the `Pose*` anchors and
+  `RiderStance.JOINTS` to match the bones.
