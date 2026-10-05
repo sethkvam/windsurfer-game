@@ -69,15 +69,13 @@ func _run() -> void:
 	_expect(is_equal_approx(float(observation.speed_mps), 10.0) and Vector3(observation.true_wind_vector).is_equal_approx(Vector3(12.0, 0.0, 0.0)), "source mutation cannot change the returned observation")
 	_expect(is_equal_approx(float(_emitted_packets[0].speed_mps), 10.0), "source mutation cannot change the emitted observation")
 
-	observation.speed_mps = 77.0
-	_expect(is_equal_approx(float(_emitted_packets[0].speed_mps), 10.0), "the returned observation is detached from the emitted observation")
-	_emitted_packets[0].true_wind_mps = 66.0
-	_expect(is_equal_approx(float(observation.true_wind_mps), 12.0), "the emitted observation is detached from the returned observation")
+	_expect(is_same(observation, _emitted_packets[0]), "listeners and the caller share one observation instead of copies")
+	_expect(observation.is_read_only(), "the shared observation is read-only, so no listener can change what another sees")
 
 	events.queue_free()
 	await process_frame
 	if _failures == 0:
-		print("PASS telemetry_observation_test: canonical schema, units, derivations, defaults, and detached observations")
+		print("PASS telemetry_observation_test: canonical schema, units, derivations, defaults, and one shared read-only observation")
 	quit(_failures)
 
 
