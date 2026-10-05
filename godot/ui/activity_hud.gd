@@ -37,6 +37,9 @@ var _playtest_status: Label
 var _activity_rows: Dictionary = {}
 var _connection_labels: Dictionary = {}
 var _connection_messages: Dictionary = {}
+var _notes: Dictionary = {}
+var _note_labels: Dictionary = {}
+var _daily_label := "Daily"
 var _theme: Theme
 
 
@@ -85,6 +88,26 @@ func set_connection_message(activity_id: String, message: String) -> void:
 	else:
 		_connection_messages[key] = message
 	_update_connection_label(key)
+
+
+## A short record line for an activity, such as today's Daily Circuit best; an
+## empty note hides it. A daily note shows on the card that starts the daily.
+func set_activity_note(activity_id: String, note: String) -> void:
+	var key := _node_key(activity_id)
+	if note.is_empty():
+		_notes.erase(key)
+	else:
+		_notes[key] = note
+	_update_note_label(key)
+
+
+## Caption of the Daily button on the Windward Circuit card, e.g. the date.
+func set_daily_label(label: String) -> void:
+	_daily_label = label
+	if _catalog_box == null:
+		return
+	for button in _catalog_box.find_children("Activity_*_Daily", "Button", true, false):
+		(button as Button).text = label
 
 
 ## Displays only anonymous local collection state. Timing details remain in the
@@ -349,12 +372,13 @@ func _rebuild_catalog(catalog: Array) -> void:
 		child.queue_free()
 	_activity_rows.clear()
 	_connection_labels.clear()
+	_note_labels.clear()
 	for value in catalog:
 		if not value is Dictionary:
 			continue
 		var activity: Dictionary = (value as Dictionary).duplicate(true)
 		var activity_id := str(activity.get("id", ""))
-		if activity_id.is_empty():
+		if activity_id.is_empty() or not bool(activity.get("listed", true)):
 			continue
 		var key := _node_key(activity_id)
 		var row := _make_panel()
@@ -392,6 +416,15 @@ func _rebuild_catalog(catalog: Array) -> void:
 		connection.add_theme_font_size_override("font_size", 12)
 		connection.add_theme_color_override("font_color", Color("#f6ce73"))
 		copy.add_child(connection)
+		# A card that starts a daily variant shows the daily's record.
+		var note_id := str(activity.get("daily_activity_id", activity_id))
+		var note := Label.new()
+		note.name = "Activity_%s_Note" % _node_key(note_id)
+		note.visible = false
+		note.add_theme_font_size_override("font_size", 13)
+		note.add_theme_color_override("font_color", Color("#f7e9a6"))
+		copy.add_child(note)
+		_note_labels[_node_key(note_id)] = note
 		var actions := VBoxContainer.new()
 		actions.alignment = BoxContainer.ALIGNMENT_CENTER
 		actions.add_theme_constant_override("separation", 5)
@@ -410,9 +443,18 @@ func _rebuild_catalog(catalog: Array) -> void:
 			multiplayer.focus_mode = Control.FOCUS_ALL
 			multiplayer.pressed.connect(func() -> void: multiplayer_requested.emit(activity_id))
 			actions.add_child(multiplayer)
+		if activity.has("daily_activity_id"):
+			var daily_id := str(activity.daily_activity_id)
+			var daily := Button.new()
+			daily.name = "Activity_%s_Daily" % key
+			daily.text = _daily_label
+			daily.focus_mode = Control.FOCUS_ALL
+			daily.pressed.connect(func() -> void: solo_requested.emit(daily_id))
+			actions.add_child(daily)
 		_activity_rows[key] = row
 		_connection_labels[key] = connection
 		_update_connection_label(key)
+		_update_note_label(_node_key(note_id))
 
 
 func _apply_countdown(selected: Dictionary, remaining_ms: int, ratio: float) -> void:
@@ -444,6 +486,14 @@ func _update_connection_label(key: String) -> void:
 	if label == null:
 		return
 	label.text = str(_connection_messages.get(key, ""))
+	label.visible = not label.text.is_empty()
+
+
+func _update_note_label(key: String) -> void:
+	var label := _note_labels.get(key) as Label
+	if label == null:
+		return
+	label.text = str(_notes.get(key, ""))
 	label.visible = not label.text.is_empty()
 
 

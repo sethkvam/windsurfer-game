@@ -5,6 +5,7 @@ extends Node
 ## GameSettings, cosmetic selection, and the presentation-only progress HUD.
 
 const PlayerProfileScript := preload("res://core/player_profile.gd")
+const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 
 const COSMETIC_OPTIONS := {
 	"outfit": ["outfit:ocean-pro", "outfit:sunset-heat", "outfit:storm-tech", "outfit:retro-wave"],
@@ -46,6 +47,7 @@ func configure(
 		profile.load()
 	_restore_runtime(profile.snapshot())
 	_connect_runtime()
+	_refresh_activity_notes(profile.snapshot())
 
 
 func snapshot() -> Dictionary:
@@ -83,6 +85,8 @@ func _connect_runtime() -> void:
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
+	if _course_director != null and _course_director.has_signal("record_changed") and not _course_director.record_changed.is_connected(_restore_course_best):
+		_course_director.record_changed.connect(_restore_course_best)
 	var events := get_node_or_null("/root/GameEvents")
 	if events == null:
 		return
@@ -110,9 +114,16 @@ func _restore_runtime(profile_snapshot: Dictionary) -> void:
 	settings.apply_persisted(restored)
 	_restoring = false
 	profile.update_settings(settings.snapshot())
-	var bests: Dictionary = (profile_snapshot.get("records", {}) as Dictionary).get("course_best_seconds", {}) as Dictionary
-	if _course_director != null:
-		_course_director.best_seconds = maxf(0.0, float(bests.get(_course_director.course_id, 0.0)))
+	_restore_course_best()
+
+
+## The course's live best follows whichever record it times: the course's own
+## or a Daily Circuit day.
+func _restore_course_best(_record_id: String = "") -> void:
+	if _course_director == null or profile == null:
+		return
+	var bests: Dictionary = profile.snapshot().records.course_best_seconds
+	_course_director.best_seconds = maxf(0.0, float(bests.get(_course_director.course_id, 0.0)))
 
 
 func _on_settings_changed(settings_snapshot: Dictionary) -> void:
@@ -150,6 +161,20 @@ func _on_reset_requested() -> void:
 func _on_profile_changed(next: Dictionary) -> void:
 	if _profile_hud != null and _profile_hud.visible:
 		_profile_hud.show_progress(_presentation_snapshot(next))
+	_refresh_activity_notes(next)
+
+
+## Activity selection shows today's Daily Circuit best.
+func _refresh_activity_notes(source: Dictionary) -> void:
+	if _activity_hud == null or not _activity_hud.has_method("set_activity_note"):
+		return
+	var bests: Dictionary = source.records.course_best_seconds
+	var today_best := float(bests.get(DailyCircuitScript.record_id(DailyCircuitScript.today()), 0.0))
+	_activity_hud.set_activity_note(DailyCircuitScript.ACTIVITY_ID, "Today's best %s" % _format_time(today_best) if today_best > 0.0 else "")
+
+
+static func _format_time(seconds: float) -> String:
+	return "%02d:%05.2f" % [int(seconds / 60.0), fmod(seconds, 60.0)]
 
 
 func _presentation_snapshot(source: Dictionary) -> Dictionary:
@@ -173,8 +198,14 @@ func _presentation_snapshot(source: Dictionary) -> Dictionary:
 	var cosmetic_labels: Array = []
 	for cosmetic_id in source.get("cosmetic_unlock_ids", []):
 		cosmetic_labels.append(_cosmetic_label(str(cosmetic_id)))
+	# Daily Circuit days show on activity selection, not among course bests.
+	var course_bests := {}
+	var all_bests: Dictionary = records.get("course_best_seconds", {}) as Dictionary
+	for record_id in all_bests:
+		if not "@" in str(record_id):
+			course_bests[record_id] = all_bests[record_id]
 	return {
-		"course_personal_bests": (records.get("course_best_seconds", {}) as Dictionary).duplicate(true),
+		"course_personal_bests": course_bests,
 		"highest_freestyle_score": int(records.get("freestyle_high_score", 0)),
 		"challenges": challenge_rows,
 		"unlocked_cosmetics": cosmetic_labels,

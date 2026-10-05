@@ -4,6 +4,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## Windward Circuit and first-ride gate practice.
 
 var _tutorial_course_active := false
+var _course_title := "WINDWARD CIRCUIT"
 var _title: Label
 var _objective: Label
 var _timer: Label
@@ -54,8 +55,9 @@ func _ready() -> void:
 
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
 	_tutorial_course_active = tutorial_course_active
-	visible = phase in ["countdown", "play"] and (activity_id == "windward-circuit" or tutorial_course_active)
-	_title.text = "FIRST RIDE  /  GATE PRACTICE" if tutorial_course_active else "WINDWARD CIRCUIT  /  LAP 01"
+	_course_title = "DAILY CIRCUIT" if activity_id == "daily-circuit" else "WINDWARD CIRCUIT"
+	visible = phase in ["countdown", "play"] and (activity_id in ["windward-circuit", "daily-circuit"] or tutorial_course_active)
+	_title.text = "FIRST RIDE  /  GATE PRACTICE" if tutorial_course_active else "%s  /  LAP 01" % _course_title
 	_timer.visible = not tutorial_course_active
 	_best.visible = not tutorial_course_active
 
@@ -74,7 +76,7 @@ func _on_course_updated(data: Dictionary) -> void:
 	var best := maxf(0.0, float(data.get("best_seconds", 0.0)))
 	var distance := maxf(0.0, float(data.get("distance_to_next", 0.0)))
 	var progress := clampf(float(data.get("progress", 0.0)), 0.0, 1.0)
-	_title.text = "FIRST RIDE  /  GATE PRACTICE" if _tutorial_course_active else "WINDWARD CIRCUIT  /  LAP %02d" % lap
+	_title.text = "FIRST RIDE  /  GATE PRACTICE" if _tutorial_course_active else "%s  /  LAP %02d" % [_course_title, lap]
 	var objective := str(data.get("objective", "GATE %d / %d" % [next_gate, gate_count])).to_upper()
 	_objective.text = "%s  •  %.0f m" % [objective, distance]
 	_timer.text = "TIME  %s" % (format_time(elapsed) if active else "--:--.--")

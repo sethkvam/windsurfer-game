@@ -32,6 +32,8 @@ var _autosave_elapsed := 0.0
 var _update_pending := true
 var _owns_provider := false
 var _follows_host := false
+var _fixed_provider: SimulatedWeatherProvider
+var _fixed_overrides: Dictionary = {}
 
 
 func configure(seed: int = DEFAULT_SEED, save_path: String = DEFAULT_SAVE_PATH, persistence_enabled: bool = true) -> void:
@@ -104,11 +106,42 @@ func set_provider(provider: Node = null) -> void:
 ## empty snapshot returns to the provider where it paused.
 func follow_host_weather(snapshot: Dictionary) -> void:
 	_follows_host = not snapshot.is_empty()
+	if _fixed_provider != null:
+		return
 	if _follows_host:
 		_weather = _sanitize_weather(snapshot)
 	elif is_instance_valid(_provider):
 		_weather = _sanitize_weather(_provider.call("get_snapshot") as Dictionary)
 	_update_pending = true
+
+
+## A Daily Circuit or Skill trial sails weather from its own seeded provider,
+## started at a fixed weather time. The player's provider pauses where it is
+## until stop_fixed_weather(). `overrides` pin snapshot fields, such as a
+## trial's wind speed, over the seeded weather.
+func start_fixed_weather(seed: int, start_time_seconds: float, overrides: Dictionary = {}) -> void:
+	if _fixed_provider == null:
+		_fixed_provider = SimulatedWeatherProviderScript.new()
+		_fixed_provider.name = "FixedWeatherProvider"
+		add_child(_fixed_provider)
+	_fixed_overrides = overrides.duplicate()
+	_weather = _fixed_weather(_fixed_provider.configure(seed, start_time_seconds))
+	_emit_update(true)
+
+
+## Returns to the player's own provider, or the host's weather, where it paused.
+func stop_fixed_weather() -> void:
+	if _fixed_provider == null:
+		return
+	if _fixed_provider.is_inside_tree():
+		_fixed_provider.queue_free()
+	else:
+		_fixed_provider.free()
+	_fixed_provider = null
+	_fixed_overrides = {}
+	if not _follows_host and is_instance_valid(_provider):
+		_weather = _sanitize_weather(_provider.call("get_snapshot") as Dictionary)
+	_emit_update(true)
 
 
 func reset_new_equipment() -> void:
@@ -126,7 +159,9 @@ func _physics_process(delta: float) -> void:
 	var bounded_delta := 0.0 if is_nan(delta) or is_inf(delta) else maxf(delta, 0.0)
 	if is_zero_approx(bounded_delta):
 		return
-	if not _follows_host and is_instance_valid(_provider) and _provider.has_method("advance"):
+	if _fixed_provider != null:
+		_weather = _fixed_weather(_fixed_provider.advance(bounded_delta))
+	elif not _follows_host and is_instance_valid(_provider) and _provider.has_method("advance"):
 		var advanced_snapshot: Variant = _provider.call("advance", bounded_delta)
 		if advanced_snapshot is Dictionary:
 			_weather = _sanitize_weather(advanced_snapshot as Dictionary)
@@ -178,10 +213,16 @@ func _release_owned_provider() -> void:
 
 
 func _on_provider_weather_changed(snapshot: Dictionary) -> void:
-	if _follows_host:
+	if _follows_host or _fixed_provider != null:
 		return
 	_weather = _sanitize_weather(snapshot)
 	_update_pending = true
+
+
+func _fixed_weather(snapshot: Dictionary) -> Dictionary:
+	var pinned := snapshot.duplicate()
+	pinned.merge(_fixed_overrides, true)
+	return _sanitize_weather(pinned)
 
 
 func _sanitize_weather(snapshot: Dictionary) -> Dictionary:

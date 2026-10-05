@@ -20,7 +20,7 @@ func _run() -> void:
 	var course := game.get_node("CourseDirector")
 
 	_expect(paused and director.snapshot().phase == "selection", "runtime opens in paused activity selection")
-	_expect(director.controller.catalog().size() == 5, "director exposes all five activities")
+	_expect(director.controller.catalog().size() == 6, "director exposes the five activities and the Daily Circuit")
 
 	var now_ms := Time.get_ticks_msec()
 	director.call("_on_solo_requested", "windward-circuit")

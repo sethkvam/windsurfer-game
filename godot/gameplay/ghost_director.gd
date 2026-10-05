@@ -38,6 +38,17 @@ func configure(player: Node3D, course_director: Node, save_path: String) -> void
 	_course = course_director
 	_save_path = save_path
 	best_lap = GhostLapScript.load_file(_save_path)
+	if _course.has_signal("record_changed") and not _course.record_changed.is_connected(_on_record_changed):
+		_course.record_changed.connect(_on_record_changed)
+
+
+## A Daily Circuit races its own ghost, saved beside the course's ghost.
+func _on_record_changed(record_id: String) -> void:
+	recording = null
+	_was_lap_active = false
+	if not _save_path.is_empty():
+		_save_path = _save_path.get_base_dir().path_join("%s.ghost" % record_id)
+	best_lap = GhostLapScript.load_file(_save_path)
 
 
 func _ready() -> void:
@@ -91,6 +102,19 @@ func _end_lap() -> void:
 	finished.lap_seconds = best
 	best_lap = finished
 	finished.save_file(_save_path)
+	_remove_other_daily_ghosts()
+
+
+## Only the current day's Daily Circuit ghost is worth keeping.
+func _remove_other_daily_ghosts() -> void:
+	var file_name := _save_path.get_file()
+	if _save_path.is_empty() or not "@" in file_name:
+		return
+	var prefix := file_name.get_slice("@", 0) + "@"
+	var directory := _save_path.get_base_dir()
+	for other in DirAccess.get_files_at(directory):
+		if other.begins_with(prefix) and other != file_name:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(directory.path_join(other)))
 
 
 func _record_sample(time: float, force: bool) -> void:

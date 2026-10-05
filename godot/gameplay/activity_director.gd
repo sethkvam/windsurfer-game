@@ -6,6 +6,8 @@ extends Node
 ## without allowing presentation code to decide gameplay state.
 
 const ActivityControllerScript := preload("res://ui/activity_controller.gd")
+const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
+const COURSE_ACTIVITIES := ["windward-circuit", "daily-circuit"]
 
 var controller: RefCounted
 
@@ -20,6 +22,9 @@ var _previous_phase := ""
 var _connection_setup := false
 var _tutorial_session := false
 var _tutorial_starting := false
+## The activity whose fixed wind, sea and record are in place, if any.
+var _conditions_activity_id := ""
+var _daily_date := ""
 
 
 func configure(
@@ -177,14 +182,59 @@ func _apply_snapshot(next: Dictionary) -> void:
 	var phase := str(next.get("phase", "selection"))
 	var gameplay_active := phase == "play"
 	var tutorial_active := gameplay_active and activity_id == "freeride" and _tutorial_session
+	var entering := phase != _previous_phase or activity_id != _previous_activity_id
+	if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
+		_restore_conditions()
+	if phase == "countdown" and entering:
+		_apply_conditions(activity_id)
+	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
+		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.today())
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
-	_course_director.set_activity_enabled(gameplay_active and (activity_id == "windward-circuit" or tutorial_active))
+	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
 	if gameplay_active and (phase != _previous_phase or activity_id != _previous_activity_id):
 		_reset_player()
 	get_tree().paused = phase != "play"
 	_previous_activity_id = activity_id
 	_previous_phase = phase
+
+
+## Sets an activity's fixed wind, sea and record while its countdown holds the
+## world paused, so each attempt starts from the same conditions. The Daily
+## Circuit takes its conditions and record from today's UTC date.
+func _apply_conditions(activity_id: String) -> void:
+	var conditions := {}
+	var record_id := ""
+	if activity_id == DailyCircuitScript.ACTIVITY_ID:
+		_daily_date = DailyCircuitScript.today()
+		conditions = DailyCircuitScript.conditions(_daily_date)
+		record_id = DailyCircuitScript.record_id(_daily_date)
+	if conditions.is_empty():
+		return
+	_conditions_activity_id = activity_id
+	var field: WindField = _player.wind_field
+	var weather := _weather_director()
+	if weather != null:
+		weather.start_fixed_weather(int(conditions.weather_seed), float(conditions.weather_start_seconds), conditions.weather)
+		field.start_fixed_conditions(weather.weather_snapshot(), int(conditions.sea_condition))
+	else:
+		field.start_fixed_conditions(field.weather, int(conditions.sea_condition))
+	_course_director.set_record_id(record_id)
+
+
+## Leaving a fixed-conditions activity returns the player's own weather, where
+## their provider paused, their sea setting and the course's own record.
+func _restore_conditions() -> void:
+	_conditions_activity_id = ""
+	var weather := _weather_director()
+	if weather != null:
+		weather.stop_fixed_weather()
+	_player.wind_field.stop_fixed_conditions()
+	_course_director.set_record_id("")
+
+
+func _weather_director() -> WeatherDirector:
+	return get_tree().get_first_node_in_group("weather_director") as WeatherDirector if is_inside_tree() else null
 
 
 func _reset_player() -> void:

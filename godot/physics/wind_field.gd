@@ -30,6 +30,9 @@ var simulation_time_seconds := 0.0
 ## True on an online client: the host's state (apply_host_state) decides the
 ## wind and sea, so local weather and sea-condition choices wait until offline.
 var follows_host := false
+## The sea a Daily Circuit or Skill trial holds regardless of the player's
+## setting (GameSettings.SEA_NAMES order); -1 follows the setting.
+var sea_override := -1
 ## The weather snapshot behind the current wind; clients present the host's.
 var weather: Dictionary = WeatherContractScript.default_weather()
 var _weather_target: Dictionary = {}
@@ -43,7 +46,9 @@ var _transition_gust_cycles := 0.0
 func _physics_process(delta: float) -> void:
 	simulation_time_seconds += maxf(delta, 0.0)
 	var settings := get_node_or_null("/root/GameSettings")
-	if settings != null and not follows_host:
+	if sea_override >= 0 and not follows_host:
+		waves.set_sea_state(sea_override, simulation_time_seconds)
+	elif settings != null and not follows_host:
 		waves.set_sea_state(settings.sea_condition, simulation_time_seconds)
 	if ocean_material != null:
 		waves.apply_to(ocean_material, simulation_time_seconds)
@@ -64,6 +69,33 @@ func set_weather(snapshot: Dictionary) -> void:
 	_transition_from = _parameters_at(clock_time)
 	_weather_target = target
 	_transition_start_time = clock_time
+
+
+## Restarts the clock at `time` with `weather_snapshot` and `sea_condition`
+## already fully in place, with no transition from the previous wind, swell
+## direction or sea. Given the same later weather updates, every attempt at a
+## Daily Circuit or Skill trial then samples the same wind and sea. The sea
+## stays fixed until stop_fixed_conditions().
+func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, time := 0.0) -> void:
+	simulation_time_seconds = time
+	_latest_sample_time = time
+	_has_sample_time = false
+	weather = WeatherContractScript.sanitize_weather(weather_snapshot)
+	_weather_target = _wind_parameters_from_weather(weather)
+	_transition_from = _weather_target.duplicate()
+	_transition_start_time = time
+	_transition_gust_cycles = 0.0
+	sea_override = clampi(sea_condition, 0, WaveSurface.SEA_GAINS.size() - 1)
+	waves.set_wind_direction(Vector3(_weather_target.direction), time, true)
+	waves.set_sea_state(sea_override, time, true)
+	if ocean_material != null:
+		waves.apply_to(ocean_material, time)
+		apply_gusts_to(ocean_material, time)
+
+
+## Returns the sea to the player's setting; the wind follows the next weather.
+func stop_fixed_conditions() -> void:
+	sea_override = -1
 
 
 ## Everything that decides the wind and sea at a given time: the clock, the

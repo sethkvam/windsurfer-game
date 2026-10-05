@@ -10,6 +10,8 @@ const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://player_profile.json"
 const TEMP_SUFFIX := ".tmp"
 const BACKUP_SUFFIX := ".bak"
+## Days of Daily Circuit bests kept in `course_best_seconds`.
+const DAILY_RECORDS_KEPT := 7
 
 const SETTINGS_DEFAULTS := {
 	"art_style": 0,
@@ -161,6 +163,7 @@ func observe_lap(course_id: String, lap_seconds: float) -> bool:
 	var old_progress := int(challenge.progress)
 	if old_best <= 0.0 or lap_seconds < old_best:
 		bests[clean_id] = lap_seconds
+		_drop_old_daily_records(bests, clean_id)
 	_advance_challenge("first-three-laps", 1)
 	if is_equal_approx(old_best, float(bests.get(clean_id, 0.0))) and old_progress == int(challenge.progress):
 		return false
@@ -191,6 +194,18 @@ func observe_recovery() -> bool:
 		return false
 	_publish_change()
 	return true
+
+
+## Daily records (`<course>@<YYYY-MM-DD>`) keep only the most recent
+## DAILY_RECORDS_KEPT days per course; ISO dates sort by day.
+func _drop_old_daily_records(bests: Dictionary, record_id: String) -> void:
+	if not "@" in record_id:
+		return
+	var prefix := record_id.get_slice("@", 0) + "@"
+	var days: Array = bests.keys().filter(func(key: Variant) -> bool: return str(key).begins_with(prefix))
+	days.sort()
+	for index in maxi(days.size() - DAILY_RECORDS_KEPT, 0):
+		bests.erase(days[index])
 
 
 func _publish_change() -> void:

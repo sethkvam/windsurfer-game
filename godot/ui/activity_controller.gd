@@ -11,7 +11,8 @@ const PHASE_SELECTION := "selection"
 const PHASE_COUNTDOWN := "countdown"
 const PHASE_PLAY := "play"
 const PHASE_RESULTS := "results"
-const LOCAL_ACTIVITIES := ["freeride", "windward-circuit"]
+const LOCAL_ACTIVITIES := ["freeride", "windward-circuit", "daily-circuit"]
+const CIRCUIT_ACTIVITIES := ["windward-circuit", "daily-circuit"]
 const AUTHORITY_ACTIVITIES := ["gale-run", "storm-crown", "warboard"]
 const PLAY_MODES := ["solo", "multiplayer"]
 
@@ -118,15 +119,18 @@ func observe_match(match: Dictionary, server_time_ms: int) -> void:
 
 
 func observe_local_lap(lap_seconds: float, best_seconds: float, personal_best: bool) -> void:
-	if _selected_activity_id != "windward-circuit" or _phase != PHASE_PLAY:
+	if _selected_activity_id not in CIRCUIT_ACTIVITIES or _phase != PHASE_PLAY:
 		return
 	if not _finite_nonnegative(lap_seconds) or not _finite_nonnegative(best_seconds):
 		return
 	var time_label := _format_seconds(lap_seconds)
 	var best_label := _format_seconds(best_seconds)
+	var summary := "Finished in %s%s" % [time_label, " — new personal best!" if personal_best else "."]
+	if _selected_activity_id == "daily-circuit":
+		summary = "Finished in %s%s" % [time_label, " — new best for today!" if personal_best else ". Today's best: %s." % best_label]
 	_result = {
-		"kind": "windward-circuit",
-		"summary": "Finished in %s%s" % [time_label, " — new personal best!" if personal_best else "."],
+		"kind": _selected_activity_id,
+		"summary": summary,
 		"lap_seconds": lap_seconds,
 		"best_seconds": best_seconds,
 		"lap_label": time_label,
@@ -276,6 +280,18 @@ static func _catalog() -> Array:
 			"solo_supported": true,
 			"multiplayer_supported": false,
 			"authority_backed": false,
+			"daily_activity_id": "daily-circuit",
+		},
+		# Started from the Windward Circuit card rather than listed on its own.
+		{
+			"id": "daily-circuit",
+			"title": "Daily Circuit",
+			"short_objective": "The Windward Circuit in today's wind and sea, the same for every rider.",
+			"player_requirement_label": "Solo time trial",
+			"solo_supported": true,
+			"multiplayer_supported": false,
+			"authority_backed": false,
+			"listed": false,
 		},
 		{
 			"id": "gale-run",
