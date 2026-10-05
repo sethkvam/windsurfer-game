@@ -79,7 +79,7 @@ func _ready() -> void:
 
 	course_director = CourseDirectorScript.new()
 	course_director.name = "CourseDirector"
-	course_director.configure(player, world)
+	course_director.configure(player, world.course)
 	add_child(course_director)
 
 	# Added after the course so it reads each tick's lap state once it settles.
@@ -88,7 +88,7 @@ func _ready() -> void:
 	ghost_director.configure(
 		player,
 		course_director,
-		GhostDirectorScript.DEFAULT_PATH if DisplayServer.get_name() != "headless" else ""
+		GhostDirectorScript.save_path_for(world.course.id) if DisplayServer.get_name() != "headless" else ""
 	)
 	add_child(ghost_director)
 

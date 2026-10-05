@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="CourseDefinition" format=3]
+
+[ext_resource type="Script" path="res://gameplay/course_definition.gd" id="1_course"]
+
+[resource]
+script = ExtResource("1_course")
+id = "straight-test-course"
+gate_positions = PackedVector3Array(0, 0, 0, 0, 0, 0, 20, 0, 0, 40, 0, 0, 60, 0, 0, 80, 0, 0, 100, 0, 0)
+gate_yaw_degrees = PackedFloat32Array(0, 0, 0, 0, 0, 0, 90)
+gate_half_extents = Vector3(5, 4, 2)

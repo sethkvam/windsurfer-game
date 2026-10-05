@@ -13,6 +13,7 @@ var _save_path := TestTemp.path("windfall-ghost-%d.ghost") % OS.get_process_id()
 
 class FakeCourse:
 	extends Node
+	var course_id := "windward-circuit"
 	var lap_active := false
 	var elapsed_seconds := 0.0
 	var best_seconds := 0.0
@@ -42,6 +43,8 @@ func _run() -> void:
 	_check(director.best_lap.duration() == 4.0, "the final pose is recorded at the lap time")
 	var loaded := GhostLapScript.load_file(_save_path)
 	_check(loaded != null and loaded.samples == director.best_lap.samples, "the ghost round-trips through its save file")
+	_check(loaded != null and loaded.course_id == "windward-circuit", "the ghost is keyed by the course's id")
+	_check(GhostDirectorScript.save_path_for("windward-circuit") == "user://ghosts/windward-circuit.ghost", "the Windward Circuit ghost keeps its saved path")
 
 	# Lap 2 runs north; the ghost replays lap 1 on the same clock.
 	_start_lap(course, director)

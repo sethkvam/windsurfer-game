@@ -44,6 +44,10 @@ func _run() -> void:
 		return
 	if not _require(world.get_tree().get_nodes_in_group("course_gate").size() == 7, "seven ordered course gates exist"):
 		return
+	for index in world.course.gate_count():
+		var gate := world.find_child(world.course.gate_name(index), true, false) as Node3D
+		if not _require(gate != null and gate.global_transform.is_equal_approx(world.course.gate_transform(index)), "gate %d is placed from the course definition" % (index + 1)):
+			return
 	if not _require(world.get_tree().get_nodes_in_group("course_ramp").size() == 2, "two collidable launch ramps exist"):
 		return
 	if not _require(world.get_tree().get_nodes_in_group("grind_rail").size() == 7, "seven visual-only grind segments form four freestyle lines"):
