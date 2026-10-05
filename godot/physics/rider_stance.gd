@@ -461,40 +461,51 @@ func _outside_torso(target_rig: Vector3) -> Vector3:
 func _fit_sailing_stance(frame: Frame) -> void:
 	# Project the preferred counterbalance stance into the reach of the four
 	# planted contacts. Move the torso instead of lengthening an arm or leg.
-	for iteration in 24:
-		if frame.recovery_phase != &"riding" or recovery_contact_blend:
-			for side in ["Left", "Right"]:
-				if not hand_gripping.get(side, false) and frame.recovery_phase != &"climbing":
-					continue
-				var shoulder: Vector3 = JOINTS[side + "Shoulder"]
-				var elbow: Vector3 = JOINTS[side + "Elbow"]
-				var hand: Vector3 = JOINTS[side + "Hand"]
-				var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
-				_fit_contact(rider * shoulder, grip_target(side), reach * 0.98, maxf(reach * 0.35, absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025))
-		elif rig_contact.stage == 0 and transfer_hand.is_empty() and absf(frame.rider_hang_rad) < HANG_RELEASE_RAD:
-			for side in ["Left", "Right"]:
-				var shoulder: Vector3 = JOINTS[side + "Shoulder"]
-				var elbow: Vector3 = JOINTS[side + "Elbow"]
-				var hand: Vector3 = JOINTS[side + "Hand"]
-				var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
-				_fit_contact(rider * shoulder, rail_target(side, hand_rails.get(side, stance_side)), reach * 0.98, absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025)
-				var grip := rail_target(side, hand_rails.get(side, stance_side))
-				rider.origin -= _outside_torso(grip) - grip
-		if frame.recovery_phase == &"riding":
-			var collision_rig := _requested_rig if rig_contact.stage == 0 else rig_contact.rig
-			rider.origin += RigBodyContactScript.correction(rider, collision_rig)
-		for side in ["Left", "Right"]:
+	# Only the torso moves inside the loop, so each contact's joint, target and
+	# reach are gathered once per tick (A27: this fit was most of a host tick).
+	var recovering := frame.recovery_phase != &"riding" or recovery_contact_blend
+	var counterbalancing := not recovering and rig_contact.stage == 0 and transfer_hand.is_empty() and absf(frame.rider_hang_rad) < HANG_RELEASE_RAD
+	var arms: Array[Array] = []
+	for side in ["Left", "Right"]:
+		var shoulder: Vector3 = JOINTS[side + "Shoulder"]
+		var elbow: Vector3 = JOINTS[side + "Elbow"]
+		var hand: Vector3 = JOINTS[side + "Hand"]
+		var reach := shoulder.distance_to(elbow) + elbow.distance_to(hand)
+		var fold := absf(shoulder.distance_to(elbow) - elbow.distance_to(hand)) + 0.025
+		if recovering:
+			if hand_gripping.get(side, false) or frame.recovery_phase == &"climbing":
+				arms.append([shoulder, grip_target(side), reach * 0.98, maxf(reach * 0.35, fold), false])
+		elif counterbalancing:
+			arms.append([shoulder, rail_target(side, hand_rails.get(side, stance_side)), reach * 0.98, fold, true])
+	var legs: Array[Array] = []
+	for side in ["Left", "Right"]:
+		if foot_support.get(side, false) or frame.recovery_phase in [&"riding", &"climbing"]:
 			var hip: Vector3 = JOINTS[side + "Hip"]
 			var knee: Vector3 = JOINTS[side + "Knee"]
 			var foot: Vector3 = JOINTS[side + "Foot"]
 			var reach := hip.distance_to(knee) + knee.distance_to(foot)
-			if foot_support.get(side, false) or frame.recovery_phase in [&"riding", &"climbing"]:
-				# Keep a lifted foot from pulling the hip into a fully folded knee.
-				# Moving the pelvis preserves both segment lengths and deck contacts.
-				var fold_room := 0.35
-				if frame.recovery_phase == &"climbing":
-					fold_room = 0.45 * smoothstep(0.10, 0.55, frame.recovery_progress)
-				_fit_contact(rider * hip, foot_targets.get(side, foot), reach * 0.98, reach * fold_room)
+			# Keep a lifted foot from pulling the hip into a fully folded knee.
+			# Moving the pelvis preserves both segment lengths and deck contacts.
+			var fold_room := 0.35
+			if frame.recovery_phase == &"climbing":
+				fold_room = 0.45 * smoothstep(0.10, 0.55, frame.recovery_progress)
+			legs.append([hip, foot_targets.get(side, foot), reach * 0.98, reach * fold_room])
+	var riding := frame.recovery_phase == &"riding"
+	var collision_rig := _requested_rig if rig_contact.stage == 0 else rig_contact.rig
+	for iteration in 24:
+		var start := rider.origin
+		for arm in arms:
+			_fit_contact(rider * (arm[0] as Vector3), arm[1], arm[2], arm[3])
+			if arm[4]:
+				var grip: Vector3 = arm[1]
+				rider.origin -= _outside_torso(grip) - grip
+		if riding:
+			rider.origin += RigBodyContactScript.correction(rider, collision_rig)
+		for leg in legs:
+			_fit_contact(rider * (leg[0] as Vector3), leg[1], leg[2], leg[3])
+		if rider.origin == start:
+			# A fixed point: every further iteration would repeat this one.
+			break
 	# Reaching a new handhold must not teleport the pelvis. Supported feet get
 	# the final correction below; free hands release when they cannot yet reach.
 	if recovery_contact_blend:
