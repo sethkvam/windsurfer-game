@@ -22,6 +22,12 @@ const TARGETS := {"left_hand": "left_arm", "right_hand": "right_arm", "left_foot
 ## Board-rig box (metres) a target may occupy; well beyond any limb's reach.
 const TARGET_MIN := Vector3(-2.0, -1.0, -2.5)
 const TARGET_MAX := Vector3(2.0, 3.5, 2.5)
+## A pose's entry and release can each follow one of Godot's Tween curves over
+## a set time. Gameplay still decides when a pose starts and ends.
+const PHASES := ["entry", "release"]
+const PHASE_SECONDS := [0.04, 1.0]
+const TRANSITIONS := ["Linear", "Sine", "Quint", "Quart", "Quad", "Expo", "Elastic", "Cubic", "Circ", "Bounce", "Back", "Spring"]
+const EASES := ["In", "Out", "In-out", "Out-in"]
 
 @export var trick_response := 12.0
 @export var trick_arm_scale := 1.0
@@ -37,6 +43,10 @@ const TARGET_MAX := Vector3(2.0, 3.5, 2.5)
 ## Board-rig positions in metres, keyed by pose and `TARGETS` end point. A set
 ## target bends that limb toward the point and overrides its rotation offset.
 @export var limb_targets: Dictionary = {}
+## Keyed by pose, then `PHASES`: {"seconds", "transition": Tween.TransitionType,
+## "ease": Tween.EaseType}. Without one the torso follows `trick_response` and
+## the limbs ease over the presentation's default blend.
+@export var pose_phases: Dictionary = {}
 
 func offset_degrees(pose: String, role: String) -> Vector3:
 	return pose_offsets.get(pose, {}).get(role, Vector3.ZERO)
@@ -66,6 +76,33 @@ func clear_target(pose: String, end: String) -> void:
 		if limb_targets[pose].is_empty():
 			limb_targets.erase(pose)
 
+func phase(pose: String, name: String) -> Dictionary:
+	return pose_phases.get(pose, {}).get(name, {})
+
+func set_phase(pose: String, name: String, seconds: float, transition: int, easing: int) -> void:
+	if not pose_phases.has(pose):
+		pose_phases[pose] = {}
+	pose_phases[pose][name] = {"seconds": clampf(seconds, PHASE_SECONDS[0], PHASE_SECONDS[1]), "transition": transition, "ease": easing}
+
+func clear_phase(pose: String, name: String) -> void:
+	if pose_phases.has(pose):
+		pose_phases[pose].erase(name)
+		if pose_phases[pose].is_empty():
+			pose_phases.erase(pose)
+
+## Shaping for a switch between trick poses ("" is sailing): leaving a pose
+## uses its release, otherwise the entered pose's entry. Empty: the default.
+func transition_shape(from_pose: String, to_pose: String) -> Dictionary:
+	var release := phase(from_pose, "release")
+	return release if not release.is_empty() else phase(to_pose, "entry")
+
+## 0 → 1 (Back and Elastic overshoot on the way) over a shape's seconds.
+static func shape_weight(shape: Dictionary, elapsed: float) -> float:
+	var seconds: float = shape.seconds
+	if elapsed >= seconds:
+		return 1.0
+	return Tween.interpolate_value(0.0, 1.0, maxf(elapsed, 0.0), seconds, shape.transition, shape.ease)
+
 func is_valid() -> bool:
 	for key in CONTROLS:
 		var value: float = get(key)
@@ -88,5 +125,19 @@ func is_valid() -> bool:
 			if end not in TARGETS or not value is Vector3 or not value.is_finite():
 				return false
 			if value != value.clamp(TARGET_MIN, TARGET_MAX):
+				return false
+	for pose in pose_phases:
+		if pose not in POSES or not pose_phases[pose] is Dictionary:
+			return false
+		for name in pose_phases[pose]:
+			var shape: Variant = pose_phases[pose][name]
+			if name not in PHASES or not shape is Dictionary or shape.size() != 3:
+				return false
+			var seconds: Variant = shape.get("seconds")
+			var transition: Variant = shape.get("transition")
+			var easing: Variant = shape.get("ease")
+			if not seconds is float or not is_finite(seconds) or seconds < PHASE_SECONDS[0] or seconds > PHASE_SECONDS[1]:
+				return false
+			if not transition is int or transition < 0 or transition >= TRANSITIONS.size() or not easing is int or easing < 0 or easing >= EASES.size():
 				return false
 	return true

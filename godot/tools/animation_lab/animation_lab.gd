@@ -457,6 +457,11 @@ func _rebuild_inspector() -> void:
 	if catalog[selected].has("pose"):
 		var pose: String = catalog[selected].pose
 		_inspector.add_child(HSeparator.new())
+		_inspector.add_child(_label(pose.to_upper() + "  /  ENTRY & RELEASE", 12, ACCENT))
+		_inspector.add_child(_wrapped("How the torso and limbs move into and out of this pose. Gameplay still decides when it starts and ends. Off: torso response and a 0.22 s limb blend.", MUTED))
+		for phase_name in Tuning.PHASES:
+			_add_phase_control(pose, phase_name)
+		_inspector.add_child(HSeparator.new())
 		_inspector.add_child(_label(pose.to_upper() + "  /  HAND & FOOT TARGETS", 12, ACCENT))
 		_inspector.add_child(_wrapped("Drag a handle in the working copy, or Pin to hold the current position. A target bends that limb toward it and replaces its angles. Metres in board space: X starboard, Y up, Z aft.", MUTED))
 		for end in Tuning.TARGETS:
@@ -489,6 +494,63 @@ func _rebuild_inspector() -> void:
 	_button(_inspector, "Use copy as reference", pin_reference)
 	_button(_inspector, "Reset copy to reference", reset_edited)
 	_inspector.add_child(_wrapped("Tuning is shared across related motions. Export a .tres to reuse it in the game.", MUTED))
+
+## Seconds, Tween curve and easing for one phase, with a sketch of the curve.
+func _add_phase_control(pose: String, phase_name: String) -> void:
+	var shape := edited.phase(pose, phase_name)
+	var toggle := CheckBox.new()
+	toggle.text = "Shape " + phase_name
+	toggle.button_pressed = not shape.is_empty()
+	toggle.toggled.connect(func(on: bool):
+		if on:
+			edited.set_phase(pose, phase_name, Replay.Presentation.LIMB_BLEND_SECONDS, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+		else:
+			edited.clear_phase(pose, phase_name)
+		_tuning_changed()
+		_rebuild_inspector.call_deferred())
+	_inspector.add_child(toggle)
+	if shape.is_empty():
+		return
+	var row := HBoxContainer.new()
+	_inspector.add_child(row)
+	var seconds := SpinBox.new()
+	seconds.min_value = Tuning.PHASE_SECONDS[0]
+	seconds.max_value = Tuning.PHASE_SECONDS[1]
+	seconds.step = 0.01
+	seconds.value = shape.seconds
+	seconds.suffix = "s"
+	seconds.tooltip_text = phase_name.capitalize() + " time"
+	row.add_child(seconds)
+	var curve := OptionButton.new()
+	for label in Tuning.TRANSITIONS:
+		curve.add_item(label)
+	curve.select(shape.transition)
+	curve.tooltip_text = "Curve (Godot Tween transition)"
+	row.add_child(curve)
+	var easing := OptionButton.new()
+	for label in Tuning.EASES:
+		easing.add_item(label)
+	easing.select(shape.ease)
+	easing.tooltip_text = "Easing"
+	row.add_child(easing)
+	var sketch := Control.new()
+	sketch.custom_minimum_size = Vector2(240, 34)
+	sketch.draw.connect(func():
+		var current := edited.phase(pose, phase_name)
+		var points := PackedVector2Array()
+		for step in 33:
+			var t := step / 32.0
+			points.append(Vector2(t * sketch.size.x, (1.0 - 0.8 * Tuning.shape_weight(current, t * current.seconds)) * sketch.size.y - 0.1 * sketch.size.y))
+		sketch.draw_line(Vector2(0, 0.1 * sketch.size.y), Vector2(sketch.size.x, 0.1 * sketch.size.y), MUTED * Color(1, 1, 1, 0.4))
+		sketch.draw_polyline(points, ACCENT, 2.0, true))
+	_inspector.add_child(sketch)
+	var apply := func(_value: Variant = null):
+		edited.set_phase(pose, phase_name, seconds.value, curve.selected, easing.selected)
+		sketch.queue_redraw()
+		_tuning_changed()
+	seconds.value_changed.connect(apply)
+	curve.item_selected.connect(apply)
+	easing.item_selected.connect(apply)
 
 func _add_target_control(pose: String, end: String) -> void:
 	var row := HBoxContainer.new()

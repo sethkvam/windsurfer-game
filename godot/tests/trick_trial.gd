@@ -113,7 +113,7 @@ func _run() -> void:
 		"schema": "trick-trial/v1",
 		"trick": trick,
 		"profile": {"path": tuning.resource_path if profile_path.is_empty() else profile_path, "runtime_default": profile_path.is_empty(),
-			"pose_offsets": var_to_str(tuning.pose_offsets), "limb_targets": var_to_str(tuning.limb_targets)},
+			"pose_offsets": var_to_str(tuning.pose_offsets), "limb_targets": var_to_str(tuning.limb_targets), "pose_phases": var_to_str(tuning.pose_phases)},
 		"staged": "steady 11 m/s wind toward +X, flat sea, 8 m/s start on a 25 degree port reach; starboard tacks to 155 degrees first; inputs via RiderIntent only",
 		"rendered": rendered,
 		"cases": rows,

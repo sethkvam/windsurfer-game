@@ -54,12 +54,17 @@ var _skeleton: Skeleton3D
 var _skeleton_limbs: Array[Dictionary] = []
 ## Elbow/knee bend directions the contact solve chose this tick, in rider space.
 var _solved_bends: Dictionary = {}
-## Trick limb poses ease from and back to the sailing contacts over this time.
+## Trick limb poses ease from and back to the sailing contacts over this time,
+## unless the tuning shapes that pose's entry or release.
 const LIMB_BLEND_SECONDS := 0.22
 ## Furthest the collarbone swings a shoulder toward an out-of-reach hand.
 const CLAVICLE_REACH_RAD := deg_to_rad(32.0)
 var _limb_blend := 1.0
 var _limb_pose := ""
+## The tuning's entry/release shape for the current blend (empty: default) and
+## time since that blend began.
+var _limb_shape: Dictionary = {}
+var _limb_elapsed := 0.0
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -133,6 +138,7 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_restore_rider_part_transforms()
 	_limb_blend = 1.0
 	_limb_pose = ""
+	_limb_shape = {}
 	_sync_skeleton()
 
 
@@ -222,12 +228,15 @@ func advance(frame: Frame, delta: float) -> void:
 	# Sailing contacts, or the trick pose the limbs show (a grab changes it mid-air).
 	var limb_pose := stance.active_pose if stance.limbs_rotated else ""
 	if limb_pose != _limb_pose:
+		_limb_shape = stance.animation_tuning.transition_shape(_limb_pose, limb_pose)
 		_limb_pose = limb_pose
 		_limb_blend = 0.0
+		_limb_elapsed = 0.0
 		for limb in _skeleton_limbs:
 			limb.from_end = limb.shown_end
 			limb.from_bend = limb.shown_bend
 	_limb_blend = minf(1.0, _limb_blend + _pose_delta / LIMB_BLEND_SECONDS)
+	_limb_elapsed += _pose_delta
 	_apply_trick_visual_pose(delta, frame)
 	_show_rig()
 	if _mast_windsock != null:
@@ -685,6 +694,8 @@ func _sync_skeleton() -> void:
 	var rig_inverse := _rider_rig.global_transform.affine_inverse()
 	var skeleton_from_rig := _skeleton.global_transform.affine_inverse() * _rider_rig.global_transform
 	var weight := smoothstep(0.0, 1.0, _limb_blend)
+	if not _limb_shape.is_empty():
+		weight = RiderStanceScript.AnimationTuning.shape_weight(_limb_shape, _limb_elapsed)
 	for limb in _skeleton_limbs:
 		var end_rest: Transform3D = limb.end_proxy_rest
 		var end_proxy := rig_inverse * (limb.end_proxy as Node3D).global_transform
@@ -699,7 +710,7 @@ func _sync_skeleton() -> void:
 			var upper_proxy := rig_inverse * (limb.upper_proxy as Node3D).global_transform
 			bend = upper_proxy.basis * (limb.upper_proxy_rest as Basis).inverse() * (limb.neutral_bend as Vector3)
 		bend = bend.normalized()
-		if weight < 1.0:
+		if weight != 1.0:
 			end = (limb.from_end as Transform3D).interpolate_with(end, weight)
 			bend = (limb.from_bend as Vector3).slerp(bend, weight).normalized()
 		var root: Vector3 = limb.root

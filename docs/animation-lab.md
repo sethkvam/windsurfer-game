@@ -89,6 +89,15 @@ the tuning in each lane.
   handle sits on the mirrored limb (the left-hand handle on the right hand)
   and the X/Y/Z fields still show the port value. Trails follow the physical
   hands and feet, so their colours swap limbs on starboard. The procedural fallback rig aims its rigid limb instead.
+- **Entry and release.** Each trick pose can shape how the torso and limbs
+  move into it (**Shape entry**) and out of it (**Shape release**): a time
+  (0.04–1 s), one of Godot's Tween curves (Linear, Sine, Cubic, Back, …) and an
+  easing (In, Out, In-out, Out-in). A sketch under the controls shows the
+  curve. Leaving a pose uses its release; otherwise the next pose's entry
+  applies. With both off the torso follows **Torso response** and the limbs
+  ease over 0.22 s, as before. Gameplay still decides when a pose starts and
+  ends. In gameplay a grab's pose stays until touchdown, so its release plays
+  as the board lands ([05](../.scratch/animation-lab/issues/05-lab-grab-release-timing.md)).
 - Spins and flips share the **Airborne** pose; all rail balances share **Grind**.
 - Sailing/transfer controls adjust step duration and lift. These are shared
   across common motions and become visible when the solver requests a step.
@@ -98,7 +107,10 @@ the tuning in each lane.
 The production resource keeps every global default. It adds one adopted pose:
 in the **Sail Grab**, the left hand leaves the boom and reaches up to the
 mast/luff while the torso leans into the rig (`body` Z −15°, `left_arm`
-X 90° / Z −70°). Building or running the lab never changes the resource;
+X 90° / Z −70°). Since 2026-10-05 the Sail Grab also has a shaped entry
+(0.18 s, Cubic Out: a decisive reach that settles) and release (0.12 s, Quad
+Out); see [02](../.scratch/animation-lab/issues/02-phase-transition-controls.md).
+Building or running the lab never changes the resource;
 only an explicit export does. Details and evidence are in the
 [handoff](animation-lab-handoff.md#adopted-sail-grab).
 
@@ -181,7 +193,8 @@ The lab supplies deterministic gameplay facts at 60 Hz; it does not simulate
 player input, flight physics, scoring or rail acquisition. The jump height is
 a staged inspection arc. Spins use the controller's rotation rates; recovery
 uses its existing phase durations. The contact solver remains active. This is
-a pose/parameter editor, not a keyframe-curve editor or a physics playtest.
+a pose/parameter editor with per-pose entry/release curves, not a keyframe
+editor or a physics playtest.
 
 Backward seeks reset the stance, contacts, joint history and wind cue, then
 replay from a settled initial state. Meshes and shaders are reused. Sail and
