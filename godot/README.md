@@ -71,8 +71,8 @@ wave-face acceleration, and water-relative drag. The wake follows that same sea.
 Settings → **View** also selects First Person, and both choices persist locally.
 Recovery temporarily uses chase view, then restores the selected view. Reduced
 motion steadies first person and removes impact shake. See the
-[water overhaul evidence](../docs/water-overhaul.md) for captures, measurements,
-and the existing flat-water multiplayer boundary.
+[water overhaul evidence](../docs/water-overhaul.md) for captures and
+measurements. Online, everyone sails the host's sea condition.
 
 Open **Remap controls and analog dead zones** from Settings to replace any
 curated keyboard, mouse, gamepad-button, stick, or trigger binding, tune paired

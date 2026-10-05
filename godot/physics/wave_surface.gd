@@ -47,7 +47,8 @@ var _big_from := 0.0
 var _big_from_rate := 0.0
 var _big_target := 0.0
 var _big_start := 0.0
-var locked_flat := false
+## The selected condition (GameSettings.SEA_NAMES order) behind the gains.
+var sea_condition := 0
 var _direction_from := 0.0
 var _direction_rate := 0.0
 var _direction_target := 0.0
@@ -81,6 +82,7 @@ func set_condition(chop: bool, time: float, immediate := false) -> void:
 	set_sea_state(1 if chop else 0, time, immediate)
 
 func set_sea_state(condition: int, time: float, immediate := false) -> void:
+	sea_condition = clampi(condition, 0, SEA_GAINS.size() - 1)
 	var target: float = SEA_GAINS[clampi(condition, 0, SEA_GAINS.size() - 1)]
 	var big_target := 1.0 if condition == BIG_SEA_STATE else 0.0
 	if target == _target and big_target == _big_target and not immediate:
@@ -102,14 +104,37 @@ func set_sea_state(condition: int, time: float, immediate := false) -> void:
 		_big_from_rate = 0.0
 
 func gain_at(time: float) -> Vector2:
-	if locked_flat:
-		return Vector2.ZERO
 	return _blend_gain(_from, _from_rate, _target, (time - _start), TRANSITION_SECONDS)
 
 func big_gain_at(time: float) -> Vector2:
-	if locked_flat:
-		return Vector2.ZERO
 	return _blend_gain(_big_from, _big_from_rate, _big_target, (time - _big_start), BIG_TRANSITION_SECONDS)
+
+## Every transition behind sample_at, so an online client can sample exactly
+## the host's sea (see WindField.host_state).
+func export_state() -> PackedFloat64Array:
+	return PackedFloat64Array([_from, _from_rate, _target, _start, _big_from, _big_from_rate, _big_target, _big_start, _direction_from, _direction_rate, _direction_target, _direction_start])
+
+## Adopts a host's export_state. Anything malformed is rejected unchanged.
+func import_state(state: Variant) -> bool:
+	if not state is PackedFloat64Array or (state as PackedFloat64Array).size() != 12:
+		return false
+	var values := state as PackedFloat64Array
+	for value in values:
+		if not is_finite(value):
+			return false
+	_from = values[0]
+	_from_rate = values[1]
+	_target = values[2]
+	_start = values[3]
+	_big_from = values[4]
+	_big_from_rate = values[5]
+	_big_target = values[6]
+	_big_start = values[7]
+	_direction_from = values[8]
+	_direction_rate = values[9]
+	_direction_target = values[10]
+	_direction_start = values[11]
+	return true
 
 static func _blend_gain(from: float, rate: float, target: float, elapsed: float, duration: float) -> Vector2:
 	var u := clampf(elapsed / duration, 0.0, 1.0)

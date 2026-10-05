@@ -31,6 +31,7 @@ var _update_elapsed := 0.0
 var _autosave_elapsed := 0.0
 var _update_pending := true
 var _owns_provider := false
+var _follows_host := false
 
 
 func configure(seed: int = DEFAULT_SEED, save_path: String = DEFAULT_SAVE_PATH, persistence_enabled: bool = true) -> void:
@@ -99,6 +100,17 @@ func set_provider(provider: Node = null) -> void:
 	_update_pending = true
 
 
+## An online client shows the host's weather and pauses its own provider. An
+## empty snapshot returns to the provider where it paused.
+func follow_host_weather(snapshot: Dictionary) -> void:
+	_follows_host = not snapshot.is_empty()
+	if _follows_host:
+		_weather = _sanitize_weather(snapshot)
+	elif is_instance_valid(_provider):
+		_weather = _sanitize_weather(_provider.call("get_snapshot") as Dictionary)
+	_update_pending = true
+
+
 func reset_new_equipment() -> void:
 	_equipment.reset()
 	_update_pending = true
@@ -114,7 +126,7 @@ func _physics_process(delta: float) -> void:
 	var bounded_delta := 0.0 if is_nan(delta) or is_inf(delta) else maxf(delta, 0.0)
 	if is_zero_approx(bounded_delta):
 		return
-	if is_instance_valid(_provider) and _provider.has_method("advance"):
+	if not _follows_host and is_instance_valid(_provider) and _provider.has_method("advance"):
 		var advanced_snapshot: Variant = _provider.call("advance", bounded_delta)
 		if advanced_snapshot is Dictionary:
 			_weather = _sanitize_weather(advanced_snapshot as Dictionary)
@@ -166,6 +178,8 @@ func _release_owned_provider() -> void:
 
 
 func _on_provider_weather_changed(snapshot: Dictionary) -> void:
+	if _follows_host:
+		return
 	_weather = _sanitize_weather(snapshot)
 	_update_pending = true
 

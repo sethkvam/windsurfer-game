@@ -7,7 +7,9 @@ extends RefCounted
 ## 2: input `sail` uses the RiderIntent sign and input carries grabs/signature.
 ## 3: input carries the rider's sailing `realism` level; the host runs RiderSim.
 ## 4: input carries the one-shot `pump` sail stroke.
-const PROTOCOL_VERSION := 4
+## 5: snapshots carry the host's `world` (WindField.host_state): clock, weather
+##    and sea state. Clients sail the host's wind and sea, not Flat Water.
+const PROTOCOL_VERSION := 5
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -89,9 +91,11 @@ static func make_snapshot(
 	projectiles: Array,
 	pickups: Array,
 	match_state: Dictionary,
-	warboard_state: Dictionary = {}
+	warboard_state: Dictionary = {},
+	world: Dictionary = {}
 ) -> Dictionary:
 	return {
+		"world": world.duplicate(true),
 		"schema_version": SNAPSHOT_SCHEMA_VERSION,
 		"tick": maxi(tick, 0),
 		"server_time_ms": maxi(server_time_ms, 0),
@@ -172,6 +176,8 @@ static func snapshot_is_valid(snapshot: Variant) -> bool:
 	if int(data.get("tick", -1)) < 0 or int(data.get("server_time_ms", -1)) < 0:
 		return false
 	if not data.get("players", null) is Dictionary or not data.get("match", null) is Dictionary:
+		return false
+	if not data.get("world", {}) is Dictionary:
 		return false
 	var match_state := data.match as Dictionary
 	return str(match_state.get("mode", "")) in MODES and str(match_state.get("phase", "")) in MATCH_PHASES

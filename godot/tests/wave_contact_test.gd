@@ -99,8 +99,6 @@ func run() -> void:
 	check(absf(waves.direction_at(31.0).x) < 0.001, "gust-scale time cannot swing sea direction")
 	waves.set_wind_direction(Vector3.FORWARD, turn_time)
 	check(Vector3(waves.sample_at(p, turn_time).velocity).is_equal_approx(turning.velocity), "interrupted weather turn preserves surface motion")
-	waves.locked_flat = true
-	check(waves.sample_at(p, 1.7).height == 0.0, "network flat lock overrides chop")
 	print("Wave contact: failures=%d late_flat_error=%f five_minute_max_clearance=%f" % [failures, peak_late, max_error])
 	if failures == 0:
 		print("PASS wave_contact_test")

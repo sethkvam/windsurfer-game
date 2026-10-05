@@ -90,14 +90,17 @@ func run() -> void:
 		var after := waves.sample_at(p, time)
 		check(is_equal_approx(before.height, after.height) and Vector3(before.velocity).is_equal_approx(after.velocity), "interrupted big-wave transitions preserve height and velocity")
 	check(waves.sample_at(p, time + Waves.BIG_TRANSITION_SECONDS).height == 0.0 and waves.sample_at(p, time + Waves.BIG_TRANSITION_SECONDS).velocity == Vector3.ZERO, "transition to Flat Water reaches exact still water")
-	waves.set_sea_state(3, 0.0, true)
-	waves.locked_flat = true
+	# An online client imports the host's sea and renders and rides the same sets.
+	var host := Waves.new()
+	host.set_sea_state(2, 0.0, true)
+	host.set_wind_direction(Vector3.FORWARD, 60.0)
+	host.set_sea_state(3, 95.0)
+	var client := Waves.new()
+	check(client.import_state(host.export_state()) and not client.import_state(PackedFloat64Array([1.0])), "a client adopts the host's sea state and rejects malformed state")
 	var material := OceanSurfaceMaterial.create()
-	waves.apply_to(material, 100.0)
-	check(waves.sample_at(p, 100.0).height == 0.0 and material.get_shader_parameter("big_wave_gain") == 0.0, "network flat lock suppresses both contact and rendered big waves")
-	waves.locked_flat = false
-	waves.apply_to(material, 100.0)
-	check(waves.big_gain_at(100.0).x == 1.0 and material.get_shader_parameter("big_wave_gain") == 1.0, "leaving flat lock restores the selected big waves")
+	client.apply_to(material, 100.0)
+	check(client.sample_at(p, 100.0) == host.sample_at(p, 100.0) and material.get_shader_parameter("big_wave_gain") == host.big_gain_at(100.0).x and host.big_gain_at(100.0).x > 0.1, "a client's contact and rendered big waves match the host mid-transition")
+	waves.set_sea_state(3, 0.0, true)
 
 	# Five minutes of real support integration, covering repeated high sets.
 	waves.set_wind_direction(Vector3.RIGHT, 0.0, true)

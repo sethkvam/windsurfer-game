@@ -100,10 +100,10 @@ func run() -> void:
 	check(absf(player.position.y - field.waves.sample_at(player.position, field.simulation_time_seconds).height - 0.045) < 0.0001, "reset samples the current big-wave phase")
 	game.network_bridge.start_solo_activity("gale-run")
 	field._physics_process(DT)
-	check(field.waves.locked_flat and field.ocean_material.get_shader_parameter("big_wave_gain") == 0.0, "bot event uses flat contact and rendered water")
+	check(field.waves.big_gain_at(field.simulation_time_seconds).x == 1.0 and field.ocean_material.get_shader_parameter("big_wave_gain") == 1.0, "a bot event keeps Big Wave Sets for contact and rendered water")
 	game.network_bridge.go_offline()
 	field._physics_process(DT)
-	check(not field.waves.locked_flat and field.ocean_material.get_shader_parameter("big_wave_gain") == 1.0, "offline returns to Big Wave Sets")
+	check(field.ocean_material.get_shader_parameter("big_wave_gain") == 1.0, "leaving the bot event keeps Big Wave Sets")
 	var report := {"trials": results, "transition_clearance": transition_error, "failures": failures, "elapsed_seconds": (Time.get_ticks_msec() - started) / 1000.0}
 	var report_name := "runtime-headless.json" if DisplayServer.get_name() == "headless" else "runtime-native.json"
 	FileAccess.open(output_dir.path_join(report_name), FileAccess.WRITE).store_string(JSON.stringify(report, "\t") + "\n")

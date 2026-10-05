@@ -86,6 +86,9 @@ func _initialize() -> void:
 	_expect(Contract.snapshot_is_valid(snapshot), "canonical snapshot validates")
 	player.health.current = 0
 	_expect(int(snapshot.players["2"].health.current) == 100, "snapshot is detached from authority state")
+	var with_world := snapshot.duplicate(true)
+	with_world.world = "flat"
+	_expect(not Contract.snapshot_is_valid(with_world), "a snapshot whose world is not a dictionary is rejected")
 
 	if _failures.is_empty():
 		print("PASS network_contract_test: bounded commands and detached snapshots")

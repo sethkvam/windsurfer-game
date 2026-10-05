@@ -65,8 +65,12 @@ Result: shoaling looks natural? yes / no · ever pinned? yes / no
 
 - [ ] Switch to Flat Water and wait 12 seconds: the sea should settle fully.
 - [ ] Restart the game: the saved sea choice persists.
-- [ ] Start an online or bot event: it uses Flat Water. Leaving it restores
-      Big Wave Sets.
+- [ ] Start a bot event (Gale Run solo): the Big Wave Sets stay, and the bot
+      sails them too. Leaving the event keeps Big Wave Sets.
+- [ ] If a second machine is available: host on Big Wave Sets and join from a
+      client set to Flat Water. The client should ride the host's sets (its
+      status shows "Host's sea: Big Wave Sets"), with no more rubber-banding
+      than on flat water. Leaving restores the client's Flat Water.
 
 ## Acceptance criteria
 
