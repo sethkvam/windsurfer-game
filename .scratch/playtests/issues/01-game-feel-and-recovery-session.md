@@ -20,7 +20,9 @@ answers the question in
 checks the walk round the mast from
 [A34](../../architecture-review/issues/34-riding-rider-stalls-off-the-wind.md)
 and the sheet-in after a turn from
-[A35](../../architecture-review/issues/35-turn-catapults-mid-route.md). Sections 7–9
+[A35](../../architecture-review/issues/35-turn-catapults-mid-route.md) and the
+hiked-out tack entry from
+[A36](../../architecture-review/issues/36-tack-entry-falls-backward.md). Sections 7–9
 add the checks for the Daily Circuit, Skill trials, sail size and photo mode
 from [A19](../../architecture-review/issues/19-later-feature-ideas.md) and
 [game-feel 03](../../game-feel/issues/03-skill-challenges.md); section 10 checks
@@ -110,9 +112,18 @@ the wrong side, the sail stuck near 0° and the board drifting backward until R.
       walking back from the mast. Does that half-second ease read as the
       rider sheeting in, or does the turn feel sluggish or the sail flicker?
 
+- [ ] (A36) In the overcast or rain phase (12–14 m/s), sail close-hauled
+      fast enough that the rider hangs well out from the boom, then tack
+      hard. Do this 3 times on each tack. The rider should let go, step back
+      over the board and walk round the mast. They should not fall in
+      backward as the sail luffs. Once round, they take the new boom and the
+      pull builds over about half a second. Does the rider read as upright
+      during the walk, and does taking the new boom feel natural?
+
 Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no · A34 walk
 round: slow / fine, sail look ___ · A35 catapults after the sail came across
-___ / 12, sheet-in feel: natural / sluggish
+___ / 12, sheet-in feel: natural / sluggish · A36 backward falls at tack
+entry ___ / 6
 
 ## 4. Trick poses on both tacks (Animation Lab 01)
 
