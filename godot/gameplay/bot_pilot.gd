@@ -1,0 +1,362 @@
+class_name BotPilot
+extends RefCounted
+
+## Sails one host bot through the same `RiderIntent` axes a player sends; it
+## never moves the rider itself except `unstick`'s last-resort restart.
+##
+## Every decision interval it picks a heading toward its destination: straight
+## there on a reach or a run, close-hauled with tacks when the destination is
+## upwind, bent around islands and kept inside the boundary reef; inside an
+## area to hold it reaches back and forth across the wind. Between
+## decisions it steers toward that heading, turning through the wind (a tack)
+## only at speed and between upwind headings, otherwise bearing away through
+## downwind (a gybe). A bot stopped head to wind backs its sail out and steers
+## the bow off, as a rider gets out of irons.
+##
+## Bots are deliberately imperfect: they decide only every few tenths of a
+## second, sail a little wide of the best close-hauled angle and wander a few
+## degrees off their heading. All of it derives from the bot's index, the room
+## clock and the rider's state, so a room replays identically.
+
+const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
+
+## Seconds between heading decisions; each bot adds its own offset.
+const DECISION_SECONDS := 0.35
+## Close-hauled angle off the true wind; each bot adds 0-6°. A18 polar on Flat
+## Water: an Accessible rider makes ~19 m/s at 70-85° off the wind and stalls
+## into irons below ~55°; downwind every angle from 130° to a dead run makes
+## much the same progress, so a bot sails straight at a downwind destination.
+const CLOSE_HAULED_RAD := deg_to_rad(72.0)
+## A beating bot tacks once its destination is this far onto the other side.
+const TACK_HYSTERESIS_RAD := deg_to_rad(20.0)
+## Only tack this fast; slower, a tack stalls in irons, so the bot gybes.
+const TACK_MIN_SPEED_MPS := 4.0
+const STEER_GAIN := 1.0
+const MAX_STEER := 0.5
+## A turn wider than this swings away from land or reef within
+## TURN_HAZARD_M (WorldBuilder's reef shelves start ~13 m inside WORLD_RADIUS).
+const WIDE_TURN_RAD := deg_to_rad(100.0)
+const TURN_HAZARD_M := 45.0
+const REEF_INNER_RADIUS_M := GameConfig.WORLD_RADIUS - 13.0
+## Heading error beyond which a turn steers harder. A18 tack probe from
+## 75°/90° at 13-17 m/s: steer 0.7 crossed in ~2.5 s and sailed away in 4 of
+## 4 tries; 0.5 wiped out from close-hauled and full lock stalled in 3 of 4.
+const HARD_TURN_RAD := deg_to_rad(60.0)
+const HARD_TURN_STEER := 0.7
+const BOOST_YAW_ERROR_RAD := 0.25
+## In a hold area, legs end this fraction of its radius either side of centre.
+const HOLD_LEG_FRACTION := 0.6
+## How far ahead the bot looks for islands and the reef.
+const LOOKAHEAD_SECONDS := 3.0
+const MIN_LOOKAHEAD_M := 24.0
+const MAX_LOOKAHEAD_M := 60.0
+const TACK_LOOKAHEAD_SECONDS := 4.0
+## Water a bot keeps from an island's collision edge, and the least it keeps
+## (the board's half-length, 1.8 m, plus a little) when it is already closer.
+const ISLAND_CLEARANCE_M := 7.0
+const ISLAND_HARD_CLEARANCE_M := 2.5
+## Bots aim no farther from the arena centre than this, well inside the
+## boundary reef shelves (their inner edge is ~162 m out).
+const BOUNDARY_RADIUS_M := GameConfig.WORLD_RADIUS - 30.0
+## With a collision body, the chosen heading is swept this far ahead (and up
+## to 60° either side if blocked) for gate pillars, ramps and other props.
+const NEAR_SWEEP_SECONDS := 1.5
+const NEAR_SWEEP_MAX_M := 28.0
+const NEAR_SWEEP_STEP_RAD := deg_to_rad(20.0)
+## In irons: this close to the wind and this slow.
+const IRONS_RAD := deg_to_rad(50.0)
+const IRONS_SPEED_MPS := 2.0
+## Escaping irons ends once the bow is this far off the wind.
+const IRONS_CLEAR_RAD := deg_to_rad(70.0)
+## A riding bot that still makes no headway this long (the irons escape failed,
+## or the stance deadlock after a recovery that ends mid-tack, A24) restarts
+## where it is on a beam reach, as a player would reset out of it.
+const STALL_SECONDS := 6.0
+const STALL_SPEED_MPS := 0.5
+
+var _index := 0
+var _heading := NAN
+var _next_decision_s := -INF
+var _tack_side := 0.0
+## Which way across the wind the current hold-area leg runs (0 outside one).
+var _hold_leg := 0.0
+## The yaw direction (+1/-1) a wide turn should take to stay clear of the
+## nearest land or reef, or 0 with none near.
+var _turn_away := 0.0
+var _escaping_irons := false
+var _stalled_seconds := 0.0
+var _last_position := Vector3.INF
+
+
+func _init(bot_index: int = 0) -> void:
+	_index = bot_index
+
+
+## Returns this tick's input command toward `destination`. A positive
+## `hold_radius` marks an area to stay in (the Storm Crown zone, the water
+## round the spawn): inside it the bot reaches back and forth across the wind.
+## `clock_s` is the room clock.
+func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_s: float) -> Dictionary:
+	var body_transform: Transform3D = rider.body.global_transform
+	var position := body_transform.origin
+	var yaw := body_transform.basis.get_euler().y
+	var velocity: Vector3 = rider.body.velocity
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var upwind := upwind_yaw(rider.wind_field, position)
+	if clock_s >= _next_decision_s:
+		_next_decision_s = clock_s + DECISION_SECONDS + 0.05 * float(_index % 4)
+		_decide(position, yaw, speed, upwind, destination, hold_radius, clock_s, rider.is_wiped_out)
+		_heading = _swept_heading(rider.body, position, _heading, upwind, speed)
+	if _escaping_irons:
+		# Back the sail out and pivot the bow further off the side it already
+		# points to (A18 probe: ~2.5 s to clear 70° vs ~7 s on steer alone).
+		var side := signf(wrapf(yaw - upwind, -PI, PI))
+		return {"steer": -side if side != 0.0 else 1.0, "sail": 1.0, "boost": false, "realism": 0}
+	var yaw_error := turn_toward(yaw, _heading, upwind, speed)
+	if absf(yaw_error) > WIDE_TURN_RAD and _turn_away != 0.0 and signf(yaw_error) != _turn_away and not _crosses_wind(yaw, yaw_error, upwind):
+		# Bearing away round a wide turn sweeps a big arc; swing it away from
+		# nearby land or reef instead, unless that way is a tack too slow to
+		# carry through the wind. (A tack stops the board in a tight turn.)
+		var away := yaw_error - signf(yaw_error) * TAU
+		if speed >= TACK_MIN_SPEED_MPS or not _crosses_wind(yaw, away, upwind):
+			yaw_error = away
+	var max_steer := HARD_TURN_STEER if absf(yaw_error) > HARD_TURN_RAD else MAX_STEER
+	return {
+		# Positive steer pivots the board right, which lowers yaw.
+		"steer": clampf(-yaw_error * STEER_GAIN, -max_steer, max_steer),
+		"sail": 0.0,
+		"boost": sin(clock_s * 0.43 + float(_index)) > 0.75 and absf(yaw_error) < BOOST_YAW_ERROR_RAD,
+		# The bot only steers; Accessible assists trim the sail and keep it upright.
+		"realism": 0,
+	}
+
+
+## Restarts a riding bot on a beam reach where it is after STALL_SECONDS with
+## no headway. Returns true when it did.
+func unstick(rider: RiderSim, delta: float) -> bool:
+	var body_transform: Transform3D = rider.body.global_transform
+	# Headway is measured from how far the board actually moved, so a bot
+	# pinned against a pillar while its sail still drives counts as stalled.
+	var moved := body_transform.origin - _last_position if _last_position.is_finite() else (rider.body.velocity as Vector3) * delta
+	_last_position = body_transform.origin
+	var headway := moved.dot(-body_transform.basis.z) / maxf(delta, 0.001)
+	_stalled_seconds = 0.0 if rider.is_wiped_out or headway >= STALL_SPEED_MPS else _stalled_seconds + delta
+	if _stalled_seconds < STALL_SECONDS:
+		return false
+	_stalled_seconds = 0.0
+	_escaping_irons = false
+	var yaw := body_transform.basis.get_euler().y
+	var upwind := upwind_yaw(rider.wind_field, body_transform.origin)
+	if not is_nan(upwind):
+		var side := signf(wrapf(yaw - upwind, -PI, PI))
+		yaw = upwind + (side if side != 0.0 else 1.0) * PI * 0.5
+	rider.spawn_transform = Transform3D(Basis(Vector3.UP, yaw), body_transform.origin)
+	rider.reset_to_spawn()
+	return true
+
+
+## The heading that points straight into the true wind, or NAN in a calm.
+static func upwind_yaw(wind_field: WindField, position: Vector3) -> float:
+	var true_wind := SailingDynamicsScript.resolve_true_wind(wind_field.sample_at(position, wind_field.simulation_time_seconds))
+	if Vector2(true_wind.x, true_wind.z).length_squared() <= 0.01:
+		return NAN
+	# Heading into the wind faces opposite to where it blows.
+	return atan2(true_wind.x, true_wind.z)
+
+
+## The signed yaw change to steer from `yaw` to `heading`. The shorter way
+## round passes through the wind only for a tack: between two upwind headings
+## and at speed. Otherwise the bot goes the long way, bearing away (a gybe).
+static func turn_toward(yaw: float, heading: float, upwind: float, speed: float) -> float:
+	var error := wrapf(heading - yaw, -PI, PI)
+	if is_nan(upwind) or is_nan(heading):
+		return 0.0 if is_nan(heading) else error
+	var from := wrapf(yaw - upwind, -PI, PI)
+	var to := wrapf(heading - upwind, -PI, PI)
+	var is_tack := absf(from) < PI * 0.5 + 0.2 and absf(to) < PI * 0.5 + 0.2 and speed >= TACK_MIN_SPEED_MPS
+	if _crosses_wind(yaw, error, upwind) and not is_tack:
+		error -= signf(error) * TAU
+	return error
+
+
+## Whether turning by `turn` radians from `yaw` passes head to wind.
+static func _crosses_wind(yaw: float, turn: float, upwind: float) -> bool:
+	var from := wrapf(yaw - upwind, -PI, PI)
+	# How far the turn must go, in its own direction, to face the wind.
+	var to_wind := (-from if from < 0.0 else TAU - from) if turn > 0.0 else (from if from > 0.0 else TAU + from)
+	return absf(turn) >= to_wind
+
+
+func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destination: Vector3, hold_radius: float, clock_s: float, wiped_out: bool) -> void:
+	var off_wind := absf(wrapf(yaw - upwind, -PI, PI)) if not is_nan(upwind) else PI
+	if wiped_out:
+		_escaping_irons = false
+	elif _escaping_irons:
+		_escaping_irons = off_wind < IRONS_CLEAR_RAD
+	else:
+		_escaping_irons = off_wind < IRONS_RAD and speed < IRONS_SPEED_MPS
+	var aim := _aim_point(position, destination, hold_radius, upwind)
+	var flat := Vector2(aim.x - position.x, aim.z - position.z)
+	var bearing := atan2(-flat.x, -flat.y) if flat.length_squared() > 0.01 else yaw
+	var lookahead := clampf(speed * LOOKAHEAD_SECONDS, MIN_LOOKAHEAD_M, MAX_LOOKAHEAD_M)
+	bearing = _clear_bearing(position, bearing, minf(flat.length(), lookahead), aim)
+	var heading := bearing
+	if not is_nan(upwind):
+		var close_hauled := CLOSE_HAULED_RAD + deg_to_rad(3.0) * float(_index % 3)
+		var bearing_off := wrapf(bearing - upwind, -PI, PI)
+		if absf(bearing_off) < close_hauled:
+			var current_side := signf(wrapf(yaw - upwind, -PI, PI))
+			if _tack_side == 0.0:
+				_tack_side = current_side if current_side != 0.0 else 1.0
+			if signf(bearing_off) != _tack_side and absf(bearing_off) > TACK_HYSTERESIS_RAD:
+				_tack_side = -_tack_side
+			# Take the other tack early when this one sails into land or reef,
+			# leaving room for the tack itself: the board carries on ~15-20 m
+			# while it swings through the wind.
+			var tack_reach := clampf(speed * TACK_LOOKAHEAD_SECONDS + 20.0, MIN_LOOKAHEAD_M, 90.0)
+			var blocked := _blocked_distance(position, upwind + _tack_side * close_hauled, tack_reach)
+			if blocked < tack_reach and _blocked_distance(position, upwind - _tack_side * close_hauled, tack_reach) > blocked:
+				_tack_side = -_tack_side
+			heading = upwind + _tack_side * close_hauled
+		else:
+			_tack_side = 0.0
+	_turn_away = _turn_away_side(position, yaw)
+	# Wander a few degrees, as a rider never holds a heading exactly.
+	_heading = wrapf(heading + deg_to_rad(4.0) * sin(clock_s * 0.7 + float(_index) * 1.9), -PI, PI)
+
+
+## Sweeps the rider's collision body along `heading` with the engine's
+## `test_move` and, if that hits anything (a gate pillar, a ramp), returns the
+## nearest clear heading up to 60° either side that is not into the wind.
+## Without a collision body there is nothing to hit, so `heading` stands.
+func _swept_heading(body: Object, position: Vector3, heading: float, upwind: float, speed: float) -> float:
+	if not body is PhysicsBody3D or is_nan(heading):
+		return heading
+	var physics_body := body as PhysicsBody3D
+	var reach := clampf(speed * NEAR_SWEEP_SECONDS, 4.0, NEAR_SWEEP_MAX_M)
+	for step in 7:
+		# 0, +20°, -20°, +40°, ... preferring the side this bot leans to.
+		var offset := float((step + 1) / 2) * NEAR_SWEEP_STEP_RAD * (1.0 if (step + _index) % 2 == 0 else -1.0)
+		var candidate := wrapf(heading + offset, -PI, PI)
+		if step > 0 and not is_nan(upwind) and absf(wrapf(candidate - upwind, -PI, PI)) < IRONS_RAD:
+			continue
+		var from := Transform3D(Basis(Vector3.UP, candidate), position)
+		if not physics_body.test_move(from, Vector3(-sin(candidate), 0.0, -cos(candidate)) * reach):
+			return candidate
+	return heading
+
+
+## The destination, kept inside the reef. Inside a hold area the bot reaches
+## back and forth across the wind through the centre, as a freerider does,
+## turning at each end of a leg rather than circling (which would need a tack
+## and a gybe every lap).
+func _aim_point(position: Vector3, destination: Vector3, hold_radius: float, upwind: float) -> Vector3:
+	var leg := hold_radius * HOLD_LEG_FRACTION
+	var centre := Vector2(destination.x, destination.z)
+	if centre.length() > BOUNDARY_RADIUS_M - leg:
+		centre = centre.normalized() * (BOUNDARY_RADIUS_M - leg)
+	var from_centre := Vector2(position.x, position.z) - centre
+	if hold_radius <= 0.0 or is_nan(upwind) or from_centre.length() > hold_radius * 0.8:
+		return Vector3(centre.x, destination.y, centre.y)
+	# Across the wind: perpendicular to the upwind heading's direction.
+	var across := Vector2(-cos(upwind), sin(upwind))
+	if _hold_leg == 0.0:
+		_hold_leg = 1.0 if from_centre.dot(across) <= 0.0 else -1.0
+	elif from_centre.dot(across) * _hold_leg > leg * 0.8:
+		_hold_leg = -_hold_leg
+	var end := centre + across * leg * _hold_leg
+	# A leg never ends close inshore (a drifting zone can reach an islet);
+	# the bot crosses the centre instead and takes the other leg.
+	return Vector3(end.x, destination.y, end.y) if _hazard_gap(end) > ISLAND_CLEARANCE_M * 2.0 else Vector3(centre.x, destination.y, centre.y)
+
+
+## Bends `bearing` around the first island it would sail into within `reach`
+## metres, onto the tangent on the side it already passes. Closer than the
+## island's hard clearance it heads straight away from the island.
+static func _clear_bearing(position: Vector3, bearing: float, reach: float, aim: Vector3) -> float:
+	var origin := Vector2(position.x, position.z)
+	var direction := Vector2(-sin(bearing), -cos(bearing))
+	var nearest := INF
+	var result := bearing
+	for island in GameConfig.ISLANDS:
+		var centre := Vector2((island[1] as Vector3).x, (island[1] as Vector3).z)
+		var to_centre := centre - origin
+		var distance := to_centre.length()
+		var radius := _island_radius(island, distance, centre.distance_to(Vector2(aim.x, aim.z)))
+		if distance <= radius:
+			return atan2(to_centre.x, to_centre.y)
+		var along := to_centre.dot(direction)
+		if along <= 0.0 or along - sqrt(maxf(radius * radius - (distance * distance - along * along), 0.0)) > reach:
+			continue
+		if absf(direction.cross(to_centre)) >= radius or distance >= nearest:
+			continue
+		nearest = distance
+		var centre_bearing := atan2(-to_centre.x, -to_centre.y)
+		# cross > 0: the island lies to the right, so pass it on the left
+		# (higher yaw), and the reverse.
+		var side := 1.0 if direction.cross(to_centre) > 0.0 else -1.0
+		result = centre_bearing + side * asin(radius / distance)
+	return result
+
+
+## +1 to turn left (raising yaw) or -1 to turn right, away from the nearest
+## island edge or reef shelf within TURN_HAZARD_M; 0 when none is that near.
+static func _turn_away_side(position: Vector3, yaw: float) -> float:
+	var origin := Vector2(position.x, position.z)
+	var hazard := _nearest_hazard(origin)
+	var toward := hazard.toward as Vector2
+	if float(hazard.gap) > TURN_HAZARD_M or toward.length_squared() < 0.01:
+		return 0.0
+	# cross > 0: the hazard lies to the right, so turn left.
+	return 1.0 if Vector2(-sin(yaw), -cos(yaw)).cross(toward) > 0.0 else -1.0
+
+
+## Metres of water from `point` (XZ) to the nearest island edge or reef shelf.
+static func _hazard_gap(point: Vector2) -> float:
+	return float(_nearest_hazard(point).gap)
+
+
+## The nearest island edge or the reef shelves: {"gap": metres of water,
+## "toward": XZ direction from `origin` to it}.
+static func _nearest_hazard(origin: Vector2) -> Dictionary:
+	var nearest := REEF_INNER_RADIUS_M - origin.length()
+	var toward := origin
+	for island in GameConfig.ISLANDS:
+		var centre := Vector2((island[1] as Vector3).x, (island[1] as Vector3).z)
+		var gap := origin.distance_to(centre) - float(island[2]) * 0.88
+		if gap < nearest:
+			nearest = gap
+			toward = centre - origin
+	return {"gap": nearest, "toward": toward}
+
+
+## Metres along `heading` to the first island clearance or the reef boundary,
+## or INF when the next `reach` metres are clear.
+static func _blocked_distance(position: Vector3, heading: float, reach: float) -> float:
+	var origin := Vector2(position.x, position.z)
+	var direction := Vector2(-sin(heading), -cos(heading))
+	var blocked := INF
+	if (origin + direction * reach).length() > BOUNDARY_RADIUS_M and direction.dot(origin) > 0.0:
+		blocked = maxf(BOUNDARY_RADIUS_M - origin.length(), 0.0)
+	for island in GameConfig.ISLANDS:
+		var centre := Vector2((island[1] as Vector3).x, (island[1] as Vector3).z)
+		var to_centre := centre - origin
+		var radius := _island_radius(island, to_centre.length(), INF)
+		var along := to_centre.dot(direction)
+		var miss_squared := to_centre.length_squared() - along * along
+		if along <= 0.0 or miss_squared >= radius * radius:
+			continue
+		var entry := along - sqrt(radius * radius - miss_squared)
+		if entry <= reach:
+			blocked = minf(blocked, maxf(entry, 0.0))
+	return blocked
+
+
+## How wide a bot passes an island: its collision radius (WorldBuilder: 0.88
+## of its waterline radius) plus ISLAND_CLEARANCE_M, narrowed to just inside
+## the bot's own distance (`from_bot`, so it skirts rather than flees when it
+## is already closer) and the aim point's (`from_aim`, so a gate set close
+## inshore stays reachable), but never below ISLAND_HARD_CLEARANCE_M.
+static func _island_radius(island: Array, from_bot: float, from_aim: float) -> float:
+	var collision := float(island[2]) * 0.88
+	return maxf(minf(collision + ISLAND_CLEARANCE_M, minf(from_bot - 0.5, from_aim - 1.0)), collision + ISLAND_HARD_CLEARANCE_M)

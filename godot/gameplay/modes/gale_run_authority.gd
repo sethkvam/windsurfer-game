@@ -144,6 +144,15 @@ func progress_snapshot(player_id: String) -> Dictionary:
 	}
 
 
+## The checkpoint `player_id` enters next while a run counts down or is under
+## way; empty once they finish or outside a run.
+func next_checkpoint(player_id: String) -> Dictionary:
+	var rider: Dictionary = _progress.get(player_id, {})
+	if not str(_match.phase) in ["countdown", "active"] or rider.is_empty() or int(rider.finish_ms) >= 0:
+		return {}
+	return (_route[int(rider.next_checkpoint)] as Dictionary).duplicate(true)
+
+
 func leaderboard_snapshot() -> Array:
 	var entries: Array = []
 	for player_id: String in _session_best_ms.keys():

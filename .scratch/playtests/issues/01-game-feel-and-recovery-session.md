@@ -19,7 +19,8 @@ answers the question in
 [A28](../../architecture-review/issues/28-luffing-route-loop.md). Sections 7–9
 add the checks for the Daily Circuit, Skill trials, sail size and photo mode
 from [A19](../../architecture-review/issues/19-later-feature-ideas.md) and
-[game-feel 03](../../game-feel/issues/03-skill-challenges.md).
+[game-feel 03](../../game-feel/issues/03-skill-challenges.md); section 10 checks
+the bots from [A18](../../architecture-review/issues/18-real-physics-bots.md).
 
 ## Setup
 
@@ -183,6 +184,24 @@ HUD** to see SAIL SIZE in the telemetry panel.
       exactly as they were.
 
 Score 1–5: sail choice matters ___ · canopy look ___ · photo camera ___
+
+## 10. Squall the bot (A18), about 8 minutes
+
+Activities → **Gale Run**, then **Storm Crown**, each solo, so the Squall bot
+joins. Sea condition Flat Water.
+
+- [ ] Gale Run: Squall heads for the next gate in order, tacks to the upwind
+      gates, bears away through a gybe for downwind ones, and goes round the
+      home island rather than into it. In headless probes a bot needs about
+      170–240 s for the circuit, so it should not finish inside the 105 s
+      limit. Is it a rival worth watching, or too slow to matter?
+- [ ] Storm Crown: Squall reaches across the crown zone and back instead of
+      sailing off; does it look like it is trying to hold the zone?
+- [ ] Watch Squall stop head to wind (it happens after a failed tack): it
+      should push the sail out and swing the bow off within ~3 s, rather than
+      sitting still and then snapping to a new heading.
+
+Score 1–5: Squall looks like a sailor ___ · right difficulty ___
 
 ## Acceptance criteria
 

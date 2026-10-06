@@ -141,6 +141,22 @@ func remove_player(player_id: String) -> void:
 		(_match.scores as Dictionary).erase(player_id)
 
 
+## Where a bot riding this activity heads: {"position", "hold_radius"} for the
+## next Gale Run checkpoint (hold 0, pass through it) or the Storm Crown zone
+## (stay inside it). Empty when the activity sets no destination.
+func bot_objective(player_id: String, now_ms: int) -> Dictionary:
+	match _active_mode:
+		"gale-run":
+			var checkpoint := _gale_run.next_checkpoint(player_id)
+			if not checkpoint.is_empty():
+				return {"position": checkpoint.position, "hold_radius": 0.0}
+		"storm-crown":
+			var zone := _storm_crown.zone_for(player_id, now_ms)
+			if not zone.is_empty():
+				return {"position": zone.position, "hold_radius": zone.radius}
+	return {}
+
+
 func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
