@@ -272,6 +272,11 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	# wind is on its other side: it flags instead of sailing the board
 	# backward, and past the mast the rider sheets in (A34).
 	var backed := rig_contact.stage in [1, 2] and maneuver == Maneuver.NONE and signf(sail_rotation_angle) != signf(_signed_sheet_angle(apparent, board_right))
+	# When the sail swings onto the rider's new side they take the boom with it
+	# eased and sheet in from there, rather than taking its full pull at once
+	# while still upright in front of the mast (A35).
+	if not is_zero_approx(rider_side) and SailingDynamicsScript.rider_side_for(sail_rotation_angle, rider_side) != signf(rider_side):
+		sail_sheeting = 0.0
 	sail_sheeting = move_toward(sail_sheeting, 0.0 if backed else 1.0, delta / SHEET_IN_SECONDS)
 	sailing_input.sail_sheeting = sail_sheeting
 	SailingDynamicsScript.step(sailing_input, sailing_output)

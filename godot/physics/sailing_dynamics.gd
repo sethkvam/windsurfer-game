@@ -349,6 +349,16 @@ static func apply_external_wipeout(
 	output.wipeout_reason = reason
 
 
+## The board side (in board_right units) the rider balances on: across the boom
+## from the sail. `rider_side` is the current side, 0 to let the sail decide; it
+## only changes once the sail is clearly over on the other side.
+static func rider_side_for(sail_rotation_angle_rad: float, rider_side: float) -> float:
+	var side := signf(rider_side)
+	if absf(sail_rotation_angle_rad) > _RIDER_SIDE_SWITCH_RAD or is_zero_approx(side):
+		side = -signf(sail_rotation_angle_rad) if not is_zero_approx(sail_rotation_angle_rad) else 1.0
+	return side
+
+
 static func _update_rider_balance(
 	input: StepInput,
 	output: StepOutput,
@@ -357,15 +367,12 @@ static func _update_rider_balance(
 	var delta := input.delta_seconds
 	var lean := input.rider_lean_rad
 	var rate := input.rider_lean_rate_rps
-	var side := signf(input.rider_side)
+	var side := rider_side_for(input.sail_rotation_angle_rad, input.rider_side)
 	# The rider stands across the boom from the sail. When the sail swings over
 	# in a tack or gybe they have stepped around the mast, upright.
-	if absf(input.sail_rotation_angle_rad) > _RIDER_SIDE_SWITCH_RAD or is_zero_approx(side):
-		var sail_side := -signf(input.sail_rotation_angle_rad) if not is_zero_approx(input.sail_rotation_angle_rad) else 1.0
-		if not is_zero_approx(side) and sail_side != side:
-			lean = 0.0
-			rate = 0.0
-		side = sail_side
+	if not is_zero_approx(input.rider_side) and side != signf(input.rider_side):
+		lean = 0.0
+		rate = 0.0
 	output.rider_side = side
 	# Pull toward the sail through the hands; negative when backwinded.
 	var pull_n := output.sail_force.dot(-board_right * side) * RIDER_BOOM_LOAD_SHARE
