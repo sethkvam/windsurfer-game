@@ -144,6 +144,8 @@ var sail_rotation_angle := 0.66
 var sail_target_angle := 0.66
 ## 0..1: how far the rider has the sail sheeted in (see SailingDynamics).
 var sail_sheeting := 1.0
+## 0..1: how much of the boom load the rider's hands carry (see SailingDynamics).
+var boom_hold := 1.0
 var boost_charge := 1.0
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
@@ -258,6 +260,15 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.rider_lean_rad = rider_lean_rad
 	sailing_input.rider_lean_rate_rps = rider_lean_rate_rps
 	sailing_input.rider_side = rider_side
+	# The sail pulls or pushes the rider only through a hand on the boom (A36).
+	# The load moves into or out of their hands over the sheet-in time: taking
+	# the boom after the walk round the mast, a sudden full pull would throw an
+	# upright rider over it, and a grip the stance drops for a moment while a
+	# hand settles should not drop a hanging rider in backward.
+	var holding: bool = stance.hand_gripping.get("Left", false) or stance.hand_gripping.get("Right", false)
+	boom_hold = move_toward(boom_hold, 1.0 if holding else 0.0, delta / SHEET_IN_SECONDS)
+	sailing_input.rider_boom_hold = boom_hold
+	sailing_input.rider_stepping = rig_contact.stage > 0
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
 	sailing_input.pump_drive = pump_stroke() * pump_rhythm
@@ -792,6 +803,7 @@ func reset_to_spawn() -> void:
 	sail_rotation_angle = _signed_sheet_angle(wind_field.sample_at(transform.origin, simulation_time).velocity, transform.basis.x)
 	sail_target_angle = sail_rotation_angle
 	sail_sheeting = 1.0
+	boom_hold = 1.0
 	boost_charge = 1.0
 	_reset_pump()
 	heel_angle = 0.0

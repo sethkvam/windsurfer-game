@@ -22,9 +22,10 @@ func _run() -> void:
 	await _test_luffing_board_settles()
 	await _test_backwinded_reach_sails_on()
 	await _test_turn_sails_away_after_the_sail_comes_across()
+	await _test_hiked_tack_entry_comes_upright()
 	_test_trick_poses_mirror_by_tack()
 	if failures.is_empty():
-		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, a luffing board stops routing round the mast, a backwinded reach walks round and sails on, a strong-wind tack and gybe sail away once the sail comes across, trick poses mirror by tack" % blocked_ticks)
+		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, a luffing board stops routing round the mast, a backwinded reach walks round and sails on, a strong-wind tack and gybe sail away once the sail comes across, a hiked-out tack entry comes upright, trick poses mirror by tack" % blocked_ticks)
 		quit(0)
 	else:
 		for failure in failures:
@@ -291,6 +292,47 @@ func _test_turn_sails_away_after_the_sail_comes_across() -> void:
 			var forward: float = (sim.body.velocity as Vector3).dot(-sim.body.global_transform.basis.z)
 			_expect(turned and reasons.is_empty() and sim.rig_contact.stage == 0 and forward > 6.0, "a %s (realism %d, side %+.0f) must sail away after the sail comes across: wipeouts %s, route stage %d, %.1f m/s after 10 s" % [case[0], case[1], side, str(reasons), sim.rig_contact.stage, forward])
 	field.queue_free()
+	await process_frame
+
+## A36: a rider hanging out on the boom on a fast close reach starts a tack.
+## The walk to the mast lets go of the boom while the rider still hangs past
+## the lean they can hold without pull, and the backed sail pushed them
+## through hands no longer on it, so they fell backward at route stages 1-2.
+## They must now step back under their weight and come round.
+func _test_hiked_tack_entry_comes_upright() -> void:
+	# [wind m/s, realism, side]
+	for case in [[13.0, 0, 1.0], [13.0, 0, -1.0], [15.0, 1, -1.0]]:
+		var field := _steady_field(case[0])
+		var side: float = case[2]
+		var sim := RiderSimScript.new()
+		sim.wind_field = field
+		sim.tuning = RiderSimScript.tuning_for_realism(case[1])
+		# Prevailing wind +X: yaw 90° is head to wind. Sail 55° off it, then tack
+		# onto 50° off the other way.
+		var start := deg_to_rad(90.0 - side * 55.0)
+		var finish := deg_to_rad(90.0 + side * 50.0)
+		sim.spawn_transform = Transform3D(Basis(Vector3.UP, start), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))
+		sim.reset_to_spawn()
+		sim.body.velocity = -sim.body.global_transform.basis.z * 7.0
+		var intent := RiderIntentScript.new()
+		var reasons: Array[String] = []
+		sim.event_emitted.connect(func(event_name: StringName, arguments: Array) -> void:
+			if event_name == &"wipeout_started":
+				reasons.append("%s at route stage %d" % [arguments[0], sim.rig_contact.stage]))
+		var hang := 0.0
+		var furthest_stage := 0
+		for tick in 16 * 60:
+			# Sail in for 10 s, then tack the way a player does.
+			var target := start if tick < 10 * 60 else finish
+			if tick == 10 * 60:
+				hang = rad_to_deg(sim.rider_lean_rad)
+			var yaw: float = sim.body.global_transform.basis.get_euler().y
+			intent.clear()
+			intent.steer = clampf(wrapf(yaw - target, -PI, PI) * 3.0 + sim.yaw_rate_rps * 0.45, -1.0, 1.0)
+			sim.step(DT, intent)
+			furthest_stage = maxi(furthest_stage, sim.rig_contact.stage)
+		_expect(hang > 35.0 and reasons.is_empty() and furthest_stage >= 3, "a rider hanging %.0f° who tacks (%.0f m/s wind, realism %d, side %+.0f) must come upright and walk round the mast: wipeouts %s, furthest route stage %d" % [hang, case[0], case[1], side, str(reasons), furthest_stage])
+		field.queue_free()
 	await process_frame
 
 ## Trick poses are authored on port tack (sail to +X). On starboard the same

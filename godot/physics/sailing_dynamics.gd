@@ -67,6 +67,12 @@ class StepInput:
 	var rider_lean_rate_rps := 0.0
 	# Board side the rider stands on, in board_right units; 0 lets the sail decide.
 	var rider_side := 0.0
+	## 0..1: how much of the boom load the rider's hands carry. The sail only
+	## pulls or pushes the rider through a hand on the boom (0 with both off).
+	var rider_boom_hold := 1.0
+	## The rider is walking round the mast (a route stage past 0), so their feet
+	## are moving rather than planted where they hang from the boom.
+	var rider_stepping := false
 	var boost_requested := false
 	var boost_charge := 1.0
 	## Current pumping stroke strength, 0..1 (stroke shape times rhythm).
@@ -374,8 +380,9 @@ static func _update_rider_balance(
 		lean = 0.0
 		rate = 0.0
 	output.rider_side = side
-	# Pull toward the sail through the hands; negative when backwinded.
-	var pull_n := output.sail_force.dot(-board_right * side) * RIDER_BOOM_LOAD_SHARE
+	# Pull toward the sail through the hands; negative when backwinded. With
+	# both hands off the boom (walking to the mast in a tack) none reaches them.
+	var pull_n := output.sail_force.dot(-board_right * side) * RIDER_BOOM_LOAD_SHARE * clampf(input.rider_boom_hold, 0.0, 1.0)
 	output.rider_boom_pull_n = pull_n
 	if not input.on_water:
 		# Airborne, the rider tucks over the board and cannot fall off it.
@@ -391,6 +398,12 @@ static func _update_rider_balance(
 	# passive torque as far as their strength allows.
 	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
 	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
+	if input.rider_stepping:
+		# Walking round the mast, the rider steps their feet back under their
+		# weight (the walk starts with a step out to the windward rail) instead
+		# of holding a lean from planted feet, so their hanging strength is not
+		# the limit.
+		strength = weight_moment
 	var stiffness := weight_moment * 4.0
 	var damping := 2.0 * sqrt(stiffness * inertia)
 	var effort := clampf(-passive + stiffness * (target - lean) - damping * rate, -strength, strength)
