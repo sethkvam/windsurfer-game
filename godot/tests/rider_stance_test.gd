@@ -20,9 +20,10 @@ func _run() -> void:
 	await _test_presented_matches_headless()
 	await _test_mid_tack_wipeout_recovers()
 	await _test_luffing_board_settles()
+	await _test_backwinded_reach_sails_on()
 	_test_trick_poses_mirror_by_tack()
 	if failures.is_empty():
-		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, a luffing board stops routing round the mast, trick poses mirror by tack" % blocked_ticks)
+		print("PASS rider_stance_test: authored skeleton table, headless route hold and steps, presented rider identical to headless (%d contact-blocked ticks), mid-tack wipeouts recover at every route stage, a luffing board stops routing round the mast, a backwinded reach walks round and sails on, trick poses mirror by tack" % blocked_ticks)
 		quit(0)
 	else:
 		for failure in failures:
@@ -206,6 +207,52 @@ func _test_luffing_board_settles() -> void:
 	field.queue_free()
 	await process_frame
 
+## A34: a rider on a reach whose sail the wind takes aback (here the wind
+## swings to the same angle on the other side of the bow) must walk round the
+## mast and sail on. Before the fix all eight cases failed: the board sailed
+## backward at 3.4-6.2 m/s, with up to 8 s and no headway, or the rider fell.
+## The route started late, because the eased sail angle restarts from the
+## blocked rig every tick, then held the backed sail powered on its old side
+## while the rider walked to the mast.
+func _test_backwinded_reach_sails_on() -> void:
+	for realism in [0, 2]:
+		for side in [1.0, -1.0]:
+			for speed in [0.0, 4.0]:
+				var field := _steady_field(13.0)
+				var sim := RiderSimScript.new()
+				sim.wind_field = field
+				sim.tuning = RiderSimScript.tuning_for_realism(realism)
+				# Prevailing wind +X: yaw 90° is head to wind; hold 80° off it.
+				var heading := deg_to_rad(90.0 + side * 80.0)
+				sim.spawn_transform = Transform3D(Basis(Vector3.UP, heading), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))
+				sim.reset_to_spawn()
+				var intent := RiderIntentScript.new()
+				for tick in 120:
+					sim.step(DT, intent)
+				sim.body.velocity = -sim.body.global_transform.basis.z * speed
+				var shifted := _steady_field(13.0, Vector3.RIGHT.rotated(Vector3.UP, side * deg_to_rad(160.0)))
+				sim.wind_field = shifted
+				var stall := 0.0
+				var longest_stall := 0.0
+				var backward := 0.0
+				var wipeouts := 0
+				for tick in 600:
+					var yaw: float = sim.body.global_transform.basis.get_euler().y
+					intent.steer = clampf(-wrapf(heading - yaw, -PI, PI), -0.5, 0.5)
+					var was_wiped := sim.is_wiped_out
+					sim.step(DT, intent)
+					wipeouts += 1 if sim.is_wiped_out and not was_wiped else 0
+					var forward: float = (sim.body.velocity as Vector3).dot(-sim.body.global_transform.basis.z)
+					backward = minf(backward, forward)
+					stall = 0.0 if sim.is_wiped_out or forward >= 0.5 else stall + DT
+					longest_stall = maxf(longest_stall, stall)
+				var final_forward: float = (sim.body.velocity as Vector3).dot(-sim.body.global_transform.basis.z)
+				# BotPilot restarts a rider after 6 s with no headway.
+				_expect(wipeouts == 0 and backward > -2.0 and longest_stall < 5.0 and final_forward > 2.0 and sim.rig_contact.stage == 0, "a backwinded reach (realism %d, side %+.0f, %.0f m/s) must sail on: %d wipeouts, %.1f m/s backward, %.1f s without headway, %.1f m/s after 10 s, route stage %d" % [realism, side, speed, wipeouts, -backward, longest_stall, final_forward, sim.rig_contact.stage])
+				field.queue_free()
+				shifted.queue_free()
+	await process_frame
+
 ## Trick poses are authored on port tack (sail to +X). On starboard the same
 ## tuning must show the exact mirror, including targets and offsets, while a
 ## grind's balance keeps its physical side.
@@ -243,18 +290,18 @@ func _held_trick_stance(tuning: RiderAnimationTuning, side: float, pose: String,
 		stance._update_trick_rider_pose(DT, frame)
 	return stance
 
-func _steady_field(speed_mps: float) -> WindField:
+func _steady_field(speed_mps: float, direction := Vector3.RIGHT) -> WindField:
 	var field := WindField.new()
 	root.add_child(field)
 	field.set_physics_process(false)
 	field._weather_target = {}
 	field.simulation_time_seconds = 1200.0
 	field.base_speed_mps = speed_mps
-	field.prevailing_direction = Vector3.RIGHT
+	field.prevailing_direction = direction
 	field.gust_delta_mps = 0.0
 	field.turbulence_limit_mps = 0.0
 	field.waves.set_sea_state(1, 1200.0, true)
-	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
+	field.waves.set_wind_direction(direction, 1200.0, true)
 	return field
 
 func _expect(condition: bool, message: String) -> void:

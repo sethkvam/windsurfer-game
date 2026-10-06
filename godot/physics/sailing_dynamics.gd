@@ -79,6 +79,10 @@ class StepInput:
 	## effort higher, so it also heels the rig harder; a smaller one does the
 	## opposite.
 	var sail_area_m2 := GameConfig.SAIL_AREA_M2
+	## How far the rider has the sail sheeted in, 0..1. A sail nobody sheets
+	## swings free and luffs, keeping only its feathered drag; sheeting in
+	## loads it up to the force its rig angle gives.
+	var sail_sheeting := 1.0
 
 
 class StepOutput:
@@ -164,6 +168,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		sail_chord,
 		no_go_softening,
 		sail_area_m2,
+		clampf(input.sail_sheeting, 0.0, 1.0),
 		output
 	)
 	var water_relative_velocity := velocity - _horizontal(input.water_velocity)
@@ -413,6 +418,7 @@ static func _calculate_aerodynamics(
 	sail_chord: Vector3,
 	no_go_softening: float,
 	sail_area_m2: float,
+	sail_sheeting: float,
 	output: StepOutput
 ) -> void:
 	var apparent := _horizontal(apparent_wind)
@@ -435,6 +441,11 @@ static func _calculate_aerodynamics(
 	var lift_force := lift_direction * dynamic_pressure * projected_area * lift_coefficient * no_go_efficiency
 	var drag_force := flow * dynamic_pressure * projected_area * drag_coefficient
 	output.sail_force = lift_force + drag_force
+	if sail_sheeting < 1.0:
+		# An unsheeted sail weathervanes, its chord along the flow.
+		var luffing := flow * dynamic_pressure * sail_area_m2 * 0.24 * _drag_coefficient(0.0, 0.0)
+		output.sail_force = luffing.lerp(output.sail_force, sail_sheeting)
+		lift_coefficient *= sail_sheeting
 	output.angle_of_attack_rad = alpha
 	output.lift_coefficient = lift_coefficient
 	output.drag_coefficient = drag_coefficient

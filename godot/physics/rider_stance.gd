@@ -20,6 +20,10 @@ class Frame extends RefCounted:
 	var sail_force_n := 0.0
 	var sheet_tension := 0.0
 	var sail_rotation_angle := 0.66
+	## Where the wind and sheet put the sail, before easing and rig contact; it
+	## decides which side of the mast the sail belongs on. NAN uses
+	## `sail_rotation_angle` (callers that pose the sail directly).
+	var sail_target_angle := NAN
 	var landing_compression := 0.0
 	var water_pitch := 0.0
 	var water_pitch_rate := 0.0
@@ -236,7 +240,16 @@ func advance(frame: Frame, delta: float) -> void:
 		rider = rig_contact.body
 		rig_contact.initialized = true
 	if frame.recovery_phase == &"riding":
-		rig_contact.prepare(frame.maneuver, frame.sail_rotation_angle, not step_side.is_empty(), hand_rails)
+		# Sides follow the wind's target, not the eased angle: that one starts
+		# each tick from the accepted rig, so a rig the route holds, or the
+		# rider's body stops, would hide where the wind wants it (A34). Between
+		# routes a rig already swung further onto the target's side (a recovery
+		# lays it over) still counts.
+		var requested := frame.sail_rotation_angle
+		var target := frame.sail_target_angle
+		if not is_nan(target) and not (rig_contact.stage == 0 and signf(requested) == signf(target) and absf(requested) > absf(target)):
+			requested = target
+		rig_contact.prepare(frame.maneuver, requested, not step_side.is_empty(), hand_rails)
 	var angles := sail.basis.get_euler()
 	if frame.recovery_phase != &"riding":
 		var slam_side := signf(frame.wipeout_push_local.x)
