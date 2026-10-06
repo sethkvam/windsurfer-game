@@ -157,10 +157,18 @@ Score 1–5: visibility ___ · usefulness as a pacer ___
 - [ ] Sea condition → Rolling Swell. Repeat two mid-tack wipeouts and one
       plane entry. Anything feel different or broken?
 
-## 7. Daily Circuit (A19)
+## 7. Daily Circuit (A19) and the Downwind Slalom
 
-On the activity menu, the Windward Circuit card has a **Daily · YYYY-MM-DD**
-button for today's UTC date.
+On the activity menu, the Windward Circuit card has a **Daily · <course>**
+button. The Daily alternates between the Windward Circuit and the Downwind
+Slalom by UTC date.
+
+- [ ] Start **Downwind Slalom**. You start at the north-west corner, heading
+      for gate 1. Only the slalom's seven gates and its buoys show; the
+      Windward gates are gone until you leave.
+- [ ] Sail a lap: every leg is a broad reach with a gybe after each gate. A
+      host bot needs about 57 s for gates 1–7. Is it fast and readable, and is
+      the next gate easy to find after each gybe?
 
 - [ ] Start the Daily. Do the wind and sea feel deliberately different from
       your own session, while being the same on every retry? Retry twice and
