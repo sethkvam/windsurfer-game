@@ -1,7 +1,7 @@
 # 35: Stop riders being catapulted as the sail comes across in a turn
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: found while fixing [A34](34-riding-rider-stalls-off-the-wind.md)
@@ -60,3 +60,5 @@ from 32 to 47.
       `trick_trial` stay green.
 
 ## Comments
+
+2026-10-05 — Triage (lead): ready for an agent. Players tack constantly, so a catapult just after the sail comes across matters more than bot statistics. Fix it in the shared sim and keep the probes as the evidence.
