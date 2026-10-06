@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## Every decision interval it picks a heading toward its destination: straight
 ## there on a reach or a run, close-hauled with tacks when the destination is
-## upwind, bent around islands and kept inside the boundary reef. Between
+## upwind, bent around islands and kept inside the boundary reef; inside an
+## area to hold it reaches back and forth across the wind. Between
 ## decisions it steers toward that heading, turning through the wind (a tack)
 ## only at speed and between upwind headings, otherwise bearing away through
 ## downwind (a gybe). A bot stopped head to wind backs its sail out and steers
@@ -21,8 +22,10 @@ const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
 
 ## Seconds between heading decisions; each bot adds its own offset.
 const DECISION_SECONDS := 0.35
-## Close-hauled angle off the true wind; closer, the sail stalls (A18 polar:
-## an Accessible rider holding 60-70° stalls into irons below ~55°).
+## Close-hauled angle off the true wind; each bot adds 0-6°. A18 polar on Flat
+## Water: an Accessible rider makes ~19 m/s at 70-85° off the wind and stalls
+## into irons below ~55°; downwind every angle from 130° to a dead run makes
+## much the same progress, so a bot sails straight at a downwind destination.
 const CLOSE_HAULED_RAD := deg_to_rad(72.0)
 ## A beating bot tacks once its destination is this far onto the other side.
 const TACK_HYSTERESIS_RAD := deg_to_rad(20.0)
@@ -47,6 +50,7 @@ const HOLD_LEG_FRACTION := 0.6
 const LOOKAHEAD_SECONDS := 3.0
 const MIN_LOOKAHEAD_M := 24.0
 const MAX_LOOKAHEAD_M := 60.0
+const TACK_LOOKAHEAD_SECONDS := 4.0
 ## Water a bot keeps from an island's collision edge, and the least it keeps
 ## (the board's half-length, 1.8 m, plus a little) when it is already closer.
 const ISLAND_CLEARANCE_M := 7.0
@@ -89,8 +93,9 @@ func _init(bot_index: int = 0) -> void:
 
 
 ## Returns this tick's input command toward `destination`. A positive
-## `hold_radius` marks an area to stay in (Storm Crown): inside it the bot
-## circles rather than crossing straight through. `clock_s` is the room clock.
+## `hold_radius` marks an area to stay in (the Storm Crown zone, the water
+## round the spawn): inside it the bot reaches back and forth across the wind.
+## `clock_s` is the room clock.
 func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_s: float) -> Dictionary:
 	var body_transform: Transform3D = rider.body.global_transform
 	var position := body_transform.origin
@@ -205,9 +210,12 @@ func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destina
 				_tack_side = current_side if current_side != 0.0 else 1.0
 			if signf(bearing_off) != _tack_side and absf(bearing_off) > TACK_HYSTERESIS_RAD:
 				_tack_side = -_tack_side
-			# Take the other tack early when this one sails into land or reef.
-			var blocked := _blocked_distance(position, upwind + _tack_side * close_hauled, lookahead)
-			if blocked < lookahead and _blocked_distance(position, upwind - _tack_side * close_hauled, lookahead) > blocked:
+			# Take the other tack early when this one sails into land or reef,
+			# leaving room for the tack itself: the board carries on ~15-20 m
+			# while it swings through the wind.
+			var tack_reach := clampf(speed * TACK_LOOKAHEAD_SECONDS + 20.0, MIN_LOOKAHEAD_M, 90.0)
+			var blocked := _blocked_distance(position, upwind + _tack_side * close_hauled, tack_reach)
+			if blocked < tack_reach and _blocked_distance(position, upwind - _tack_side * close_hauled, tack_reach) > blocked:
 				_tack_side = -_tack_side
 			heading = upwind + _tack_side * close_hauled
 		else:
