@@ -64,6 +64,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | [35: Stop riders being catapulted as the sail comes across in a turn](issues/35-turn-catapults-mid-route.md) | A34 fix |
 | [36: Stop a hiked-out rider falling backward as a tack begins](issues/36-tack-entry-falls-backward.md) | A35 fix |
 | [37: Stop a slow bot retrying the same failed tack](issues/37-bot-slow-tack-loop.md) | A36 fix |
+| [38: Stop a bot near land turning a slow bear-away back into a tack](issues/38-bot-tacks-into-land-loop.md) | A37 fix |
 
 ## Related work
 
