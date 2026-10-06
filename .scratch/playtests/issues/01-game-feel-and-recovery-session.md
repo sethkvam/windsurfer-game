@@ -18,7 +18,9 @@ and headless tests are done:
 answers the question in
 [A28](../../architecture-review/issues/28-luffing-route-loop.md), and section 3
 checks the walk round the mast from
-[A34](../../architecture-review/issues/34-riding-rider-stalls-off-the-wind.md). Sections 7–9
+[A34](../../architecture-review/issues/34-riding-rider-stalls-off-the-wind.md)
+and the sheet-in after a turn from
+[A35](../../architecture-review/issues/35-turn-catapults-mid-route.md). Sections 7–9
 add the checks for the Daily Circuit, Skill trials, sail size and photo mode
 from [A19](../../architecture-review/issues/19-later-feature-ideas.md) and
 [game-feel 03](../../game-feel/issues/03-skill-challenges.md); section 10 checks
@@ -100,8 +102,17 @@ the wrong side, the sail stuck near 0° and the board drifting backward until R.
       mast with empty hands. Do this 3 times on each tack. Does the flagging
       sail look natural, and is the walk round too slow?
 
+- [ ] (A35) In the rain or squall phase (14–20 m/s), tack and gybe at full
+      speed: steer hard through the turn and let go of the keys once you are
+      on the new heading. Do this 3 times on each tack. As the sail swings
+      onto your new side it should ease, fill over about half a second and
+      then pull you away. You should not be thrown over the boom while
+      walking back from the mast. Does that half-second ease read as the
+      rider sheeting in, or does the turn feel sluggish or the sail flicker?
+
 Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no · A34 walk
-round: slow / fine, sail look ___
+round: slow / fine, sail look ___ · A35 catapults after the sail came across
+___ / 12, sheet-in feel: natural / sluggish
 
 ## 4. Trick poses on both tacks (Animation Lab 01)
 
