@@ -1,7 +1,7 @@
 # 36: Stop a hiked-out rider falling backward as a tack begins
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: found while fixing [A35](35-turn-catapults-mid-route.md)
@@ -56,3 +56,5 @@ helps the bow round). This issue concerns only the rider's balance.
       probe restarts no higher than before.
 
 ## Comments
+
+2026-10-05 — Triage (lead): ready for an agent. The first direction is a plain bug: the backed sail pushes the rider through hands that are off the boom. Fix that first and keep the change small. Anything found after this goes to the owner's playtest instead of another chained fix.
