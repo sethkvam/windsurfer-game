@@ -1,6 +1,0 @@
-A21 — Prototype massive, physically rideable waves
-
-The agreed goal, scope, acceptance criteria, and next step have moved to:
-.scratch/architecture-review/issues/21-big-wave-condition.md
-
-Current issue state lives in that file.
