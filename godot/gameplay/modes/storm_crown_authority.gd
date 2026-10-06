@@ -113,6 +113,15 @@ func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
 
+## Where the crown zone is for `player_id` while a round counts down or is
+## under way, as {"position", "radius"}; empty for non-participants.
+func zone_for(player_id: String, now_ms: int) -> Dictionary:
+	if not str(_match.phase) in ["countdown", "active"] or not _participants.has(player_id):
+		return {}
+	var started_at_ms := int(_match.started_at_ms)
+	return {"position": zone_at(started_at_ms, maxi(now_ms, started_at_ms)), "radius": _zone_radius}
+
+
 func hazards_snapshot(now_ms: int) -> Array:
 	var started_at_ms := int(_match.get("started_at_ms", -1))
 	return [] if started_at_ms < 0 else hazards_at(started_at_ms, now_ms)

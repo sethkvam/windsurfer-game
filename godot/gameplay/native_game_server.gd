@@ -17,7 +17,7 @@ const CombatAuthorityScript := preload("res://gameplay/combat/combat_authority.g
 const ModeAuthorityScript := preload("res://gameplay/modes/mode_authority.gd")
 const RiderSimScript := preload("res://player/rider_sim.gd")
 const RiderIntentScript := preload("res://player/rider_intent.gd")
-const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
+const BotPilotScript := preload("res://gameplay/bot_pilot.gd")
 
 const SANCTUARY_RADIUS := 52.0
 const PICKUP_RADIUS := 7.0
@@ -25,19 +25,9 @@ const PICKUP_RESPAWN_MS := 15_000
 const INPUT_TIMEOUT_MS := 250
 const WORLD_LIMIT := 340.0
 const MAX_AUTHORITY_SPEED := 66.0
-## Bots hold at least this far off the true wind; closer, the sail stalls.
-const BOT_CLOSE_HAULED_RAD := deg_to_rad(75.0)
-## A bot beating upwind tacks once the target is this far onto the other side.
-const BOT_TACK_HYSTERESIS_RAD := deg_to_rad(20.0)
-const BOT_STEER_GAIN := 1.0
-const BOT_MAX_STEER := 0.5
-## Bots only boost once they are nearly on course.
-const BOT_BOOST_YAW_ERROR_RAD := 0.25
-## A riding bot that makes no headway this long (in irons, or the stance
-## deadlock after a recovery that ends mid-tack, A24) restarts where it is on a
-## beam reach, as a player would reset out of it.
-const BOT_STALL_SECONDS := 6.0
-const BOT_STALL_SPEED_MPS := 0.5
+## Outside an activity, bots reach back and forth across the wind through the
+## spawn, within about this radius of it.
+const BOT_ROAM_RADIUS := 88.0
 
 const SPAWN_OFFSETS: Array[Vector3] = [
 	Vector3(-8.0, 0.8, -6.0),
@@ -75,7 +65,8 @@ var _riders: Dictionary = {}
 ## and mode knockbacks applied to the room state can be fed back into the sim.
 var _written_poses: Dictionary = {}
 var _intent := RiderIntentScript.new()
-var _bot_stalled_seconds: Dictionary = {}
+## player_id -> BotPilot for every bot.
+var _bot_pilots: Dictionary = {}
 
 
 func _init(options: Dictionary = {}) -> void:
@@ -116,7 +107,7 @@ func reset(now_ms: int = 0) -> void:
 		_release_body(rider)
 	_riders.clear()
 	_written_poses.clear()
-	_bot_stalled_seconds.clear()
+	_bot_pilots.clear()
 	_bot_fire_sequence.clear()
 	_tick = 0
 	_last_step_ms = now_ms
@@ -310,7 +301,7 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 		return
 	var is_bot := bool((player.identity as Dictionary).get("is_bot", false))
 	# Read input even while frozen so a press made during a countdown is spent.
-	var input := _bot_input(player, rider) if is_bot else _buffered_input(player_id, now_ms)
+	var input := _bot_input(player_id, rider, now_ms) if is_bot else _buffered_input(player_id, now_ms)
 	if frozen or delta <= 0.0:
 		return
 	Contract.fill_rider_intent(input, _intent)
@@ -320,7 +311,7 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 		rider.boost_charge = 1.0
 	rider.step(delta, _intent)
 	if is_bot:
-		_unstick_bot(player_id, rider, delta)
+		_bot_pilot(player_id).unstick(rider, delta)
 	_keep_in_world(rider)
 	_write_pose(player_id, player, rider)
 
@@ -366,32 +357,6 @@ func _write_pose(player_id: String, player: Dictionary, rider: RiderSim) -> void
 	}
 
 
-func _unstick_bot(player_id: String, rider: RiderSim, delta: float) -> void:
-	var body_transform: Transform3D = rider.body.global_transform
-	var headway: float = (rider.body.velocity as Vector3).dot(-body_transform.basis.z)
-	var stalled := 0.0 if rider.is_wiped_out or headway >= BOT_STALL_SPEED_MPS else float(_bot_stalled_seconds.get(player_id, 0.0)) + delta
-	if stalled < BOT_STALL_SECONDS:
-		_bot_stalled_seconds[player_id] = stalled
-		return
-	_bot_stalled_seconds[player_id] = 0.0
-	var yaw := body_transform.basis.get_euler().y
-	var upwind_yaw := _upwind_yaw(body_transform.origin)
-	if not is_nan(upwind_yaw):
-		var side := signf(wrapf(yaw - upwind_yaw, -PI, PI))
-		yaw = upwind_yaw + (side if side != 0.0 else 1.0) * PI * 0.5
-	rider.spawn_transform = Transform3D(Basis(Vector3.UP, yaw), body_transform.origin)
-	rider.reset_to_spawn()
-
-
-## The heading that points straight into the true wind, or NAN in a calm.
-func _upwind_yaw(position: Vector3) -> float:
-	var true_wind := SailingDynamicsScript.resolve_true_wind(_wind_field.sample_at(position, _wind_field.simulation_time_seconds))
-	if Vector2(true_wind.x, true_wind.z).length_squared() <= 0.01:
-		return NAN
-	# Heading into the wind faces opposite to where it blows.
-	return atan2(true_wind.x, true_wind.z)
-
-
 func _keep_in_world(rider: RiderSim) -> void:
 	var body_transform: Transform3D = rider.body.global_transform
 	var origin := body_transform.origin
@@ -426,32 +391,19 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 	return input
 
 
-## Steers toward a slowly circling target and lets auto-trim work the sail.
-## Toward an upwind target it beats close-hauled, tacking when the target is
-## clearly on the other side of the wind.
-func _bot_input(player: Dictionary, rider: RiderSim) -> Dictionary:
-	var body_transform: Transform3D = rider.body.global_transform
-	var position := body_transform.origin
-	var yaw := body_transform.basis.get_euler().y
-	var target := _spawn_origin + Vector3(cos(_bot_phase * 0.17) * 88.0, 0.0, sin(_bot_phase * 0.17) * 88.0)
-	var desired_yaw := atan2(-(target.x - position.x), -(target.z - position.z))
-	var upwind_yaw := _upwind_yaw(position)
-	if not is_nan(upwind_yaw):
-		var off_wind := wrapf(desired_yaw - upwind_yaw, -PI, PI)
-		if absf(off_wind) < BOT_CLOSE_HAULED_RAD:
-			var tack_side := signf(wrapf(yaw - upwind_yaw, -PI, PI))
-			if tack_side == 0.0 or (signf(off_wind) != tack_side and absf(off_wind) > BOT_TACK_HYSTERESIS_RAD):
-				tack_side = signf(off_wind) if off_wind != 0.0 else 1.0
-			desired_yaw = upwind_yaw + tack_side * BOT_CLOSE_HAULED_RAD
-	var yaw_error := wrapf(desired_yaw - yaw, -PI, PI)
-	return {
-		# Positive steer pivots the board right, which lowers yaw.
-		"steer": clampf(-yaw_error * BOT_STEER_GAIN, -BOT_MAX_STEER, BOT_MAX_STEER),
-		"sail": 0.0,
-		"boost": sin(_bot_phase * 0.43) > 0.75 and absf(yaw_error) < BOT_BOOST_YAW_ERROR_RAD,
-		# The bot only steers; Accessible assists trim the sail and keep it upright.
-		"realism": 0,
-	}
+## Sails a bot toward its activity's objective (the next Gale Run checkpoint,
+## the Storm Crown zone) or, with none, the water around the spawn.
+func _bot_input(player_id: String, rider: RiderSim, now_ms: int) -> Dictionary:
+	var objective := _modes.bot_objective(player_id, now_ms)
+	if objective.is_empty():
+		objective = {"position": _spawn_origin, "hold_radius": BOT_ROAM_RADIUS}
+	return _bot_pilot(player_id).input_for(rider, objective.position as Vector3, float(objective.hold_radius), _bot_phase)
+
+
+func _bot_pilot(player_id: String) -> BotPilot:
+	if not _bot_pilots.has(player_id):
+		_bot_pilots[player_id] = BotPilotScript.new(_bot_pilots.size())
+	return _bot_pilots[player_id] as BotPilot
 
 
 func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Array:
@@ -519,7 +471,7 @@ func _remove_player(player_id: String) -> void:
 	_release_body(_riders.get(player_id, null))
 	_riders.erase(player_id)
 	_written_poses.erase(player_id)
-	_bot_stalled_seconds.erase(player_id)
+	_bot_pilots.erase(player_id)
 	_bot_fire_sequence.erase(player_id)
 	_combat.unregister_player(player_id)
 	_modes.remove_player(player_id)
