@@ -98,12 +98,20 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 			f.sail_force_n = 1050.0
 			f.forward_acceleration = sin(t * 1.5) * 2.0
 		"pumping":
-			# Full-rhythm strokes at the interval the sim rewards, from the sim's
-			# own stroke: the rig pulled over toward the rider and sheeted in.
-			var interval := 0.8
-			var into_stroke := fmod(maxf(t - 0.65, 0.0), interval) if t >= 0.65 else -1.0
-			f.pump_stroke = Sim.pump_stroke_shape(into_stroke)
-			f.pump_tilt_rad = f.pump_stroke * Sim.PUMP_TILT_RAD
+			# One full pump a second at the sim's light-air speeds: hold to reach
+			# the rig out, release to pull it in, then it settles back to trim.
+			var reach := Sim.PUMP_REACH_SECONDS
+			var pull := Sim.PUMP_PULL_SECONDS
+			var cycle := fmod(t - 0.65, 1.0) if t >= 0.65 else -1.0
+			var position := 0.0
+			if cycle >= 0.0 and cycle < reach:
+				position = -cycle / reach
+			elif cycle >= reach and cycle < reach + pull:
+				position = -1.0 + 2.0 * (cycle - reach) / pull
+			elif cycle >= reach + pull:
+				position = maxf(1.0 - (cycle - reach - pull) / Sim.PUMP_SETTLE_SECONDS, 0.0)
+			f.pump_stroke = maxf(position, 0.0)
+			f.pump_tilt_rad = position * Sim.PUMP_TILT_RAD
 			f.sail_rotation_angle = side * (0.66 - f.pump_stroke * Sim.PUMP_SWING_RAD)
 			f.forward_acceleration = f.pump_stroke * 3.0
 		"waves":

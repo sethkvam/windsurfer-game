@@ -284,7 +284,7 @@ func advance(frame: Frame, delta: float) -> void:
 	else:
 		# A pumping stroke is the rider's arms moving the boom, so the rig
 		# follows it closely: sheeted in, and pulled over toward the rider.
-		var yaw_response := PUMP_RIG_RESPONSE if frame.pump_stroke > 0.0 else 10.0
+		var yaw_response := PUMP_RIG_RESPONSE if not is_zero_approx(frame.pump_tilt_rad) else 10.0
 		angles.y = lerp_angle(angles.y, frame.sail_rotation_angle, 1.0 - exp(-yaw_response * delta))
 		var previous_tilt := pump_tilt
 		pump_tilt = lerpf(pump_tilt, frame.pump_tilt_rad, 1.0 - exp(-PUMP_RIG_RESPONSE * delta))

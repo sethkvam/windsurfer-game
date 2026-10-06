@@ -91,6 +91,8 @@ to matter.
 
 [04](04-rig-driven-pumping.md) replaces the fixed pump force described above.
 Each stroke now pulls the rig toward the rider and sheets it in, and the sail
-meets that motion as wind. The marginal case and the trial moved to a beam
-reach, and the trial limit is now 20 s. The rhythm window, input, network edge
-and hint are unchanged.
+meets that motion as wind. P is now held (reach out) and released (pull in),
+which replaces the rhythm window and the one-shot network edge (protocol 8).
+The marginal case and the trial moved to a 7.5 m/s beam reach, the trial
+limit is 20 s, and the hint reads "HOLD P TO REACH THE RIG OUT, RELEASE TO
+PUMP".

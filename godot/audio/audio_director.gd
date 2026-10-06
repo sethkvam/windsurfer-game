@@ -101,9 +101,9 @@ func _on_telemetry(data: Dictionary) -> void:
 	_planing_player.volume_db = _to_db(_master_volume * 0.30 * planing_mix)
 	_planing_player.pitch_scale = lerpf(0.92, 1.22, water_mix)
 
-func _on_sail_pumped(rhythm: float) -> void:
-	# Pitch climbs as the rhythm builds, so timing can be heard.
-	_play_named_one_shot("pump", _master_volume * lerpf(0.22, 0.36, rhythm), lerpf(0.9, 1.25, rhythm))
+func _on_sail_pumped(strength: float) -> void:
+	# A deeper reach makes a fuller pull, so it sounds louder and higher.
+	_play_named_one_shot("pump", _master_volume * lerpf(0.22, 0.36, strength), lerpf(0.9, 1.25, strength))
 
 func _on_planing_changed(is_planing: bool) -> void:
 	if is_planing:

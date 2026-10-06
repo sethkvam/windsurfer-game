@@ -46,23 +46,22 @@ func _run() -> void:
 	var lazy_carve := await _attempt("trial-carve-gybe", func(t: float, intent: RiderIntent): intent.steer = 0.35 if t > 1.0 else 0.0)
 	_expect(not bool(lazy_carve.passed) and str(lazy_carve.summary).contains("Dropped off the plane"), "a slow carve drops off the plane and fails (%s)" % lazy_carve.summary)
 
-	# Pump onto the plane: strokes every 0.8 s plane within the limit; waiting
-	# or spamming the button does not. Each stroke luffs the board up, so the
-	# rider holds the beam reach they start on.
-	var stride := roundi(0.8 / DT)
+	# Pump onto the plane: full pumps (hold 0.45 s, release, every 0.9 s) plane
+	# within the limit; waiting or tapping the button does not. Each pull luffs
+	# the board up, so the rider holds the beam reach they start on.
 	var hold_reach := func(intent: RiderIntent) -> void:
 		var yaw: float = _player.global_basis.get_euler().y
 		intent.steer = clampf(-wrapf(PI - yaw, -PI, PI) * 1.5, -1.0, 1.0)
 	var pumped := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent):
 		hold_reach.call(intent)
-		intent.pump = roundi(t / DT) % stride == 0)
-	_expect(bool(pumped.passed), "rhythmic pumping planes within the limit (%s)" % pumped.summary)
+		intent.pump = roundi(t / DT) % 54 < 27)
+	_expect(bool(pumped.passed), "full pumps plane within the limit (%s)" % pumped.summary)
 	var waited := await _attempt("trial-pump-to-plane", func(_t: float, intent: RiderIntent): hold_reach.call(intent))
 	_expect(not bool(waited.passed) and str(waited.summary).contains("Time's up"), "waiting in light wind never planes (%s)" % waited.summary)
-	var spammed := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent):
+	var tapped := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent):
 		hold_reach.call(intent)
-		intent.pump = roundi(t / DT) % 6 == 0)
-	_expect(not bool(spammed.passed), "spamming the pump does not plane (%s)" % spammed.summary)
+		intent.pump = roundi(t / DT) % 12 < 2)
+	_expect(not bool(tapped.passed), "quick taps do not plane (%s)" % tapped.summary)
 
 	# Gust gates: steering at each gate in turn clears three inside the limit.
 	var gates := await _attempt("trial-gust-gates", func(_t: float, intent: RiderIntent):

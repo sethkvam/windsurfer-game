@@ -62,24 +62,25 @@ const CLIMB_DURATION_SECONDS := 1.35
 # A respawn is shown through a paused countdown, so the stance settles off the
 # centreline (where the rider-eye view sits inside the sail) before it is seen.
 const SPAWN_SETTLE_SECONDS := 1.0
-## Pumping: each press starts one stroke. A press sooner than the minimum
-## interval after the last stroke is fumbled and breaks the rhythm; strokes
-## inside the window build rhythm; a longer pause starts over. A stroke is a
-## hard pull on the boom and a slower release: the rig tilts toward the rider
-## by up to PUMP_TILT_RAD and the sail sheets in by up to PUMP_SWING_RAD (both
-## times rhythm), then both go back. That motion through the air is what
-## drives the board (see SailingDynamics), so the wind decides what it does.
-const PUMP_STROKE_SECONDS := 0.45
-const PUMP_PULL_SECONDS := 0.15
-const PUMP_TILT_RAD := deg_to_rad(24.0)
-const PUMP_SWING_RAD := deg_to_rad(15.0)
-## How quickly the rider's arms move the rig during a stroke; trim alone eases
+## Pumping is held. Holding the button reaches the rig out (pump position
+## toward -1: tilted away from the rider and eased); releasing it pulls the rig
+## back in through trim to the same depth on the rider's side, after which it
+## settles back to trim. Each unit of position tilts the rig PUMP_TILT_RAD and
+## sheets it PUMP_SWING_RAD. That motion through the air is what drives the
+## board (see SailingDynamics), so the wind decides what a stroke does. The
+## arms pull against the boom load: the more the sail pulls, the slower the
+## pull, down to PUMP_MIN_PULL_SPEED of its light-air speed. A pull that loads
+## the boom past PUMP_ARM_FORCE_N catapults the rider.
+const PUMP_TILT_RAD := deg_to_rad(18.0)
+const PUMP_SWING_RAD := deg_to_rad(10.0)
+const PUMP_REACH_SECONDS := 0.45
+const PUMP_PULL_SECONDS := 0.18
+const PUMP_SETTLE_SECONDS := 0.4
+const PUMP_ARM_FORCE_N := 650.0
+const PUMP_MIN_PULL_SPEED := 0.2
+## How quickly the rider's arms move the rig while pumping; trim alone eases
 ## the sail more gently.
 const PUMP_ARM_RESPONSE := 30.0
-const PUMP_MIN_INTERVAL_SECONDS := 0.5
-const PUMP_MAX_INTERVAL_SECONDS := 1.2
-const PUMP_START_RHYTHM := 0.4
-const PUMP_RHYTHM_STEP := 0.2
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
 ## Seconds to let the sail go, or to sheet it back in, around the mast.
 const SHEET_IN_SECONDS := 0.6
@@ -165,11 +166,13 @@ var is_wiped_out := false
 var intentional_air := false
 var landing_air_time := 0.0
 var water_impact_load := 0.0
-## Seconds since the current pumping stroke began; -1 between strokes.
-var pump_stroke_elapsed := -1.0
-## 0..1 effectiveness built by well-timed strokes.
-var pump_rhythm := 0.0
-var _since_pump_stroke := INF
+## Where the rider has the rig in a pump: -1 reached fully out, 0 at trim,
+## +1 pulled fully in.
+var pump_position := 0.0
+## The rider is pulling the rig in, toward `_pump_pull_target`.
+var pump_pulling := false
+var _pump_pull_target := 0.0
+var _pump_held := false
 ## Accepted rig angle last sailing tick, to measure how fast the sail swings;
 ## NAN after a reset or any tick that did not sail.
 var _last_rig_angle := NAN
@@ -243,7 +246,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	# body basis or change sail trim while the board is off the water.
 	var physical_steering := 0.0 if is_airborne else board_pivot_input
 	var physical_sheet_input := 0.0 if is_airborne else sail_distance_input
-	_update_pump(delta, intent.pump and on_water and not is_airborne)
+	_update_pump(delta, intent.pump, on_water and not is_airborne and maneuver == Maneuver.NONE and rig_contact.stage == 0)
 	_update_maneuver_state(physical_steering, effective_wind, board_forward, board_right, horizontal_speed, on_water, delta)
 	_update_sail_trim(physical_sheet_input, apparent, board_forward, board_right, float(tuning.auto_trim), delta)
 	_update_sail_rotation(apparent, board_right, delta)
@@ -298,7 +301,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.boost_charge = boost_charge
 	sailing_input.sail_swing_rate_rps = swing_rate
 	sailing_input.rig_pump_rate_rps = pump_rate
-	sailing_input.rider_pump_effort = pump_stroke() * pump_rhythm if maneuver == Maneuver.NONE and rig_contact.stage == 0 else 0.0
 	sailing_input.effective_true_wind = effective_wind
 	sailing_input.stability_assist = float(tuning.stability_assist)
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
@@ -339,6 +341,10 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 			sailing_output.wipeout_push_world,
 			sailing_output.wipeout_reason
 		)
+	elif pump_pulling and sailing_output.rider_boom_pull_n > PUMP_ARM_FORCE_N:
+		# Mid-pull the rider cannot ease the sail: once it pulls harder than
+		# their arms can, it takes them over the boom.
+		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Catapulted")
 	_apply_rig_contact(apparent, board_right)
 	_integrate_vertical(delta, on_water, intent.jump)
 	_rotate_body_yaw(sailing_output.yaw_delta_rad)
@@ -611,12 +617,12 @@ func _update_sail_rotation(apparent: Vector3, board_right: Vector3, delta: float
 		desired = lerpf(sail_side * sail_sheet_angle, -sail_side * sail_sheet_angle, transfer)
 		response = 5.4 if maneuver == Maneuver.TACK else 9.0
 	else:
-		# A pumping stroke pulls the sail in toward the centreline and lets it
-		# back out.
-		var swing := pump_stroke() * pump_rhythm * PUMP_SWING_RAD
-		if swing > 0.0:
+		# Pumping sheets the sail in as the rider pulls; reaching out leaves the
+		# trim alone.
+		var swing := maxf(pump_position, 0.0) * PUMP_SWING_RAD
+		if not is_zero_approx(swing):
 			var side := signf(desired) if not is_zero_approx(desired) else signf(sail_rotation_angle)
-			desired = side * maxf(absf(desired) - swing, MIN_SHEET_RAD)
+			desired = side * clampf(absf(desired) - swing, MIN_SHEET_RAD, MAX_SHEET_RAD)
 			response = PUMP_ARM_RESPONSE
 	sail_target_angle = desired
 	sail_rotation_angle = lerp_angle(sail_rotation_angle, desired, 1.0 - exp(-response * delta))
@@ -880,40 +886,43 @@ func set_freestyle_enabled(enabled: bool) -> void:
 		trick_controller.reset()
 		_clear_trick_pose(false)
 
-## 0..1 shape of the current pumping stroke: a single pull and release.
+## 0..1: how far the rider has the rig pulled in past trim.
 func pump_stroke() -> float:
-	return pump_stroke_shape(pump_stroke_elapsed)
+	return maxf(pump_position, 0.0)
 
-## 0..1 shape of a stroke this many seconds in: a quick pull, a slower release.
-static func pump_stroke_shape(elapsed: float) -> float:
-	if elapsed < 0.0 or elapsed >= PUMP_STROKE_SECONDS:
-		return 0.0
-	if elapsed < PUMP_PULL_SECONDS:
-		return smoothstep(0.0, PUMP_PULL_SECONDS, elapsed)
-	return 1.0 - smoothstep(PUMP_PULL_SECONDS, PUMP_STROKE_SECONDS, elapsed)
-
-func _update_pump(delta: float, pressed: bool) -> void:
-	_since_pump_stroke += delta
-	if pump_stroke_elapsed >= 0.0:
-		pump_stroke_elapsed += delta
-		if pump_stroke_elapsed >= PUMP_STROKE_SECONDS:
-			pump_stroke_elapsed = -1.0
-	if _since_pump_stroke > PUMP_MAX_INTERVAL_SECONDS:
-		pump_rhythm = 0.0
-	if not pressed:
+## Holding reaches the rig out; letting go pulls it in to the depth reached;
+## then it settles back to trim. Off the water, in a maneuver or while walking
+## round the mast the rider cannot pump and the rig settles.
+func _update_pump(delta: float, held: bool, can_pump: bool) -> void:
+	if not can_pump:
+		pump_pulling = false
+		pump_position = move_toward(pump_position, 0.0, delta / PUMP_SETTLE_SECONDS)
+		_pump_held = held
 		return
-	if _since_pump_stroke < PUMP_MIN_INTERVAL_SECONDS:
-		pump_rhythm = 0.0
-		return
-	pump_rhythm = PUMP_START_RHYTHM if pump_rhythm <= 0.0 else minf(1.0, pump_rhythm + PUMP_RHYTHM_STEP)
-	pump_stroke_elapsed = 0.0
-	_since_pump_stroke = 0.0
-	_emit_event("sail_pumped", [pump_rhythm])
+	if held:
+		pump_pulling = false
+		pump_position = move_toward(pump_position, -1.0, delta / PUMP_REACH_SECONDS)
+	elif _pump_held and pump_position < -0.05:
+		pump_pulling = true
+		_pump_pull_target = -pump_position
+		_emit_event("sail_pumped", [-pump_position])
+	if pump_pulling:
+		# A pull takes the same time however far the rig was reached, so a
+		# short reach makes a slow, small stroke. The arms pull against the
+		# boom load the sail puts on them.
+		var load := maxf(sailing_output.rider_boom_pull_n, 0.0)
+		var speed := clampf(1.0 - load / PUMP_ARM_FORCE_N, PUMP_MIN_PULL_SPEED, 1.0)
+		pump_position = move_toward(pump_position, _pump_pull_target, 2.0 * _pump_pull_target * speed * delta / PUMP_PULL_SECONDS)
+		pump_pulling = pump_position < _pump_pull_target
+	elif not held:
+		pump_position = move_toward(pump_position, 0.0, delta / PUMP_SETTLE_SECONDS)
+	_pump_held = held
 
 func _reset_pump() -> void:
-	pump_stroke_elapsed = -1.0
-	pump_rhythm = 0.0
-	_since_pump_stroke = INF
+	pump_position = 0.0
+	pump_pulling = false
+	_pump_pull_target = 0.0
+	_pump_held = false
 	_last_rig_angle = NAN
 
 func _clear_trick_pose(preserve_rider_pose: bool) -> void:
@@ -941,7 +950,7 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor
 	frame.pump_stroke = pump_stroke()
-	frame.pump_tilt_rad = pump_stroke() * pump_rhythm * PUMP_TILT_RAD if maneuver == Maneuver.NONE else 0.0
+	frame.pump_tilt_rad = pump_position * PUMP_TILT_RAD
 	frame.forward_acceleration = (sailing_output.horizontal_velocity - sailing_input.horizontal_velocity).dot(sailing_input.board_forward) / maxf(delta, 0.001)
 	frame.sail_force_world = sailing_output.sail_force
 	frame.maneuver = &"none" if maneuver == Maneuver.NONE else (&"tack" if maneuver == Maneuver.TACK else &"gybe")

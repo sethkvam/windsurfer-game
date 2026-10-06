@@ -35,24 +35,26 @@ not the heading as such:
 
 ## Design
 
-- `RiderSim`: a stroke (0.15 s pull, 0.30 s release) pulls the rig up to 24°
-  toward the rider about the mast foot and sheets the sail up to 15° in, both
-  scaled by the rhythm from 02 (input and rhythm rules are unchanged). Pumping
-  stays out of tacks and gybes.
+- Input (`RiderIntent.pump`, network protocol 8): P is **held**. Holding it
+  reaches the rig out: tilted up to 18° away from the rider over 0.45 s.
+  Letting go pulls it back in through trim to the same depth on the rider's
+  side (18° over, sheeted up to 10° in) over 0.18 s in light air, and it then
+  settles back to trim over 0.4 s. A pull always takes the full pull time, so
+  a short reach makes a slow, small stroke. 02's rhythm counter and fumble rule
+  are gone; timing comes from how far the rig travels. No pumping in tacks,
+  gybes, the air or while walking round the mast.
+- Arms (`RiderSim`): the pull slows as the boom load rises (speed
+  `1 − load / 650 N`, never below 20 %). A pull that loads the boom past
+  650 N catapults the rider: the sail pulls harder than their arms can.
 - `RiderStance`: carries the tilt on the shared rig (its roll) and the sheet-in
-  on the rig angle, following the arms at 30/s during a stroke. Presentation
-  shows the same rig, so the mast rocks over the rider and the hands follow
-  the boom.
+  on the rig angle, following the arms at 30/s while pumping. Presentation
+  shows the same rig, so the mast rocks away and over the rider and the hands
+  follow the boom.
 - `SailingDynamics`: the sail meets its own motion as wind. The tilt heaves
   the centre of effort to windward (tilt rate × 2.05 m); the sheet-in swings
   it about the mast (rate × 0.8 m). That flow goes into the existing
   lift/drag/stall model, and the boom pull reaches the rider's balance as
   before. `PUMP_FORCE_NEWTONS` and the `(1 − planing_factor)` fade are gone.
-- Overpowered pumping (`SailingDynamics._update_rider_balance`): a rider in a
-  pull cannot also brace, so their balance strength drops by up to 80 %
-  (`RIDER_PUMP_BRACE_LOSS`). Mid-stroke they cannot ease the sail either, so
-  if the boom load passes what they could hold hanging fully out (about
-  950–1,000 N at full rhythm), they are catapulted.
 
 A sheet-in alone barely drives: rotating the chord raises the angle of attack
 and the swing's own flow raises it further, so the sail stalls. The heave is
@@ -64,15 +66,17 @@ the chord, which tilts the lift forward.
 - [x] The sail visibly swings in and out with each stroke, from the sim's own
       rig; the rider's hands follow the boom.
 - [x] Pump drive comes only from the aerodynamic model (no fixed pump force).
-- [x] Well-timed pumping still gets onto the plane in a 7 m/s marginal case;
-      spammed or slow pumping still does not.
+- [x] Full pumps get onto the plane in a 7.5 m/s marginal case; quick taps
+      do not.
 - [x] Pumping a backwinded sail does not add drive and can throw the rider
       backward.
 - [x] Pumping in strong wind with a loaded sail raises the boom load and the
       catapult risk. On beam and close reaches; not on broad reaches (see
       comment).
-- [ ] Pumping adds little once planing. **Partly**: +7–11 % speed while
-      planing, against +75 % across the hump (see comment).
+- [x] Pumping adds little once planing: about +4 % speed at 12–14 m/s,
+      against +40–75 % across the hump.
+- [x] P is held: hold to reach the rig out, release to pull it in, and a
+      loaded sail is slower to pull in.
 - [x] The rig input replay in `validate.sh` and the full suite still pass.
 
 ## Comments
@@ -143,3 +147,41 @@ it is left as a follow-up.
 
 The rest needs a hands-on session: the look of the rig rocking (Animation
 Lab, Pumping), the strength of the luff-up while pumping, and the 20 s trial.
+
+### 2026-10-06 — P is held; slower, player-driven strokes (Claude)
+
+Owner feedback: the canned stroke was jarringly fast, and the player should
+do the pump. P is now held to reach the rig out and released to pull it in
+(see Design). The owner offered a second scheme (hold to fan out, let go,
+hold again to pull in); hold-and-release was chosen because it is one gesture
+per pump, like drawing and loosing a bow, and the release is the power
+stroke.
+
+Tuning found:
+
+- **Thrust needs a quick pull.** Thrust from a moving sail grows with the
+  square of its speed, and a trimmed sail has little angle of attack to gain,
+  so a slow 0.3 s pull with a symmetric reach drove almost nothing. The pull is
+  0.18 s in light air (still slower than the old 0.15 s yank over a smaller
+  swing) and the reach is the slow, visible part. Reaching out no longer eases
+  the sheet; that unloaded the sail and cost more than the pull gained.
+- **Marginal case is 7.5 m/s.** Full pumps (hold 0.45 s, release, every
+  0.9 s) plane a 7.5 m/s beam reach (0.93), close reach (0.98) and 105° broad
+  reach (0.78); 7.0 m/s now only partly planes. The trial wind is 7.5 m/s.
+- **Taps do little.** A pull always takes the full pull time, so a 2-tick tap
+  makes a slow 1–2° stroke. Taps reach 0.23 planing against 0.19 with no
+  pumping.
+- **Catapults now come from the arms.** The bracing-loss rule from the
+  previous comment gave erratic results with longer pulls (the 6.2 m² went
+  over at 10 m/s and the 7.8 m² at 7.5 m/s), so it and the hold limit were
+  removed from `SailingDynamics`. The pull now slows against the boom load,
+  and a load past 650 N mid-pull catapults the rider:
+
+  | Sail | Beam reach | Broad reach (true wind 130°) |
+  | --- | --- | --- |
+  | 6.2 m² | from 16 m/s | none up to 18 m/s |
+  | 7.8 m² | from 12 m/s | none up to 18 m/s |
+
+- **Pumping while planing pays less**: about +4 % speed at 12–14 m/s, since a
+  loaded sail is slower to pull in. This mostly answers the earlier open
+  question.
