@@ -11,7 +11,8 @@ extends RefCounted
 ##    and sea state. Clients sail the host's wind and sea, not Flat Water.
 ## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
 ## 7: snapshot players carry that `sail_size`, so clients draw each rider's sail.
-const PROTOCOL_VERSION := 7
+## 8: `pump` is held (reach the rig out) rather than a one-shot stroke.
+const PROTOCOL_VERSION := 8
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -27,7 +28,7 @@ const DEFAULT_SAIL_SIZE := 1
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
-const INPUT_EDGES: Array[String] = ["jump", "signature", "interact", "pump"]
+const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
 
 const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
 const MATCH_PHASES: Array[String] = ["idle", "lobby", "countdown", "active", "results"]

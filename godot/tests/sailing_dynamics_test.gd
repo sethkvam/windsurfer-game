@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_boost_gating_and_charge()
 	_test_wipeout_ordering_suppresses_boost_and_preserves_caps()
 	_test_speed_cap()
+	_test_pumping_swing_meets_the_wind()
 	_test_input_immutability_and_determinism()
 	if failures.is_empty():
 		print("PASS sailing_dynamics_test: deterministic complete horizontal and attitude step")
@@ -162,6 +163,59 @@ func _test_wipeout_ordering_suppresses_boost_and_preserves_caps() -> void:
 	_expect(output.boost_charge > input.boost_charge, "suppressed wipeout boost must regenerate rather than drain charge")
 	_expect(output.horizontal_velocity.length() <= GameConfig.MAX_SAFE_SPEED_MPS + 0.0001, "wipeout shove and forces must stay inside the horizontal speed cap")
 	_expect(absf(output.heel_angle_rad) <= deg_to_rad(31.0) + 0.0001, "wipeout heel impulse must stay inside the attitude clamp")
+
+
+## A pumping stroke is only the sail swinging through the air, so the wind
+## decides what it does: pulled in, a drawing sail loads up and drives harder;
+## a backwinded one shoves the rider over backward.
+func _test_pumping_swing_meets_the_wind() -> void:
+	var held := _pump_trial(7.5, 1.0, false)
+	var pumped := _pump_trial(7.5, 1.0, true)
+	_expect(pumped.peak_drive > held.peak_drive * 1.3, "pulling a drawing sail in must load it up (peak drive %.0f vs %.0f N)" % [pumped.peak_drive, held.peak_drive])
+	_expect(pumped.peak_pull > held.peak_pull * 1.5, "the stroke's load must reach the rider through the boom (%.0f vs %.0f N)" % [pumped.peak_pull, held.peak_pull])
+	var backed_held := _pump_trial(12.0, -1.0, false)
+	var backed_pumped := _pump_trial(12.0, -1.0, true)
+	_expect(backed_held.wipeout.is_empty(), "a rider can hold a backwinded sail still (%s)" % backed_held.wipeout)
+	_expect(backed_pumped.wipeout == "Fell backward", "pumping a backwinded sail must throw the rider backward (%s)" % backed_pumped.wipeout)
+	_expect(backed_pumped.drive < 0.0, "a backwinded sail must not drive the board however it is pumped (%.0f N·s)" % backed_pumped.drive)
+
+
+## Two seconds on a beam reach at 4 m/s with the sail at 40° on the leeward
+## (side 1) or windward (side -1) side, the rider's balance carried between
+## steps. Pumping pulls the rig 24° toward the rider and sheets it 15° in over
+## 0.15 s, then lets both go over 0.3 s, every 0.7 s.
+func _pump_trial(wind_mps: float, side: float, pumping: bool) -> Dictionary:
+	var input := _step_input()
+	input.horizontal_velocity = Vector3.FORWARD * 4.0
+	input.effective_true_wind = Vector3.RIGHT * wind_mps
+	var sheet := deg_to_rad(40.0)
+	var angle := side * sheet
+	var tilt := 0.0
+	var result := {"drive": 0.0, "peak_drive": 0.0, "peak_pull": 0.0, "wipeout": ""}
+	for tick in 120:
+		var t := fmod(tick * FIXED_DELTA, 0.7)
+		var stroke := smoothstep(0.0, 0.15, t) if t < 0.15 else 1.0 - smoothstep(0.15, 0.45, t)
+		if not pumping:
+			stroke = 0.0
+		var next := side * (sheet - stroke * deg_to_rad(15.0))
+		input.sail_swing_rate_rps = (next - angle) / FIXED_DELTA
+		angle = next
+		var next_tilt := stroke * deg_to_rad(24.0)
+		input.rig_pump_rate_rps = (next_tilt - tilt) / FIXED_DELTA
+		tilt = next_tilt
+		input.sail_rotation_angle_rad = angle
+		input.sail_chord = Vector3.FORWARD.rotated(Vector3.UP, angle)
+		var output := _step(input)
+		var drive := output.sail_force.dot(Vector3.FORWARD)
+		result.drive += drive * FIXED_DELTA
+		result.peak_drive = maxf(result.peak_drive, drive)
+		result.peak_pull = maxf(result.peak_pull, absf(output.rider_boom_pull_n))
+		input.rider_lean_rad = output.rider_lean_rad
+		input.rider_lean_rate_rps = output.rider_lean_rate_rps
+		if output.wipeout_requested:
+			result.wipeout = output.wipeout_reason
+			break
+	return result
 
 
 func _test_input_immutability_and_determinism() -> void:

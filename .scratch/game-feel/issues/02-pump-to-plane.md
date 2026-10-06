@@ -86,3 +86,13 @@ The hands-on checks are section 1 of
 [playtest 01](../../playtests/issues/01-game-feel-and-recovery-session.md).
 It also asks whether marginal wind comes up often enough in play for pumping
 to matter.
+
+### 2026-10-06 — pumping model replaced (Claude)
+
+[04](04-rig-driven-pumping.md) replaces the fixed pump force described above.
+Each stroke now pulls the rig toward the rider and sheets it in, and the sail
+meets that motion as wind. P is now held (reach out) and released (pull in),
+which replaces the rhythm window and the one-shot network edge (protocol 8).
+The marginal case and the trial moved to a 7.5 m/s beam reach, the trial
+limit is 20 s, and the hint reads "HOLD P TO REACH THE RIG OUT, RELEASE TO
+PUMP".

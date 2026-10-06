@@ -57,17 +57,18 @@ const TRIALS := [
 	{
 		"id": "trial-pump-to-plane",
 		"title": "Pump onto the plane",
-		"objective": "Light wind holds the board off the plane. Pump in a steady rhythm (P) to get planing.",
+		"objective": "Light wind holds the board off the plane. Hold P to reach the rig out and release to pump it in until you plane.",
 		"goal": "plane",
 		"score": "seconds",
-		"limit_seconds": 15.0,
-		"spawn": Vector4(30.0, 0.12, -30.0, 150.0),
+		"limit_seconds": 20.0,
+		"spawn": Vector4(30.0, 0.12, -30.0, 180.0),
 		"start_speed_mps": 0.0,
-		# Game-feel 02's marginal case: 7 m/s alone never planes this reach.
+		# Game-feel 04's marginal case: 7.5 m/s alone never planes this beam
+		# reach; a broad reach has too little drive to plane even when pumped.
 		"conditions": {
 			"weather_seed": 1301,
 			"weather_start_seconds": 0.0,
-			"weather": {"wind_mps": 7.0, "wind_from_degrees": 90.0, "gust_delta_mps": 0.0, "direction_variation_degrees": 0.0, "turbulence_mps": 0.0},
+			"weather": {"wind_mps": 7.5, "wind_from_degrees": 90.0, "gust_delta_mps": 0.0, "direction_variation_degrees": 0.0, "turbulence_mps": 0.0},
 			"sea_condition": 0,
 		},
 	},

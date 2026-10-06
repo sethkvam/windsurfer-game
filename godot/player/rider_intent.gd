@@ -14,12 +14,12 @@ var sail := 0.0
 var boost := false
 var grab_left := false
 var grab_right := false
+## Held to reach the rig out for a pump; letting go pulls it in.
+var pump := false
 ## Edge-triggered controls: true only on the tick they were pressed.
 var jump := false
 var signature := false
 var reset := false
-## One sail-pumping stroke per press.
-var pump := false
 
 func sample_local_input() -> void:
 	steer = Input.get_axis("steer_left", "steer_right")
@@ -27,17 +27,16 @@ func sample_local_input() -> void:
 	boost = Input.is_action_pressed("boost")
 	grab_left = Input.is_action_pressed("trick_grab_left")
 	grab_right = Input.is_action_pressed("trick_grab_right")
+	pump = Input.is_action_pressed("pump")
 	jump = Input.is_action_just_pressed("jump")
 	signature = Input.is_action_just_pressed("trick_signature")
 	reset = Input.is_action_just_pressed("reset_board")
-	pump = Input.is_action_just_pressed("pump")
 
 ## Called after a tick consumes the intent so a one-shot press is not repeated.
 func clear_edges() -> void:
 	jump = false
 	signature = false
 	reset = false
-	pump = false
 
 func clear() -> void:
 	steer = 0.0
@@ -45,6 +44,7 @@ func clear() -> void:
 	boost = false
 	grab_left = false
 	grab_right = false
+	pump = false
 	clear_edges()
 
 func copy_from(other: RiderIntent) -> void:
@@ -53,7 +53,7 @@ func copy_from(other: RiderIntent) -> void:
 	boost = other.boost
 	grab_left = other.grab_left
 	grab_right = other.grab_right
+	pump = other.pump
 	jump = other.jump
 	signature = other.signature
 	reset = other.reset
-	pump = other.pump

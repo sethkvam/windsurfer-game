@@ -36,6 +36,8 @@ class Frame extends RefCounted:
 	var planing_factor := 0.0
 	## 0..1 shape of the current sail-pumping stroke.
 	var pump_stroke := 0.0
+	## How far this stroke pulls the rig toward the rider, about the mast foot.
+	var pump_tilt_rad := 0.0
 	var forward_acceleration := 0.0
 	var sail_force_world := Vector3.ZERO
 	var maneuver: StringName = &"none"
@@ -99,6 +101,8 @@ const TORSO_YAW_MAX := 1.40
 # the boom in reach while the rider can hang (55 degrees); past 58 they let go.
 const HANG_RIG_RAKE := 0.45
 const HANG_RIG_RAKE_MAX_RAD := deg_to_rad(22.0)
+## How closely the rig follows the rider's arms during a pumping stroke.
+const PUMP_RIG_RESPONSE := 30.0
 const HANG_RELEASE_RAD := deg_to_rad(58.0)
 ## A free hand (crossing the mast in a tack or gybe, or regripping) reaches at
 ## up to this speed (m/s), speeding up and slowing down at the acceleration.
@@ -125,6 +129,10 @@ var hand_gripping: Dictionary = {}
 var hand_rails: Dictionary = {}
 var hand_holds: Dictionary = {}
 var stance_side := 1.0
+## Rig tilt toward the rider from pumping, and how fast it is changing (rad/s,
+## positive toward the rider). The sailing step feels that motion as wind.
+var pump_tilt := 0.0
+var pump_tilt_rate_rps := 0.0
 var step_side := ""
 var transfer_hand := ""
 var transfer_stage := 0
@@ -139,6 +147,8 @@ var last_recovery_phase: StringName = &"riding"
 var recovery_contact_blend := false
 
 var _requested_rig := SAIL_BASE
+## The pump tilt's share of the sail's roll, applied on top of its trim.
+var _pump_roll := 0.0
 var _support_at_tick_start: Dictionary = {}
 var _pose_delta := 1.0 / 60.0
 var _pose_entry_position := Vector3.ZERO
@@ -196,6 +206,9 @@ func reset(sail_rotation_angle: float) -> void:
 	last_recovery_phase = &"riding"
 	recovery_contact_blend = false
 	_recovery_settle_seconds = 0.0
+	pump_tilt = 0.0
+	pump_tilt_rate_rps = 0.0
+	_pump_roll = 0.0
 	clear_trick_pose(false)
 	rider = RIDER_BASE
 	sail = _with_euler(sail, Vector3(sail.basis.get_euler().x, sail_rotation_angle, 0.0))
@@ -265,10 +278,23 @@ func advance(frame: Frame, delta: float) -> void:
 			knocked_down_weight = 1.0 - smoothstep(0.08, 0.90, climb_progress)
 		angles.y = lerp_angle(angles.y, frame.sail_rotation_angle + slam_side * deg_to_rad(24.0) * knocked_down_weight, 1.0 - exp(-5.0 * delta))
 		angles.z = lerp_angle(angles.z, water_roll * knocked_down_weight, 1.0 - exp(-4.8 * delta))
+		pump_tilt = 0.0
+		pump_tilt_rate_rps = 0.0
+		_pump_roll = 0.0
 	else:
-		angles.y = lerp_angle(angles.y, frame.sail_rotation_angle, 1.0 - exp(-10.0 * delta))
+		# A pumping stroke is the rider's arms moving the boom, so the rig
+		# follows it closely: sheeted in, and pulled over toward the rider.
+		var yaw_response := PUMP_RIG_RESPONSE if not is_zero_approx(frame.pump_tilt_rad) else 10.0
+		angles.y = lerp_angle(angles.y, frame.sail_rotation_angle, 1.0 - exp(-yaw_response * delta))
+		var previous_tilt := pump_tilt
+		pump_tilt = lerpf(pump_tilt, frame.pump_tilt_rad, 1.0 - exp(-PUMP_RIG_RESPONSE * delta))
+		pump_tilt_rate_rps = (pump_tilt - previous_tilt) / delta if delta > 0.0 else 0.0
 		var rake := clampf(frame.rider_hang_rad * HANG_RIG_RAKE, -HANG_RIG_RAKE_MAX_RAD, HANG_RIG_RAKE_MAX_RAD)
-		angles.z = lerp_angle(angles.z, -frame.heel_angle * 0.22 - rake, 1.0 - exp(-10.0 * delta))
+		angles.z = lerp_angle(angles.z - _pump_roll, -frame.heel_angle * 0.22 - rake, 1.0 - exp(-10.0 * delta))
+		# The rider stands on the -stance_side of the rig; +Z roll tips the
+		# mast toward -X.
+		_pump_roll = stance_side * pump_tilt
+		angles.z += _pump_roll
 	sail = _with_euler(sail, angles)
 	var desired_sail := sail
 	_requested_rig = sail

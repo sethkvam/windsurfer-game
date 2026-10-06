@@ -81,7 +81,7 @@ func _advance_pump_hint(delta: float) -> void:
 		return
 	_pump_hint_shown = true
 	var pump_label := InputBindingsScript.primary_prompt(&"pump", _device, "P" if _device == "keyboard_mouse" else "LS")
-	show_message("LIGHT WIND   •   TAP %s IN A STEADY RHYTHM TO PUMP ONTO THE PLANE" % pump_label, 5.0, Color("#d9f6ff"))
+	show_message("LIGHT WIND   •   HOLD %s TO REACH THE RIG OUT, RELEASE TO PUMP" % pump_label, 5.0, Color("#d9f6ff"))
 
 func _on_gate_cleared(gate_index: int, gate_count: int, split_seconds: float) -> void:
 	show_message("GATE %d / %d   •   %s" % [gate_index, gate_count, CoursePanelScript.format_time(split_seconds)], 1.25, Color("#a7f4ff"))
