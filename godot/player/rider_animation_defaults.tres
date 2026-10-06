@@ -11,6 +11,13 @@ pose_offsets = {
 }
 }
 pose_phases = {
+"Airborne": {
+"entry": {
+"ease": 2,
+"seconds": 0.35,
+"transition": 1
+}
+},
 "Sail Grab": {
 "entry": {
 "ease": 1,

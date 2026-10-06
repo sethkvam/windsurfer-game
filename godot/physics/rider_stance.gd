@@ -47,7 +47,6 @@ class Frame extends RefCounted:
 	var grind_balance := 0.0
 	var signature_active := false
 	var current_grab := ""
-	var current_label := ""
 
 # Authored skeleton, in rider-rig space, taken from windsurfer_hero.glb
 # (tools/blender). `rider_stance_test` checks these against the imported asset.
@@ -160,6 +159,8 @@ var _recovery_settle_seconds := 0.0
 var _phase_shape: Dictionary = {}
 var _phase_elapsed := 0.0
 var _phase_from := RIDER_BASE
+## A cleared trick pose: the next tick plans the stance from the rest torso.
+var _plan_from_rest := false
 
 func supported_feet() -> int:
 	return int(foot_support.get("Left", false)) + int(foot_support.get("Right", false))
@@ -192,14 +193,18 @@ func reset(sail_rotation_angle: float) -> void:
 	recovery_contact_blend = false
 	_recovery_settle_seconds = 0.0
 	clear_trick_pose(false)
+	rider = RIDER_BASE
 	sail = _with_euler(sail, Vector3(sail.basis.get_euler().x, sail_rotation_angle, 0.0))
 
 ## Landing, activity exit or wipeout: drop trick limb offsets. A wipeout keeps
 ## the in-flight torso and limbs so recovery starts from them.
 func clear_trick_pose(preserve_rider_pose := false) -> void:
 	if not preserve_rider_pose:
-		rider = RIDER_BASE
 		restore_limbs()
+		# The next tick plans the stance from the rest torso, as it always has,
+		# but the torso stays where it is until then: the rig contact moves it
+		# from there at its capped rate, so touchdown shows no snap.
+		_plan_from_rest = true
 
 ## Returns limbs to their authored rest pose (also after a grind snap).
 func restore_limbs() -> void:
@@ -211,6 +216,9 @@ func restore_limbs() -> void:
 		limb_rotations[role] = Vector3.ZERO
 
 func advance(frame: Frame, delta: float) -> void:
+	if _plan_from_rest:
+		rider = RIDER_BASE
+		_plan_from_rest = false
 	_pose_delta = maxf(delta, 0.0)
 	_support_at_tick_start = foot_support.duplicate()
 	if not rig_contact.initialized:
@@ -680,14 +688,9 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 		left_leg = Vector3(deg_to_rad(28.0), 0.0, deg_to_rad(-15.0))
 		right_leg = Vector3(deg_to_rad(-18.0), 0.0, deg_to_rad(15.0))
 	else:
+		# A grab's pose lasts while the grab is held; letting go plays its
+		# release in the air.
 		var grab := frame.current_grab
-		if grab.is_empty():
-			if "Rig Transfer" in frame.current_label:
-				grab = "Rig Transfer"
-			elif "Fin Reach" in frame.current_label:
-				grab = "Fin Reach"
-			elif "Sail Grab" in frame.current_label:
-				grab = "Sail Grab"
 		if not grab.is_empty():
 			pose_key = grab
 		match grab:

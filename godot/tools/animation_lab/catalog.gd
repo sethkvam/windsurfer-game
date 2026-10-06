@@ -7,6 +7,10 @@ const Tricks := preload("res://player/trick_controller.gd")
 const Sim := preload("res://player/rider_sim.gd")
 const FPS := 60
 const DT := 1.0 / FPS
+## A grab clip lets go this many ticks before touchdown (2.65 s), and gameplay
+## drops the pose when the grab is released: in `trick_trial` the pose ends one
+## (port) or two (starboard) ticks before the board lands.
+const GRAB_RELEASE_TICKS := 2
 
 static func clips() -> Array[Dictionary]:
 	return [
@@ -133,7 +137,7 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 						f.signature_active = true
 						var orbit := clampf((t - 0.9) / Tricks.SIGNATURE_DURATION_SECONDS, 0.0, 1.0)
 						f.trick_rotation = Vector3(orbit * TAU, orbit * TAU * 1.25, sin(orbit * PI) * 0.22)
-					elif clip.pose != "Airborne" and t < 2.45:
+					elif clip.pose != "Airborne" and t < 2.65 - (GRAB_RELEASE_TICKS + 0.5) * DT:
 						f.current_grab = clip.pose
 			if t >= 2.65:
 				f.landing_compression = exp(-(t - 2.65) * 8.0)

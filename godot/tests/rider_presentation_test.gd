@@ -80,9 +80,11 @@ func _exercise_rig(authored: bool) -> void:
 	settings.set_reduced_motion(true)
 	_expect(windsock.is_reduced_motion(), "composed windsock responds to reduced-motion changes")
 	settings.set_reduced_motion(reduced_before)
+	var trick_torso := rider.transform
 	visual.clear_trick_pose(frame.heel_angle)
 	_expect(visual.position == Vector3.ZERO and is_zero_approx(visual.rotation.y), "clearing tricks restores visual offsets")
-	_expect(rider.transform.is_equal_approx(rider_rest) and arm.transform.is_equal_approx(arm_rest), "clearing tricks restores rider and limb baselines")
+	_expect(arm.transform.is_equal_approx(arm_rest), "clearing tricks restores limb baselines")
+	_expect(rider.transform.is_equal_approx(trick_torso), "clearing tricks keeps the torso where it was, so a landing shows no snap")
 	var sail_before := sail.transform
 	visual.clear_trick_pose(frame.heel_angle)
 	_expect(sail.transform.is_equal_approx(sail_before), "clearing tricks preserves sail smoothing")
