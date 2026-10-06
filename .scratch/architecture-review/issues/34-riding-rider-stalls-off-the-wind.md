@@ -1,7 +1,7 @@
 # 34: Keep a riding rider from stalling or sailing backward off the wind (A34)
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: found while improving bots ([A18](18-real-physics-bots.md))
@@ -42,3 +42,5 @@ Reproduce with a `NativeGameServer` bot probe that loads `main.tscn` (see
       it makes headway within a few seconds with no reset.
 
 ## Comments
+
+2026-10-05 — Triage (lead): ready for an agent. The backwinded group (board sailing backward at 4–9 m/s with the sail to windward) is something players can hit after any turn, so it comes first. Scheduled after Animation Lab 05–07, which touches the same stance and route code.
