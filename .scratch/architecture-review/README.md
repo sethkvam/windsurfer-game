@@ -60,6 +60,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | [31: Keep event pickups and markers on the moving sea](issues/31-event-items-on-swell.md) | A11 follow-up |
 | [32: Make an overpowered sail cost speed, not only catapults](issues/32-overpowered-sail-model.md) | A19 sail size |
 | [33: Show remote riders' sail size](issues/33-remote-sail-size.md) | A19 sail size |
+| [34: Keep a riding rider from stalling or sailing backward off the wind](issues/34-riding-rider-stalls-off-the-wind.md) | A18 bots |
 
 ## Related work
 
