@@ -24,6 +24,7 @@ func _run() -> void:
 	_test_wipeout_recovery(field)
 	_test_reset(field)
 	_test_pumping()
+	_test_overpowered_pumping()
 	_test_sail_sizes()
 	field.free()
 	if failures.is_empty():
@@ -85,8 +86,9 @@ func _test_reach_and_jump(field: WindField) -> void:
 	_expect(events.has(&"landing_scored") or events.has(&"water_impact"), "a headless jump must land within 1.5 s")
 	_expect(not sim.is_airborne, "the rider must be back on the water after landing")
 
-## 7 m/s holds a board below the drag hump on this reach, yet keeps it planing
-## once it gets there: rhythmic pumping crosses the hump, spamming does not.
+## 7 m/s holds a board below the drag hump on a held beam reach, yet keeps it
+## planing once it gets there: rhythmic pumping crosses the hump, spamming does
+## not. Each stroke visibly swings the rig in toward the centreline.
 func _test_pumping() -> void:
 	var results := {}
 	for interval in [0.0, 0.8, 0.1]:
@@ -97,22 +99,59 @@ func _test_pumping() -> void:
 		field.turbulence_limit_mps = 0.0
 		field.waves.set_sea_state(0, 1200.0, true)
 		field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
-		var sim := _make_sim(field, -30.0)
+		var sim := _make_sim(field, 0.0)
 		var best_rhythm := [0.0]
 		sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
 			if event_name == &"sail_pumped":
 				best_rhythm[0] = maxf(best_rhythm[0], float(arguments[0])))
 		var stride := roundi(interval / DT)
-		# Settle, pump for 10 s, then coast for 5 s.
+		var swing := {"rest": 0.0, "least": INF}
+		# Settle, pump for 10 s, then coast for 10 s, holding the heading.
 		_ride(sim, field, 1800, func(tick: int, intent: RiderIntentScript):
-			intent.pump = stride > 0 and tick >= 600 and tick < 1200 and (tick - 600) % stride == 0)
-		results[interval] = {"planing": sim.sailing_output.planing_factor, "rhythm": best_rhythm[0]}
+			var yaw: float = sim.body.global_transform.basis.get_euler().y
+			intent.steer = clampf(wrapf(yaw, -PI, PI) * 1.5, -1.0, 1.0)
+			intent.pump = stride > 0 and tick >= 600 and tick < 1200 and (tick - 600) % stride == 0
+			if tick == 599:
+				swing.rest = absf(sim.sail_rotation_angle)
+			elif tick >= 600 and tick < 1200:
+				swing.least = minf(swing.least, absf(sim.sail_rotation_angle)))
+		results[interval] = {"planing": sim.sailing_output.planing_factor, "rhythm": best_rhythm[0], "swing": swing.rest - swing.least}
 		field.free()
 	_expect(float(results[0.0].planing) < 0.2, "7 m/s alone must not plane this reach (%.2f)" % results[0.0].planing)
 	_expect(float(results[0.8].planing) > 0.9, "rhythmic pumping must reach and hold the plane (%.2f)" % results[0.8].planing)
 	_expect(float(results[0.1].planing) < 0.2, "spammed pumping must not plane (%.2f)" % results[0.1].planing)
+	_expect(float(results[0.8].swing) > deg_to_rad(15.0), "each stroke must swing the rig in (%.0f°)" % rad_to_deg(results[0.8].swing))
 	_expect(is_equal_approx(float(results[0.8].rhythm), 1.0), "well-timed strokes build full rhythm")
 	_expect(float(results[0.1].rhythm) <= RiderSimScript.PUMP_START_RHYTHM, "fumbled presses never build rhythm")
+
+## A 7.8 m² sail planing on a held beam reach in a steady 14 m/s is a handful
+## but holdable. Pumping it loads the boom past what the rider can hold
+## mid-stroke and catapults them.
+func _test_overpowered_pumping() -> void:
+	var reasons := {}
+	for pumping in [false, true]:
+		var field := WindField.new()
+		field.base_speed_mps = 14.0
+		field.prevailing_direction = Vector3.RIGHT
+		field.gust_delta_mps = 0.0
+		field.turbulence_limit_mps = 0.0
+		field.waves.set_sea_state(0, 1200.0, true)
+		field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
+		var sim := _make_sim(field, 0.0)
+		sim.sail_area_m2 = 7.8
+		var wipeouts: Array[String] = []
+		sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
+			if event_name == &"wipeout_started":
+				wipeouts.append(String(arguments[0])))
+		# Settle onto the plane for 10 s, then pump (or not) for 10 s.
+		_ride(sim, field, 1200, func(tick: int, intent: RiderIntentScript):
+			var yaw: float = sim.body.global_transform.basis.get_euler().y
+			intent.steer = clampf(wrapf(yaw, -PI, PI) * 1.5, -1.0, 1.0)
+			intent.pump = pumping and tick >= 600 and (tick - 600) % 42 == 0)
+		reasons[pumping] = wipeouts
+		field.free()
+	_expect(reasons[false].is_empty(), "a planing 7.8 m² in 14 m/s must be holdable (%s)" % [reasons[false]])
+	_expect(reasons[true].has("Catapulted"), "pumping an overpowered sail must catapult the rider (%s)" % [reasons[true]])
 
 func _test_deterministic(field: WindField) -> void:
 	var script := func(tick: int, intent: RiderIntentScript) -> void:

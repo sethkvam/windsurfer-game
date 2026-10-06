@@ -60,10 +60,11 @@ const TRIALS := [
 		"objective": "Light wind holds the board off the plane. Pump in a steady rhythm (P) to get planing.",
 		"goal": "plane",
 		"score": "seconds",
-		"limit_seconds": 15.0,
-		"spawn": Vector4(30.0, 0.12, -30.0, 150.0),
+		"limit_seconds": 20.0,
+		"spawn": Vector4(30.0, 0.12, -30.0, 180.0),
 		"start_speed_mps": 0.0,
-		# Game-feel 02's marginal case: 7 m/s alone never planes this reach.
+		# Game-feel 04's marginal case: 7 m/s alone never planes this beam
+		# reach; a broad reach has too little drive to plane even when pumped.
 		"conditions": {
 			"weather_seed": 1301,
 			"weather_start_seconds": 0.0,

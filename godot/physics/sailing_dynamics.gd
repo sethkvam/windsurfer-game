@@ -19,11 +19,10 @@ const _YAW_INERTIA_KGM2 := 112.0
 const _MAX_ROLL_RATE_RPS := 1.45
 const _MAX_HEEL_RAD := deg_to_rad(31.0)
 const _BOOST_NO_GO_EFFICIENCY := 0.28
-## Peak forward thrust of a full-rhythm pumping stroke with the reference
-## 6.2 m² sail. A stroke fans air with the whole sail, so the thrust scales with
-## sail area. Pumping helps the board over the drag hump and fades out as the
-## board planes.
-const PUMP_FORCE_NEWTONS := 420.0
+## RMS distance of the reference sail's area aft of the mast. A sail swung about
+## the mast (sheeting in or out) moves through the air at its angular rate times
+## this radius, scaled with the sail's linear size.
+const _SAIL_SWING_RADIUS_M := 0.8
 
 # Rider balance: an inverted pendulum pivoting at the feet. Body weight hangs
 # the rider out to windward and the boom pull holds them up; the rider corrects
@@ -38,6 +37,10 @@ const RIDER_FALL_FORWARD_RAD := deg_to_rad(-30.0)
 # Corrective strength as a fraction of the rider's weight moment, by stability assist.
 const RIDER_STRENGTH_MIN := 0.45
 const RIDER_STRENGTH_MAX := 0.70
+# Share of that strength a full pumping pull takes: a rider throwing their
+# weight into the stroke cannot also brace against the sail, so a loaded sail
+# can pull them over the boom.
+const RIDER_PUMP_BRACE_LOSS := 0.8
 const _RIDER_SIDE_SWITCH_RAD := deg_to_rad(8.0)
 
 
@@ -75,8 +78,18 @@ class StepInput:
 	var rider_stepping := false
 	var boost_requested := false
 	var boost_charge := 1.0
-	## Current pumping stroke strength, 0..1 (stroke shape times rhythm).
-	var pump_drive := 0.0
+	## How fast the rider is swinging the sail about the mast, rad/s, in the
+	## sense of `sail_rotation_angle_rad` (sheeting in or out, and the sheet-in
+	## part of a pumping stroke). The sail meets that motion as extra wind.
+	var sail_swing_rate_rps := 0.0
+	## How fast the rider is pulling the rig toward themselves (to windward),
+	## rad/s of mast tilt about the mast foot. Most of a pumping stroke is this
+	## pull: the sail heaves through the air without turning, which tilts its
+	## lift forward.
+	var rig_pump_rate_rps := 0.0
+	## 0..1: how much of the rider's body is in a pumping pull right now
+	## (stroke shape times rhythm). It costs them bracing strength.
+	var rider_pump_effort := 0.0
 	var effective_true_wind := Vector3.ZERO
 	var stability_assist := 0.0
 	var no_go_softening := 0.0
@@ -102,7 +115,6 @@ class StepOutput:
 	var yaw_delta_rad := 0.0
 	var boost_charge := 1.0
 	var boost_active := false
-	var pump_force_n := 0.0
 	var rider_lean_rad := 0.0
 	var rider_lean_rate_rps := 0.0
 	var rider_side := 1.0
@@ -167,8 +179,19 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	_reset_output(output)
 	output.effective_true_wind = input.effective_true_wind
 	output.apparent_wind = input.effective_true_wind - velocity
+	# A sail the rider moves (pumping, or sheeting in or out) feels its own
+	# motion through the air as wind. Pulled to windward, a drawing sail loads
+	# up with its lift tilted forward; a backwinded one shoves the rider back;
+	# next to a planing board's apparent wind the motion adds little.
+	var sail_flow := output.apparent_wind
+	if not is_zero_approx(input.sail_swing_rate_rps):
+		var swing_point := -sail_chord * _SAIL_SWING_RADIUS_M * sail_scale
+		sail_flow -= Vector3.UP.cross(swing_point) * input.sail_swing_rate_rps
+	if not is_zero_approx(input.rig_pump_rate_rps):
+		var windward := board_right * rider_side_for(input.sail_rotation_angle_rad, input.rider_side)
+		sail_flow -= windward * input.rig_pump_rate_rps * _SAIL_CENTER_OF_EFFORT_HEIGHT_M * sail_scale
 	_calculate_aerodynamics(
-		output.apparent_wind,
+		sail_flow,
 		input.effective_true_wind,
 		board_forward,
 		sail_chord,
@@ -262,20 +285,6 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	var net_force := output.sail_force + hydrodynamic_force
 	if input.on_water:
 		net_force += _horizontal(input.surface_acceleration).limit_length(4.0) * GameConfig.TOTAL_MASS_KG
-	if (
-		input.pump_drive > 0.0
-		and input.on_water
-		and not input.tack_in_progress
-		and not output.wipeout_requested
-		and output.no_go_efficiency > _BOOST_NO_GO_EFFICIENCY
-	):
-		output.pump_force_n = (
-			PUMP_FORCE_NEWTONS
-			* (sail_area_m2 / GameConfig.SAIL_AREA_M2)
-			* clampf(input.pump_drive, 0.0, 1.0)
-			* (1.0 - output.planing_factor)
-		)
-		net_force += board_forward * output.pump_force_n
 	if output.boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
 		boost_charge = maxf(0.0, boost_charge - delta * 0.24)
@@ -398,6 +407,7 @@ static func _update_rider_balance(
 	# passive torque as far as their strength allows.
 	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
 	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
+	strength *= 1.0 - RIDER_PUMP_BRACE_LOSS * clampf(input.rider_pump_effort, 0.0, 1.0)
 	if input.rider_stepping:
 		# Walking round the mast, the rider steps their feet back under their
 		# weight (the walk starts with a step out to the windward rail) instead
@@ -411,12 +421,16 @@ static func _update_rider_balance(
 	lean += rate * delta
 	output.rider_lean_rad = lean
 	output.rider_lean_rate_rps = rate
+	# Mid-stroke the rider cannot ease the sail. A pull that loads the boom past
+	# what they could hold even hanging fully out takes them over it.
+	var hold_limit_n := (weight_moment * sin(RIDER_MAX_HANG_RAD) + strength) / (RIDER_BOOM_HEIGHT_M * cos(RIDER_MAX_HANG_RAD))
+	var pulled_over := input.rider_pump_effort > 0.0 and pull_n > hold_limit_n
 	if lean >= RIDER_FALL_BACK_RAD:
 		output.wipeout_requested = true
 		output.wipeout_reason = "Fell backward"
 		output.wipeout_push_world = board_right * side
 		output.wipeout_sail_force_n = maxf(absf(pull_n), 1.0)
-	elif lean <= RIDER_FALL_FORWARD_RAD:
+	elif lean <= RIDER_FALL_FORWARD_RAD or pulled_over:
 		output.wipeout_requested = true
 		output.wipeout_reason = "Catapulted"
 		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
@@ -569,7 +583,6 @@ static func _reset_output(output: StepOutput) -> void:
 	output.yaw_delta_rad = 0.0
 	output.boost_charge = 0.0
 	output.boost_active = false
-	output.pump_force_n = 0.0
 	output.rider_lean_rad = 0.0
 	output.rider_lean_rate_rps = 0.0
 	output.rider_side = 1.0

@@ -47,13 +47,21 @@ func _run() -> void:
 	_expect(not bool(lazy_carve.passed) and str(lazy_carve.summary).contains("Dropped off the plane"), "a slow carve drops off the plane and fails (%s)" % lazy_carve.summary)
 
 	# Pump onto the plane: strokes every 0.8 s plane within the limit; waiting
-	# or spamming the button does not.
+	# or spamming the button does not. Each stroke luffs the board up, so the
+	# rider holds the beam reach they start on.
 	var stride := roundi(0.8 / DT)
-	var pumped := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent): intent.pump = roundi(t / DT) % stride == 0)
+	var hold_reach := func(intent: RiderIntent) -> void:
+		var yaw: float = _player.global_basis.get_euler().y
+		intent.steer = clampf(-wrapf(PI - yaw, -PI, PI) * 1.5, -1.0, 1.0)
+	var pumped := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent):
+		hold_reach.call(intent)
+		intent.pump = roundi(t / DT) % stride == 0)
 	_expect(bool(pumped.passed), "rhythmic pumping planes within the limit (%s)" % pumped.summary)
-	var waited := await _attempt("trial-pump-to-plane", func(_t: float, _intent: RiderIntent): pass)
+	var waited := await _attempt("trial-pump-to-plane", func(_t: float, intent: RiderIntent): hold_reach.call(intent))
 	_expect(not bool(waited.passed) and str(waited.summary).contains("Time's up"), "waiting in light wind never planes (%s)" % waited.summary)
-	var spammed := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent): intent.pump = roundi(t / DT) % 6 == 0)
+	var spammed := await _attempt("trial-pump-to-plane", func(t: float, intent: RiderIntent):
+		hold_reach.call(intent)
+		intent.pump = roundi(t / DT) % 6 == 0)
 	_expect(not bool(spammed.passed), "spamming the pump does not plane (%s)" % spammed.summary)
 
 	# Gust gates: steering at each gate in turn clears three inside the limit.

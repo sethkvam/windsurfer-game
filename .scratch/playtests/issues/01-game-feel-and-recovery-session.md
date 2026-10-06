@@ -4,7 +4,7 @@ State: open
 Status: ready-for-human
 Category: enhancement
 Created: 2026-10-03
-Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md), [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md), [A17](../../architecture-review/issues/17-ghost-replays.md)
+Blocks: [game-feel 01](../../game-feel/issues/01-planing-feedback.md), [game-feel 02](../../game-feel/issues/02-pump-to-plane.md), [game-feel 04](../../game-feel/issues/04-rig-driven-pumping.md), [A24](../../architecture-review/issues/24-recovery-rig-deadlock.md), [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md), [A17](../../architecture-review/issues/17-ghost-replays.md)
 
 ## What to do
 
@@ -47,16 +47,26 @@ click on a controller), R resets, V switches camera.
 - [ ] Sail a beam reach in a lull without planing. Does the hint "LIGHT WIND •
       TAP P IN A STEADY RHYTHM…" appear after about 8 s stalled? Is it shown at
       a useful moment, or too late or too naggy?
-- [ ] Tap P about once every 0.6–1.0 s. Do you get onto the plane within a
-      few strokes? Does the rhythm feel learnable without the numbers?
+- [ ] Tap P about once every 0.6–1.0 s. Do you get onto the plane within
+      about 10–15 s? Does the rhythm feel learnable without the numbers?
+      Each stroke luffs the board up a little ([game-feel 04](../../game-feel/issues/04-rig-driven-pumping.md)):
+      is steering against it natural or annoying?
+- [ ] Pump on a broad reach and close-hauled too. Off the wind should help
+      most; heading up should help less.
 - [ ] Mash P quickly (faster than every 0.5 s). It should do nothing; does
       the fumble read as your mistake rather than a broken button?
 - [ ] Pump slowly (every 1.5 s or more). Little effect expected.
-- [ ] Watch the rider: does the stroke (hips drop, body throws back, sail
-      snaps taut) look like pumping on **both tacks**?
+- [ ] Watch the rider: does the stroke (rig pulled over toward the rider and
+      sheeted in, hips drop, body throws back, sail snaps taut) look like
+      pumping on **both tacks**?
 - [ ] Listen: does the "whoomp" rise in pitch as the rhythm builds? Is it
       satisfying rather than annoying after 20 strokes?
-- [ ] Pump once already planing: it should do almost nothing.
+- [ ] Keep pumping while planing: it adds a little speed (7–11 %) and a
+      much harder boom pull. Is that a fair reward, or should it cost
+      something?
+- [ ] In strong wind on a beam reach with the 7.8 m² (12 m/s and up), pump:
+      it should catapult you. Does that read as your mistake, and is it fun
+      rather than unfair?
 
 Score 1–5: rhythm window ___ · stroke look ___ · stroke sound ___ · hint ___
 
@@ -192,8 +202,9 @@ an attempt; Retry on the results screen starts over.
       slow, timid one drop you off the plane? Is "dropped off mid-gybe" fair?
 - [ ] **Gust gates**: clear gates 1–3 in gusty 11 m/s (+7 gusts) inside 60 s.
       Is the limit tight but fair for a competent rider? Is gate 1 easy to find?
-- [ ] **Pump onto the plane**: 7 m/s, start at rest, plane within 15 s by
-      pumping (P). Is 15 s enough on a first try once you know the rhythm?
+- [ ] **Pump onto the plane**: 7 m/s beam reach, start at rest, plane within
+      20 s by pumping (P) and holding the heading. Is 20 s enough on a first
+      try once you know the rhythm?
 - [ ] The trial card at the top (status, clock against the limit, best) is
       readable at a glance and doesn't hide anything important.
 - [ ] Results show passed / not passed and the best. Bests survive a restart.

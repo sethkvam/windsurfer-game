@@ -64,8 +64,18 @@ const CLIMB_DURATION_SECONDS := 1.35
 const SPAWN_SETTLE_SECONDS := 1.0
 ## Pumping: each press starts one stroke. A press sooner than the minimum
 ## interval after the last stroke is fumbled and breaks the rhythm; strokes
-## inside the window build rhythm; a longer pause starts over.
+## inside the window build rhythm; a longer pause starts over. A stroke is a
+## hard pull on the boom and a slower release: the rig tilts toward the rider
+## by up to PUMP_TILT_RAD and the sail sheets in by up to PUMP_SWING_RAD (both
+## times rhythm), then both go back. That motion through the air is what
+## drives the board (see SailingDynamics), so the wind decides what it does.
 const PUMP_STROKE_SECONDS := 0.45
+const PUMP_PULL_SECONDS := 0.15
+const PUMP_TILT_RAD := deg_to_rad(24.0)
+const PUMP_SWING_RAD := deg_to_rad(15.0)
+## How quickly the rider's arms move the rig during a stroke; trim alone eases
+## the sail more gently.
+const PUMP_ARM_RESPONSE := 30.0
 const PUMP_MIN_INTERVAL_SECONDS := 0.5
 const PUMP_MAX_INTERVAL_SECONDS := 1.2
 const PUMP_START_RHYTHM := 0.4
@@ -160,6 +170,9 @@ var pump_stroke_elapsed := -1.0
 ## 0..1 effectiveness built by well-timed strokes.
 var pump_rhythm := 0.0
 var _since_pump_stroke := INF
+## Accepted rig angle last sailing tick, to measure how fast the sail swings;
+## NAN after a reset or any tick that did not sail.
+var _last_rig_angle := NAN
 var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
 var maneuver_crossed := false
@@ -219,9 +232,11 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample)
 	var apparent := effective_wind - velocity
 	if is_wiped_out:
+		_last_rig_angle = NAN
 		_update_wipeout(delta, wind_sample, apparent)
 		return
 	if trick_controller != null and trick_controller.grinding:
+		_last_rig_angle = NAN
 		_update_grinding_state(delta, board_pivot_input, intent.jump, wind_sample, apparent)
 		return
 	# Air controls rotate the presentation rig for tricks. They never rotate the
@@ -237,6 +252,16 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	# the body.
 	_advance_stance(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	sail_rotation_angle = rig_contact.rig.basis.get_euler().y
+	# The rig's own motion (a pumping stroke, or sheeting in or out) moves the
+	# sail through the air. The tack and gybe hand-overs, where the force model
+	# already follows the luffing rig, leave it out.
+	var swing_rate := 0.0
+	var pump_rate := 0.0
+	if maneuver == Maneuver.NONE and rig_contact.stage == 0 and delta > 0.0:
+		if not is_nan(_last_rig_angle):
+			swing_rate = wrapf(sail_rotation_angle - _last_rig_angle, -PI, PI) / delta
+		pump_rate = stance.pump_tilt_rate_rps
+	_last_rig_angle = sail_rotation_angle
 	rig_contact.load_support(delta, sailing_output.sail_force_n, stance.supported_feet())
 	sailing_input.rig_contact_moment_nm = rig_contact.roll_moment_nm
 	sailing_input.delta_seconds = delta
@@ -271,7 +296,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.rider_stepping = rig_contact.stage > 0
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
-	sailing_input.pump_drive = pump_stroke() * pump_rhythm
+	sailing_input.sail_swing_rate_rps = swing_rate
+	sailing_input.rig_pump_rate_rps = pump_rate
+	sailing_input.rider_pump_effort = pump_stroke() * pump_rhythm if maneuver == Maneuver.NONE and rig_contact.stage == 0 else 0.0
 	sailing_input.effective_true_wind = effective_wind
 	sailing_input.stability_assist = float(tuning.stability_assist)
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
@@ -583,6 +610,14 @@ func _update_sail_rotation(apparent: Vector3, board_right: Vector3, delta: float
 		var transfer := smoothstep(0.14, 0.86, maneuver_progress)
 		desired = lerpf(sail_side * sail_sheet_angle, -sail_side * sail_sheet_angle, transfer)
 		response = 5.4 if maneuver == Maneuver.TACK else 9.0
+	else:
+		# A pumping stroke pulls the sail in toward the centreline and lets it
+		# back out.
+		var swing := pump_stroke() * pump_rhythm * PUMP_SWING_RAD
+		if swing > 0.0:
+			var side := signf(desired) if not is_zero_approx(desired) else signf(sail_rotation_angle)
+			desired = side * maxf(absf(desired) - swing, MIN_SHEET_RAD)
+			response = PUMP_ARM_RESPONSE
 	sail_target_angle = desired
 	sail_rotation_angle = lerp_angle(sail_rotation_angle, desired, 1.0 - exp(-response * delta))
 
@@ -847,9 +882,15 @@ func set_freestyle_enabled(enabled: bool) -> void:
 
 ## 0..1 shape of the current pumping stroke: a single pull and release.
 func pump_stroke() -> float:
-	if pump_stroke_elapsed < 0.0:
+	return pump_stroke_shape(pump_stroke_elapsed)
+
+## 0..1 shape of a stroke this many seconds in: a quick pull, a slower release.
+static func pump_stroke_shape(elapsed: float) -> float:
+	if elapsed < 0.0 or elapsed >= PUMP_STROKE_SECONDS:
 		return 0.0
-	return sin(PI * clampf(pump_stroke_elapsed / PUMP_STROKE_SECONDS, 0.0, 1.0))
+	if elapsed < PUMP_PULL_SECONDS:
+		return smoothstep(0.0, PUMP_PULL_SECONDS, elapsed)
+	return 1.0 - smoothstep(PUMP_PULL_SECONDS, PUMP_STROKE_SECONDS, elapsed)
 
 func _update_pump(delta: float, pressed: bool) -> void:
 	_since_pump_stroke += delta
@@ -873,6 +914,7 @@ func _reset_pump() -> void:
 	pump_stroke_elapsed = -1.0
 	pump_rhythm = 0.0
 	_since_pump_stroke = INF
+	_last_rig_angle = NAN
 
 func _clear_trick_pose(preserve_rider_pose: bool) -> void:
 	stance.clear_trick_pose(preserve_rider_pose)
@@ -899,6 +941,7 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor
 	frame.pump_stroke = pump_stroke()
+	frame.pump_tilt_rad = pump_stroke() * pump_rhythm * PUMP_TILT_RAD if maneuver == Maneuver.NONE else 0.0
 	frame.forward_acceleration = (sailing_output.horizontal_velocity - sailing_input.horizontal_velocity).dot(sailing_input.board_forward) / maxf(delta, 0.001)
 	frame.sail_force_world = sailing_output.sail_force
 	frame.maneuver = &"none" if maneuver == Maneuver.NONE else (&"tack" if maneuver == Maneuver.TACK else &"gybe")
