@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_kg41r")
 id = "windward-circuit"
+title = "Windward Circuit"
 gate_positions = PackedVector3Array(83.69297, 0, 27.193495, 32.96538, 0, 81.59218, -39.951164, 0, 78.40858, -84.59103, 0, 24.256088, -74.628235, 0, -46.632896, -15.281039, 0, -86.663086, 56.56531, 0, -67.41191)
 gate_yaw_degrees = PackedFloat32Array(-18, -68, -117, -164, 148, 100, 50)
 gate_half_extents = Vector3(7, 6.5, 3.5)

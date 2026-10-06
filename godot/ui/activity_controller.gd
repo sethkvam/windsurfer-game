@@ -13,8 +13,8 @@ const PHASE_PLAY := "play"
 const PHASE_RESULTS := "results"
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
 ## Local alongside every Skill trial (ids start with "trial-").
-const LOCAL_ACTIVITIES := ["freeride", "windward-circuit", "daily-circuit"]
-const CIRCUIT_ACTIVITIES := ["windward-circuit", "daily-circuit"]
+const LOCAL_ACTIVITIES := ["freeride", "windward-circuit", "downwind-slalom", "daily-circuit"]
+const CIRCUIT_ACTIVITIES := ["windward-circuit", "downwind-slalom", "daily-circuit"]
 const AUTHORITY_ACTIVITIES := ["gale-run", "storm-crown", "warboard"]
 const PLAY_MODES := ["solo", "multiplayer"]
 
@@ -317,11 +317,20 @@ static func _activities() -> Array:
 			"authority_backed": false,
 			"daily_activity_id": "daily-circuit",
 		},
+		{
+			"id": "downwind-slalom",
+			"title": "Downwind Slalom",
+			"short_objective": "Blast down the broad reaches and gybe at every gate.",
+			"player_requirement_label": "Solo time trial",
+			"solo_supported": true,
+			"multiplayer_supported": false,
+			"authority_backed": false,
+		},
 		# Started from the Windward Circuit card rather than listed on its own.
 		{
 			"id": "daily-circuit",
 			"title": "Daily Circuit",
-			"short_objective": "The Windward Circuit in today's wind and sea, the same for every rider.",
+			"short_objective": "Today's course in today's wind and sea, the same for every rider.",
 			"player_requirement_label": "Solo time trial",
 			"solo_supported": true,
 			"multiplayer_supported": false,

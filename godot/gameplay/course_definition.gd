@@ -10,6 +10,8 @@ extends Resource
 ## Keys personal bests and the saved ghost (`user://ghosts/<id>.ghost`); keep
 ## it fixed once riders have records on the course.
 @export var id := ""
+## Shown on the activity card, the course HUD and the Daily button.
+@export var title := ""
 ## Gate centres in world metres, in crossing order.
 @export var gate_positions := PackedVector3Array()
 ## Each gate's yaw about +Y in degrees, matching `gate_positions`. At 0° the
@@ -20,6 +22,9 @@ extends Resource
 @export var gate_half_extents := Vector3(7.0, 6.5, 3.5)
 ## Low buoys that outline the route between gates without blocking it.
 @export var marker_positions := PackedVector3Array()
+## Where a time trial on this course starts: x, y, z and yaw in degrees, as a
+## Skill trial's spawn. INF starts riders at the arena's home spawn.
+@export var spawn := Vector4.INF
 
 
 func gate_count() -> int:
@@ -32,3 +37,10 @@ func gate_name(index: int) -> String:
 
 func gate_transform(index: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(gate_yaw_degrees[index])), gate_positions[index])
+
+
+## The course's start, or `home` when it has none of its own.
+func spawn_transform(home: Transform3D) -> Transform3D:
+	if not spawn.is_finite():
+		return home
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z))

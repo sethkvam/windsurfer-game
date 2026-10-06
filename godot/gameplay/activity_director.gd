@@ -8,7 +8,8 @@ extends Node
 const ActivityControllerScript := preload("res://ui/activity_controller.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
-const COURSE_ACTIVITIES := ["windward-circuit", "daily-circuit", "trial-gust-gates"]
+const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
+const COURSE_ACTIVITIES := ["windward-circuit", "downwind-slalom", "daily-circuit", "trial-gust-gates"]
 
 var controller: RefCounted
 var skill_trials: SkillTrialDirectorScript
@@ -204,10 +205,12 @@ func _apply_snapshot(next: Dictionary) -> void:
 	var entering := phase != _previous_phase or activity_id != _previous_activity_id
 	if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
 		_restore_conditions()
+	if entering:
+		_select_course(activity_id, phase)
 	if phase == "countdown" and entering:
 		_apply_conditions(activity_id)
 	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
-		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.today())
+		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.course(DailyCircuitScript.today()).title)
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
 	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
@@ -220,6 +223,23 @@ func _apply_snapshot(next: Dictionary) -> void:
 	get_tree().paused = phase != "play"
 	_previous_activity_id = activity_id
 	_previous_phase = phase
+
+
+## A course time trial (whose activity id is the course id) and the Daily
+## Circuit time their own course from its start; everything else, including
+## the menu, shows the Windward Circuit.
+func _select_course(activity_id: String, phase: String) -> void:
+	var next: CourseDefinition = CourseCatalogScript.WINDWARD_CIRCUIT
+	if phase != "selection":
+		if activity_id == DailyCircuitScript.ACTIVITY_ID:
+			next = DailyCircuitScript.course(DailyCircuitScript.today())
+		elif CourseCatalogScript.find(activity_id) != null:
+			next = CourseCatalogScript.find(activity_id)
+	if next == _course_director.course:
+		return
+	_course_director.set_course(next)
+	_player.set_spawn_transform(next.spawn_transform(_home_spawn))
+	_reset_player()
 
 
 ## Sets an activity's fixed wind, sea and record while its countdown holds the

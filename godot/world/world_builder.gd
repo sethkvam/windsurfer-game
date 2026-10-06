@@ -14,14 +14,16 @@ const IslandSurfaceMaterialScript := preload("res://world/island_surface_materia
 
 ## Authors Windfall's complete 350 m coastal arena at runtime. Collision and
 ## fallbacks stay deterministic in code while compact Blender props add detail.
-## The race course comes from a CourseDefinition resource. StyleDirector
-## reskins everything without touching physics.
+## Every course in CourseCatalog is built from its CourseDefinition, and only
+## the active one shows and collides. StyleDirector reskins everything without
+## touching physics.
 
 const WATER_SIZE := 350.0
-const WINDWARD_CIRCUIT: CourseDefinition = preload("res://gameplay/courses/windward_circuit.tres")
+const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 
-## Set before configure() to build a different course's gates and markers.
-var course: CourseDefinition = WINDWARD_CIRCUIT
+## The course whose gates and markers are shown; see set_active_course.
+var course: CourseDefinition = CourseCatalogScript.WINDWARD_CIRCUIT
+var _course_roots := {}
 var _wind_field
 var _built := false
 var _spawn_transform := Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.0)), GameConfig.START_POSITION)
@@ -62,6 +64,23 @@ func get_spawn_transform() -> Transform3D:
 	return _spawn_transform
 
 
+## Shows `definition`'s gates and markers and hides the other courses. Hidden
+## gates are disabled, so their pillars stop colliding.
+func set_active_course(definition: CourseDefinition) -> void:
+	course = definition
+	if _built:
+		_apply_active_course()
+
+
+func _apply_active_course() -> void:
+	for id: String in _course_roots:
+		var active := id == course.id
+		var root := _course_roots[id] as Node3D
+		root.visible = active
+		root.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+		_prop_batcher.set_clusters_visible(id, active)
+
+
 func _build_world() -> void:
 	if _built:
 		return
@@ -77,6 +96,7 @@ func _build_world() -> void:
 	_build_course_loop()
 	_build_boundary_reef()
 	_prop_batcher.build_batches()
+	_apply_active_course()
 	_build_wind_visualization()
 	_on_settings_changed({})
 
@@ -267,19 +287,32 @@ func _build_course_loop() -> void:
 	course_root.add_to_group("course_loop")
 	add_child(course_root)
 
-	# Alternating coral and gold markers retain contrast in every StyleDirector
-	# palette.
-	for index in course.gate_count():
-		_create_gate(course_root, course.gate_name(index), course.gate_transform(index), index)
+	for definition in CourseCatalogScript.ALL:
+		_build_course(course_root, definition)
 
 	# Two broad launch ramps are placed on long downwind reaches.
 	_create_ramp(course_root, "WestLaunchRamp", Vector3(-100.0, 0.55, 45.0), deg_to_rad(28.0))
 	_create_ramp(course_root, "SouthLaunchRamp", Vector3(12.0, 0.55, 105.0), deg_to_rad(-82.0))
 	_build_trick_lines(course_root)
 
+
+## One course's gates and markers, under a root that set_active_course shows
+## or hides. Their batched art is clustered under the course id.
+func _build_course(course_root: Node3D, definition: CourseDefinition) -> void:
+	var root := Node3D.new()
+	root.name = "%sCourse" % definition.title.replace(" ", "")
+	root.set_meta("course_id", definition.id)
+	course_root.add_child(root)
+	_course_roots[definition.id] = root
+
+	# Alternating coral and gold markers retain contrast in every StyleDirector
+	# palette.
+	for index in definition.gate_count():
+		_create_gate(root, definition.gate_name(index), definition.gate_transform(index), index, definition.id)
+
 	# Shallow buoys guide the eye between gates without fencing the rider in.
-	for index in course.marker_positions.size():
-		_create_course_buoy(course_root, "LoopBuoy%02d" % index, course.marker_positions[index], index)
+	for index in definition.marker_positions.size():
+		_create_course_buoy(root, "LoopBuoy%02d" % index, definition.marker_positions[index], index, definition.id)
 
 
 func _build_trick_lines(course_root: Node3D) -> void:
@@ -386,11 +419,12 @@ func _create_grind_rail(
 	parent.add_child(rail)
 
 
-func _create_gate(parent: Node3D, label: String, gate_transform: Transform3D, index: int) -> void:
+func _create_gate(parent: Node3D, label: String, gate_transform: Transform3D, index: int, course_id: String) -> void:
 	var gate := Node3D.new()
 	gate.name = label
 	gate.transform = gate_transform
 	gate.add_to_group("course_gate")
+	gate.set_meta("course_id", course_id)
 	parent.add_child(gate)
 
 	var material := _course_accent_material if index % 2 == 0 else _course_material
@@ -399,7 +433,7 @@ func _create_gate(parent: Node3D, label: String, gate_transform: Transform3D, in
 		_relative_to_world(gate, Transform3D.IDENTITY),
 		"landmark",
 		"CourseGate",
-		"all"
+		course_id
 	)
 	if authored_art:
 		_create_box_collision(gate, "PortPillarCollision", Vector3(-5.8, 2.7, 0.0), Vector3(0.55, 5.4, 0.55))
@@ -476,8 +510,8 @@ func _create_ramp(parent: Node3D, label: String, position: Vector3, yaw: float) 
 	body.add_child(mesh_instance)
 
 
-func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index: int) -> void:
-	var cluster := "%02d" % int(index / 5)
+func _create_course_buoy(parent: Node3D, label: String, position: Vector3, index: int, course_id: String) -> void:
+	var cluster := "%s-%02d" % [course_id, int(index / 5)]
 	var placement := _relative_to_world(parent, Transform3D(Basis.IDENTITY, position))
 	var authored_art: bool = _prop_batcher.queue_asset_instance(
 		BUOY_ASSET_PATH,

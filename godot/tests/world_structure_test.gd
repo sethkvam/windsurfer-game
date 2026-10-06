@@ -4,6 +4,8 @@ extends "res://tests/test_case.gd"
 ## does not duplicate wind math; its stub only proves WorldBuilder consumes the
 ## shared sample_at(position, time) seam and produces all structural landmarks.
 
+const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
+
 class StubWindField:
 	extends RefCounted
 	var sample_count := 0
@@ -42,12 +44,20 @@ func _run() -> void:
 
 	if not _require(world.get_spawn_transform().origin.is_equal_approx(GameConfig.START_POSITION), "spawn transform follows GameConfig"):
 		return
-	if not _require(world.get_tree().get_nodes_in_group("course_gate").size() == 7, "seven ordered course gates exist"):
+	if not _require(world.get_tree().get_nodes_in_group("course_gate").size() == 14, "both courses' seven ordered gates exist"):
 		return
-	for index in world.course.gate_count():
-		var gate := world.find_child(world.course.gate_name(index), true, false) as Node3D
-		if not _require(gate != null and gate.global_transform.is_equal_approx(world.course.gate_transform(index)), "gate %d is placed from the course definition" % (index + 1)):
-			return
+	for definition: CourseDefinition in CourseCatalogScript.ALL:
+		var course_root := world.find_child("%sCourse" % definition.title.replace(" ", ""), true, false) as Node3D
+		for index in definition.gate_count():
+			var gate := course_root.get_node_or_null(definition.gate_name(index)) as Node3D if course_root != null else null
+			if not _require(gate != null and gate.global_transform.is_equal_approx(definition.gate_transform(index)), "%s gate %d is placed from the course definition" % [definition.title, index + 1]):
+				return
+	if not _require(_shows_only(world, CourseCatalogScript.WINDWARD_CIRCUIT), "only the Windward Circuit shows and collides at first"):
+		return
+	world.set_active_course(CourseCatalogScript.DOWNWIND_SLALOM)
+	if not _require(_shows_only(world, CourseCatalogScript.DOWNWIND_SLALOM), "activating the Downwind Slalom swaps the gates, buoys and their collision"):
+		return
+	world.set_active_course(CourseCatalogScript.WINDWARD_CIRCUIT)
 	if not _require(world.get_tree().get_nodes_in_group("course_ramp").size() == 2, "two collidable launch ramps exist"):
 		return
 	if not _require(world.get_tree().get_nodes_in_group("grind_rail").size() == 7, "seven visual-only grind segments form four freestyle lines"):
@@ -61,7 +71,7 @@ func _run() -> void:
 	if not _require(world.get_tree().get_nodes_in_group("style_island").size() + world.get_tree().get_nodes_in_group("style_land").size() >= 4, "islands expose style hooks"):
 		return
 	var batch_stats: Dictionary = world.get_prop_batch_stats()
-	if not _require(int(batch_stats.get("logical_instances", 0)) == 55, "all repeated course props enter the batching contract (%d)" % int(batch_stats.get("logical_instances", 0))):
+	if not _require(int(batch_stats.get("logical_instances", 0)) == 74, "all repeated course props enter the batching contract (%d)" % int(batch_stats.get("logical_instances", 0))):
 		return
 	if not _require(int(batch_stats.get("draw_batches", 999)) < 100, "spatial MultiMesh clustering bounds repeated-prop draw batches"):
 		return
@@ -118,6 +128,26 @@ func _run() -> void:
 		]
 	)
 	quit(0)
+
+
+## Only `active`'s gates and buoys are visible and only its gates process, so
+## the other course's pillars are out of the physics space.
+func _shows_only(world: WorldBuilder, active: CourseDefinition) -> bool:
+	if world.course != active:
+		return false
+	for gate: Node3D in world.get_tree().get_nodes_in_group("course_gate"):
+		var is_active := str(gate.get_meta("course_id")) == active.id
+		if gate.is_visible_in_tree() != is_active or gate.can_process() != is_active:
+			return false
+	var course_batches := 0
+	for batch: MultiMeshInstance3D in world.get_tree().get_nodes_in_group("batched_prop"):
+		var cluster := str(batch.get_meta("spatial_cluster"))
+		for definition: CourseDefinition in CourseCatalogScript.ALL:
+			if cluster.begins_with(definition.id):
+				course_batches += 1
+				if batch.visible != (definition == active):
+					return false
+	return course_batches > 0
 
 
 func _require(condition: bool, message: String) -> bool:

@@ -35,7 +35,11 @@ func _test_dates() -> void:
 	var day_start := int(Time.get_unix_time_from_datetime_string("2026-10-05T00:00:00"))
 	_expect(DailyCircuitScript.date_key(day_start) == "2026-10-05" and DailyCircuitScript.date_key(day_start + 86399) == "2026-10-05", "a UTC day keeps one date")
 	_expect(DailyCircuitScript.date_key(day_start + 86400) == "2026-10-06", "the date turns over at UTC midnight")
-	_expect(DailyCircuitScript.record_id("2026-10-05") == "windward-circuit@2026-10-05", "the daily record is keyed by course and date")
+	_expect(DailyCircuitScript.record_id("2026-10-05") == "downwind-slalom@2026-10-05" and DailyCircuitScript.record_id("2026-10-06") == "windward-circuit@2026-10-06", "the daily record is keyed by the day's course and date")
+	var courses := {}
+	for day in 4:
+		courses[DailyCircuitScript.course(DailyCircuitScript.date_key(day_start + day * 86400)).id] = true
+	_expect(courses.size() == 2, "the courses take turns as the Daily (%s)" % [courses.keys()])
 	_expect(DailyCircuitScript.conditions("2026-10-05") == DailyCircuitScript.conditions("2026-10-05"), "a date always picks the same conditions")
 	var seas := {}
 	for day in 30:
@@ -116,7 +120,7 @@ func _test_activity_flow() -> void:
 	game.profile_director._restore_course_best()
 	var today := DailyCircuitScript.today()
 	var daily_button := game.activity_hud.find_child("Activity_windward_circuit_Daily", true, false) as Button
-	_expect(daily_button != null and daily_button.text.contains(today), "the Windward Circuit card offers today's Daily")
+	_expect(daily_button != null and daily_button.text.contains(DailyCircuitScript.course(today).title), "the Windward Circuit card offers today's Daily on today's course")
 	var weather_before: Dictionary = game.weather_director.weather_snapshot()
 
 	var now_ms := Time.get_ticks_msec()
@@ -125,6 +129,7 @@ func _test_activity_flow() -> void:
 	_expect(director.snapshot().phase == "countdown" and str(director.snapshot().selected_activity_id) == "daily-circuit", "the Daily button starts the Daily Circuit")
 	_expect(course.course_id == DailyCircuitScript.record_id(today) and is_zero_approx(course.best_seconds), "the daily times against today's record, not the Windward best")
 	_expect(field.sea_override == int(conditions.sea_condition), "the daily holds today's sea")
+	_expect(course.course == DailyCircuitScript.course(today) and game.world.course == course.course, "the daily times and shows today's course")
 	director.controller.tick(now_ms + 4000)
 	await process_frame
 	_expect(bool(course.activity_enabled) and (game.hud.find_child("CourseTitle", true, false) as Label).text.begins_with("DAILY CIRCUIT"), "the daily runs the course under its own title")

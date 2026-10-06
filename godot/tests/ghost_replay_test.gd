@@ -107,15 +107,17 @@ func _test_daily_ghosts(player: Node3D) -> void:
 	director.set_physics_process(false)
 	await process_frame
 	_sail_lap(course, director, player, 4.0, Vector3.RIGHT * 10.0)
-	for day in ["2026-10-04", "2026-10-05"]:
-		course.course_id = "windward-circuit@" + day
+	# The daily course changes from day to day.
+	for record: String in ["downwind-slalom@2026-10-03", "windward-circuit@2026-10-04", "windward-circuit@2026-10-05"]:
+		var day := record.get_slice("@", 1)
+		course.course_id = record
 		course.best_seconds = 0.0
 		course.record_changed.emit(course.course_id)
 		_check(director.best_lap == null, "%s starts without a ghost" % day)
 		_sail_lap(course, director, player, 5.0, Vector3.BACK * 10.0)
 		_check(director.best_lap != null and director.best_lap.course_id == course.course_id, "%s records its own ghost" % day)
 	var files := DirAccess.get_files_at(directory)
-	_check(files.has("windward-circuit@2026-10-05.ghost") and not files.has("windward-circuit@2026-10-04.ghost"), "only today's daily ghost is kept (%s)" % [files])
+	_check(files.has("windward-circuit@2026-10-05.ghost") and not files.has("windward-circuit@2026-10-04.ghost") and not files.has("downwind-slalom@2026-10-03.ghost"), "only today's daily ghost is kept, whatever course earlier days used (%s)" % [files])
 	_check(files.has("windward-circuit.ghost"), "the course's own ghost is untouched by daily runs")
 	course.course_id = "windward-circuit"
 	course.best_seconds = 4.0

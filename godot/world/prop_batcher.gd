@@ -100,6 +100,12 @@ func apply_quality(quality: int) -> void:
 		geometry.visibility_range_begin = base_begin * scale if base_begin > 0.0 else 0.0
 		geometry.visibility_range_end = base_end * scale if base_end > 0.0 else 0.0
 
+## Shows or hides every batch whose spatial cluster starts with `prefix`.
+func set_clusters_visible(prefix: String, shown: bool) -> void:
+	for child in get_children():
+		if child is MultiMeshInstance3D and str(child.get_meta("spatial_cluster", "")).begins_with(prefix):
+			(child as MultiMeshInstance3D).visible = shown
+
 func get_stats() -> Dictionary:
 	var high_batches := 0
 	var low_batches := 0

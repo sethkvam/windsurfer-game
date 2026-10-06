@@ -20,7 +20,7 @@ func _run() -> void:
 	var course := game.get_node("CourseDirector")
 
 	_expect(paused and director.snapshot().phase == "selection", "runtime opens in paused activity selection")
-	_expect(director.controller.catalog().size() == 9, "director exposes the five activities, the Daily Circuit and three Skill trials")
+	_expect(director.controller.catalog().size() == 10, "director exposes the six activities, the Daily Circuit and three Skill trials")
 
 	var now_ms := Time.get_ticks_msec()
 	director.call("_on_solo_requested", "windward-circuit")
@@ -36,6 +36,18 @@ func _run() -> void:
 	_expect(director.snapshot().phase == "countdown", "local result rematches through countdown")
 	director.call("_on_exit_requested")
 	_expect(director.snapshot().phase == "selection" and (activity_hud.find_child("ActivitySelection", true, false) as Control).visible, "exit returns to the selector")
+
+	var slalom: CourseDefinition = preload("res://gameplay/courses/downwind_slalom.tres")
+	var home_spawn: Transform3D = player.sim.spawn_transform
+	director.call("_on_solo_requested", "downwind-slalom")
+	_expect(course.course == slalom and game.get_node("World").course == slalom, "the Downwind Slalom times and shows its own gates")
+	_expect(course.course_id == "downwind-slalom" and is_zero_approx(course.best_seconds), "the slalom keeps its own record")
+	_expect(player.global_position.distance_to(slalom.spawn_transform(home_spawn).origin) < 1.0, "the countdown holds the rider at the slalom start")
+	director.controller.tick(Time.get_ticks_msec() + 4000)
+	await process_frame
+	_expect(bool(course.activity_enabled) and (game.hud.find_child("CourseTitle", true, false) as Label).text.begins_with("DOWNWIND SLALOM"), "the slalom runs under its own title")
+	director.call("_on_exit_requested")
+	_expect(course.course_id == "windward-circuit" and player.sim.spawn_transform.is_equal_approx(home_spawn), "leaving returns the Windward Circuit and the home spawn")
 
 	var keyboard_jump := InputEventKey.new()
 	keyboard_jump.keycode = KEY_SPACE

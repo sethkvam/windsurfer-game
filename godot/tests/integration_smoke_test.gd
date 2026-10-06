@@ -139,7 +139,7 @@ func _run() -> void:
 	var player := game.get_node("WindSurfer") as WindSurfer
 	var world := game.get_node("World") as WorldBuilder
 	var batch_stats: Dictionary = world.get_prop_batch_stats()
-	if not _require(int(batch_stats.get("logical_instances", 0)) == 55 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
+	if not _require(int(batch_stats.get("logical_instances", 0)) == 74 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
 		return
 	if not _require(player.get_sail_surface_material() is ShaderMaterial, "live wind-reactive sail material is composed"):
 		return

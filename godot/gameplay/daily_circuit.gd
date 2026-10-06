@@ -1,12 +1,13 @@
 class_name DailyCircuit
 extends RefCounted
 
-## The Daily Circuit: the Windward Circuit sailed in conditions chosen by the
-## UTC date, so every rider gets the same wind and sea on a given day. The
-## date seeds the weather provider and picks its start time and the sea.
+## The Daily Circuit: one of the courses, sailed in conditions chosen by the
+## UTC date, so every rider gets the same course, wind and sea on a given day.
+## The courses take turns day by day; the date seeds the weather provider and
+## picks its start time and the sea.
 
+const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 const ACTIVITY_ID := "daily-circuit"
-const COURSE_ID := "windward-circuit"
 ## Starts of the clear, overcast and after-squall rain phases of
 ## SimulatedWeatherProvider's cycle, so a lap never runs into the squall.
 const WEATHER_START_SECONDS: Array[float] = [0.0, 180.0, 510.0]
@@ -24,9 +25,15 @@ static func today() -> String:
 	return date_key(int(Time.get_unix_time_from_system()))
 
 
+## The day's course: the catalog's courses in turn, one per UTC day.
+static func course(date: String) -> CourseDefinition:
+	var day := int(Time.get_unix_time_from_datetime_string(date) / 86400)
+	return CourseCatalogScript.ALL[posmod(day, CourseCatalogScript.ALL.size())]
+
+
 ## Keys the day's best time and ghost, e.g. `windward-circuit@2026-10-05`.
 static func record_id(date: String) -> String:
-	return "%s@%s" % [COURSE_ID, date]
+	return "%s@%s" % [course(date).id, date]
 
 
 ## The day's weather seed, weather start time and sea condition.

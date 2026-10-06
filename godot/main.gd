@@ -82,6 +82,7 @@ func _ready() -> void:
 	course_director = CourseDirectorScript.new()
 	course_director.name = "CourseDirector"
 	course_director.configure(player, world.course)
+	course_director.course_changed.connect(world.set_active_course)
 	add_child(course_director)
 
 	# Added after the course so it reads each tick's lap state once it settles.

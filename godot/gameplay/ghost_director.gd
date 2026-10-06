@@ -105,15 +105,15 @@ func _end_lap() -> void:
 	_remove_other_daily_ghosts()
 
 
-## Only the current day's Daily Circuit ghost is worth keeping.
+## Only the current day's Daily Circuit ghost is worth keeping, whichever
+## course earlier days used.
 func _remove_other_daily_ghosts() -> void:
 	var file_name := _save_path.get_file()
 	if _save_path.is_empty() or not "@" in file_name:
 		return
-	var prefix := file_name.get_slice("@", 0) + "@"
 	var directory := _save_path.get_base_dir()
 	for other in DirAccess.get_files_at(directory):
-		if other.begins_with(prefix) and other != file_name:
+		if "@" in other and other != file_name:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(directory.path_join(other)))
 
 

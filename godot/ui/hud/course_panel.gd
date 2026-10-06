@@ -1,7 +1,13 @@
 extends "res://ui/hud/hud_panel.gd"
 
 ## Goal-first course card: next gate, distance, lap timing and progress for the
-## Windward Circuit and first-ride gate practice.
+## course time trials, the Daily Circuit and first-ride gate practice.
+
+const COURSE_TITLES := {
+	"windward-circuit": "WINDWARD CIRCUIT",
+	"downwind-slalom": "DOWNWIND SLALOM",
+	"daily-circuit": "DAILY CIRCUIT",
+}
 
 var _tutorial_course_active := false
 var _course_title := "WINDWARD CIRCUIT"
@@ -55,8 +61,8 @@ func _ready() -> void:
 
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
 	_tutorial_course_active = tutorial_course_active
-	_course_title = "DAILY CIRCUIT" if activity_id == "daily-circuit" else "WINDWARD CIRCUIT"
-	visible = phase in ["countdown", "play"] and (activity_id in ["windward-circuit", "daily-circuit"] or tutorial_course_active)
+	_course_title = str(COURSE_TITLES.get(activity_id, "WINDWARD CIRCUIT"))
+	visible = phase in ["countdown", "play"] and (activity_id in COURSE_TITLES or tutorial_course_active)
 	_title.text = "FIRST RIDE  /  GATE PRACTICE" if tutorial_course_active else "%s  /  LAP 01" % _course_title
 	_timer.visible = not tutorial_course_active
 	_best.visible = not tutorial_course_active

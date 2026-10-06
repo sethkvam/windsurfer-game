@@ -7,6 +7,8 @@ extends Node3D
 
 ## The personal best and ghost now key to a different record id.
 signal record_changed(record_id: String)
+## Laps are now timed on a different course; WorldBuilder shows its gates.
+signal course_changed(course: CourseDefinition)
 
 var course: CourseDefinition
 ## Keys this course's personal best and saved ghost: the course's own id, or a
@@ -54,6 +56,16 @@ func configure(player_node: Node3D, course_definition: CourseDefinition) -> void
 	_sync_active_guidance()
 	_connect_runtime_signals()
 	_emit_course_update()
+
+
+## Times laps on another course from its first gate, under that course's own
+## record unless a record id is set.
+func set_course(course_definition: CourseDefinition) -> void:
+	if course_definition == course:
+		return
+	configure(_player, course_definition)
+	course_changed.emit(course)
+	record_changed.emit(course_id)
 
 
 func _ready() -> void:
