@@ -1,7 +1,7 @@
 # 05: Make the lab's grab release match gameplay
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), gameplay inspection
@@ -22,8 +22,10 @@ Either (a) gameplay drops the pose when the grab is released (remove the label f
 
 ## Acceptance criteria
 
-- [ ] The owner chooses (a) or (b).
+- [x] The owner chooses (a) or (b).
 - [ ] The lab and `trick_trial` show the same pose at the same point relative to touchdown, for Sail Grab, Fin Reach and Rig Transfer.
 - [ ] `trick_trial` still passes for all eight tricks, and `animation_lab_test` passes.
 
 ## Comments
+
+2026-10-05 — Decision (owner): (a). Gameplay drops the pose when the grab is released, so the release plays in the air and respects the input. Make the lab clips match.

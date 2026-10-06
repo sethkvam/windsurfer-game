@@ -1,7 +1,7 @@
 # 07: Ease hand transfers in tacks and gybes
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), tack/gybe inspection
@@ -27,3 +27,5 @@ Shape the hand path speed with an ease (for example smoothstep over the reach di
 - [ ] Before/after lab renders on both directions.
 
 ## Comments
+
+2026-10-05 — Triage: ready for an agent. Do it together with 05 and 06.

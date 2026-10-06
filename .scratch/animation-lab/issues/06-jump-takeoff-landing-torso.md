@@ -1,7 +1,7 @@
 # 06: Keep the torso continuous through jump take-off and landing
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), jump/landing inspection
@@ -28,3 +28,5 @@ The torso jumps at touchdown, and leaves the sailing hang abruptly at take-off. 
 - [ ] Before/after lab and gameplay renders of jump and Sail Grab.
 
 ## Comments
+
+2026-10-05 — Triage: ready for an agent. Do it together with 05 and 07, since all three change how poses blend into and out of tricks and manoeuvres.
