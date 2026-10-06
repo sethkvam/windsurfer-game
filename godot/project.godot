@@ -24,6 +24,7 @@ GameEvents="*res://core/game_events.gd"
 
 window/size/viewport_width=1440
 window/size/viewport_height=900
+window/size/mode=2
 window/size/window_width_override=1280
 window/size/window_height_override=800
 window/stretch/mode="canvas_items"
