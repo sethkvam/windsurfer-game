@@ -97,6 +97,10 @@ const TORSO_YAW_MAX := 1.40
 const HANG_RIG_RAKE := 0.45
 const HANG_RIG_RAKE_MAX_RAD := deg_to_rad(22.0)
 const HANG_RELEASE_RAD := deg_to_rad(58.0)
+## A free hand (crossing the mast in a tack or gybe, or regripping) reaches at
+## up to this speed (m/s), speeding up and slowing down at the acceleration.
+const FREE_HAND_SPEED := 4.5
+const FREE_HAND_ACCELERATION := 45.0
 
 var rig_contact := RigBodyContactScript.new()
 ## Rider rig (torso root) and sail rig transforms in board-rig space.
@@ -141,6 +145,10 @@ var _step_progress := 0.0
 var _transfer_progress := 0.0
 var _transfer_from := 1.0
 var _transfer_to := 1.0
+## Path left to the transferring hand's new grip, and where each hand was the
+## tick before last (for its speed).
+var _transfer_remaining := 0.0
+var _hand_before: Dictionary = {}
 var _elbow_offsets: Dictionary = {}
 var _posed_joints: Dictionary = {}
 var _recovery_entry := RIDER_BASE
@@ -177,6 +185,7 @@ func reset(sail_rotation_angle: float) -> void:
 	foot_positions.clear()
 	posed_gripping.clear()
 	hand_holds.clear()
+	_hand_before.clear()
 	step_side = ""
 	transfer_hand = ""
 	last_recovery_phase = &"riding"
@@ -420,8 +429,12 @@ func _prepare_contacts(frame: Frame, delta: float) -> void:
 			var gate_a := Vector3(start.x * 1.25, 1.18, -0.30)
 			var gate_b := Vector3(finish.x * 1.25, 1.18, -0.30)
 			var waypoints := [gate_a, gate_b, finish]
-			var reached: Vector3 = hand_positions.get(side, rail_target(side, _transfer_from))
-			if (sail_inverse * reached).distance_to(waypoints[transfer_stage]) < 0.035:
+			var hand := sail_inverse * (hand_positions.get(side, rail_target(side, _transfer_from)) as Vector3)
+			# The reach slows onto the new grip, not at each gate on the way.
+			_transfer_remaining = hand.distance_to(waypoints[transfer_stage])
+			for index in range(transfer_stage, waypoints.size() - 1):
+				_transfer_remaining += (waypoints[index] as Vector3).distance_to(waypoints[index + 1])
+			if hand.distance_to(waypoints[transfer_stage]) < 0.035:
 				if transfer_stage < 1:
 					transfer_stage += 1
 				else:
@@ -444,9 +457,24 @@ func _settle_free_hands(recovering := false) -> void:
 			if recovering:
 				# A held glove can begin inside the conservative torso envelope.
 				# Release toward its boundary at hand speed instead of teleporting.
-				hand_targets[side] = previous.move_toward(_outside_torso(hand_targets[side]), 4.5 * _pose_delta)
+				hand_targets[side] = previous.move_toward(_outside_torso(hand_targets[side]), FREE_HAND_SPEED * _pose_delta)
 			else:
-				hand_targets[side] = _outside_torso(previous.move_toward(hand_targets[side], 4.5 * _pose_delta))
+				# Accelerate off the boom and slow onto the next grip, or where the
+				# arm, torso or sail stops it short, at a constant rate, cruising
+				# at the free-hand speed in between.
+				var target: Vector3 = hand_targets[side]
+				var shoulder: Vector3 = JOINTS[side + "Shoulder"]
+				var elbow: Vector3 = JOINTS[side + "Elbow"]
+				var upper := shoulder.distance_to(elbow)
+				var lower := elbow.distance_to(JOINTS[side + "Hand"])
+				var rest := rider * _rested_hand(_within_reach(shoulder, rider.affine_inverse() * target, upper, lower), shoulder, upper, lower)
+				var remaining := previous.distance_to(rest)
+				if side == transfer_hand and rest.distance_to(target) < 0.01:
+					remaining = _transfer_remaining
+				var moved: float = previous.distance_to(_hand_before.get(side, previous))
+				var step := minf(minf(FREE_HAND_SPEED * _pose_delta, moved + FREE_HAND_ACCELERATION * _pose_delta * _pose_delta), sqrt(2.0 * FREE_HAND_ACCELERATION * remaining) * _pose_delta)
+				hand_targets[side] = _outside_torso(previous.move_toward(hand_targets[side], step))
+		_hand_before[side] = previous
 
 func _outside_torso(target_rig: Vector3) -> Vector3:
 	# A glove-sized clearance around the authored vest; free reaches slide
@@ -578,10 +606,7 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 			hand_gripping[side] = false
 		hand_target = reachable_hand
 		if frame.recovery_phase == &"riding" and not recovery_contact_blend:
-			for iteration in 16:
-				var rig_hand := _outside_torso(rider * hand_target)
-				rig_hand += RigBodyContactScript.hand_correction(rig_hand, sail)
-				hand_target = _within_reach(shoulder, rider.affine_inverse() * rig_hand, shoulder.distance_to(elbow), elbow.distance_to(hand))
+			hand_target = _rested_hand(hand_target, shoulder, shoulder.distance_to(elbow), elbow.distance_to(hand))
 			if hand_target.distance_to(rider.affine_inverse() * grip_target(side)) > 0.003:
 				hand_gripping[side] = false
 		_elbow_offsets[side] = hand_target - shoulder
@@ -591,6 +616,15 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		foot_positions[side] = rider * planted
 		hand_positions[side] = rider * hand_target
 	limbs_rotated = false
+
+## Moves a reachable rider-rig hand point out of the torso and the sail while
+## keeping it within the arm's reach.
+func _rested_hand(hand: Vector3, shoulder: Vector3, upper: float, lower: float) -> Vector3:
+	for iteration in 16:
+		var rig_hand := _outside_torso(rider * hand)
+		rig_hand += RigBodyContactScript.hand_correction(rig_hand, sail)
+		hand = _within_reach(shoulder, rider.affine_inverse() * rig_hand, upper, lower)
+	return hand
 
 func _within_reach(start: Vector3, target: Vector3, upper: float, lower: float) -> Vector3:
 	var offset := target - start
