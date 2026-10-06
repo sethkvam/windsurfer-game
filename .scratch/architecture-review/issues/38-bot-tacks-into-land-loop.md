@@ -1,7 +1,7 @@
 # 38: Stop a bot near land turning a slow bear-away back into a tack
 
 State: open
-Status: needs-triage
+Status: needs-info
 Category: bug
 Created: 2026-10-06
 Source: found while fixing [A37](37-bot-slow-tack-loop.md)
@@ -43,3 +43,5 @@ other tack, and the bot gybes back toward the island and repeats.
       carry before it has built speed on a new leg.
 - [ ] Gale Run progress in the A18 bot probe (gates and finishes over 8 wind
       offsets) is no worse than before.
+
+2026-10-06 — Triage (lead): needs-info. This is bot polish after A18/A34–A37. Decide after playtest 01 §10 (do bots read as fair, competent rivals?) whether more bot work is worth it.
