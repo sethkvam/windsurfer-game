@@ -217,13 +217,15 @@ controller feedback or independent animation-quality review yet.
   centreline, so the Sail Grab leans into the rig on both tacks. A human look
   is still pending. See
   [01: tack mirroring](../.scratch/animation-lab/issues/01-trick-tack-mirroring.md).
-- The Sail Grab entry blends in over about 6 ticks because of torso response
-  12. Shaping entry, hold and release needs the curve work below.
-  Tracked as [02: phase and transition controls](../.scratch/animation-lab/issues/02-phase-transition-controls.md).
+- The Sail Grab entry used to blend in over about 6 ticks (torso response 12)
+  while the limbs took 13. Since 2026-10-05 per-pose entry/release curves
+  (`RiderAnimationTuning.pose_phases`) drive torso and limbs together; the
+  Sail Grab uses a 0.18 s Cubic Out entry and 0.12 s Quad Out release. See
+  [02: phase and transition controls](../.scratch/animation-lab/issues/02-phase-transition-controls.md)
+  and its follow-ups 05–07.
 - Human playtest of the grab with keyboard and gamepad (button feel, timing).
-- Rendered gameplay covered Balanced mode only. Headless gameplay covered all
-  three realism modes.
-  Both gaps are tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
+- Rendered gameplay now covers all three realism modes (2026-10-05). The human
+  playtest is tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
 - Native rendering used to stall on `frame_post_draw` when the window stopped
   presenting. Lab captures, filmstrips, variant grids and `trick_trial.gd`
   frames now draw with `RenderingServer.force_draw(false)` and read their own
@@ -254,10 +256,15 @@ in 10.96 s with new target/tack/readout/bundle checks; `trick_trial` PASS for
 all 8 tricks × both tacks in Balanced (≈1.1 s each) and Sail Grab 6/6 in 2.23 s;
 native capture sweep 27 bundles in 8.43 s through the offscreen path; CLI
 filmstrip (2 profiles × 5 phases × 3 cameras) in 1.45 s; synthetic native
-handle drag set and reached a target at about 50 ms per drag frame. Not
-verified: a real hidden/occluded window (no way to occlude it from the agent
-session), the rendered Play-in-game launch from the button, and human use of
-the drag handles.
+handle drag set and reached a target at about 50 ms per drag frame. Since
+2026-10-05 (issue 04):
+- The Play in game button launches a rendered trial with the working copy
+  (verified through its `pressed` signal).
+- Capture, filmstrip and variant grid render pixel-identical output with the
+  window minimized.
+
+Still not verified: occlusion by another app's window, and human use of the
+drag handles.
 These outstanding checks are tracked in [04: verification](../.scratch/animation-lab/issues/04-animation-lab-verification.md).
 
 ## Earlier lab verification
@@ -323,9 +330,8 @@ The lab's **Play in game** button now runs any of eight air tricks through
 `trick_trial.gd` with the working copy, and **Play freely** opens the normal
 game with it ([03: draft free play](../.scratch/animation-lab/issues/03-draft-free-play.md)).
 
-Then evaluate entry/hold/release weighting, using Godot `Curve` resources if
-they fit the requirement and keeping authoritative timing in `RiderSim` and
-`TrickController`. The current editor changes pose offsets and shared response
-parameters, not editable keyframes or per-phase curves. Follow with common
-jump/landing and tack/gybe transitions before more complex signature tricks.
+Entry/release weighting is in place (02), using Tween curves rather than
+`Curve` resources; authoritative timing stays in `RiderSim` and
+`TrickController`. Next are the bounded jump/landing and tack/gybe follow-ups
+05–07 before more complex signature tricks.
 These are ordered recommendations, not a request to implement the entire backlog.

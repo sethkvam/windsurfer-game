@@ -10,3 +10,17 @@ pose_offsets = {
 "left_arm": Vector3(90, 0, -70)
 }
 }
+pose_phases = {
+"Sail Grab": {
+"entry": {
+"ease": 1,
+"seconds": 0.18,
+"transition": 7
+},
+"release": {
+"ease": 1,
+"seconds": 0.12,
+"transition": 4
+}
+}
+}

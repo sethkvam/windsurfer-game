@@ -54,12 +54,17 @@ var _skeleton: Skeleton3D
 var _skeleton_limbs: Array[Dictionary] = []
 ## Elbow/knee bend directions the contact solve chose this tick, in rider space.
 var _solved_bends: Dictionary = {}
-## Trick limb poses ease from and back to the sailing contacts over this time.
+## Trick limb poses ease from and back to the sailing contacts over this time,
+## unless the tuning shapes that pose's entry or release.
 const LIMB_BLEND_SECONDS := 0.22
 ## Furthest the collarbone swings a shoulder toward an out-of-reach hand.
 const CLAVICLE_REACH_RAD := deg_to_rad(32.0)
 var _limb_blend := 1.0
 var _limb_pose := ""
+## The tuning's entry/release shape for the current blend (empty: default) and
+## time since that blend began.
+var _limb_shape: Dictionary = {}
+var _limb_elapsed := 0.0
 
 
 ## Empty or unavailable assets select the same procedural fallback used at runtime.
@@ -73,9 +78,7 @@ func _ready() -> void:
 	_build_mast_windsock()
 	if _sail_pivot != null:
 		_sail_base_position = _sail_pivot.position
-		for part in _sail_pivot.get_children():
-			if part is MeshInstance3D and (part.name.begins_with("Sail") or part.name == "Mast"):
-				_sail_part_base_transforms[part] = (part as Node3D).transform
+		_sail_part_base_transforms = sail_part_transforms(_sail_pivot)
 	if _rider_rig != null:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
@@ -133,6 +136,7 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_restore_rider_part_transforms()
 	_limb_blend = 1.0
 	_limb_pose = ""
+	_limb_shape = {}
 	_sync_skeleton()
 
 
@@ -176,13 +180,30 @@ func get_sail_surface_material() -> ShaderMaterial:
 ## grips stay put, so the hands and stance are unchanged.
 func set_sail_area(area_m2: float) -> void:
 	sail_area_m2 = area_m2
-	var linear := sqrt(maxf(area_m2, 0.1) / GameConfig.SAIL_AREA_M2)
-	for part: Node3D in _sail_part_base_transforms:
-		var vertical_only := part.name.contains("Mast") or part.name.contains("Luff")
-		var scale_basis := Basis.from_scale(Vector3(1.0, linear, 1.0 if vertical_only else linear))
-		part.transform = Transform3D(scale_basis, Vector3.ZERO) * (_sail_part_base_transforms[part] as Transform3D)
+	var linear := scale_sail_parts(_sail_part_base_transforms, area_m2)
 	if _mast_windsock != null:
 		_mast_windsock.position.y = _mast_top_base * linear + 0.16
+
+
+## The parts of a sail rig that set_sail_area() scales, mapped to their rigged
+## transforms. A remote rider's plain hero rig uses this with scale_sail_parts().
+static func sail_part_transforms(sail_rig: Node3D) -> Dictionary:
+	var parts := {}
+	for part in sail_rig.get_children():
+		if part is MeshInstance3D and (part.name.begins_with("Sail") or part.name == "Mast"):
+			parts[part] = (part as Node3D).transform
+	return parts
+
+
+## Scales the parts from sail_part_transforms() to show a sail of this area and
+## returns the linear scale.
+static func scale_sail_parts(parts: Dictionary, area_m2: float) -> float:
+	var linear := sqrt(maxf(area_m2, 0.1) / GameConfig.SAIL_AREA_M2)
+	for part: Node3D in parts:
+		var vertical_only := part.name.contains("Mast") or part.name.contains("Luff")
+		var scale_basis := Basis.from_scale(Vector3(1.0, linear, 1.0 if vertical_only else linear))
+		part.transform = Transform3D(scale_basis, Vector3.ZERO) * (parts[part] as Transform3D)
+	return linear
 
 
 ## Sail and rider rig transforms relative to this node, for ghost recording.
@@ -222,12 +243,15 @@ func advance(frame: Frame, delta: float) -> void:
 	# Sailing contacts, or the trick pose the limbs show (a grab changes it mid-air).
 	var limb_pose := stance.active_pose if stance.limbs_rotated else ""
 	if limb_pose != _limb_pose:
+		_limb_shape = stance.animation_tuning.transition_shape(_limb_pose, limb_pose)
 		_limb_pose = limb_pose
 		_limb_blend = 0.0
+		_limb_elapsed = 0.0
 		for limb in _skeleton_limbs:
 			limb.from_end = limb.shown_end
 			limb.from_bend = limb.shown_bend
 	_limb_blend = minf(1.0, _limb_blend + _pose_delta / LIMB_BLEND_SECONDS)
+	_limb_elapsed += _pose_delta
 	_apply_trick_visual_pose(delta, frame)
 	_show_rig()
 	if _mast_windsock != null:
@@ -685,6 +709,8 @@ func _sync_skeleton() -> void:
 	var rig_inverse := _rider_rig.global_transform.affine_inverse()
 	var skeleton_from_rig := _skeleton.global_transform.affine_inverse() * _rider_rig.global_transform
 	var weight := smoothstep(0.0, 1.0, _limb_blend)
+	if not _limb_shape.is_empty():
+		weight = RiderStanceScript.AnimationTuning.shape_weight(_limb_shape, _limb_elapsed)
 	for limb in _skeleton_limbs:
 		var end_rest: Transform3D = limb.end_proxy_rest
 		var end_proxy := rig_inverse * (limb.end_proxy as Node3D).global_transform
@@ -699,7 +725,7 @@ func _sync_skeleton() -> void:
 			var upper_proxy := rig_inverse * (limb.upper_proxy as Node3D).global_transform
 			bend = upper_proxy.basis * (limb.upper_proxy_rest as Basis).inverse() * (limb.neutral_bend as Vector3)
 		bend = bend.normalized()
-		if weight < 1.0:
+		if weight != 1.0:
 			end = (limb.from_end as Transform3D).interpolate_with(end, weight)
 			bend = (limb.from_bend as Vector3).slerp(bend, weight).normalized()
 		var root: Vector3 = limb.root

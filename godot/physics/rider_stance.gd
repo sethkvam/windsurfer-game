@@ -147,6 +147,11 @@ var _recovery_entry := RIDER_BASE
 var _recovery_hand_entry: Dictionary = {}
 var _recovery_foot_entry: Dictionary = {}
 var _recovery_settle_seconds := 0.0
+## Authored shaping of the trick pose switch in progress (empty: none), time
+## since that switch, and the torso it started from.
+var _phase_shape: Dictionary = {}
+var _phase_elapsed := 0.0
+var _phase_from := RIDER_BASE
 
 func supported_feet() -> int:
 	return int(foot_support.get("Left", false)) + int(foot_support.get("Right", false))
@@ -683,13 +688,30 @@ func _update_trick_rider_pose(delta: float, frame: Frame) -> void:
 		right_arm = _mirror_euler(authored_left_arm)
 		left_leg = _mirror_euler(right_leg)
 		right_leg = _mirror_euler(authored_left_leg)
+	# A pose switch with an authored entry/release moves the torso from where it
+	# was along that curve. Otherwise, and while holding, it chases the pose at
+	# the torso response, which lets it settle against rig contact.
+	if pose_key != active_pose:
+		_phase_shape = animation_tuning.transition_shape(active_pose, pose_key)
+		_phase_elapsed = 0.0
+		_phase_from = rider
+	_phase_elapsed += maxf(delta, 0.0)
 	var weight := 1.0 - exp(-animation_tuning.trick_response * maxf(delta, 0.0))
-	rider.origin = rider.origin.lerp(target_position, weight)
-	var rotation := rider.basis.get_euler()
+	var from := rider
+	var shaping: bool = not _phase_shape.is_empty() and _phase_elapsed < _phase_shape.seconds + 0.5 * maxf(delta, 0.0)
+	if shaping:
+		from = _phase_from
+		weight = AnimationTuning.shape_weight(_phase_shape, _phase_elapsed)
+	rider.origin = from.origin.lerp(target_position, weight)
+	var rotation := from.basis.get_euler()
 	rotation.x = lerp_angle(rotation.x, target_rotation.x, weight)
 	rotation.y = lerp_angle(rotation.y, target_rotation.y, weight)
 	rotation.z = lerp_angle(rotation.z, target_rotation.z, weight)
 	rider = _with_euler(rider, rotation)
+	if shaping:
+		# Targets go straight to the pose; the presentation eases the limbs
+		# along the same curve.
+		weight = 1.0
 	limb_rotations[&"left_arm"] = left_arm
 	limb_rotations[&"right_arm"] = right_arm
 	limb_rotations[&"left_leg"] = left_leg

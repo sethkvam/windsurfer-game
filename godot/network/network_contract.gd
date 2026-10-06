@@ -10,7 +10,8 @@ extends RefCounted
 ## 5: snapshots carry the host's `world` (WindField.host_state): clock, weather
 ##    and sea state. Clients sail the host's wind and sea, not Flat Water.
 ## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
-const PROTOCOL_VERSION := 6
+## 7: snapshot players carry that `sail_size`, so clients draw each rider's sail.
+const PROTOCOL_VERSION := 7
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -80,6 +81,7 @@ static func make_player(
 			"velocity": Vector3.ZERO,
 		},
 		"movement_mode": "mounted",
+		"sail_size": DEFAULT_SAIL_SIZE,
 		"health": {"current": 100, "max": 100, "eliminated": false, "respawn_at_ms": -1},
 		"inventory": {"selected": WEAPONS[0], "weapons": weapons, "tailwind_until_ms": -1},
 		"score": 0,

@@ -113,7 +113,7 @@ func _run() -> void:
 		"schema": "trick-trial/v1",
 		"trick": trick,
 		"profile": {"path": tuning.resource_path if profile_path.is_empty() else profile_path, "runtime_default": profile_path.is_empty(),
-			"pose_offsets": var_to_str(tuning.pose_offsets), "limb_targets": var_to_str(tuning.limb_targets)},
+			"pose_offsets": var_to_str(tuning.pose_offsets), "limb_targets": var_to_str(tuning.limb_targets), "pose_phases": var_to_str(tuning.pose_phases)},
 		"staged": "steady 11 m/s wind toward +X, flat sea, 8 m/s start on a 25 degree port reach; starboard tacks to 155 degrees first; inputs via RiderIntent only",
 		"rendered": rendered,
 		"cases": rows,
@@ -141,7 +141,11 @@ func _run_case(player: WindSurfer, spec: Dictionary, mode: int, tack: String, vi
 	field.prevailing_direction = Vector3.RIGHT
 	field.gust_delta_mps = 0.0
 	field.turbulence_limit_mps = 0.0
+	# Spawn on the port heading so the reset sheets to its leeward side.
+	var world_spawn := player.sim.spawn_transform
+	player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(PORT_HEADING)), world_spawn.origin))
 	player.reset_to_spawn()
+	player.set_spawn_transform(world_spawn)
 	player.simulation_time = 1200.0
 	player.rotation.y = deg_to_rad(PORT_HEADING)
 	player.global_position = Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0)

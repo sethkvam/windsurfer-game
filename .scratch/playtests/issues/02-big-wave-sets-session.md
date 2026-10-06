@@ -67,6 +67,9 @@ Result: shoaling looks natural? yes / no · ever pinned? yes / no
 - [ ] Restart the game: the saved sea choice persists.
 - [ ] Start a bot event (Gale Run solo): the Big Wave Sets stay, and the bot
       sails them too. Leaving the event keeps Big Wave Sets.
+- [ ] In a solo Storm Crown on Big Wave Sets (A31), the pickups bob on the
+      swell and the purple crown ring follows the crests and troughs under it,
+      never buried in a face or hanging over a trough.
 - [ ] If a second machine is available: host on Big Wave Sets and join from a
       client set to Flat Water. The client should ride the host's sets (its
       status shows "Host's sea: Big Wave Sets"), with no more rubber-banding

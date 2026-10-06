@@ -84,6 +84,25 @@ func _physics_process(delta: float) -> void:
 			session.broadcast_snapshot(snapshot)
 
 
+## Pickups and the Storm Crown ring ride the sea every frame, so on Big Wave
+## Sets they stay on the surface instead of hiding under crests or hanging over
+## troughs. A client sails the host's sea (A11), so it draws them where the
+## host's riders meet them.
+func _process(_delta: float) -> void:
+	if _player == null or not is_instance_valid(_player) or _player.wind_field == null:
+		return
+	var field := _player.wind_field
+	var time := field.simulation_time_seconds
+	for node_value in _pickup_nodes.values():
+		var node := node_value as Node3D
+		if is_instance_valid(node) and node.visible:
+			var calm := node.get_meta("calm_position", Vector3.ZERO) as Vector3
+			var water: float = field.waves.sample_at(calm, time).height
+			node.global_position = Vector3(calm.x, calm.y + water - GameConfig.WATER_LEVEL, calm.z)
+	if _storm_marker != null and _storm_marker.visible:
+		field.waves.apply_to(_storm_marker.material_override as ShaderMaterial, time)
+
+
 func go_offline() -> void:
 	_stop_following_host()
 	if session != null:
@@ -496,7 +515,9 @@ func _sync_pickups(snapshot: Dictionary) -> void:
 			node.name = "Pickup_%s" % pickup_id.validate_node_name()
 			_effects_root.add_child(node)
 			_pickup_nodes[pickup_id] = node
-		node.global_position = pickup.get("position", Vector3.ZERO) as Vector3
+			node.global_position = pickup.get("position", Vector3.ZERO) as Vector3
+		# _process floats the pickup on the sea at the host's height above calm water.
+		node.set_meta("calm_position", pickup.get("position", Vector3.ZERO) as Vector3)
 		node.visible = bool(pickup.get("active", false))
 	for pickup_id_value in _pickup_nodes.keys():
 		var pickup_id := str(pickup_id_value)
@@ -512,15 +533,29 @@ func _build_storm_marker() -> void:
 	mesh.outer_radius = 34.0
 	mesh.rings = 12
 	mesh.ring_segments = 64
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.55, 0.28, 0.95, 0.58)
-	material.emission_enabled = true
-	material.emission = Color(0.38, 0.16, 0.92)
-	material.emission_energy_multiplier = 1.8
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mesh.material = material
 	_storm_marker.mesh = mesh
+	# Like the board's wake, the ring is displaced by the same wave field as the
+	# ocean mesh, so every part of it rides the swell beneath it.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, world_vertex_coords;
+""" + WaveSurface.shader_code() + """
+uniform vec4 ring_color : source_color = vec4(0.55, 0.28, 0.95, 0.58);
+
+void vertex() {
+	VERTEX.y += surface(VERTEX.xz).x;
+}
+
+void fragment() {
+	ALBEDO = ring_color.rgb;
+	ALPHA = ring_color.a;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_storm_marker.material_override = material
+	_storm_marker.extra_cull_margin = WaveSurface.MAX_DISPLACEMENT
 	_storm_marker.visible = false
 	_effects_root.add_child(_storm_marker)
 
