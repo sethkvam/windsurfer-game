@@ -4,8 +4,11 @@ extends Node3D
 ## World-space apparent-wind cue mounted above the masthead. WindSurfer supplies
 ## the same apparent airflow used by sailing physics; this node is presentation-only.
 
-const CALM_THRESHOLD_MPS := 0.35
-const STRONG_WIND_MPS := 18.0
+# Like an aviation sock: limp below ~3 kt, standing straight out by ~15 kt.
+const CALM_THRESHOLD_MPS := 1.5
+const STRONG_WIND_MPS := 7.7
+const LIMP_DROOP_RADIANS := deg_to_rad(88.0)
+const TAUT_DROOP_RADIANS := deg_to_rad(3.0)
 const SOCK_LENGTH_METERS := 1.35
 
 var display_direction := Vector3.DOWN
@@ -27,15 +30,11 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 		return
 	var flat_wind := Vector3(wind_velocity.x, 0.0, wind_velocity.z)
 	var speed := flat_wind.length()
-	var target_strength := clampf(
-		inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, speed),
-		0.0,
-		1.0
-	)
+	var target_strength := smoothstep(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, speed)
 	var target_direction := Vector3.DOWN
 	if speed >= CALM_THRESHOLD_MPS:
-		var droop := lerpf(0.72, 0.02, target_strength)
-		target_direction = Vector3(flat_wind.x, -speed * droop, flat_wind.z).normalized()
+		var droop := lerpf(LIMP_DROOP_RADIANS, TAUT_DROOP_RADIANS, target_strength)
+		target_direction = (flat_wind / speed) * cos(droop) + Vector3.DOWN * sin(droop)
 	var response := 1.0 - exp(-6.5 * maxf(delta, 0.0))
 	display_strength = lerpf(display_strength, target_strength, response)
 	display_gust = lerpf(display_gust, clampf(gust_factor, 0.0, 1.0), response)
@@ -54,8 +53,9 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 	if absf(local_direction.dot(local_up)) > 0.92:
 		local_up = (global_transform.basis.inverse() * Vector3.FORWARD).normalized()
 	_direction_pivot.basis = Basis.looking_at(local_direction, local_up)
-	var extension := lerpf(0.30, 1.0, display_strength)
-	var inflation := lerpf(0.52, 1.0, display_strength)
+	# A limp sock hangs near full length but collapses flat; wind fills it out.
+	var extension := lerpf(0.78, 1.0, display_strength)
+	var inflation := lerpf(0.28, 1.0, display_strength)
 	_sock_body.scale = Vector3(inflation, inflation, extension)
 	_sock_material.set_shader_parameter("wind_strength", display_strength)
 	_sock_material.set_shader_parameter("gust_strength", display_gust)
