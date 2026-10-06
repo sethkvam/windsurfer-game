@@ -71,6 +71,8 @@ const PUMP_MAX_INTERVAL_SECONDS := 1.2
 const PUMP_START_RHYTHM := 0.4
 const PUMP_RHYTHM_STEP := 0.2
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
+## Seconds to let the sail go, or to sheet it back in, around the mast.
+const SHEET_IN_SECONDS := 0.6
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
 	"stability_assist": 0.32,
@@ -137,6 +139,11 @@ var simulation_time := 0.0
 var freestyle_enabled := true
 var sail_sheet_angle := 0.66
 var sail_rotation_angle := 0.66
+## Where the wind and sheet put the sail this tick, before the swing is eased
+## and before the rig contact stops it.
+var sail_target_angle := 0.66
+## 0..1: how far the rider has the sail sheeted in (see SailingDynamics).
+var sail_sheeting := 1.0
 var boost_charge := 1.0
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
@@ -259,6 +266,14 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
 	sailing_input.drag_scale = float(tuning.drag_scale)
 	sailing_input.sail_area_m2 = sail_area_m2
+	# Walking forward to the mast (route stages 1-2) the rider has let go of
+	# the boom and the route holds the rig on its old side. Outside a tack or
+	# gybe, where backing it is no help, nobody holds that sail aback once the
+	# wind is on its other side: it flags instead of sailing the board
+	# backward, and past the mast the rider sheets in (A34).
+	var backed := rig_contact.stage in [1, 2] and maneuver == Maneuver.NONE and signf(sail_rotation_angle) != signf(_signed_sheet_angle(apparent, board_right))
+	sail_sheeting = move_toward(sail_sheeting, 0.0 if backed else 1.0, delta / SHEET_IN_SECONDS)
+	sailing_input.sail_sheeting = sail_sheeting
 	SailingDynamicsScript.step(sailing_input, sailing_output)
 
 	velocity.x = sailing_output.horizontal_velocity.x
@@ -552,6 +567,7 @@ func _update_sail_rotation(apparent: Vector3, board_right: Vector3, delta: float
 		var transfer := smoothstep(0.14, 0.86, maneuver_progress)
 		desired = lerpf(sail_side * sail_sheet_angle, -sail_side * sail_sheet_angle, transfer)
 		response = 5.4 if maneuver == Maneuver.TACK else 9.0
+	sail_target_angle = desired
 	sail_rotation_angle = lerp_angle(sail_rotation_angle, desired, 1.0 - exp(-response * delta))
 
 func _maneuver_kind_name(kind: int) -> String:
@@ -769,6 +785,8 @@ func reset_to_spawn() -> void:
 	# Sheet onto the leeward side for the spawn heading; a fixed +X sail would
 	# start a starboard-tack spawn backwinded.
 	sail_rotation_angle = _signed_sheet_angle(wind_field.sample_at(transform.origin, simulation_time).velocity, transform.basis.x)
+	sail_target_angle = sail_rotation_angle
+	sail_sheeting = 1.0
 	boost_charge = 1.0
 	_reset_pump()
 	heel_angle = 0.0
@@ -853,6 +871,7 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.sail_force_n = sailing_output.sail_force_n
 	frame.sheet_tension = 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)
 	frame.sail_rotation_angle = sail_rotation_angle
+	frame.sail_target_angle = sail_target_angle
 	frame.heel_angle = heel_angle
 	frame.water_pitch = contact.pitch
 	frame.water_pitch_rate = contact.pitch_rate

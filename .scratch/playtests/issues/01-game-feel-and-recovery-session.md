@@ -16,7 +16,9 @@ and headless tests are done:
 [Animation Lab 01](../../animation-lab/issues/01-trick-tack-mirroring.md) and
 [A17](../../architecture-review/issues/17-ghost-replays.md). It also
 answers the question in
-[A28](../../architecture-review/issues/28-luffing-route-loop.md). Sections 7–9
+[A28](../../architecture-review/issues/28-luffing-route-loop.md), and section 3
+checks the walk round the mast from
+[A34](../../architecture-review/issues/34-riding-rider-stalls-off-the-wind.md). Sections 7–9
 add the checks for the Daily Circuit, Skill trials, sail size and photo mode
 from [A19](../../architecture-review/issues/19-later-feature-ideas.md) and
 [game-feel 03](../../game-feel/issues/03-skill-challenges.md); section 10 checks
@@ -90,7 +92,16 @@ the wrong side, the sail stuck near 0° and the board drifting backward until R.
       controls for 10 s. Does the rider keep walking around the mast and back?
       If so, is it noticeable, and does steering away end it quickly?
 
-Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no
+- [ ] (A34) Get catapulted on a reach (sheet in hard in a gust, or try the
+      squall), so the rider climbs back on beside the sail. After the
+      recovery the rider walks round the front of the mast while the sail
+      flags, then sheets in and sails off within about 5 s. The board must
+      not be shoved backward, and the rider must not stand still beside the
+      mast with empty hands. Do this 3 times on each tack. Does the flagging
+      sail look natural, and is the walk round too slow?
+
+Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no · A34 walk
+round: slow / fine, sail look ___
 
 ## 4. Trick poses on both tacks (Animation Lab 01)
 

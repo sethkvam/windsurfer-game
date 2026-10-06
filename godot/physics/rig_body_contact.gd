@@ -34,15 +34,11 @@ var fall_requested := false
 # Seconds the stance has been loaded past its capacity; a brief knock is absorbed.
 var overload_seconds := 0.0
 var last_maneuver: StringName = &"none"
-# Whether a tack or gybe started the current route, rather than the sail
-# filling on the other side.
-var route_from_maneuver := false
 
 func reset() -> void:
 	initialized = false
 	stage = 0
 	last_maneuver = &"none"
-	route_from_maneuver = false
 	blocked_angle = 0.0
 	force_n = 0.0
 	roll_moment_nm = 0.0
@@ -51,9 +47,9 @@ func reset() -> void:
 
 func prepare(maneuver: StringName, requested_yaw: float, stepping: bool, rails: Dictionary) -> void:
 	# Outside a tack or gybe the sail only changes sides once it fills there.
-	# A luffing rig flaps across the centreline, and the route's own rig hold
-	# swings it back, so a smaller angle would walk the rider round the mast
-	# and back indefinitely (A28).
+	# A luffing rig flaps across the centreline, so a smaller angle would walk
+	# the rider round the mast and back indefinitely (A28). `requested_yaw` is
+	# where the wind puts the sail, not the rig angle the route holds (A34).
 	var deadband := ROUTE_DEADBAND_RAD if maneuver != &"none" else ROUTE_COMMIT_RAD
 	var requested_side := signf(requested_yaw)
 	if absf(requested_yaw) < deadband:
@@ -62,19 +58,13 @@ func prepare(maneuver: StringName, requested_yaw: float, stepping: bool, rails: 
 		stage = 1
 		entry_side = exit_side
 		exit_side = -entry_side
-		route_from_maneuver = maneuver != &"none"
 	if stage > 0:
 		# A cancelled turn returns along the same clear route. Reversing while
 		# returning first goes back around the mast before changing sides again.
-		# A route the sail started holds the rig on the entry side until the
-		# rider reaches the mast (`resolve`), so that held angle is not a request
-		# to turn back.
-		var rig_held := stage in [1, 2] and not route_from_maneuver and maneuver == &"none"
-		if not rig_held and (maneuver == &"none" or requested_side != entry_side):
+		if maneuver == &"none" or requested_side != entry_side:
 			if stage >= 4 and requested_side != exit_side:
 				stage = 1
 				entry_side = -signf(body.origin.x)
-				route_from_maneuver = maneuver != &"none"
 			exit_side = requested_side
 		var targets := [Vector3.ZERO,
 			Vector3(-entry_side * 0.60, -0.15, -0.15),
@@ -94,7 +84,13 @@ func prepare(maneuver: StringName, requested_yaw: float, stepping: bool, rails: 
 		# the exit side the sailing stance fits the body from wherever it is; a
 		# rig sheeted near the centreline can block the settle target (A28).
 		var settled := stage == targets.size() - 1 and body.origin.x * exit_side < -0.05
-		if ready and (settled or body.origin.distance_to(target) < 0.10) and not stepping:
+		# Walking back aft, a boom sheeted in on the exit side can stop the body
+		# short of the outboard target. Once the rider's body (0.6 m aft of the
+		# rider origin) is back beside the mast on the exit side, that step is
+		# done too; until then the route never ended and the hands never took
+		# the boom (A34).
+		var back_aft := stage == 5 and body.origin.x * exit_side < -0.30 and body.origin.z + 0.6 > rig.origin.z
+		if ready and (settled or back_aft or body.origin.distance_to(target) < 0.10) and not stepping:
 			stage = (stage + 1) % targets.size()
 	last_maneuver = maneuver
 
