@@ -107,3 +107,20 @@ OpenGL Compatibility.
 
 Probe script: git-ignored `godot/.godot/lab_window_probe.gd`; log in
 `$TMPDIR/p04-lab/probe-log.txt`.
+
+2026-10-05 — Added to the owner's checks after [05](05-lab-grab-release-timing.md),
+[06](06-jump-takeoff-landing-torso.md) and [07](07-ease-tack-gybe-hand-transfers.md)
+(all closed on measured criteria). In normal-speed play:
+
+- **Grab release.** A grab now lets go when the button is released. Release a
+  Sail Grab early in the descent: does its 0.12 s release read well in the
+  air? Hold it to touchdown: does the landing still read cleanly?
+- **Take-off.** Every jump now eases out of the sailing hang over 0.35 s
+  (Airborne entry, Sine In-out). Is that responsive enough, or does the
+  rider look late leaving the boom? Sheets:
+  [gameplay jump](../../../docs/playtests/animation-lab-05-07/gameplay-jump-close.jpg),
+  [lab Sail Grab](../../../docs/playtests/animation-lab-05-07/lab-sail-grab-takeoff-release-landing.jpg).
+- **Touchdown.** The torso no longer snaps to centre on the landing frame.
+  Confirm that no pop is visible on either tack.
+- **Hands in tacks and gybes.** Mast hand transfers now speed up off the boom
+  and slow onto the new grip. Do they read as natural, or still mechanical?
