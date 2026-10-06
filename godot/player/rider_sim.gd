@@ -879,7 +879,6 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.grind_balance = tricks.grind_balance if tricks != null else 0.0
 	frame.signature_active = tricks != null and tricks.signature_active
 	frame.current_grab = tricks.current_grab if tricks != null else ""
-	frame.current_label = tricks.current_label if tricks != null else ""
 	stance.advance(frame, delta)
 	if presenter != null:
 		presenter.present_rider(frame, delta)

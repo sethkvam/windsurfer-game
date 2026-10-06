@@ -96,8 +96,12 @@ the tuning in each lane.
   curve. Leaving a pose uses its release; otherwise the next pose's entry
   applies. With both off the torso follows **Torso response** and the limbs
   ease over 0.22 s, as before. Gameplay still decides when a pose starts and
-  ends. In gameplay a grab's pose stays until touchdown, so its release plays
-  as the board lands ([05](../.scratch/animation-lab/issues/05-lab-grab-release-timing.md)).
+  ends: a grab's pose lasts while the grab is held, so letting go plays its
+  release in the air. The grab clips let go two ticks before touchdown, where
+  `trick_trial`'s staged input does
+  ([05](../.scratch/animation-lab/issues/05-lab-grab-release-timing.md)). At
+  touchdown the torso carries on from its in-flight pose into the sailing
+  stance ([06](../.scratch/animation-lab/issues/06-jump-takeoff-landing-torso.md)).
 - Spins and flips share the **Airborne** pose; all rail balances share **Grind**.
 - Sailing/transfer controls adjust step duration and lift. These are shared
   across common motions and become visible when the solver requests a step.
@@ -110,6 +114,9 @@ mast/luff while the torso leans into the rig (`body` Z −15°, `left_arm`
 X 90° / Z −70°). Since 2026-10-05 the Sail Grab also has a shaped entry
 (0.18 s, Cubic Out: a decisive reach that settles) and release (0.12 s, Quad
 Out); see [02](../.scratch/animation-lab/issues/02-phase-transition-controls.md).
+The **Airborne** pose has a 0.35 s Sine In-out entry, so a jump eases out of
+the sailing hang instead of leaving it at full speed
+([06](../.scratch/animation-lab/issues/06-jump-takeoff-landing-torso.md)).
 Building or running the lab never changes the resource;
 only an explicit export does. Details and evidence are in the
 [handoff](animation-lab-handoff.md#adopted-sail-grab).
