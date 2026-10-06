@@ -29,6 +29,12 @@ const DECISION_SECONDS := 0.35
 const CLOSE_HAULED_RAD := deg_to_rad(72.0)
 ## A beating bot tacks once its destination is this far onto the other side.
 const TACK_HYSTERESIS_RAD := deg_to_rad(20.0)
+## Once a bot picks a tack it sails it at least this long before its
+## destination may call it back to the other one, so it carries the tack
+## through and builds speed rather than turning back mid-turn (A37: tacking
+## straight back left a bot crawling west of HomeIsland for ~25 s). Land or
+## reef ahead still turns it at once.
+const MIN_TACK_LEG_SECONDS := 6.0
 ## Only tack this fast; slower, a tack stalls in irons, so the bot gybes.
 const TACK_MIN_SPEED_MPS := 4.0
 const STEER_GAIN := 1.0
@@ -78,12 +84,25 @@ var _index := 0
 var _heading := NAN
 var _next_decision_s := -INF
 var _tack_side := 0.0
+## Room clock time before which only land or reef may change `_tack_side`.
+var _tack_held_until_s := -INF
+## The island (index into GameConfig.ISLANDS) the bearing last bent round, or
+## -1, and the side it passes it on (+1 left, -1 right). Kept while that
+## island stays in the way, so a bot beating up the line through its centre
+## does not swap sides, and tack, each time it crosses that line (A37).
+var _pass_island := -1
+var _pass_side := 0.0
 ## Which way across the wind the current hold-area leg runs (0 outside one).
 var _hold_leg := 0.0
 ## The yaw direction (+1/-1) a wide turn should take to stay clear of the
 ## nearest land or reef, or 0 with none near.
 var _turn_away := 0.0
 var _escaping_irons := false
+## Set while a turn bears away round downwind because the board was too slow
+## to tack. It holds until the rest of the turn no longer passes the wind
+## either way, so speed picked up on the way does not flip the bot back into
+## the tack it just failed (A37: it retried one every ~4 s at 4-5 m/s).
+var _bearing_away := false
 var _stalled_seconds := 0.0
 var _last_position := Vector3.INF
 
@@ -111,8 +130,11 @@ func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_
 		# Back the sail out and pivot the bow further off the side it already
 		# points to (A18 probe: ~2.5 s to clear 70° vs ~7 s on steer alone).
 		var side := signf(wrapf(yaw - upwind, -PI, PI))
+		_bearing_away = false
 		return {"steer": -side if side != 0.0 else 1.0, "sail": 1.0, "boost": false, "realism": 0}
-	var yaw_error := turn_toward(yaw, _heading, upwind, speed)
+	var yaw_error := turn_toward(yaw, _heading, upwind, 0.0 if _bearing_away else speed)
+	# More than half a turn means it goes the long way round, avoiding the wind.
+	_bearing_away = absf(yaw_error) > PI
 	if absf(yaw_error) > WIDE_TURN_RAD and _turn_away != 0.0 and signf(yaw_error) != _turn_away and not _crosses_wind(yaw, yaw_error, upwind):
 		# Bearing away round a wide turn sweeps a big arc; swing it away from
 		# nearby land or reef instead, unless that way is a tack too slow to
@@ -208,8 +230,9 @@ func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destina
 			var current_side := signf(wrapf(yaw - upwind, -PI, PI))
 			if _tack_side == 0.0:
 				_tack_side = current_side if current_side != 0.0 else 1.0
-			if signf(bearing_off) != _tack_side and absf(bearing_off) > TACK_HYSTERESIS_RAD:
+			if signf(bearing_off) != _tack_side and absf(bearing_off) > TACK_HYSTERESIS_RAD and clock_s >= _tack_held_until_s:
 				_tack_side = -_tack_side
+				_tack_held_until_s = clock_s + MIN_TACK_LEG_SECONDS
 			# Take the other tack early when this one sails into land or reef,
 			# leaving room for the tack itself: the board carries on ~15-20 m
 			# while it swings through the wind.
@@ -217,6 +240,7 @@ func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destina
 			var blocked := _blocked_distance(position, upwind + _tack_side * close_hauled, tack_reach)
 			if blocked < tack_reach and _blocked_distance(position, upwind - _tack_side * close_hauled, tack_reach) > blocked:
 				_tack_side = -_tack_side
+				_tack_held_until_s = clock_s + MIN_TACK_LEG_SECONDS
 			heading = upwind + _tack_side * close_hauled
 		else:
 			_tack_side = 0.0
@@ -271,14 +295,18 @@ func _aim_point(position: Vector3, destination: Vector3, hold_radius: float, upw
 
 
 ## Bends `bearing` around the first island it would sail into within `reach`
-## metres, onto the tangent on the side it already passes. Closer than the
-## island's hard clearance it heads straight away from the island.
-static func _clear_bearing(position: Vector3, bearing: float, reach: float, aim: Vector3) -> float:
+## metres, onto the tangent on the side it already passes (or, for the island
+## it last bent round, the side it chose then). Closer than the island's hard
+## clearance it heads straight away from the island.
+func _clear_bearing(position: Vector3, bearing: float, reach: float, aim: Vector3) -> float:
 	var origin := Vector2(position.x, position.z)
 	var direction := Vector2(-sin(bearing), -cos(bearing))
 	var nearest := INF
 	var result := bearing
-	for island in GameConfig.ISLANDS:
+	var passing := -1
+	var kept_side := _pass_side
+	for index in GameConfig.ISLANDS.size():
+		var island: Array = GameConfig.ISLANDS[index]
 		var centre := Vector2((island[1] as Vector3).x, (island[1] as Vector3).z)
 		var to_centre := centre - origin
 		var distance := to_centre.length()
@@ -295,7 +323,12 @@ static func _clear_bearing(position: Vector3, bearing: float, reach: float, aim:
 		# cross > 0: the island lies to the right, so pass it on the left
 		# (higher yaw), and the reverse.
 		var side := 1.0 if direction.cross(to_centre) > 0.0 else -1.0
+		if index == _pass_island:
+			side = kept_side
+		passing = index
+		_pass_side = side
 		result = centre_bearing + side * asin(radius / distance)
+	_pass_island = passing
 	return result
 
 
