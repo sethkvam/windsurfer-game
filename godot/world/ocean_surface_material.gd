@@ -58,6 +58,9 @@ uniform float gust_cycles = 0.0;
 uniform vec2 gust_along = vec2(1.0, 0.0);
 uniform float gust_wavelength = 128.0;
 uniform float gust_strength = 0.0;
+// A low sun barely lights flat water; this much of the sky shows in it as
+// reflection regardless (TimeOfDay).
+uniform float sky_fill : hint_range(0.0, 1.0) = 0.0;
 
 varying float wave_crest;
 varying vec3 wave_world_position;
@@ -167,5 +170,6 @@ void fragment() {
     METALLIC = 0.0;
     SPECULAR = 0.24 * (1.0 - gust * 0.6);
     EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);
+    EMISSION += sky * (0.18 + fresnel * 0.6) * sky_fill * (1.0 - foam);
 }
 """

@@ -30,6 +30,14 @@ static func apply_colors(
 	material.set_shader_parameter("cloud_coverage", clampf(cloud_coverage, 0.0, 1.0))
 	material.set_shader_parameter("storminess", clampf(storminess, 0.0, 1.0))
 
+## A warm band along the horizon under a low sun (TimeOfDay); zero strength
+## leaves the midday sky unchanged.
+static func apply_glow(material: ShaderMaterial, glow: Color, strength: float) -> void:
+	if material == null:
+		return
+	material.set_shader_parameter("glow_color", glow)
+	material.set_shader_parameter("glow_strength", clampf(strength, 0.0, 2.0))
+
 static func _shader_code() -> String:
 	return """
 shader_type sky;
@@ -39,6 +47,8 @@ uniform vec4 horizon_color : source_color = vec4(0.66, 0.85, 0.82, 1.0);
 uniform vec4 ground_color : source_color = vec4(0.14, 0.26, 0.29, 1.0);
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.35;
 uniform float storminess : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 glow_color : source_color = vec4(1.0, 0.62, 0.38, 1.0);
+uniform float glow_strength : hint_range(0.0, 2.0) = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -77,6 +87,12 @@ void sky() {
 	float clear = 1.0 - storminess * 0.85;
 	vec3 glow = sun_tint * (pow(sun_dot, 8.0) * 0.18 + pow(sun_dot, 96.0) * 0.45) * clear;
 	color += glow;
+	// Low sun: a warm band hugs the horizon, brightest under the sun and
+	// fading round to the opposite sky.
+	vec2 sun_flat = sun_dir.xz / max(length(sun_dir.xz), 0.0001);
+	float toward_sun = dot(dir.xz / max(length(dir.xz), 0.0001), sun_flat) * 0.5 + 0.5;
+	float band = exp(-abs(height - 0.02) * 9.0);
+	color = mix(color, glow_color.rgb, clamp(band * (0.25 + 0.75 * toward_sun * toward_sun) * glow_strength * clear, 0.0, 0.85));
 
 	// Clouds live on a flat layer above the camera, fading into the haze.
 	if (height > 0.0) {
@@ -87,7 +103,8 @@ void sky() {
 		float density = smoothstep(threshold, threshold + 0.22, shape * 0.78 + detail * 0.30);
 		density *= smoothstep(0.0, 0.16, height);
 		float shade = smoothstep(0.25, 0.85, detail);
-		vec3 lit = mix(vec3(0.97, 0.97, 0.95), sun_tint, 0.18) * mix(1.0, 0.62, storminess);
+		// A low sun paints the clouds in its own colour.
+		vec3 lit = mix(vec3(0.97, 0.97, 0.95), sun_tint, 0.18 + glow_strength * 0.35) * mix(1.0, 0.62, storminess);
 		vec3 shadowed = mix(horizon_color.rgb * 0.82, vec3(0.42, 0.46, 0.52), storminess);
 		vec3 cloud = mix(shadowed, lit, shade) + sun_tint * pow(sun_dot, 12.0) * 0.25 * clear;
 		color = mix(color, cloud, density * mix(0.85, 0.95, storminess));

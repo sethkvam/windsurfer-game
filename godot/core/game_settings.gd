@@ -6,6 +6,7 @@ extends Node
 signal settings_changed(snapshot: Dictionary)
 
 const RiderSimScript := preload("res://player/rider_sim.gd")
+const TimeOfDayScript := preload("res://world/time_of_day.gd")
 
 enum ArtStyle {
 	COASTAL_INK,
@@ -42,6 +43,8 @@ var sail_size := RiderSimScript.DEFAULT_SAIL_SIZE
 const SEA_NAMES := ["Flat Water", "Gentle Chop", "Rolling Swell", "Big Wave Sets"]
 const CAMERA_NAMES := ["Chase", "First Person"]
 var sea_condition := 2
+## TimeOfDay.Preset for free sessions; a Daily Circuit brings its own.
+var time_of_day := 0
 var camera_view := 0
 var reduced_motion := false
 var camera_shake := true
@@ -61,6 +64,8 @@ func snapshot() -> Dictionary:
 		"camera_view_name": CAMERA_NAMES[camera_view],
 		"sea_condition": sea_condition,
 		"sea_condition_name": SEA_NAMES[sea_condition],
+		"time_of_day": time_of_day,
+		"time_of_day_name": TimeOfDayScript.NAMES[time_of_day],
 		"art_style": art_style,
 		"art_style_name": ART_STYLE_NAMES[art_style],
 		"graphics_quality": graphics_quality,
@@ -108,6 +113,10 @@ func set_sail_size(value: int) -> void:
 
 func set_sea_condition(value: int) -> void:
 	sea_condition = wrapi(value, 0, SEA_NAMES.size())
+	_emit_change()
+
+func set_time_of_day(value: int) -> void:
+	time_of_day = wrapi(value, 0, TimeOfDayScript.NAMES.size())
 	_emit_change()
 
 func set_camera_view(value: int) -> void:
@@ -163,6 +172,7 @@ func set_sail_livery(value: int) -> void:
 func apply_persisted(values: Dictionary) -> void:
 	sea_condition = clampi(int(values.get("sea_condition", sea_condition)), 0, SEA_NAMES.size() - 1)
 	camera_view = clampi(int(values.get("camera_view", camera_view)), 0, CAMERA_NAMES.size() - 1)
+	time_of_day = clampi(int(values.get("time_of_day", time_of_day)), 0, TimeOfDayScript.NAMES.size() - 1)
 	art_style = clampi(int(values.get("art_style", art_style)), 0, ART_STYLE_NAMES.size() - 1) as ArtStyle
 	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
 	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism

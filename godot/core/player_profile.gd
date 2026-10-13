@@ -19,6 +19,7 @@ const SETTINGS_DEFAULTS := {
 	"sailing_realism": 1,
 	"sail_size": 1,
 	"sea_condition": 2,
+	"time_of_day": 0,
 	"camera_view": 0,
 	"reduced_motion": false,
 	"camera_shake": true,
@@ -348,6 +349,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, 2)
 	clean.sea_condition = clampi(int(clean.sea_condition), 0, WaveSurface.SEA_GAINS.size() - 1)
 	clean.camera_view = clampi(int(clean.camera_view), 0, 1)
+	clean.time_of_day = clampi(int(clean.time_of_day), 0, 3)
 	clean.sailing_realism = clampi(int(clean.sailing_realism), 0, 2)
 	clean.sail_size = clampi(int(clean.sail_size), 0, 2)
 	clean.reduced_motion = bool(clean.reduced_motion)
