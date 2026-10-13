@@ -164,14 +164,17 @@ func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> v
 	)
 
 ## Caustics on the sand need direct sun: cloud, rain and a sun on the horizon
-## all dim them.
+## all dim them. Glitter fades with cloud and rain.
 func _apply_water_weather() -> void:
 	var sunlight := clampf(float(_weather_snapshot.get("sunlight", 0.78)), 0.0, 1.0)
 	var precipitation := clampf(float(_weather_snapshot.get("precipitation", 0.0)), 0.0, 1.0)
 	var elevation := float(TimeOfDayScript.preset(time_of_day()).elevation)
 	var direct_sun := smoothstep(0.3, 0.85, sunlight) * (1.0 - precipitation) * smoothstep(2.0, 20.0, elevation)
+	# Glitter needs only a sun to mirror; a low sun lays the longest path.
+	var glitter := smoothstep(0.25, 0.8, sunlight) * (1.0 - precipitation)
 	for material in _water_materials:
 		material.set_shader_parameter("caustic_strength", direct_sun)
+		material.set_shader_parameter("glitter_strength", glitter)
 
 func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
 	var reduced_motion := bool(snapshot.get("reduced_motion", false))

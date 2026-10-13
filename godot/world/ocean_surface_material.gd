@@ -33,6 +33,8 @@ static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool)
 		return
 	material.set_shader_parameter("shore_flow_speed", 0.10 if reduced_motion else 0.46)
 	material.set_shader_parameter("caustic_speed", 0.3 if reduced_motion else 1.0)
+	# Fewer, slower flashes: glitter stays but stops strobing.
+	material.set_shader_parameter("glitter_speed", 0.25 if reduced_motion else 1.0)
 
 static func _shader_code() -> String:
 	return """
@@ -66,6 +68,9 @@ uniform float sky_fill : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 shelf_color : source_color = vec4(0.79, 0.70, 0.48, 1.0);
 uniform float caustic_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float caustic_speed : hint_range(0.0, 2.0) = 1.0;
+// Sun glitter on the sun's reflection path; weather dims it.
+uniform float glitter_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float glitter_speed : hint_range(0.0, 2.0) = 1.0;
 
 varying float wave_crest;
 varying vec3 wave_world_position;
@@ -79,6 +84,26 @@ float noise(vec2 p) {
         dot(cell + vec2(0.0, 1.0), vec2(127.1, 311.7)),
         dot(cell + vec2(1.0), vec2(127.1, 311.7)))) * 43758.5453);
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+// Sun glitter: tiny facets that flash for a moment where the sea mirrors the
+// sun. `lobe` widens the sun's reflection path; cells shrinking below a pixel
+// fade out so the horizon does not shimmer.
+float glitter(vec2 p, float t, float lobe) {
+    vec2 g = p * 3.4;
+    vec2 cell = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    float h2 = fract(h * 91.7 + 0.13);
+    float phase = fract(t * (0.7 + h * 1.9) + h * 5.0);
+    float flash = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.06, 0.24, phase));
+    // A pin-point with a short four-way flare, like a facet catching the sun.
+    vec2 d = abs(f - (vec2(h, h2) - 0.5) * 0.55);
+    float speck = 1.0 - smoothstep(0.015, 0.07, length(d));
+    speck = max(speck, (1.0 - smoothstep(0.0, 0.012, min(d.x, d.y))) * (1.0 - smoothstep(0.0, 0.2, max(d.x, d.y))) * 0.7);
+    float chance = step(1.0 - lobe * 0.65, h2);
+    float footprint = length(fwidth(g));
+    return flash * speck * chance * (1.0 - smoothstep(0.35, 1.2, footprint));
 }
 
 // One layer of a caustic web: the edges between drifting cells (Worley
@@ -195,6 +220,8 @@ void fragment() {
     vec3 half_vector = normalize(world_view + normalize(sun_direction));
     float sun_glint = pow(max(dot(world_normal, half_vector), 0.0), 240.0);
     float broad_glint = pow(max(dot(world_normal, half_vector), 0.0), 28.0);
+    float glitter_lobe = pow(max(dot(world_normal, half_vector), 0.0), 9.0);
+    float sparkle = glitter_strength > 0.001 ? glitter(p, wave_time * glitter_speed, glitter_lobe) * glitter_lobe * glitter_strength : 0.0;
 
     vec2 foam_uv = p * 0.85 + vec2(-wave_time * 0.22, wave_time * 0.09);
     float breakup = noise(foam_uv) * 0.7 + noise(foam_uv * 3.1) * 0.3;
@@ -217,6 +244,7 @@ void fragment() {
     SPECULAR = 0.24 * (1.0 - gust * 0.6);
     EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);
     EMISSION += sky * (0.18 + fresnel * 0.6) * sky_fill * (1.0 - foam);
+    EMISSION += mix(sun_color.rgb, vec3(1.0), 0.5) * sparkle * 3.5 * (1.0 - foam);
     EMISSION += mix(sun_color.rgb, vec3(1.0), 0.4) * caustics * 0.45 * (1.0 - fresnel) * (1.0 - foam);
 }
 """

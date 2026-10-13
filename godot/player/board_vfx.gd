@@ -5,6 +5,7 @@ extends Node3D
 ## sailing state, keeping this module out of the physics and telemetry loops.
 
 const GameSettingsData := preload("res://core/game_settings.gd")
+const ShaderScatterScript := preload("res://world/shader_scatter.gd")
 
 const WAKE_MAX_LIFETIME := 2.8
 const WAKE_MIN_LIFETIME := 0.8
@@ -31,6 +32,9 @@ var _planing := 0.0
 ## 1 at plane entry, fading to 0: a brief, taller sheet of spray.
 var plane_burst := 0.0
 var _spray: GPUParticles3D
+## Performance throws spray as shader-scattered specks instead of particles.
+var _spray_scatter: MeshInstance3D
+var _scatter_spray := false
 
 func _ready() -> void:
 	if get_node_or_null("WakeTrail") == null:
@@ -75,6 +79,7 @@ func set_planing(planing: bool) -> void:
 
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
+	_scatter_spray = int(snapshot.get("graphics_quality", GameSettingsData.GraphicsQuality.BALANCED)) == GameSettingsData.GraphicsQuality.PERFORMANCE
 	_spray_budget = maxi(1, int(budget.get("spray_particles", 96)))
 	if is_instance_valid(_spray):
 		_spray.amount = _effective_spray_budget()
@@ -83,8 +88,12 @@ func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 func _build_effects() -> void:
 	_wake = _make_wake()
 	_spray = _make_spray()
+	_spray_scatter = ShaderScatterScript.spray_sheet()
+	_spray_scatter.position = _spray.position
+	_spray_scatter.visible = false
 	add_child(_wake)
 	add_child(_spray)
+	add_child(_spray_scatter)
 
 ## World-space foam trail laid from the board's recent path. It stays where it
 ## was laid, curves through turns, widens and breaks up as it ages.
@@ -268,8 +277,14 @@ func _apply_state(speed_mps: float, planing_factor: float, boost_active: bool, a
 	_planing = planing_factor
 
 	_spray.amount = _effective_spray_budget()
-	_spray.emitting = not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)
+	var spraying := not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)
+	_spray.emitting = spraying and not _scatter_spray
 	_spray.amount_ratio = clampf(intensity * (1.12 if boost_active else 0.9), 0.05, 1.0)
+	if is_instance_valid(_spray_scatter):
+		_spray_scatter.visible = spraying and _scatter_spray
+		var scatter := _spray_scatter.material_override as ShaderMaterial
+		scatter.set_shader_parameter("intensity", _spray.amount_ratio * (0.4 if _reduced_motion else 1.0))
+		scatter.set_shader_parameter("speed_scale", lerpf(0.6, 1.15, clampf(speed_mps / 12.0, 0.0, 1.0)) * motion_scale * (1.0 + plane_burst * 0.5))
 	var particle_material := _spray.process_material as ParticleProcessMaterial
 	if particle_material != null:
 		var speed_boost := clampf(speed_mps / 12.0, 0.0, 1.0)
