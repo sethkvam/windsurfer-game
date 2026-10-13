@@ -165,8 +165,15 @@ func _test_remote_rider_matches_local_sim() -> void:
 	server.join_peer(1, _hello("Mira", "coral"), 0)
 	server.join_peer(2, _hello("Ivo", "ocean"), 0)
 	var spawn := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	# As in the game, the host drives its own rider (here it holds still and
+	# casts no wind shadow), so only rider 2 is simulated by the room.
+	var host_spawn := ((server.players["1"] as Dictionary).transform as Dictionary).position as Vector3
+	server.set_authority_transform("1", host_spawn, 0.0, Vector3.ZERO)
+	# The comparison rider sails an identical field of its own: on one field
+	# the two copies, side by side, would sail in each other's wind shadow.
+	var local_field := WindField.new()
 	var local := RiderSimScript.new()
-	local.wind_field = field
+	local.wind_field = local_field
 	local.tuning = RiderSimScript.tuning_for_realism(0)
 	local.sail_area_m2 = RiderSimScript.SAIL_SIZES_M2[2]
 	local.spawn_transform = Transform3D(Basis.IDENTITY, spawn)
@@ -184,10 +191,12 @@ func _test_remote_rider_matches_local_sim() -> void:
 		server.handle_command(2, command, now_ms)
 		Contract.fill_rider_intent(Contract.sanitize_command(command).value as Dictionary, intent)
 		field.simulation_time_seconds += dt
+		local_field.simulation_time_seconds = field.simulation_time_seconds
 		local.step(dt, intent)
 		server.step(now_ms, dt)
 	var remote := (server.players["2"] as Dictionary).transform as Dictionary
 	var gap := (remote.position as Vector3).distance_to(local.body.global_transform.origin)
+	local_field.free()
 	_metrics.gap = gap
 	_expect(gap < 0.001, "a remote rider sails exactly like a local RiderSim given the same intents (gap %.4f m)" % gap)
 	var travelled := Vector2((remote.position as Vector3).x - spawn.x, (remote.position as Vector3).z - spawn.z).length()

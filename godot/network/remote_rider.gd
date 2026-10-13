@@ -16,6 +16,7 @@ signal presentation_changed(metadata: Dictionary)
 var _visual_root: Node3D
 var _target_position := Vector3.ZERO
 var _target_yaw := 0.0
+var _target_velocity := Vector3.ZERO
 var _has_target := false
 var _metadata: Dictionary = {}
 ## The hero's sail parts and their rigged transforms, scaled to the rider's sail.
@@ -111,7 +112,10 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 		"movement_mode": str(player_snapshot.get("movement_mode", "mounted")),
 		"score": int(player_snapshot.get("score", 0)),
 		"sail_size": clampi(int(player_snapshot.get("sail_size", Contract.DEFAULT_SAIL_SIZE)), 0, Contract.SAIL_SIZES - 1),
+		"sail_up": bool(player_snapshot.get("sail_up", true)),
 	}
+	var velocity_value: Variant = (transform_state as Dictionary).get("velocity", Vector3.ZERO)
+	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and _finite_vector(velocity_value as Vector3) else Vector3.ZERO
 	_target_position = position_value as Vector3
 	_target_yaw = wrapf(yaw, -PI, PI)
 	if not _has_target:
@@ -140,6 +144,18 @@ func advance_presentation(delta: float) -> void:
 	var next_rotation := global_rotation
 	next_rotation.y = lerp_angle(next_rotation.y, _target_yaw, weight)
 	global_rotation = next_rotation
+
+
+## On an online client, the host simulates this rider's sail; casting its wind
+## shadow into the client's own field lets the local rider feel that wake as
+## the host will. The host's riders cast their own.
+func cast_wind_shadow(wind_field: WindField) -> void:
+	var caster := get_instance_id()
+	if not _has_target or _metadata.is_empty() or bool(_metadata.health.eliminated) or not bool(_metadata.sail_up):
+		wind_field.clear_shadow(caster)
+		return
+	var wind := wind_field.sample_at(global_position, wind_field.simulation_time_seconds, caster).velocity
+	wind_field.cast_shadow(caster, global_position, wind - _target_velocity, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
 
 
 func _apply_metadata_to_presentation() -> void:

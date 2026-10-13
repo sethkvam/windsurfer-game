@@ -3,12 +3,22 @@ extends Control
 
 ## Compact, code-drawn player-up compass: cyan is true wind, magenta is
 ## apparent wind, and the fixed white notch is the rider's forward POV.
-## The map, cardinals, and wind arrows rotate beneath it.
+## The map, cardinals, and wind arrows rotate beneath it. On a course with
+## wind shifts, a white diamond on the rim marks the mean wind and an arc from
+## it to the wind's current source shows the shift: green when it lifts the
+## rider's tack, orange when it heads it.
 
 const CALM_THRESHOLD_MPS := 0.35
 const STRONG_WIND_MPS := 22.0
 const STRONG_DRIVE_N := 1000.0
 const STRONG_YAW_MOMENT_NM := 520.0
+## A swing smaller than this reads as the mean wind.
+const SHIFT_NOTICE_DEGREES := 3.0
+## Off the bow the rider is beating below UPWIND, and running above DOWNWIND.
+const UPWIND_DEGREES := 80.0
+const DOWNWIND_DEGREES := 110.0
+const LIFT_COLOR := Color("#7dff9a")
+const HEADER_COLOR := Color("#ff9a5c")
 
 var true_wind := Vector2.ZERO
 var apparent_wind := Vector2.ZERO
@@ -18,6 +28,10 @@ var gust_factor := 0.0
 var sail_rotation_radians := 0.0
 var drive_force_n := 0.0
 var yaw_moment_nm := 0.0
+## The wind's swing off its mean in compass degrees (positive veered), and
+## whether the course has shifts at all.
+var shift_degrees := 0.0
+var shifts_active := false
 
 var _target_true_wind := Vector2.ZERO
 var _target_apparent_wind := Vector2.ZERO
@@ -26,6 +40,7 @@ var _target_gust := 0.0
 var _target_sail_rotation := 0.0
 var _target_drive_force_n := 0.0
 var _target_yaw_moment_nm := 0.0
+var _target_shift_degrees := 0.0
 var _animation_phase := 0.0
 var _initialized := false
 
@@ -60,6 +75,48 @@ func set_control_state(sail_angle_degrees: float, drive_n: float, yaw_nm: float)
 		yaw_moment_nm = _target_yaw_moment_nm
 	queue_redraw()
 
+## The wind's swing off the course's mean wind; `active` is false where the
+## wind holds steady.
+func set_shift(degrees: float, active: bool) -> void:
+	_target_shift_degrees = clampf(degrees, -45.0, 45.0) if active else 0.0
+	shifts_active = active
+	queue_redraw()
+
+
+## Degrees the shift has lifted (positive) or headed (negative) the rider's
+## current heading: how far the wind has moved aft or forward of where the
+## mean wind would be. Reads the latest facts, not the smoothed drawing.
+func lift_degrees() -> float:
+	return _lift(-_target_true_wind, _target_shift_degrees, _target_heading)
+
+
+## The tactic the shift suggests: tack on a header upwind, gybe on a lift
+## downwind. Empty with no shift worth reading.
+func shift_advice() -> String:
+	var lift := lift_degrees()
+	var source := -_target_true_wind
+	if absf(lift) < SHIFT_NOTICE_DEGREES:
+		return "MEAN WIND" if shifts_active and source.length() >= CALM_THRESHOLD_MPS else ""
+	var off_bow := rad_to_deg(absf(Vector2.UP.angle_to(source.rotated(_target_heading))))
+	var word := "LIFTED" if lift > 0.0 else "HEADED"
+	var advice := ""
+	if off_bow < UPWIND_DEGREES:
+		advice = "  •  HOLD" if lift > 0.0 else "  •  TACK"
+	elif off_bow > DOWNWIND_DEGREES:
+		advice = "  •  GYBE" if lift > 0.0 else "  •  HOLD"
+	return "%s %d°%s" % [word, roundi(absf(lift)), advice]
+
+
+## How far a shift of `shift` degrees has moved the wind from `source` aft
+## (positive) of the bow at `heading`.
+func _lift(source: Vector2, shift: float, heading: float) -> float:
+	if not shifts_active or source.length() < CALM_THRESHOLD_MPS:
+		return 0.0
+	var now := source.rotated(heading)
+	var mean := source.rotated(heading - deg_to_rad(shift))
+	return rad_to_deg(absf(Vector2.UP.angle_to(now)) - absf(Vector2.UP.angle_to(mean)))
+
+
 func _process(delta: float) -> void:
 	var response := 1.0 - exp(-7.0 * delta)
 	true_wind = true_wind.lerp(_target_true_wind, response)
@@ -69,6 +126,7 @@ func _process(delta: float) -> void:
 	sail_rotation_radians = lerp_angle(sail_rotation_radians, _target_sail_rotation, response)
 	drive_force_n = lerpf(drive_force_n, _target_drive_force_n, response)
 	yaw_moment_nm = lerpf(yaw_moment_nm, _target_yaw_moment_nm, response)
+	shift_degrees = lerpf(shift_degrees, _target_shift_degrees, response)
 	_animation_phase = fposmod(_animation_phase + delta * (0.55 + true_wind.length() * 0.035), 1.0)
 	queue_redraw()
 
@@ -91,6 +149,7 @@ func _draw() -> void:
 	_draw_cardinal("E", center, radius, Vector2.RIGHT)
 	_draw_cardinal("S", center, radius, Vector2.DOWN)
 	_draw_cardinal("W", center, radius, Vector2.LEFT)
+	_draw_shift(center, radius)
 	if not is_calm():
 		var true_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, true_wind.length()), 0.0, 1.0)
 		var pulse := 0.5 + 0.5 * sin((_animation_phase + gust_factor * 0.08) * TAU)
@@ -111,6 +170,27 @@ func _draw() -> void:
 		center + left * (radius - 14.0),
 		center + right * (radius - 14.0),
 	]), Color.WHITE)
+
+
+## The mean wind's diamond on the rim and the arc the wind has swung from it.
+func _draw_shift(center: Vector2, radius: float) -> void:
+	var source := -true_wind
+	if not shifts_active or source.length() < CALM_THRESHOLD_MPS:
+		return
+	var now := to_player_view(source).normalized()
+	var mean := now.rotated(-deg_to_rad(shift_degrees))
+	var lift := _lift(source, shift_degrees, heading_radians)
+	if absf(lift) >= SHIFT_NOTICE_DEGREES * 0.5:
+		var color := LIFT_COLOR if lift > 0.0 else HEADER_COLOR
+		var start := mean.angle()
+		draw_arc(center, radius + 6.0, start, start + wrapf(now.angle() - start, -PI, PI), 24, color, 5.0, true)
+		draw_circle(center + now * (radius + 6.0), 3.5, color)
+	var tip := center + mean * (radius + 1.0)
+	var outward := mean * 8.0
+	var side := mean.rotated(PI * 0.5) * 5.0
+	var diamond := PackedVector2Array([tip, tip + outward * 0.5 + side, tip + outward, tip + outward * 0.5 - side, tip])
+	draw_colored_polygon(diamond.slice(0, 4), Color(0.015, 0.035, 0.06, 0.95))
+	draw_polyline(diamond, Color.WHITE, 2.0, true)
 
 
 func _draw_board_and_sail(center: Vector2, radius: float) -> void:

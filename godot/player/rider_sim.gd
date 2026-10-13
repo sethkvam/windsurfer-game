@@ -231,15 +231,19 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -transform.basis.z.normalized()
 	var board_right := transform.basis.x.normalized()
-	var wind_sample := wind_field.sample_at(transform.origin, simulation_time)
+	# Other riders' sails shade this one's wind; its own wake trails behind it.
+	var wind_sample := wind_field.sample_at(transform.origin, simulation_time, get_instance_id())
 	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample)
 	var apparent := effective_wind - velocity
 	if is_wiped_out:
 		_last_rig_angle = NAN
+		# A sail lying in the water casts no wind shadow.
+		wind_field.clear_shadow(get_instance_id())
 		_update_wipeout(delta, wind_sample, apparent)
 		return
 	if trick_controller != null and trick_controller.grinding:
 		_last_rig_angle = NAN
+		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
 		_update_grinding_state(delta, board_pivot_input, intent.jump, wind_sample, apparent)
 		return
 	# Air controls rotate the presentation rig for tricks. They never rotate the
@@ -346,6 +350,8 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 		# their arms can, it takes them over the boom.
 		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Catapulted")
 	_apply_rig_contact(apparent, board_right)
+	if not is_wiped_out:
+		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
 	_integrate_vertical(delta, on_water, intent.jump)
 	_rotate_body_yaw(sailing_output.yaw_delta_rad)
 	if freestyle_enabled and is_airborne and trick_controller != null:

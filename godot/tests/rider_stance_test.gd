@@ -108,7 +108,11 @@ func _test_presented_matches_headless() -> void:
 			for stance in [surfer.sim.stance, headless.stance]:
 				stance.rider.origin = Vector3(-0.12, -0.06, -0.05)
 				stance.rig_contact.body = stance.rider
+		# Two copies of one rider on one field would sail in each other's wind
+		# shadow, so each steps without the other's.
+		field.clear_shadow(headless.get_instance_id())
 		surfer.sim.step(DT, surfer.intent)
+		field.clear_shadow(surfer.sim.get_instance_id())
 		headless.step(DT, intent)
 		max_gap = maxf(max_gap, surfer.global_position.distance_to(headless.body.global_transform.origin))
 		max_sail_gap = maxf(max_sail_gap, absf(angle_difference(surfer.sail_rotation_angle, headless.sail_rotation_angle)))

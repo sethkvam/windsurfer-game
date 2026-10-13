@@ -130,6 +130,8 @@ func _test_activity_flow() -> void:
 	_expect(course.course_id == DailyCircuitScript.record_id(today) and is_zero_approx(course.best_seconds), "the daily times against today's record, not the Windward best")
 	_expect(field.sea_override == int(conditions.sea_condition), "the daily holds today's sea")
 	_expect(course.course == DailyCircuitScript.course(today) and game.world.course == course.course, "the daily times and shows today's course")
+	_expect(field.shift_pattern == int(conditions.shift_pattern) and is_equal_approx(field.shift_start_time, field.simulation_time_seconds), "the daily's wind shifts start with its countdown")
+	_expect(daily_button.text.contains(WindField.shift_pattern_title(int(conditions.shift_pattern))), "the Daily button names today's shifts (%s)" % daily_button.text)
 	director.controller.tick(now_ms + 4000)
 	await process_frame
 	_expect(bool(course.activity_enabled) and (game.hud.find_child("CourseTitle", true, false) as Label).text.begins_with("DAILY CIRCUIT"), "the daily runs the course under its own title")
@@ -140,6 +142,7 @@ func _test_activity_flow() -> void:
 	director.call("_on_exit_requested")
 	_expect(course.course_id == "windward-circuit" and is_equal_approx(course.best_seconds, 70.0), "leaving restores the Windward record and best")
 	_expect(field.sea_override == -1 and settings.sea_condition == original_sea, "leaving returns the player's sea setting")
+	_expect(field.shift_pattern == WindField.SHIFT_NONE, "leaving returns a steady wind direction")
 	_expect(game.weather_director.weather_snapshot() == weather_before, "leaving resumes the player's weather where it paused")
 	var note := game.activity_hud.find_child("Activity_daily_circuit_Note", true, false) as Label
 	_expect(note != null and note.visible and note.text.contains("01:20.00"), "selection shows today's daily best")

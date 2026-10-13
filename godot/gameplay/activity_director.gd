@@ -209,8 +209,13 @@ func _apply_snapshot(next: Dictionary) -> void:
 		_select_course(activity_id, phase)
 	if phase == "countdown" and entering:
 		_apply_conditions(activity_id)
+		_start_wind_shifts(activity_id)
+	elif phase == "selection" and entering:
+		_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
 	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
-		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.course(DailyCircuitScript.today()).title)
+		var today := DailyCircuitScript.today()
+		var shifts := WindField.shift_pattern_title(int(DailyCircuitScript.conditions(today).shift_pattern))
+		_activity_hud.set_daily_label("Daily · %s · %s wind" % [DailyCircuitScript.course(today).title, shifts])
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
 	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
@@ -274,6 +279,19 @@ func _apply_conditions(activity_id: String) -> void:
 	_course_director.set_record_id(record_id)
 	# The countdown already shows the start position on the fixed water.
 	_reset_player()
+
+
+## Races on a course sail slow back-and-forth wind shifts from the start of
+## each countdown, so every attempt meets the same shifts at the same moment
+## of the race: the Daily its day's pattern, the time trials and Gale Run the
+## oscillating one. Freeride and the Skill trials keep a steady direction.
+func _start_wind_shifts(activity_id: String) -> void:
+	var pattern := WindField.SHIFT_NONE
+	if activity_id == DailyCircuitScript.ACTIVITY_ID:
+		pattern = int(DailyCircuitScript.conditions(_daily_date).shift_pattern)
+	elif CourseCatalogScript.find(activity_id) != null or activity_id == "gale-run":
+		pattern = WindField.SHIFT_OSCILLATING
+	_player.wind_field.set_shift_pattern(pattern)
 
 
 ## Leaving a fixed-conditions activity returns the player's own weather, where

@@ -12,7 +12,9 @@ extends RefCounted
 ## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
 ## 7: snapshot players carry that `sail_size`, so clients draw each rider's sail.
 ## 8: `pump` is held (reach the rig out) rather than a one-shot stroke.
-const PROTOCOL_VERSION := 8
+## 9: snapshot players carry `sail_up`, and the host's `world` its wind-shift
+##    pattern, so clients feel every sail's wind shadow and the same shifts.
+const PROTOCOL_VERSION := 9
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18

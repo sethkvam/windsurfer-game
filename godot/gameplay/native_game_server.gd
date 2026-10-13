@@ -352,6 +352,8 @@ func _write_pose(player_id: String, player: Dictionary, rider: RiderSim) -> void
 	transform_state.position = body_transform.origin
 	transform_state.yaw = wrapf(body_transform.basis.get_euler().y, -PI, PI)
 	transform_state.velocity = rider.body.velocity
+	# Clients cast this rider's wind shadow only while its sail is up.
+	player.sail_up = not rider.is_wiped_out
 	_written_poses[player_id] = {
 		"position": transform_state.position,
 		"yaw": transform_state.yaw,

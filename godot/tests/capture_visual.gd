@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|windsock|gusts|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|wind-shadow|windsock|gusts|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -45,6 +45,8 @@ func _capture() -> void:
 		_prepare_playtest_result_capture(game)
 	elif capture_mode in ["focused", "instrumented"]:
 		_prepare_hud_capture(game, player)
+	elif capture_mode == "shift-hud":
+		_prepare_shift_hud_capture(game, player)
 	elif capture_mode in ["catapult", "treading", "climbing"]:
 		_prepare_recovery_capture(player, capture_mode)
 	elif capture_mode.begins_with("lean-"):
@@ -61,6 +63,8 @@ func _capture() -> void:
 		_prepare_windsock_capture(game, player)
 	elif capture_mode == "gusts":
 		_prepare_gust_capture(game, player)
+	elif capture_mode == "wind-shadow":
+		_prepare_wind_shadow_capture(game, player)
 	elif capture_mode == "rail":
 		_prepare_rail_capture(game, player)
 	elif capture_mode == "ramp":
@@ -80,11 +84,11 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
+	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "wind-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
-	var settle_frames := 18 if capture_mode == "shore" else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
+	var settle_frames := 18 if capture_mode == "shore" else 60 if capture_mode == "shift-hud" else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
 	for _frame in settle_frames:
 		await process_frame
 
@@ -143,6 +147,66 @@ func _prepare_hud_capture(game: Node, player: WindSurfer) -> void:
 			"maneuver": "starboard tack",
 			"true_wind_vector": Vector3(2.0, 0.0, -10.8),
 		})
+
+## A close-hauled rider headed 9° by a wind shift, sailing in another sail's
+## wind shadow: the compass shows the mean-wind diamond and the orange header
+## arc, the panel says to tack, and the wind line reads dirty air.
+func _prepare_shift_hud_capture(game: Node, player: WindSurfer) -> void:
+	_prepare_hud_capture(game, player)
+	player.set_physics_process(false)
+	var heading := deg_to_rad(40.0)
+	var wind := Vector3(0.0, 0.0, 11.0).rotated(Vector3.UP, deg_to_rad(9.0))
+	var events := root.get_node_or_null("GameEvents")
+	if events != null:
+		events.publish_telemetry({
+			"speed_mps": 7.6,
+			"true_wind_mps": 9.2,
+			"apparent_wind_mps": 14.0,
+			"apparent_wind_vector": wind - Vector3(-sin(heading), 0.0, -cos(heading)) * 7.6,
+			"sail_trim": 0.3,
+			"sail_rotation_degrees": 14.0,
+			"drive_force_n": 520.0,
+			"yaw_moment_nm": 20.0,
+			"heading_radians": heading,
+			"planing_factor": 0.6,
+			"point_of_sail": "close-hauled",
+			"maneuver": "starboard tack",
+			"true_wind_vector": wind * 0.84,
+			"base_wind_vector": wind,
+			"wind_shift_degrees": -9.0,
+			"wind_shift_pattern": "Oscillating",
+			"wind_shadow": 0.16,
+		})
+
+
+## Looks down a planing rider's wake of slowed air: two other sails upwind
+## shade the water into pale slicks along their apparent wind.
+func _prepare_wind_shadow_capture(game: Node, player: WindSurfer) -> void:
+	var field := game.get_node("WindField") as WindField
+	game.get_node("WeatherDirector").set_physics_process(false)
+	field.set_weather({"wind_mps": 11.0, "wind_from_degrees": 270.0, "gust_delta_mps": 0.0, "gust_period_seconds": 9.0})
+	field.simulation_time_seconds += 30.0
+	player.set_physics_process(false)
+	player.velocity = Vector3.ZERO
+	var origin := player.global_position
+	var flow := Vector3(11.0, 0.0, 9.0)
+	var along := flow.normalized()
+	var across := Vector3(-along.z, 0.0, along.x)
+	for offset in [Vector3.ZERO, across * 13.0 - along * 4.0, -across * 12.0 + along * 6.0]:
+		field.cast_shadow(int(offset.length() * 10.0) + 7, origin + offset, flow, 6.2)
+	field.apply_shadows_to(field.ocean_material, field.simulation_time_seconds)
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D if camera_rig != null else null
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	camera_rig.set_physics_process(false)
+	camera_rig.global_position = origin - along * 14.0 + Vector3.UP * 16.0
+	camera_rig.look_at(origin + along * 20.0, Vector3.UP)
+	camera.position = Vector3.ZERO
+	camera.rotation = Vector3.ZERO
+	camera.fov = 62.0
+
 
 func _apply_capture_condition(game: Node, condition_mode: String) -> void:
 	var style_director := game.get_node_or_null("StyleDirector")

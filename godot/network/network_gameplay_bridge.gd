@@ -60,6 +60,10 @@ func configure(
 
 
 func _physics_process(delta: float) -> void:
+	if _server == null and session != null and session.is_online() and not session.is_authority() and _player != null and is_instance_valid(_player):
+		for rider in _remote_riders.values():
+			if is_instance_valid(rider):
+				(rider as RemoteRider).cast_wind_shadow(_player.wind_field)
 	if _server == null or (not _solo_activity and (session == null or not session.is_authority())):
 		return
 	var now_ms := Time.get_ticks_msec()

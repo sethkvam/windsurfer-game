@@ -8,6 +8,7 @@ Issues and specs live in the workstream folders below. Each issue file holds its
 | Animation Lab | [Four follow-ups from the animation handoff](animation-lab/README.md) |
 | Courses | [New gate courses and the Daily rotation](courses/README.md) |
 | Game feel | [Planing feedback, pumping and skill challenges](game-feel/README.md) |
+| Gear and tactics | [Wind shifts and shadow, board quiver, harness lines, hydrofoil, named moves](gear-and-tactics/README.md) |
 | Playtests | [Hands-on sessions that close out feel-dependent work](playtests/README.md) |
 
 [Claude's build prioritization thoughts](build-prioritization/claude-build-prioritization-thoughts.md) suggests an order across these workstreams.

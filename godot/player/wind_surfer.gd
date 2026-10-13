@@ -209,6 +209,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"sail_trim_degrees": rad_to_deg(sim.sail_sheet_angle),
 		"sail_rotation_degrees": rad_to_deg(sim.sail_rotation_angle),
 		"sail_area_m2": sim.sail_area_m2,
+		"wind_shift_pattern": "" if wind_field.shift_pattern == WindField.SHIFT_NONE else WindField.shift_pattern_title(wind_field.shift_pattern),
 		"drive_force_n": maxf(0.0, output.sail_force.dot(-global_transform.basis.z)),
 		"sail_force_n": output.sail_force_n,
 		"lateral_sail_force_n": output.lateral_sail_force_n,
