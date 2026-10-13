@@ -10,6 +10,7 @@ const MastWindsockScript := preload("res://player/mast_windsock.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const RigBodyContact := preload("res://physics/rig_body_contact.gd")
 const RiderStanceScript := preload("res://physics/rider_stance.gd")
+const RiderSilhouetteScript := preload("res://player/rider_silhouette.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 
 const Frame := RiderStanceScript.Frame
@@ -27,6 +28,9 @@ var _rider_rig: Node3D
 const FIRST_PERSON_HIDDEN_LAYER := 1 << 19
 var _eye_anchor: MeshInstance3D
 var _sail_surface_material: ShaderMaterial
+var _sail_canopy: MeshInstance3D
+## The rider's outline through waves and the sail; see update_silhouette().
+var silhouette: RiderSilhouette
 ## Rigged sail area shown; see set_sail_area().
 var sail_area_m2 := GameConfig.SAIL_AREA_M2
 var _sail_part_base_transforms: Dictionary = {}
@@ -950,6 +954,18 @@ func _attach_sail_surface(sail: MeshInstance3D) -> void:
 	)
 	sail.material_override = _sail_surface_material
 	sail.set_meta("wind_deformed_sail", true)
+	_sail_canopy = sail
+
+
+## Outlines the rider through a wave face or the sail while `enabled` (the
+## rider the camera follows); `waves` is the sea they sail on.
+func update_silhouette(enabled: bool, waves: WaveSurface, time: float) -> void:
+	if silhouette == null:
+		if not enabled or _rider_rig == null:
+			return
+		silhouette = RiderSilhouetteScript.new(_rider_rig, _sail_canopy)
+	silhouette.set_enabled(enabled)
+	silhouette.update(waves, time)
 
 func _on_visual_settings_changed(snapshot: Dictionary) -> void:
 	SailSurfaceMaterialScript.apply_reduced_motion(
