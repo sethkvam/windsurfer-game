@@ -34,6 +34,8 @@ func _ready() -> void:
 		events.planing_changed.connect(_on_planing_changed)
 	if events != null and not events.sail_pumped.is_connected(_on_sail_pumped):
 		events.sail_pumped.connect(_on_sail_pumped)
+	if events != null and not events.harness_hooked.is_connected(_on_harness_hooked):
+		events.harness_hooked.connect(_on_harness_hooked)
 	if events != null and not events.jump_started.is_connected(_on_jump):
 		events.jump_started.connect(_on_jump)
 	if events != null and not events.water_impact.is_connected(_on_water_impact):
@@ -110,6 +112,10 @@ func _on_planing_changed(is_planing: bool) -> void:
 		_play_named_one_shot("plane_entry", _master_volume * 0.40, 1.0)
 	else:
 		_play_named_one_shot("plane_exit", _master_volume * 0.22, 1.0)
+
+func _on_harness_hooked(hooked: bool) -> void:
+	# The hook clacking onto the line, or the line flicking free.
+	_play_named_one_shot("harness", _master_volume * (0.28 if hooked else 0.16), 1.0 if hooked else 0.8)
 
 func _on_gust(strength: float, _direction: Vector3) -> void:
 	var intensity := clampf(strength if strength <= 1.5 else strength / 20.0, 0.25, 1.0)
@@ -199,6 +205,7 @@ func _build_one_shot_streams() -> void:
 		"plane_entry": _synthesize_noise_burst(0.55, 0.30, 0.95),
 		"plane_exit": _synthesize_chirp(0.32, 190.0, 92.0),
 		"pump": _synthesize_noise_burst(0.26, 0.06, 0.55),
+		"harness": _synthesize_chirp(0.07, 1250.0, 820.0),
 	}
 
 func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:

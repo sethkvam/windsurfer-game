@@ -351,7 +351,9 @@ func _test_remote_rider_meets_islands() -> void:
 	var travelled := ((blocked[1] as Vector3) - spawn).dot(heading)
 	var unblocked := ((free_ride[1] as Vector3) - spawn).dot(heading)
 	_metrics.wall_margin = 12.0 - travelled
-	_expect(unblocked > 20.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
+	# The wall stands 12 m out; an unhooked rider starting in gusty 11.5 m/s
+	# eases the sail, so allow a margin rather than a fixed 20 m.
+	_expect(unblocked > 15.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
 	_expect(travelled < 11.0, "with a body the rider stops at the wall (%.1f m of 12)" % travelled)
 	_expect(bodies.size() == 2, "the factory makes one body per simulated rider (%d for 2)" % bodies.size())
 	await process_frame

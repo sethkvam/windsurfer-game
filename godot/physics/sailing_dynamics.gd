@@ -39,8 +39,9 @@ const RIDER_STRENGTH_MIN := 0.45
 const RIDER_STRENGTH_MAX := 0.70
 const _RIDER_SIDE_SWITCH_RAD := deg_to_rad(8.0)
 ## Overpowering (A32): the moment of the sail's pull about the mast foot a
-## rider can hold with the sail fully powered, about what a 6.2 m² sail pulls
-## on a beam reach in 13 m/s.
+## rider hooked into the harness can hold with the sail fully powered, about
+## what a 6.2 m² sail pulls on a beam reach in 13 m/s. On their arms alone they
+## hold UNHOOKED_HOLD_FRACTION of it.
 ## Past it the rider eases the sail (RiderSim's spill), giving up drive. A
 ## bigger sail carries its centre of effort higher, so it reaches this sooner.
 const RIDER_HOLDABLE_MOMENT_NM := 1500.0
@@ -51,6 +52,11 @@ const SPILL_DRAG_FRACTION := 0.3
 ## weight, so they lose this share of their corrective strength per unit of
 ## spill: a big sail spilling hard in a squall throws them more often.
 const SPILL_STRENGTH_LOSS := 0.5
+const UNHOOKED_HOLD_FRACTION := 0.75
+## Hooked into the harness the rider cannot let go of the boom: once a gust
+## tips them this far forward the lines carry them over it (catapult), where
+## a rider holding on with their hands lets the rig go until RIDER_FALL_FORWARD_RAD.
+const HOOKED_FALL_FORWARD_RAD := deg_to_rad(-18.0)
 
 
 class StepInput:
@@ -114,6 +120,8 @@ class StepInput:
 	## The rider's board (an entry of BoardTypes.BOARDS): its planing speed,
 	## hull drag, fin grip and turning.
 	var board: Dictionary = BoardTypes.BOARDS[BoardTypes.DEFAULT_BOARD]
+	## 0..1: how much of the rider's hang the harness lines carry (RiderSim).
+	var harness_load := 0.0
 
 
 class StepOutput:
@@ -152,6 +160,9 @@ class StepOutput:
 	## The heel moment the sail would make fully powered, over the rider's
 	## holdable moment; past 1 the rider has to spill (see sail_spill).
 	var overpower_ratio := 0.0
+	## The same fully powered moment over RIDER_HOLDABLE_MOMENT_NM, whatever the
+	## harness: how big the sail is for the wind.
+	var power_ratio := 0.0
 	var angle_of_attack_rad := 0.0
 	var lift_coefficient := 0.0
 	var drag_coefficient := 0.0
@@ -219,7 +230,9 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	# the wind an overpowered sail pitches them over the nose rather than
 	# heeling the board.
 	var powered_moment := _horizontal(output.sail_force).length() * _SAIL_CENTER_OF_EFFORT_HEIGHT_M * sail_scale
-	output.overpower_ratio = powered_moment / RIDER_HOLDABLE_MOMENT_NM
+	var holdable := RIDER_HOLDABLE_MOMENT_NM * lerpf(UNHOOKED_HOLD_FRACTION, 1.0, clampf(input.harness_load, 0.0, 1.0))
+	output.overpower_ratio = powered_moment / holdable
+	output.power_ratio = powered_moment / RIDER_HOLDABLE_MOMENT_NM
 	var spill := clampf(input.sail_spill, 0.0, 1.0)
 	if spill > 0.0 and not output.sail_force.is_zero_approx():
 		# Easing the sail spills lift along the flow's normal; what it gives up
@@ -457,7 +470,7 @@ static func _update_rider_balance(
 		output.wipeout_reason = "Fell backward"
 		output.wipeout_push_world = board_right * side
 		output.wipeout_sail_force_n = maxf(absf(pull_n), 1.0)
-	elif lean <= RIDER_FALL_FORWARD_RAD:
+	elif lean <= lerpf(RIDER_FALL_FORWARD_RAD, HOOKED_FALL_FORWARD_RAD, clampf(input.harness_load, 0.0, 1.0)):
 		output.wipeout_requested = true
 		output.wipeout_reason = "Catapulted"
 		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
@@ -633,6 +646,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.rider_boom_pull_n = 0.0
 	output.overload_ratio = 0.0
 	output.overpower_ratio = 0.0
+	output.power_ratio = 0.0
 	output.angle_of_attack_rad = 0.0
 	output.lift_coefficient = 0.0
 	output.drag_coefficient = 0.0

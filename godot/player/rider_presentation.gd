@@ -23,6 +23,7 @@ var _hero_asset_path: String
 var _sail_pivot: Node3D
 var _sail_base_position := Vector3.ZERO
 var _mast_windsock: MastWindsockScript
+var _harness_lines: HarnessLines
 var _rider_rig: Node3D
 const FIRST_PERSON_HIDDEN_LAYER := 1 << 19
 var _eye_anchor: MeshInstance3D
@@ -81,6 +82,8 @@ func _ready() -> void:
 	if not _try_build_authored_rig():
 		_build_procedural_rig()
 	_build_mast_windsock()
+	_harness_lines = HarnessLines.new()
+	add_child(_harness_lines)
 	if _sail_pivot != null:
 		_sail_base_position = _sail_pivot.position
 		_sail_part_base_transforms = sail_part_transforms(_sail_pivot)
@@ -296,6 +299,7 @@ func advance(frame: Frame, delta: float) -> void:
 	_limb_elapsed += _pose_delta
 	_apply_trick_visual_pose(delta, frame)
 	_show_rig()
+	_harness_lines.update_lines(stance.sail, stance.rider, float(stance.hand_rails.get("Left", stance.stance_side)), frame.harness_load)
 	if _mast_windsock != null:
 		# A moving masthead feels apparent wind, just like the loaded sail.
 		_mast_windsock.update_from_wind(frame.apparent_wind, frame.gust_factor, delta)

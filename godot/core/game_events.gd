@@ -38,6 +38,7 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"wind_shift_degrees",
 	&"wind_shadow",
 	&"sail_spill",
+	&"harness_load",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -51,6 +52,7 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 	&"airborne",
 	&"wiped_out",
 	&"grinding",
+	&"hooked_in",
 ]
 
 const STRING_TELEMETRY_KEYS: Array[StringName] = [
@@ -68,6 +70,8 @@ signal gust_arrived(strength: float, direction: Vector3)
 signal planing_changed(is_planing: bool)
 ## A pumping pull began; strength 0..1 is how far the rig was reached out.
 signal sail_pumped(strength: float)
+## The local rider hooked into (true) or out of (false) the harness lines.
+signal harness_hooked(hooked: bool)
 signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)

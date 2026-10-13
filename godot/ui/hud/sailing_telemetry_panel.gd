@@ -4,7 +4,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## sail and follow the next objective; diagnostic forces and duplicate wind/flow
 ## readouts appear only with the Instrumented HUD setting.
 
-const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "drive", "heel", "flow"]
+const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "board", "drive", "heel", "flow"]
 
 ## Row containers and value labels keyed by gauge id ("speed", "wind", ...).
 var rows: Dictionary = {}
@@ -25,12 +25,14 @@ func _init() -> void:
 		["wind", "TRUE WIND", "0.0 kn"],
 		["apparent", "APPARENT WIND", "0.0 kn"],
 		["sail", "SAIL SIZE", "—"],
+		["board", "BOARD", "—"],
 		["trim", "SAIL TRIM", "0 %"],
 		["drive", "SAIL DRIVE", "0 N"],
 		["heel", "HEEL", "0.0 deg"],
 		["flow", "FLOW / PLANING", "displacement"],
 		["point", "POINT OF SAIL", "—"],
 		["maneuver", "TACK / MANEUVER", "—"],
+		["harness", "HARNESS", "unhooked"],
 	]:
 		_add_row(box, item[0], item[1], item[2])
 
@@ -48,6 +50,8 @@ func show_telemetry(data: Dictionary) -> void:
 	_set_value("flow", "planing  %d %%" % roundi(clampf(flow, 0.0, 1.0) * 100.0) if flow >= 0.5 else "displacement")
 	_set_value("maneuver", str(data.get("maneuver", "—")))
 	_set_value("point", str(data.get("point_of_sail", "—")))
+	_set_value("board", str(data.get("board_name", "—")) if not str(data.get("board_name", "")).is_empty() else "—")
+	_set_value("harness", "HOOKED IN" if bool(data.get("hooked_in", false)) else "unhooked")
 
 func set_instrumented(enabled: bool) -> void:
 	for key in INSTRUMENTED_ROWS:
