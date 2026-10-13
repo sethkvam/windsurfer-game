@@ -131,6 +131,7 @@ func _physics_process(delta: float) -> void:
 		intent.sample_local_input()
 	sim.tuning = _get_sailing_tuning()
 	_rig_sail(_get_sail_area_m2())
+	_ride_board(_get_board_type())
 	sim.step(delta, intent)
 	intent.clear_edges()
 
@@ -209,6 +210,8 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"sail_trim_degrees": rad_to_deg(sim.sail_sheet_angle),
 		"sail_rotation_degrees": rad_to_deg(sim.sail_rotation_angle),
 		"sail_area_m2": sim.sail_area_m2,
+		"sail_spill": sim.sail_spill,
+		"board_name": BoardTypes.board_name(sim.board_type),
 		"wind_shift_pattern": "" if wind_field.shift_pattern == WindField.SHIFT_NONE else WindField.shift_pattern_title(wind_field.shift_pattern),
 		"drive_force_n": maxf(0.0, output.sail_force.dot(-global_transform.basis.z)),
 		"sail_force_n": output.sail_force_n,
@@ -276,6 +279,17 @@ func _get_sail_area_m2() -> float:
 	if settings != null and settings.has_method("get_sail_area_m2"):
 		return settings.call("get_sail_area_m2")
 	return sim.sail_area_m2
+
+func _get_board_type() -> int:
+	var settings := get_node_or_null("/root/GameSettings")
+	return int(settings.get("board_type")) if settings != null and settings.get("board_type") != null else sim.board_type
+
+## Simulates and shows the rider's chosen board.
+func _ride_board(board: int) -> void:
+	if board == sim.board_type and board == presentation.board_type:
+		return
+	sim.board_type = board
+	presentation.set_board_type(board)
 
 ## Simulates and shows the rider's chosen sail.
 func _rig_sail(area_m2: float) -> void:

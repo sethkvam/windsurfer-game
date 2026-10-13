@@ -26,6 +26,8 @@ const MAX_GRIND_SPEED_MPS := 20.0
 const GRIND_POP_IMPULSE_MPS := 5.8
 const MIN_RAIL_ALIGNMENT := 0.58
 
+## How fast spins and flips rotate on the rider's board (BoardTypes `spin`).
+var rotation_scale := 1.0
 var total_score := 0
 var pending_score := 0
 var combo_count := 0
@@ -118,8 +120,8 @@ func update_airborne(
 		current_label = "Storm Orbit"
 		_publish_state()
 		return
-	spin_degrees += clampf(spin_input, -1.0, 1.0) * SPIN_RATE_DEGREES * step
-	flip_degrees += clampf(flip_input, -1.0, 1.0) * FLIP_RATE_DEGREES * step
+	spin_degrees += clampf(spin_input, -1.0, 1.0) * SPIN_RATE_DEGREES * rotation_scale * step
+	flip_degrees += clampf(flip_input, -1.0, 1.0) * FLIP_RATE_DEGREES * rotation_scale * step
 	var next_grab := _grab_from_input(grab_left, grab_right)
 	if next_grab != current_grab:
 		_finalize_current_grab()

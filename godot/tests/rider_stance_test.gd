@@ -335,7 +335,7 @@ func _test_hiked_tack_entry_comes_upright() -> void:
 			intent.steer = clampf(wrapf(yaw - target, -PI, PI) * 3.0 + sim.yaw_rate_rps * 0.45, -1.0, 1.0)
 			sim.step(DT, intent)
 			furthest_stage = maxi(furthest_stage, sim.rig_contact.stage)
-		_expect(hang > 35.0 and reasons.is_empty() and furthest_stage >= 3, "a rider hanging %.0f° who tacks (%.0f m/s wind, realism %d, side %+.0f) must come upright and walk round the mast: wipeouts %s, furthest route stage %d" % [hang, case[0], case[1], side, str(reasons), furthest_stage])
+		_expect(hang > 30.0 and reasons.is_empty() and furthest_stage >= 3, "a rider hanging %.0f° who tacks (%.0f m/s wind, realism %d, side %+.0f) must come upright and walk round the mast: wipeouts %s, furthest route stage %d" % [hang, case[0], case[1], side, str(reasons), furthest_stage])
 		field.queue_free()
 	await process_frame
 

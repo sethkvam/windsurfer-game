@@ -77,6 +77,9 @@ const PUMP_REACH_SECONDS := 0.45
 const PUMP_PULL_SECONDS := 0.18
 const PUMP_SETTLE_SECONDS := 0.4
 const PUMP_ARM_FORCE_N := 650.0
+## A pull sheets in the sail's full power, which an overpowered rider was
+## spilling (A32): past this share of what they can hold, it throws them.
+const PUMP_OVERPOWER_CATAPULT := 1.15
 const PUMP_MIN_PULL_SPEED := 0.2
 ## How quickly the rider's arms move the rig while pumping; trim alone eases
 ## the sail more gently.
@@ -84,6 +87,13 @@ const PUMP_ARM_RESPONSE := 30.0
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
 ## Seconds to let the sail go, or to sheet it back in, around the mast.
 const SHEET_IN_SECONDS := 0.6
+## An overpowered rider eases the sail to spill what they cannot hold (A32):
+## out over about SPILL_EASE_SECONDS, back in over SPILL_RECOVER_SECONDS. The
+## lag is why a sudden gust can still catapult them. They spill at most
+## MAX_SPILL; the rest they hang against.
+const SPILL_EASE_SECONDS := 0.35
+const SPILL_RECOVER_SECONDS := 0.8
+const MAX_SPILL := 0.85
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
 	"stability_assist": 0.32,
@@ -135,6 +145,15 @@ var wind_field: WindField
 var tuning: Dictionary = DEFAULT_TUNING
 ## One of SAIL_SIZES_M2; owners set it from the rider's sail-size choice.
 var sail_area_m2: float = SAIL_SIZES_M2[DEFAULT_SAIL_SIZE]
+## Index into BoardTypes.BOARDS; owners set it from the rider's board choice.
+var board_type := BoardTypes.DEFAULT_BOARD:
+	set(value):
+		board_type = clampi(value, 0, BoardTypes.BOARDS.size() - 1)
+		board = BoardTypes.spec(board_type)
+		if trick_controller != null:
+			trick_controller.rotation_scale = float(board.spin)
+## The chosen board's numbers (see BoardTypes).
+var board: Dictionary = BoardTypes.spec(BoardTypes.DEFAULT_BOARD)
 
 var contact: BoardContactScript = BoardContactScript.new()
 var stance: RiderStanceScript = RiderStanceScript.new()
@@ -157,6 +176,8 @@ var sail_target_angle := 0.66
 var sail_sheeting := 1.0
 ## 0..1: how much of the boom load the rider's hands carry (see SailingDynamics).
 var boom_hold := 1.0
+## 0..1: how much lift the rider spills because the sail overpowers them.
+var sail_spill := 0.0
 var boost_charge := 1.0
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
@@ -310,6 +331,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
 	sailing_input.drag_scale = float(tuning.drag_scale)
 	sailing_input.sail_area_m2 = sail_area_m2
+	sailing_input.board = board
 	# Walking forward to the mast (route stages 1-2) the rider has let go of
 	# the boom and the route holds the rig on its old side. Outside a tack or
 	# gybe, where backing it is no help, nobody holds that sail aback once the
@@ -323,7 +345,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 		sail_sheeting = 0.0
 	sail_sheeting = move_toward(sail_sheeting, 0.0 if backed else 1.0, delta / SHEET_IN_SECONDS)
 	sailing_input.sail_sheeting = sail_sheeting
+	sailing_input.sail_spill = sail_spill
 	SailingDynamicsScript.step(sailing_input, sailing_output)
+	_update_spill(delta, on_water)
 
 	velocity.x = sailing_output.horizontal_velocity.x
 	velocity.z = sailing_output.horizontal_velocity.z
@@ -345,9 +369,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 			sailing_output.wipeout_push_world,
 			sailing_output.wipeout_reason
 		)
-	elif pump_pulling and sailing_output.rider_boom_pull_n > PUMP_ARM_FORCE_N:
+	elif pump_pulling and (sailing_output.rider_boom_pull_n > PUMP_ARM_FORCE_N or sailing_output.overpower_ratio > PUMP_OVERPOWER_CATAPULT):
 		# Mid-pull the rider cannot ease the sail: once it pulls harder than
-		# their arms can, it takes them over the boom.
+		# their arms can, or than they can hold, it takes them over the boom.
 		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Catapulted")
 	_apply_rig_contact(apparent, board_right)
 	if not is_wiped_out:
@@ -410,6 +434,7 @@ func begin_wipeout(
 		trick_controller.bail("Wipeout")
 	_clear_trick_pose(true)
 	_reset_pump()
+	sail_spill = 0.0
 	var basis: Basis = body.global_transform.basis
 	var push_world := resolved_push_world if resolved_push_world.length_squared() >= 0.1 else sailing_output.sail_force
 	push_world.y = 0.0
@@ -680,7 +705,7 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 	var velocity: Vector3 = body.velocity
 	if jump_pressed and on_water:
 		intentional_air = true
-		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * sailing_output.planing_factor)
+		velocity.y = GameConfig.JUMP_IMPULSE_MPS * float(board.pop) * (0.82 + 0.18 * sailing_output.planing_factor)
 		body.velocity = velocity
 		is_airborne = true
 		landing_air_time = 0.0
@@ -850,6 +875,7 @@ func reset_to_spawn() -> void:
 	sail_rotation_angle = _signed_sheet_angle(wind_field.sample_at(transform.origin, simulation_time).velocity, transform.basis.x)
 	sail_target_angle = sail_rotation_angle
 	sail_sheeting = 1.0
+	sail_spill = 0.0
 	boom_hold = 1.0
 	boost_charge = 1.0
 	_reset_pump()
@@ -924,6 +950,19 @@ func _update_pump(delta: float, held: bool, can_pump: bool) -> void:
 		pump_position = move_toward(pump_position, 0.0, delta / PUMP_SETTLE_SECONDS)
 	_pump_held = held
 
+## Eases the sail toward spilling what the rider cannot hold, judged from the
+## moment the sail would make fully powered, so spilling never feeds back on
+## itself. Out of the water there is nothing to hold against.
+func _update_spill(delta: float, on_water: bool) -> void:
+	var ratio := sailing_output.overpower_ratio if on_water else 0.0
+	var target := clampf(1.0 - 1.0 / ratio, 0.0, MAX_SPILL) if ratio > 1.0 else 0.0
+	var seconds := SPILL_EASE_SECONDS if target > sail_spill else SPILL_RECOVER_SECONDS
+	if pump_pulling:
+		# A pumping pull sheets the sail hard in: nothing is spilled.
+		target = 0.0
+		seconds = PUMP_PULL_SECONDS
+	sail_spill = move_toward(sail_spill, target, delta / seconds)
+
 func _reset_pump() -> void:
 	pump_position = 0.0
 	pump_pulling = false
@@ -943,7 +982,8 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.true_wind = true_wind
 	frame.gust_factor = gust_factor
 	frame.sail_force_n = sailing_output.sail_force_n
-	frame.sheet_tension = 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)
+	# A spilling sail's leech twists off and flutters.
+	frame.sheet_tension = (1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)) * (1.0 - 0.7 * sail_spill)
 	frame.sail_rotation_angle = sail_rotation_angle
 	frame.sail_target_angle = sail_target_angle
 	frame.heel_angle = heel_angle

@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|sail-shadow|wind-shadow|windsock|gusts|trick|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|board-<index>|sail-shadow|wind-shadow|windsock|gusts|trick|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -57,6 +57,10 @@ func _capture() -> void:
 		await _prepare_ghost_capture(game, player)
 	elif capture_mode == "board":
 		_prepare_board_capture(player)
+	elif capture_mode.begins_with("board-"):
+		# board-<BoardTypes index>: the same close-up of another board.
+		_prepare_board_capture(player)
+		player.presentation.set_board_type(int(capture_mode.trim_prefix("board-")))
 	elif capture_mode == "sail-shadow":
 		_prepare_sail_shadow_capture(game, player)
 	elif capture_mode == "windsock":
@@ -84,7 +88,7 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "wind-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
+	if capture_mode.begins_with("board-") or capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "wind-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost"] or capture_mode.begins_with("lean-"):
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false

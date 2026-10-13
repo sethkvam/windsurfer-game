@@ -102,6 +102,7 @@ func _emit_movement(delta: float) -> void:
 		# The host simulates this rider with the same handling assists and sail.
 		"realism": _sailing_realism(),
 		"sail_size": _sail_size(),
+		"board": _board(),
 	}
 	_sequence += 1
 	command_ready.emit(command)
@@ -115,6 +116,11 @@ func _sailing_realism() -> int:
 func _sail_size() -> int:
 	var settings := get_node_or_null("/root/GameSettings")
 	return int(settings.get("sail_size")) if settings != null else Contract.DEFAULT_SAIL_SIZE
+
+
+func _board() -> int:
+	var settings := get_node_or_null("/root/GameSettings")
+	return int(settings.get("board_type")) if settings != null else Contract.DEFAULT_BOARD
 
 
 func _emit_actions() -> void:

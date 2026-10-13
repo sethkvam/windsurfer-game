@@ -37,6 +37,11 @@ func _initialize() -> void:
 	var unknown_sail := (input.value as Dictionary).duplicate()
 	unknown_sail.sail_size = 3
 	_expect(not bool(Contract.sanitize_command(unknown_sail).ok), "an unknown sail size is rejected")
+	_expect(int(input.value.board) == Contract.DEFAULT_BOARD, "missing board defaults to the freeride")
+	var unknown_board := (input.value as Dictionary).duplicate()
+	unknown_board.board = Contract.BOARDS
+	_expect(not bool(Contract.sanitize_command(unknown_board).ok), "an unknown board is rejected")
+	_expect(Contract.BOARDS == BoardTypes.BOARDS.size(), "the contract knows every board in the quiver")
 	var trick := Contract.sanitize_command({
 		"type": "input",
 		"sequence": 9,

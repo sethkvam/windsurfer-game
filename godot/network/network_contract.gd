@@ -14,7 +14,8 @@ extends RefCounted
 ## 8: `pump` is held (reach the rig out) rather than a one-shot stroke.
 ## 9: snapshot players carry `sail_up`, and the host's `world` its wind-shift
 ##    pattern, so clients feel every sail's wind shadow and the same shifts.
-const PROTOCOL_VERSION := 9
+## 10: input and snapshot players carry the rider's `board` (BoardTypes index).
+const PROTOCOL_VERSION := 10
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -27,6 +28,9 @@ const DEFAULT_REALISM := 1
 ## Sail sizes (4.7, 6.2, 7.8 m²); see RiderSim.SAIL_SIZES_M2.
 const SAIL_SIZES := 3
 const DEFAULT_SAIL_SIZE := 1
+## Boards in BoardTypes.BOARDS.
+const BOARDS := 4
+const DEFAULT_BOARD := 0
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
@@ -85,6 +89,7 @@ static func make_player(
 		},
 		"movement_mode": "mounted",
 		"sail_size": DEFAULT_SAIL_SIZE,
+		"board": DEFAULT_BOARD,
 		"health": {"current": 100, "max": 100, "eliminated": false, "respawn_at_ms": -1},
 		"inventory": {"selected": WEAPONS[0], "weapons": weapons, "tailwind_until_ms": -1},
 		"score": 0,
@@ -211,6 +216,9 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 	var sail_size := int(command.get("sail_size", DEFAULT_SAIL_SIZE))
 	if sail_size < 0 or sail_size >= SAIL_SIZES:
 		return _denied("invalid-input", "Sail size is unknown.")
+	var board := int(command.get("board", DEFAULT_BOARD))
+	if board < 0 or board >= BOARDS:
+		return _denied("invalid-input", "Board is unknown.")
 	return _accepted({
 		"type": "input",
 		"sequence": sequence,
@@ -228,6 +236,7 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"pump": bool(command.get("pump", false)),
 		"realism": realism,
 		"sail_size": sail_size,
+		"board": board,
 	})
 
 

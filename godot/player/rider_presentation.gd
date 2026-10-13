@@ -30,6 +30,11 @@ var _sail_surface_material: ShaderMaterial
 ## Rigged sail area shown; see set_sail_area().
 var sail_area_m2 := GameConfig.SAIL_AREA_M2
 var _sail_part_base_transforms: Dictionary = {}
+## Board shown; see set_board_type().
+var board_type := BoardTypes.DEFAULT_BOARD
+var _board_part_base_transforms: Dictionary = {}
+## The fin's root under the hull, which a bigger or smaller fin grows from.
+const FIN_ROOT := Vector3(0.0, -0.09, 0.96)
 var _mast_top_base := 4.30
 var _visual_wind_pressure := 0.0
 var _visual_gust_strength := 0.0
@@ -79,6 +84,7 @@ func _ready() -> void:
 	if _sail_pivot != null:
 		_sail_base_position = _sail_pivot.position
 		_sail_part_base_transforms = sail_part_transforms(_sail_pivot)
+	_board_part_base_transforms = board_part_transforms(self)
 	if _rider_rig != null:
 		_rider_base_position = _rider_rig.position
 		_rider_base_rotation = _rider_rig.rotation
@@ -204,6 +210,42 @@ static func scale_sail_parts(parts: Dictionary, area_m2: float) -> float:
 		var scale_basis := Basis.from_scale(Vector3(1.0, linear, 1.0 if vertical_only else linear))
 		part.transform = Transform3D(scale_basis, Vector3.ZERO) * (parts[part] as Transform3D)
 	return linear
+
+
+## Shows one of BoardTypes.BOARDS: the hull stretches to the board's length
+## and width (its deck height, and so the rider's feet, stay put) and the fin
+## grows or shrinks from its root.
+func set_board_type(board: int) -> void:
+	board_type = clampi(board, 0, BoardTypes.BOARDS.size() - 1)
+	shape_board_parts(_board_part_base_transforms, board_type)
+
+
+## The hull and fin nodes under `root` that set_board_type() shapes, mapped to
+## their authored transforms: the authored BoardRig or the procedural Board,
+## and the fin.
+static func board_part_transforms(root: Node) -> Dictionary:
+	var parts := {}
+	for part_name in ["BoardRig", "BoardFin"]:
+		var part := root.find_child(part_name, true, false) as Node3D
+		if part != null:
+			parts[part] = part.transform
+	if parts.is_empty():
+		var procedural := root.find_child("Board", true, false) as Node3D
+		if procedural != null:
+			parts[procedural] = procedural.transform
+	return parts
+
+
+static func shape_board_parts(parts: Dictionary, board: int) -> void:
+	var spec := BoardTypes.spec(board)
+	for part: Node3D in parts:
+		var base := parts[part] as Transform3D
+		if part.name == "BoardFin":
+			var fin := float(spec.fin)
+			var grow := Basis.from_scale(Vector3(1.0, fin, fin))
+			part.transform = Transform3D(grow, FIN_ROOT - grow * FIN_ROOT) * base
+		else:
+			part.transform = Transform3D(Basis.from_scale(Vector3(float(spec.width), 1.0, float(spec.length))), Vector3.ZERO) * base
 
 
 ## Sail and rider rig transforms relative to this node, for ghost recording.

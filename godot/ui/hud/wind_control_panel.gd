@@ -102,7 +102,7 @@ func show_telemetry(data: Dictionary) -> void:
 	compass.set_wind(true_vector, apparent_vector, float(data.get("heading_radians", 0.0)), gust)
 	compass.set_control_state(float(data.get("sail_rotation_degrees", 0.0)), drive, yaw_moment)
 	compass.set_shift(float(data.get("wind_shift_degrees", 0.0)), not str(data.get("wind_shift_pattern", "")).is_empty())
-	_update_control_effect(wind, drive, yaw_moment)
+	_update_control_effect(wind, drive, yaw_moment, float(data.get("sail_spill", 0.0)))
 	_update_shift_label(str(data.get("wind_shift_pattern", "")))
 
 func apply_settings(snapshot: Dictionary) -> void:
@@ -162,9 +162,13 @@ func _update_wind_state(speed_mps: float, speed_knots: float, wind_vector: Vecto
 	_wind_label.text = "%s  %.1f kn  •  FROM %s" % [state, speed_knots, _wind_from_cardinal(wind_vector)]
 	_wind_label.add_theme_color_override("font_color", Color("#a7f4ff") if state == "GUST" else Color("#d5f8ff"))
 
-func _update_control_effect(wind_mps: float, drive_n: float, yaw_nm: float) -> void:
+func _update_control_effect(wind_mps: float, drive_n: float, yaw_nm: float, spill := 0.0) -> void:
 	if wind_mps < WindCompass.CALM_THRESHOLD_MPS:
 		_effect_label.text = "NO WIND → NO SAIL DRIVE"
+		return
+	if spill >= 0.1:
+		# The sail is too big for the wind: the rider eases it and loses drive.
+		_effect_label.text = "OVERPOWERED → EASING SAIL\n−%d%% DRIVE  •  TRY A SMALLER SAIL" % roundi(spill * 100.0)
 		return
 	if drive_n < 35.0:
 		_effect_label.text = "WIND → SAIL LUFFING → LOW DRIVE"

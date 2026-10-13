@@ -38,6 +38,19 @@ const RIDER_FALL_FORWARD_RAD := deg_to_rad(-30.0)
 const RIDER_STRENGTH_MIN := 0.45
 const RIDER_STRENGTH_MAX := 0.70
 const _RIDER_SIDE_SWITCH_RAD := deg_to_rad(8.0)
+## Overpowering (A32): the moment of the sail's pull about the mast foot a
+## rider can hold with the sail fully powered, about what a 6.2 m² sail pulls
+## on a beam reach in 13 m/s.
+## Past it the rider eases the sail (RiderSim's spill), giving up drive. A
+## bigger sail carries its centre of effort higher, so it reaches this sooner.
+const RIDER_HOLDABLE_MOMENT_NM := 1500.0
+## Part of the drive an eased sail gives up comes back as drag: the twisted-off
+## leech and flogging cloth still catch the wind.
+const SPILL_DRAG_FRACTION := 0.3
+## A rider easing the sail holds it with an open back hand and less of their
+## weight, so they lose this share of their corrective strength per unit of
+## spill: a big sail spilling hard in a squall throws them more often.
+const SPILL_STRENGTH_LOSS := 0.5
 
 
 class StepInput:
@@ -95,6 +108,12 @@ class StepInput:
 	## swings free and luffs, keeping only its feathered drag; sheeting in
 	## loads it up to the force its rig angle gives.
 	var sail_sheeting := 1.0
+	## 0..1: how much lift an overpowered rider spills by easing the sail. It
+	## gives up that share of lift and keeps SPILL_DRAG_FRACTION of it as drag.
+	var sail_spill := 0.0
+	## The rider's board (an entry of BoardTypes.BOARDS): its planing speed,
+	## hull drag, fin grip and turning.
+	var board: Dictionary = BoardTypes.BOARDS[BoardTypes.DEFAULT_BOARD]
 
 
 class StepOutput:
@@ -130,6 +149,9 @@ class StepOutput:
 	var rider_lean_ratio := 0.0
 	var rider_boom_pull_n := 0.0
 	var overload_ratio := 0.0
+	## The heel moment the sail would make fully powered, over the rider's
+	## holdable moment; past 1 the rider has to spill (see sail_spill).
+	var overpower_ratio := 0.0
 	var angle_of_attack_rad := 0.0
 	var lift_coefficient := 0.0
 	var drag_coefficient := 0.0
@@ -193,13 +215,29 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		clampf(input.sail_sheeting, 0.0, 1.0),
 		output
 	)
+	# The rider holds the whole pull through the rig, sideways and forward: off
+	# the wind an overpowered sail pitches them over the nose rather than
+	# heeling the board.
+	var powered_moment := _horizontal(output.sail_force).length() * _SAIL_CENTER_OF_EFFORT_HEIGHT_M * sail_scale
+	output.overpower_ratio = powered_moment / RIDER_HOLDABLE_MOMENT_NM
+	var spill := clampf(input.sail_spill, 0.0, 1.0)
+	if spill > 0.0 and not output.sail_force.is_zero_approx():
+		# Easing the sail spills lift along the flow's normal; what it gives up
+		# partly returns as drag along the flow.
+		var flow := _horizontal(sail_flow).normalized()
+		var drag_part := flow * output.sail_force.dot(flow)
+		var lift_part := output.sail_force - drag_part
+		output.sail_force = drag_part + lift_part * (1.0 - spill) + flow * lift_part.length() * spill * SPILL_DRAG_FRACTION
 	var water_relative_velocity := velocity - _horizontal(input.water_velocity)
+	var board := input.board
+	var turn_scale := float(board.turn)
 	var hydrodynamic_force := _calculate_hydrodynamics(
 		water_relative_velocity,
 		board_forward,
 		input.on_water,
 		drag_scale,
-		lerpf(1.0, 1.45, stability_assist),
+		lerpf(1.0, 1.45, stability_assist) * float(board.grip),
+		board,
 		output
 	)
 
@@ -236,7 +274,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	if input.on_water:
 		fin_yaw_moment_nm = -input.yaw_rate_rps * fin_yaw_damping + leeway_yaw_moment
 	var turn_authority := clampf(0.12 + speed_mps / 7.2, 0.12, 1.0) if input.on_water else 0.04
-	var steering_yaw_moment_nm := -steering * GameConfig.BOARD_TURN_RATE * turn_authority * fin_yaw_damping
+	var steering_yaw_moment_nm := -steering * GameConfig.BOARD_TURN_RATE * turn_scale * turn_authority * fin_yaw_damping
 	output.yaw_moment_nm = (
 		sail_yaw_moment_nm
 		+ fin_yaw_moment_nm
@@ -306,8 +344,8 @@ static func step(input: StepInput, output: StepOutput) -> void:
 			output.roll_rate_rps = 0.0
 		output.yaw_rate_rps = clampf(
 			input.yaw_rate_rps + yaw_acceleration_rps2 * delta,
-			-GameConfig.BOARD_TURN_RATE * 1.35,
-			GameConfig.BOARD_TURN_RATE * 1.35
+			-GameConfig.BOARD_TURN_RATE * turn_scale * 1.35,
+			GameConfig.BOARD_TURN_RATE * turn_scale * 1.35
 		)
 		output.yaw_delta_rad = output.yaw_rate_rps * delta
 		return
@@ -400,6 +438,7 @@ static func _update_rider_balance(
 	# passive torque as far as their strength allows.
 	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
 	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
+	strength *= 1.0 - SPILL_STRENGTH_LOSS * clampf(input.sail_spill, 0.0, 1.0)
 	if input.rider_stepping:
 		# Walking round the mast, the rider steps their feet back under their
 		# weight (the walk starts with a step out to the windward rail) instead
@@ -481,6 +520,7 @@ static func _calculate_hydrodynamics(
 	on_water: bool,
 	drag_scale: float,
 	lateral_resistance_scale: float,
+	board: Dictionary,
 	output: StepOutput
 ) -> Vector3:
 	if not on_water:
@@ -490,18 +530,19 @@ static func _calculate_hydrodynamics(
 	var forward_speed := velocity.dot(board_forward)
 	var lateral_speed := velocity.dot(hydrodynamic_right)
 	var speed := velocity.length()
+	var planing_mps := float(board.planing_mps)
 	var planing := smoothstep(
-		GameConfig.PLANING_THRESHOLD_MPS - 1.1,
-		GameConfig.PLANING_THRESHOLD_MPS + 2.0,
+		planing_mps - 1.1,
+		planing_mps + 2.0,
 		maxf(forward_speed, 0.0)
 	)
 	# Sideways drift and stern-first motion cannot lift the planing surface.
-	var wetted_area := GameConfig.BOARD_PLANFORM_M2 * lerpf(0.52, 0.17, planing)
+	var wetted_area := GameConfig.BOARD_PLANFORM_M2 * lerpf(float(board.displacement_wetted), 0.17, planing)
 	var longitudinal_drag_n := (
 		0.5
 		* GameConfig.WATER_DENSITY
 		* wetted_area
-		* GameConfig.HYDRO_DRAG_COEFFICIENT
+		* lerpf(GameConfig.HYDRO_DRAG_COEFFICIENT, float(board.planing_drag), planing)
 		* forward_speed
 		* absf(forward_speed)
 	)
@@ -591,6 +632,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.rider_lean_ratio = 0.0
 	output.rider_boom_pull_n = 0.0
 	output.overload_ratio = 0.0
+	output.overpower_ratio = 0.0
 	output.angle_of_attack_rad = 0.0
 	output.lift_coefficient = 0.0
 	output.drag_coefficient = 0.0

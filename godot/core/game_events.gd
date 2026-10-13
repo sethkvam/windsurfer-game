@@ -37,6 +37,7 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"grind_balance",
 	&"wind_shift_degrees",
 	&"wind_shadow",
+	&"sail_spill",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -58,6 +59,7 @@ const STRING_TELEMETRY_KEYS: Array[StringName] = [
 	&"recovery_phase",
 	&"trick_label",
 	&"wind_shift_pattern",
+	&"board_name",
 ]
 
 signal telemetry_updated(data: Dictionary)
