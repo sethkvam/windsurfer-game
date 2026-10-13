@@ -64,6 +64,14 @@ func _run() -> void:
 		return
 	if not _require(world.get_tree().get_nodes_in_group("boundary_reef").size() == 1, "boundary reef exists"):
 		return
+	var shelves := world.get_tree().get_nodes_in_group("sand_shelf")
+	if not _require(shelves.size() == GameConfig.ISLANDS.size() + 1, "a sand shelf lies under each island's calm water and the reef's"):
+		return
+	for shelf: MeshInstance3D in shelves:
+		# Rolling Swell troughs reach about 1.4 m: a shelf above that would ring
+		# itself with shore foam or poke through the sea.
+		if not _require(shelf.get_aabb().end.y <= -2.0 and shelf.get_child_count() == 0 and not shelf.is_in_group("world_collision"), "%s stays deep and visual-only" % shelf.name):
+			return
 	if not _require(world.get_tree().get_nodes_in_group("world_collision").size() >= 40, "arena has extensive collision coverage"):
 		return
 	if not _require(world.get_tree().get_nodes_in_group("style_water").size() == 1, "water exposes a style hook"):

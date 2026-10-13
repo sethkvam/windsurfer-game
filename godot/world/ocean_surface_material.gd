@@ -32,6 +32,7 @@ static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool)
 	if material == null:
 		return
 	material.set_shader_parameter("shore_flow_speed", 0.10 if reduced_motion else 0.46)
+	material.set_shader_parameter("caustic_speed", 0.3 if reduced_motion else 1.0)
 
 static func _shader_code() -> String:
 	return """
@@ -61,6 +62,10 @@ uniform float gust_strength = 0.0;
 // A low sun barely lights flat water; this much of the sky shows in it as
 // reflection regardless (TimeOfDay).
 uniform float sky_fill : hint_range(0.0, 1.0) = 0.0;
+// Sand seen through shallow water, and the caustics sunlight throws on it.
+uniform vec4 shelf_color : source_color = vec4(0.79, 0.70, 0.48, 1.0);
+uniform float caustic_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float caustic_speed : hint_range(0.0, 2.0) = 1.0;
 
 varying float wave_crest;
 varying vec3 wave_world_position;
@@ -74,6 +79,34 @@ float noise(vec2 p) {
         dot(cell + vec2(0.0, 1.0), vec2(127.1, 311.7)),
         dot(cell + vec2(1.0), vec2(127.1, 311.7)))) * 43758.5453);
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+// One layer of a caustic web: the edges between drifting cells (Worley
+// F2 - F1), where refracted sunlight focuses into bright lines.
+float caustic_cells(vec2 p, float t) {
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 offset = vec2(float(x), float(y));
+            vec2 h = fract(sin(vec2(dot(cell + offset, vec2(127.1, 311.7)), dot(cell + offset, vec2(269.5, 183.3)))) * 43758.5453);
+            vec2 point = offset + 0.5 + 0.38 * sin(t + TAU * h);
+            float d = length(point - f);
+            f2 = min(f2, max(f1, d));
+            f1 = min(f1, d);
+        }
+    }
+    return 1.0 - smoothstep(0.0, 0.16, f2 - f1);
+}
+
+// Two warped, drifting webs crossed: irregular bright lines on the sand.
+float caustic(vec2 p, float t) {
+    vec2 warp = vec2(noise(p * 0.35 + t * 0.05), noise(p * 0.35 - t * 0.04 + 7.3)) * 1.6;
+    float a = caustic_cells(p + warp, t * 0.9);
+    float b = caustic_cells(p * 1.37 - warp * 0.7 + 3.1, t * 1.15 + 2.0);
+    return a * 0.35 + a * b * 1.1;
 }
 
 // The same phase and envelope as WindField.sample_at. Noise wobbles the band
@@ -130,6 +163,19 @@ void fragment() {
     float shallows = exp(-water_to_scene * 0.32) * geometry_mask;
     float crest_light = smoothstep(-0.25, 0.85, sample.x);
     vec3 water = mix(deep_color.rgb, shallow_color.rgb, clamp(shallows * 0.7 + crest_light * 0.24, 0.0, 1.0));
+    // Sand shelves rise under the calm water near land: the sea turns sandy
+    // turquoise over them and sunlight focuses into caustics on the sand.
+    vec3 floor_world = (INV_VIEW_MATRIX * vec4(scene_position, 1.0)).xyz;
+    float floor_depth = wave_world_position.y - floor_world.y;
+    float shelf = (1.0 - smoothstep(2.0, 5.6, floor_depth)) * geometry_mask * step(0.3, floor_depth);
+    vec3 sand_water = mix(shallow_color.rgb * 1.15, shelf_color.rgb, 0.42);
+    water = mix(water, sand_water, shelf * 0.62);
+    float caustic_reach = shelf * caustic_strength * (1.0 - smoothstep(30.0, 90.0, length(VERTEX)));
+    float caustics = 0.0;
+    if (caustic_reach > 0.002) {
+        // Wave slope bends the light, so the web shifts under passing chop.
+        caustics = caustic(floor_world.xz / 2.4 + sample.yz * 0.6, wave_time * caustic_speed) * caustic_reach;
+    }
     // Gusts roughen the surface into darker cat's paws: deeper body colour
     // and less mirrored sky, which is what keeps them visible at a distance.
     water = mix(water, deep_color.rgb * 0.4, gust * 0.8);
@@ -171,5 +217,6 @@ void fragment() {
     SPECULAR = 0.24 * (1.0 - gust * 0.6);
     EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);
     EMISSION += sky * (0.18 + fresnel * 0.6) * sky_fill * (1.0 - foam);
+    EMISSION += mix(sun_color.rgb, vec3(1.0), 0.4) * caustics * 0.45 * (1.0 - fresnel) * (1.0 - foam);
 }
 """

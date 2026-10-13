@@ -32,6 +32,8 @@ var _environment_node: WorldEnvironment
 var _directional_lights: Array[DirectionalLight3D] = []
 ## A Daily Circuit's time of day, over the player's setting; -1 for none.
 var _time_of_day_override := -1
+## Ocean shaders styled so far, for sunlight-driven caustics and glitter.
+var _water_materials: Array[ShaderMaterial] = []
 
 const CONDITION_VISUAL_STEP := 0.01
 
@@ -141,6 +143,7 @@ func _apply_weather_update(snapshot: Dictionary) -> void:
 	_apply_environment(profile, _weather_snapshot)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_weather_presentation(profile, snapshot)
+	_apply_water_weather()
 	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
 		return
 	_apply_equipment_condition(_world_root, profile, snapshot)
@@ -159,6 +162,16 @@ func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> v
 		int(snapshot.get("graphics_quality", 1)),
 		bool(snapshot.get("reduced_motion", false))
 	)
+
+## Caustics on the sand need direct sun: cloud, rain and a sun on the horizon
+## all dim them.
+func _apply_water_weather() -> void:
+	var sunlight := clampf(float(_weather_snapshot.get("sunlight", 0.78)), 0.0, 1.0)
+	var precipitation := clampf(float(_weather_snapshot.get("precipitation", 0.0)), 0.0, 1.0)
+	var elevation := float(TimeOfDayScript.preset(time_of_day()).elevation)
+	var direct_sun := smoothstep(0.3, 0.85, sunlight) * (1.0 - precipitation) * smoothstep(2.0, 20.0, elevation)
+	for material in _water_materials:
+		material.set_shader_parameter("caustic_strength", direct_sun)
 
 func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
 	var reduced_motion := bool(snapshot.get("reduced_motion", false))
@@ -343,6 +356,10 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 	shader_material.set_shader_parameter("sky_zenith", (profile.get("sky_zenith", profile.sky) as Color).darkened(0.40 if not profile.has("sky_zenith") else 0.15))
 	shader_material.set_shader_parameter("sun_color", profile.sun)
 	shader_material.set_shader_parameter("sky_fill", float(profile.get("sky_fill", 0.0)))
+	shader_material.set_shader_parameter("shelf_color", (profile.land as Color).lerp(Color("e6d4a2"), 0.45))
+	if not _water_materials.has(shader_material):
+		_water_materials.append(shader_material)
+	_apply_water_weather()
 	for light in _directional_lights:
 		if is_instance_valid(light) and light.get_meta("style_role", "") == "sun":
 			shader_material.set_shader_parameter("sun_direction", light.global_basis.z.normalized() if light.is_inside_tree() else light.basis.z.normalized())

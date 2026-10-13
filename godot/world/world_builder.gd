@@ -19,6 +19,10 @@ const IslandSurfaceMaterialScript := preload("res://world/island_surface_materia
 ## touching physics.
 
 const WATER_SIZE := 350.0
+## Shelf depth under an island's beach (below the deepest Rolling Swell
+## trough, so shore foam never rings it) and where it meets the lagoon floor.
+const SHELF_TOP_DEPTH := -2.2
+const SHELF_FLOOR_DEPTH := -5.9
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 
 ## The course whose gates and markers are shown; see set_active_course.
@@ -230,6 +234,60 @@ func _build_islands() -> void:
 	# A tall, unmistakable navigation landmark is visible from the entire arena.
 	var lighthouse_base := Vector3(-68.0, 6.1, -20.0)
 	_create_landmark_tower(lighthouse_base)
+	_build_shelves()
+
+
+## Sandy shelves rise from the lagoon floor under the water where the long
+## swells shoal (WaveSurface.shoals), so the calm reads as shallow water: the
+## ocean tints and throws caustics by its depth over them. Visual only; they
+## never collide and the opaque sea always covers them.
+func _build_shelves() -> void:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("c9b27a")
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for island in GameConfig.ISLANDS:
+		var centre: Vector3 = island[1]
+		var radius: float = island[2]
+		_add_shelf(island[0] + "Shelf", Vector2(centre.x, centre.z), radius * 0.8, SHELF_TOP_DEPTH,
+			radius + WaveSurface.SHORE_CALM_MARGIN + WaveSurface.SHOAL_DISTANCE, SHELF_FLOOR_DEPTH, material)
+	# The reef shelf climbs outward from open water to the boundary rocks.
+	_add_shelf("ReefShelf", Vector2.ZERO, WaveSurface.REEF_CALM_RADIUS - WaveSurface.SHOAL_DISTANCE, SHELF_FLOOR_DEPTH,
+		GameConfig.WORLD_RADIUS + 10.0, SHELF_TOP_DEPTH, material)
+
+
+func _add_shelf(label: String, centre: Vector2, inner_radius: float, inner_y: float, outer_radius: float, outer_y: float, material: Material) -> void:
+	const SEGMENTS := 96
+	const RINGS := 10
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for ring in RINGS + 1:
+		var u := float(ring) / RINGS
+		var radius := lerpf(inner_radius, outer_radius, u)
+		var y := lerpf(inner_y, outer_y, u * u * (3.0 - 2.0 * u))
+		for segment in SEGMENTS:
+			var angle := TAU * segment / SEGMENTS
+			vertices.append(Vector3(centre.x + cos(angle) * radius, y, centre.y + sin(angle) * radius))
+	for ring in RINGS:
+		for segment in SEGMENTS:
+			var a := ring * SEGMENTS + segment
+			var b := ring * SEGMENTS + (segment + 1) % SEGMENTS
+			indices.append_array([a, b, a + SEGMENTS, b, b + SEGMENTS, a + SEGMENTS])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var shelf := MeshInstance3D.new()
+	shelf.name = label
+	shelf.mesh = mesh
+	shelf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shelf.material_override = material
+	shelf.add_to_group("sand_shelf")
+	# StyleDirector would read "Shelf" names as land; the sea tints them instead.
+	shelf.set_meta("presentation_effect", "sand_shelf")
+	add_child(shelf)
 
 
 func _create_island(label: String, position: Vector3, radius: float, height: float) -> void:
