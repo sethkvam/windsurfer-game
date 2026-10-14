@@ -27,13 +27,8 @@ static func format_seconds(seconds: float) -> String:
 	return "%.2f s" % seconds
 
 
-## Lap clocks show minutes and hundredths. Preserve the screen's rounding:
-## course clocks/toasts and Daily notes round the seconds remainder (which can
-## display 00:60.00); ProfileHUD rounds total centiseconds and carries minutes.
-## Callers retain their own missing-record labels and decide when zero is shown.
-static func format_lap_time(seconds: float, round_total_centiseconds: bool = false) -> String:
-	if round_total_centiseconds:
-		var total := maxi(0, roundi(seconds * 100.0))
-		return "%02d:%02d.%02d" % [total / 6000, (total / 100) % 60, total % 100]
-	var safe_seconds := maxf(0.0, seconds)
-	return "%02d:%05.2f" % [int(safe_seconds / 60.0), fmod(safe_seconds, 60.0)]
+## Lap clocks round total centiseconds with minute carry: 59.999 s shows 01:00.00.
+## Negative times display zero. Callers retain their own missing-record labels.
+static func format_lap_time(seconds: float) -> String:
+	var total := maxi(0, roundi(seconds * 100.0))
+	return "%02d:%02d.%02d" % [total / 6000, (total / 100) % 60, total % 100]

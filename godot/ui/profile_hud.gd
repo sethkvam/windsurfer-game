@@ -243,11 +243,11 @@ func _render_course_bests(value: Variant) -> void:
 		for raw_key in keys:
 			var seconds := _numeric((value as Dictionary).get(raw_key), -1.0)
 			if seconds >= 0.0:
-				lines.append("%s · %s" % [_display_key(str(raw_key)), PersonalRecordsScript.format_lap_time(seconds, true)])
+				lines.append("%s · %s" % [_display_key(str(raw_key)), PersonalRecordsScript.format_lap_time(seconds)])
 	else:
 		var seconds := _numeric(value, -1.0)
 		if seconds >= 0.0:
-			lines.append("Windward Circuit · %s" % PersonalRecordsScript.format_lap_time(seconds, true))
+			lines.append("Windward Circuit · %s" % PersonalRecordsScript.format_lap_time(seconds))
 	_course_personal_best.text = "No course time recorded yet." if lines.is_empty() else "\n".join(lines)
 
 

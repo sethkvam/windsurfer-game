@@ -26,9 +26,8 @@ func _initialize() -> void:
 	_expect(Trials.format_score("trial-pump-to-plane", 64.25) == "64.25 s", "time trials retain seconds and two decimals")
 	_expect(Trials.format_score("trial-carve-gybe", 10.0) == "19.4 kn", "exit speed retains knots and one decimal")
 	_expect(Records.format_lap_time(92.34) == "01:32.34", "lap clocks retain minutes and hundredths")
-	_expect(Records.format_lap_time(59.999) == "00:60.00", "course clocks and Daily notes preserve remainder rounding")
-	_expect(Records.format_lap_time(59.999, true) == "01:00.00", "profile progress preserves centisecond carry")
-	_expect(Records.format_lap_time(-1.0) == "00:00.00" and Records.format_lap_time(0.0, true) == "00:00.00", "lap clocks preserve nonnegative display")
+	_expect(Records.format_lap_time(59.999) == "01:00.00", "lap clocks carry rounded centiseconds into minutes")
+	_expect(Records.format_lap_time(-1.0) == "00:00.00", "lap clocks clamp negative times to zero")
 
 	if _failures.is_empty():
 		print("PASS personal_records_test: metric comparisons, legacy invalid behavior and screen formatting policies")

@@ -61,7 +61,7 @@ attempt could not write `ORIG_HEAD.lock`; the approved retry succeeded.)
   helper with `is_valid_result(result)`,
   `is_better(result, previous, higher_is_better = false)`,
   `format_seconds(seconds)` and
-  `format_lap_time(seconds, round_total_centiseconds = false)`.
+  `format_lap_time(seconds)`.
 - CourseDirector, PlayerProfile, SkillTrialDirector and GhostDirector share the
   comparison. ActivityDirector's existing no-profile cache uses the helper through
   `SkillTrialDirector.is_better`; its ownership and identities stay unchanged.
@@ -89,32 +89,32 @@ valid tie/worse lap and reports that change; after completion its original
 `is_equal_approx` notification/return check remains, even though best replacement
 is strict. Freestyle integer maxima and challenge logic remain unchanged.
 
-Formatter inventory, before -> after (all visible text preserved):
+Formatter inventory, before -> after (minute carry unified after review):
 
 - ActivityController course/Daily result summaries: `%.2f s` -> shared
   `format_seconds`; no empty-record placeholder, invalid observations ignored,
   finite zero still displays `0.00 s`.
 - CoursePanel running clock/best: nonnegative `%02d:%05.2f`, rounding the seconds
-  remainder -> shared `format_lap_time` with default rounding. Inactive clock
-  and absent/nonpositive best still show `--:--.--`.
+  remainder -> shared `format_lap_time` with total-centisecond rounding and
+  minute carry. Inactive clock and absent/nonpositive best still show `--:--.--`.
 - Gate/lap EventToast and SkillTrialPanel elapsed/limit clocks: CoursePanel's
-  formatter -> the same shared default lap formatter. Zero remains `00:00.00`;
-  no new missing-value placeholder.
-- ProfileDirector Daily selector note: `%02d:%05.2f` -> shared default lap
-  formatter. No record still yields an empty note; prefix remains `Today's best`.
+  formatter -> the same shared lap formatter with minute carry. Zero remains
+  `00:00.00`; no new missing-value placeholder.
+- ProfileDirector Daily selector note: `%02d:%05.2f` -> shared lap
+  formatter with minute carry. No record still yields an empty note; prefix
+  remains `Today's best`.
 - ProfileHUD course progress: rounded total centiseconds `%02d:%02d.%02d` ->
-  `format_lap_time(seconds, true)`. Empty text remains
+  `format_lap_time(seconds)`. Empty text remains
   `No course time recorded yet.`; a supplied zero still displays `00:00.00`.
 - Skill trial scores/results/selector notes: exit speed remains `%.1f kn`
   using the existing m/s-to-knots constant; time remains `%.2f s`, now through
   `format_seconds`. Selector `Not passed yet` and runtime `not passed yet`
   retain their capitalization. The trial's definition still chooses its metric.
 
-Known display inconsistency deliberately retained: at `59.999` seconds,
-CoursePanel/toasts/trial clocks/Daily notes show `00:60.00`, while ProfileHUD
-shows `01:00.00`. The explicit rounding parameter preserves this boundary case;
-correcting it belongs in a separately reviewed visible change. API usage was
-checked against the installed Godot 4.7.2 and official
+All lap clocks now round total centiseconds and carry into minutes:
+`59.999` seconds displays `01:00.00` on CoursePanel, toasts, trial clocks,
+Daily notes and ProfileHUD. The shared formatter clamps negative times to zero.
+API usage was checked against the installed Godot 4.7.2 and official
 [4.7 format-string guidance](https://docs.godotengine.org/en/4.7/tutorials/scripting/gdscript/gdscript_format_string.html)
 and [GlobalScope reference](https://docs.godotengine.org/en/4.7/classes/class_@globalscope.html).
 
@@ -150,3 +150,25 @@ Raw command output is in `/tmp/windfall-44-import.log`,
 `/tmp/windfall-44-targeted-final.log`, `/tmp/windfall-44-full.log` and
 `/tmp/windfall-44-smoke.log`. Validation time across all five runs: 108.82s
 (1m 48.82s), including the corrected initial failure. No push or PR requested.
+
+2026-10-14 — Review follow-up: Claude identified the previous `00:60.00`
+display as a bug and approved one lap formatter with total-centisecond rounding
+and minute carry. Removed the rounding flag and updated ProfileHUD callers.
+The focused formatter assertions cover `59.999` -> `01:00.00`, negative time
+-> `00:00.00`, and `92.34` -> `01:32.34`. Issue State and Status stay unchanged.
+
+Follow-up verification (bare commands, Godot 4.7.2):
+
+```sh
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd -- personal_records_test profile_hud_test course_director_test skill_trial_test daily_circuit_test activity_controller_test
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd
+```
+
+- Focused: exit 0, all 6 suites passed in 7.9s (runner-reported).
+- Full: exit 0, all 75 suites passed in 81.6s (runner-reported).
+- Total test runtime: 89.5s (1m 29.5s, runner-reported).
+- Search found no remaining two-argument lap formatter calls or tests expecting
+  `00:60.00`. `git diff --check` passed.
+- Both runs report user-log write failures and a macOS CA lookup diagnostic.
+  Full-suite shutdown reports 200 leaked ObjectDB instances, 13 resources still
+  in use and VariantPools pages in use. Both commands completed successfully.
