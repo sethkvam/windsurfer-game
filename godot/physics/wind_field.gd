@@ -23,6 +23,44 @@ const GUST_SHADE_FULL_MPS := 6.0
 const CLOCK_SNAP_SECONDS := 0.5
 const CLOCK_SLEW_SECONDS := 0.005
 const PARAMETER_KEYS: Array[String] = ["speed_mps", "direction", "gust_delta_mps", "gust_period_seconds", "direction_variation_degrees", "turbulence_mps"]
+## Slow back-and-forth shifts in the wind's direction, sailed on courses so that
+## choosing when to tack is a tactic. Each pattern rides an optional persistent
+## trend (`trend_degrees` over `trend_seconds`) with a few sine swings
+## ([degrees, period seconds, phase radians]). Degrees are compass degrees:
+## positive veers (the wind comes from further clockwise). Lifts and headers
+## are measured from the trend line, so a persistent shift moves the line and
+## the swings about it read as lifts and headers.
+const SHIFT_NONE := 0
+const SHIFT_OSCILLATING := 1
+const SHIFT_PATTERNS: Array[Dictionary] = [
+	{"id": "steady", "title": "Steady", "trend_degrees": 0.0, "trend_seconds": 1.0, "swings": []},
+	{"id": "oscillating", "title": "Oscillating", "trend_degrees": 0.0, "trend_seconds": 1.0, "swings": [[11.0, 80.0, 0.0], [3.0, 23.0, 1.1]]},
+	{"id": "long-swings", "title": "Slow swings", "trend_degrees": 0.0, "trend_seconds": 1.0, "swings": [[15.0, 140.0, 0.0], [4.0, 37.0, 2.3]]},
+	{"id": "shifty", "title": "Shifty", "trend_degrees": 0.0, "trend_seconds": 1.0, "swings": [[8.0, 55.0, 0.0], [6.0, 29.0, 0.9], [3.0, 13.0, 2.6]]},
+	{"id": "veering", "title": "Veering", "trend_degrees": 18.0, "trend_seconds": 240.0, "swings": [[7.0, 70.0, 0.0], [3.0, 26.0, 1.7]]},
+	{"id": "backing", "title": "Backing", "trend_degrees": -18.0, "trend_seconds": 240.0, "swings": [[7.0, 70.0, 0.0], [3.0, 26.0, 1.7]]},
+]
+## A pattern's swings grow in over this long from its start, so starting one
+## never jumps the wind.
+const SHIFT_RAMP_SECONDS := 12.0
+## Wind shadow: every sail leaves a wake of slowed, disturbed air downwind of
+## it, along the apparent wind it sails in, so clean air is worth finding and
+## a rival can be blanketed. Right behind a reference (6.2 m²) sail the air is
+## SHADOW_DEFICIT slower; the wake widens by SHADOW_SPREAD per metre and fades
+## out over SHADOW_LENGTH_M (about seven mast lengths). Length and width scale
+## with the sail's linear size. Overlapping wakes compound up to
+## SHADOW_MAX_DEFICIT, and part of the lost speed returns as sideways flutter.
+const SHADOW_LENGTH_M := 34.0
+const SHADOW_DEFICIT := 0.32
+const SHADOW_CORE_HALF_WIDTH_M := 2.5
+const SHADOW_SPREAD := 0.22
+const SHADOW_MAX_DEFICIT := 0.5
+const SHADOW_FLUTTER := 0.25
+## A sail not cast again within this long (its rider left, fell or stopped
+## being simulated) no longer shades the air.
+const SHADOW_STALE_SECONDS := 0.5
+## Wakes the ocean shader draws; nearer ones win when there are more.
+const MAX_DRAWN_SHADOWS := 8
 
 var waves := preload("res://physics/wave_surface.gd").new()
 var ocean_material: ShaderMaterial
@@ -41,6 +79,13 @@ var _transition_start_time := 0.0
 var _latest_sample_time := 0.0
 var _has_sample_time := false
 var _transition_gust_cycles := 0.0
+## Index into SHIFT_PATTERNS; SHIFT_NONE keeps the direction steady.
+var shift_pattern := SHIFT_NONE
+## Simulation time the shift pattern started from.
+var shift_start_time := 0.0
+## caster id -> [x, z, flow x, flow z, length m, strength, cast time] for each
+## sail casting a wind shadow (see cast_shadow).
+var _shadow_casters: Dictionary = {}
 
 
 func _physics_process(delta: float) -> void:
@@ -53,6 +98,7 @@ func _physics_process(delta: float) -> void:
 	if ocean_material != null:
 		waves.apply_to(ocean_material, simulation_time_seconds)
 		apply_gusts_to(ocean_material, simulation_time_seconds)
+		apply_shadows_to(ocean_material, simulation_time_seconds)
 
 
 func set_weather(snapshot: Dictionary) -> void:
@@ -98,6 +144,35 @@ func stop_fixed_conditions() -> void:
 	sea_override = -1
 
 
+## Starts a shift pattern (an index into SHIFT_PATTERNS) from `start_time`, by
+## default now. Every rider sampling this field sails the same shifts, and
+## clients follow the host's through host_state.
+func set_shift_pattern(pattern: int, start_time := NAN) -> void:
+	if follows_host:
+		return
+	shift_pattern = clampi(pattern, 0, SHIFT_PATTERNS.size() - 1)
+	shift_start_time = simulation_time_seconds if is_nan(start_time) else start_time
+
+
+static func shift_pattern_title(pattern: int) -> String:
+	return str(SHIFT_PATTERNS[clampi(pattern, 0, SHIFT_PATTERNS.size() - 1)].title)
+
+
+## The wind's direction shift at `time`, in compass degrees (positive veers):
+## x is the persistent trend, y the swing about it, so x + y is the full shift
+## and y is the lift or header against the trend line.
+func shift_degrees_at(time: float) -> Vector2:
+	if shift_pattern <= SHIFT_NONE:
+		return Vector2.ZERO
+	var pattern: Dictionary = SHIFT_PATTERNS[mini(shift_pattern, SHIFT_PATTERNS.size() - 1)]
+	var elapsed := maxf(time - shift_start_time, 0.0)
+	var trend := float(pattern.trend_degrees) * smoothstep(0.0, float(pattern.trend_seconds), elapsed)
+	var swing := 0.0
+	for component in pattern.swings:
+		swing += float(component[0]) * sin(TAU_F * elapsed / float(component[1]) + float(component[2]))
+	return Vector2(trend, swing * smoothstep(0.0, SHIFT_RAMP_SECONDS, elapsed))
+
+
 ## Everything that decides the wind and sea at a given time: the clock, the
 ## weather transition, the sea state, and the weather they came from. The host
 ## sends it in every snapshot so clients sample the same wind and waves.
@@ -111,6 +186,8 @@ func host_state() -> Dictionary:
 		"gust_cycles": _transition_gust_cycles,
 		"sea_condition": waves.sea_condition,
 		"sea": waves.export_state(),
+		"shift_pattern": shift_pattern,
+		"shift_start": shift_start_time,
 	}
 
 
@@ -137,6 +214,9 @@ func apply_host_state(state: Dictionary) -> bool:
 	_transition_start_time = float(start)
 	_transition_gust_cycles = float(gust_cycles)
 	waves.sea_condition = clampi(int(state.get("sea_condition", 0)), 0, WaveSurface.SEA_GAINS.size() - 1)
+	var shift_start: Variant = state.get("shift_start", 0.0)
+	shift_pattern = clampi(int(state.get("shift_pattern", SHIFT_NONE)), 0, SHIFT_PATTERNS.size() - 1)
+	shift_start_time = float(shift_start) if _is_finite_number(shift_start) else 0.0
 	var clock_error := float(host_time) - simulation_time_seconds
 	if not follows_host or absf(clock_error) > CLOCK_SNAP_SECONDS:
 		simulation_time_seconds = float(host_time)
@@ -161,7 +241,83 @@ func apply_gusts_to(material: ShaderMaterial, simulation_time: float) -> void:
 	material.set_shader_parameter("gust_strength", clampf(float(parameters.gust_delta_mps) / GUST_SHADE_FULL_MPS, 0.0, 1.0))
 
 
-func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
+## Publishes a sail's wind shadow for this tick: the rider at `position` sails
+## in `apparent_wind` with `sail_area_m2` rigged. `caster_id` keeps one wake
+## per sail and lets that rider's own samples ignore it. Riders cast every
+## tick their sail is up; a wake not refreshed for SHADOW_STALE_SECONDS fades.
+func cast_shadow(caster_id: int, position: Vector3, apparent_wind: Vector3, sail_area_m2: float) -> void:
+	var flow := Vector2(apparent_wind.x, apparent_wind.z)
+	var speed := flow.length()
+	if speed < 0.5 or sail_area_m2 <= 0.0:
+		_shadow_casters.erase(caster_id)
+		return
+	if _shadow_casters.size() > MAX_DRAWN_SHADOWS * 2:
+		_forget_stale_shadows()
+	var scale := sqrt(sail_area_m2 / GameConfig.SAIL_AREA_M2)
+	# A sail in barely moving air sheds barely any wake.
+	var strength := smoothstep(1.5, 6.0, speed)
+	_shadow_casters[caster_id] = PackedFloat32Array([
+		position.x, position.z, flow.x / speed, flow.y / speed,
+		SHADOW_LENGTH_M * scale, strength, simulation_time_seconds,
+	])
+
+
+func clear_shadow(caster_id: int) -> void:
+	_shadow_casters.erase(caster_id)
+
+
+func _forget_stale_shadows() -> void:
+	for caster_id in _shadow_casters.keys():
+		if absf(simulation_time_seconds - float(_shadow_casters[caster_id][6])) > SHADOW_STALE_SECONDS:
+			_shadow_casters.erase(caster_id)
+
+
+## How much slower the air is at `world_position` for the wakes of every sail
+## but `exclude_caster`'s, 0..SHADOW_MAX_DEFICIT.
+func shadow_deficit_at(world_position: Vector3, simulation_time: float, exclude_caster := 0) -> float:
+	var clear := 1.0
+	for caster_id in _shadow_casters:
+		if caster_id == exclude_caster:
+			continue
+		var wake: PackedFloat32Array = _shadow_casters[caster_id]
+		if absf(simulation_time - wake[6]) > SHADOW_STALE_SECONDS:
+			continue
+		var dx := world_position.x - wake[0]
+		var dz := world_position.z - wake[1]
+		var along := dx * wake[2] + dz * wake[3]
+		if along <= 0.0 or along >= wake[4]:
+			continue
+		var scale := wake[4] / SHADOW_LENGTH_M
+		var across := dz * wake[2] - dx * wake[3]
+		var half_width := SHADOW_CORE_HALF_WIDTH_M * scale + SHADOW_SPREAD * along
+		var lateral := exp(-(across * across) / (half_width * half_width))
+		# Full strength a board length behind the sail, fading to nothing.
+		var fade := pow(1.0 - along / wake[4], 1.5) * smoothstep(0.0, 2.5 * scale, along)
+		clear *= 1.0 - SHADOW_DEFICIT * wake[5] * fade * lateral
+	return minf(1.0 - clear, SHADOW_MAX_DEFICIT)
+
+
+## Publishes the wakes nearest the camera's water to the ocean shader, which
+## glazes the shadowed water smooth and pale.
+func apply_shadows_to(material: ShaderMaterial, simulation_time: float) -> void:
+	var casters := PackedVector4Array()
+	var shapes := PackedVector4Array()
+	for caster_id in _shadow_casters:
+		var wake: PackedFloat32Array = _shadow_casters[caster_id]
+		if casters.size() >= MAX_DRAWN_SHADOWS or absf(simulation_time - wake[6]) > SHADOW_STALE_SECONDS:
+			continue
+		casters.append(Vector4(wake[0], wake[1], wake[2], wake[3]))
+		shapes.append(Vector4(wake[4], wake[5] * SHADOW_DEFICIT, SHADOW_CORE_HALF_WIDTH_M * wake[4] / SHADOW_LENGTH_M, 0.0))
+	material.set_shader_parameter("shadow_count", casters.size())
+	casters.resize(MAX_DRAWN_SHADOWS)
+	shapes.resize(MAX_DRAWN_SHADOWS)
+	material.set_shader_parameter("shadow_casters", casters)
+	material.set_shader_parameter("shadow_shapes", shapes)
+
+
+## The wind at a point and time. `exclude_caster` leaves that rider's own wind
+## shadow out of their own wind.
+func sample_at(world_position: Vector3, simulation_time: float, exclude_caster := 0) -> WindSample:
 	var bounded_time := simulation_time
 	if is_nan(bounded_time) or is_inf(bounded_time):
 		bounded_time = 0.0
@@ -217,6 +373,16 @@ func sample_at(world_position: Vector3, simulation_time: float) -> WindSample:
 		turbulence_2d = turbulence_2d.normalized() * current_turbulence_limit
 	sample.turbulence_velocity = Vector3(turbulence_2d.x, 0.0, turbulence_2d.y)
 	sample.velocity = sample.base_velocity + sample.gust_velocity + sample.turbulence_velocity
+	sample.shift_degrees = float(parameters.shift_degrees)
+	if not _shadow_casters.is_empty():
+		var deficit := shadow_deficit_at(world_position, bounded_time, exclude_caster)
+		if deficit > 0.0:
+			# Disturbed air: slower, and part of what it lost flutters across it.
+			var flutter := sin(TAU_F * (bounded_time * 0.9 + distance_along / 6.0)) * deficit * SHADOW_FLUTTER
+			var across_3d := Vector3(across.x, 0.0, across.y)
+			sample.velocity = sample.velocity * (1.0 - deficit) + across_3d * flutter * sample.velocity.length()
+			sample.gust_factor *= 1.0 - deficit
+			sample.shadow_deficit = deficit
 	return sample
 
 
@@ -233,6 +399,17 @@ func _gust_cycles_at(time: float) -> float:
 
 
 func _parameters_at(simulation_time: float) -> Dictionary:
+	var parameters := _regime_parameters_at(simulation_time)
+	var shift := shift_degrees_at(simulation_time)
+	parameters.shift_degrees = shift.y
+	if not shift.is_zero_approx():
+		# The travel direction's atan2(x, z) is minus the FROM bearing, so a
+		# veer (a higher bearing) lowers it.
+		parameters.direction = Vector3(parameters.direction).rotated(Vector3.UP, -deg_to_rad(shift.x + shift.y))
+	return parameters
+
+
+func _regime_parameters_at(simulation_time: float) -> Dictionary:
 	if _weather_target.is_empty():
 		return _standalone_parameters()
 	var elapsed := maxf(simulation_time - _transition_start_time, 0.0)

@@ -209,10 +209,15 @@ func _apply_snapshot(next: Dictionary) -> void:
 		_select_course(activity_id, phase)
 	if phase == "countdown" and entering:
 		_apply_conditions(activity_id)
+		_start_wind_shifts(activity_id)
+	elif phase == "selection" and entering:
+		_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
 	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
 		var today := DailyCircuitScript.today()
-		var light: String = TimeOfDay.NAMES[int(DailyCircuitScript.conditions(today).time_of_day)]
-		_activity_hud.set_daily_label("Daily · %s · %s" % [DailyCircuitScript.course(today).title, light.to_lower()])
+		var conditions := DailyCircuitScript.conditions(today)
+		var light: String = TimeOfDay.NAMES[int(conditions.time_of_day)]
+		var shifts := WindField.shift_pattern_title(int(conditions.shift_pattern))
+		_activity_hud.set_daily_label("Daily · %s · %s · %s wind" % [DailyCircuitScript.course(today).title, light.to_lower(), shifts])
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
 	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
@@ -259,6 +264,7 @@ func _apply_conditions(activity_id: String) -> void:
 		record_id = DailyCircuitScript.record_id(_daily_date)
 	elif not trial.is_empty():
 		conditions = trial.conditions
+		_player.set("board_override", int(trial.get("board", -1)))
 		var spawn: Vector4 = trial.get("spawn", Vector4.INF)
 		_player.set_spawn_transform(_home_spawn if not spawn.is_finite() else Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
 	if conditions.is_empty():
@@ -281,6 +287,19 @@ func _apply_conditions(activity_id: String) -> void:
 	_reset_player()
 
 
+## Races on a course sail slow back-and-forth wind shifts from the start of
+## each countdown, so every attempt meets the same shifts at the same moment
+## of the race: the Daily its day's pattern, the time trials and Gale Run the
+## oscillating one. Freeride and the Skill trials keep a steady direction.
+func _start_wind_shifts(activity_id: String) -> void:
+	var pattern := WindField.SHIFT_NONE
+	if activity_id == DailyCircuitScript.ACTIVITY_ID:
+		pattern = int(DailyCircuitScript.conditions(_daily_date).shift_pattern)
+	elif CourseCatalogScript.find(activity_id) != null or activity_id == "gale-run":
+		pattern = WindField.SHIFT_OSCILLATING
+	_player.wind_field.set_shift_pattern(pattern)
+
+
 ## Leaving a fixed-conditions activity returns the player's own weather, where
 ## their provider paused, their sea setting, spawn and the course's own record.
 func _restore_conditions() -> void:
@@ -289,6 +308,7 @@ func _restore_conditions() -> void:
 	if weather != null:
 		weather.stop_fixed_weather()
 	_player.wind_field.stop_fixed_conditions()
+	_player.set("board_override", -1)
 	var style := _style_director()
 	if style != null:
 		style.set_time_of_day_override(-1)

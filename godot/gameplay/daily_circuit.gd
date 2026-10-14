@@ -38,17 +38,22 @@ static func record_id(date: String) -> String:
 	return "%s@%s" % [course(date).id, date]
 
 
-## The day's weather seed, weather start time, sea condition and time of day.
+## The day's weather seed, weather start time, sea condition, time of day and
+## wind-shift pattern (one of WindField.SHIFT_PATTERNS, never the steady one).
 static func conditions(date: String) -> Dictionary:
 	var seed := int(date.replace("-", ""))
 	var random := RandomNumberGenerator.new()
 	random.seed = seed
+	var weather_start: float = WEATHER_START_SECONDS[random.randi_range(0, WEATHER_START_SECONDS.size() - 1)]
+	var sea: int = SEA_CONDITIONS[random.randi_range(0, SEA_CONDITIONS.size() - 1)]
 	var result := {
 		"weather_seed": seed,
-		"weather_start_seconds": WEATHER_START_SECONDS[random.randi_range(0, WEATHER_START_SECONDS.size() - 1)],
+		"weather_start_seconds": weather_start,
 		"weather": {},
-		"sea_condition": SEA_CONDITIONS[random.randi_range(0, SEA_CONDITIONS.size() - 1)],
+		"sea_condition": sea,
 	}
-	# Drawn last, so adding it left every earlier day's wind and sea unchanged.
+	# Drawn after the wind and sea, in the order they were added, so each
+	# addition left every earlier day's conditions unchanged.
 	result.time_of_day = TIMES_OF_DAY[random.randi_range(0, TIMES_OF_DAY.size() - 1)]
+	result.shift_pattern = random.randi_range(WindField.SHIFT_OSCILLATING, WindField.SHIFT_PATTERNS.size() - 1)
 	return result

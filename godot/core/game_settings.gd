@@ -40,6 +40,8 @@ var graphics_quality: GraphicsQuality = GraphicsQuality.BALANCED
 var sailing_realism: SailingRealism = SailingRealism.BALANCED
 ## Index into RiderSim.SAIL_SIZES_M2.
 var sail_size := RiderSimScript.DEFAULT_SAIL_SIZE
+## Index into BoardTypes.BOARDS.
+var board_type := BoardTypes.DEFAULT_BOARD
 const SEA_NAMES := ["Flat Water", "Gentle Chop", "Rolling Swell", "Big Wave Sets"]
 const CAMERA_NAMES := ["Chase", "First Person"]
 var sea_condition := 2
@@ -77,6 +79,9 @@ func snapshot() -> Dictionary:
 		"sail_size": sail_size,
 		"sail_area_m2": get_sail_area_m2(),
 		"sail_size_name": "%.1f m²" % get_sail_area_m2(),
+		"board_type": board_type,
+		"board_type_name": BoardTypes.board_name(board_type),
+		"board_type_summary": str(BoardTypes.spec(board_type).summary),
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
 		"controller_rumble": controller_rumble,
@@ -109,6 +114,10 @@ func set_sailing_realism(value: int) -> void:
 
 func set_sail_size(value: int) -> void:
 	sail_size = wrapi(value, 0, RiderSimScript.SAIL_SIZES_M2.size())
+	_emit_change()
+
+func set_board_type(value: int) -> void:
+	board_type = wrapi(value, 0, BoardTypes.BOARDS.size())
 	_emit_change()
 
 func set_sea_condition(value: int) -> void:
@@ -177,6 +186,7 @@ func apply_persisted(values: Dictionary) -> void:
 	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
 	sailing_realism = clampi(int(values.get("sailing_realism", sailing_realism)), 0, REALISM_NAMES.size() - 1) as SailingRealism
 	sail_size = clampi(int(values.get("sail_size", sail_size)), 0, RiderSimScript.SAIL_SIZES_M2.size() - 1)
+	board_type = clampi(int(values.get("board_type", board_type)), 0, BoardTypes.BOARDS.size() - 1)
 	reduced_motion = bool(values.get("reduced_motion", reduced_motion))
 	camera_shake = bool(values.get("camera_shake", camera_shake))
 	controller_rumble = bool(values.get("controller_rumble", controller_rumble))

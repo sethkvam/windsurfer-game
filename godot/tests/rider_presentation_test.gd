@@ -80,6 +80,17 @@ func _exercise_rig(authored: bool) -> void:
 	_expect(windsock.position.y > _top_in(mast, sail), "windsock rides the taller mast")
 	visual.set_sail_area(GameConfig.SAIL_AREA_M2)
 	_expect(absf(_top_in(canopy, sail) - canopy_top) < 0.001, "the default sail restores the authored canopy")
+	var hull := visual.find_child("Board", true, false) as MeshInstance3D
+	var fin := visual.find_child("BoardFin", true, false) as MeshInstance3D
+	if hull != null and fin != null:
+		var hull_length := _length_in(hull, visual)
+		var fin_depth := _depth_in(fin, visual)
+		visual.set_board_type(BoardTypes.WAVE)
+		_expect(absf(_length_in(hull, visual) / hull_length - float(BoardTypes.spec(BoardTypes.WAVE).length)) < 0.001, "a wave board shows a shorter hull")
+		visual.set_board_type(BoardTypes.SLALOM)
+		_expect(_depth_in(fin, visual) > fin_depth * 1.2, "a slalom board shows a deeper fin")
+		visual.set_board_type(BoardTypes.FREERIDE)
+		_expect(absf(_length_in(hull, visual) - hull_length) < 0.001 and absf(_depth_in(fin, visual) - fin_depth) < 0.001, "the freeride restores the authored hull and fin")
 	var material := visual.get_sail_surface_material()
 	_expect(float(material.get_shader_parameter("wind_pressure")) > 0.0, "sail responds to supplied wind and force")
 	var settings := root.get_node("GameSettings")
@@ -138,6 +149,23 @@ func _expect(condition: bool, message: String) -> void:
 		_failures.append("FAIL rider_presentation_test: " + message)
 
 ## Highest corner of a mesh's bounds in `space`'s local frame.
+func _length_in(mesh: MeshInstance3D, space: Node3D) -> float:
+	var low := INF
+	var high := -INF
+	for corner in 8:
+		var z := space.to_local(mesh.to_global(mesh.get_aabb().get_endpoint(corner))).z
+		low = minf(low, z)
+		high = maxf(high, z)
+	return high - low
+
+
+func _depth_in(mesh: MeshInstance3D, space: Node3D) -> float:
+	var low := INF
+	for corner in 8:
+		low = minf(low, space.to_local(mesh.to_global(mesh.get_aabb().get_endpoint(corner))).y)
+	return -low
+
+
 func _top_in(mesh: MeshInstance3D, space: Node3D) -> float:
 	var top := -INF
 	for corner in 8:

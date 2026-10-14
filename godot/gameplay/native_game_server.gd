@@ -172,6 +172,7 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		player.last_processed_input = sequence
 		# Snapshots carry the sail size so every client draws this rider's sail.
 		player.sail_size = int(command.sail_size)
+		player.board = int(command.board)
 		var buffered := command.duplicate(true)
 		# Only the latest command is kept, so carry presses the host has not
 		# simulated yet instead of letting a newer command overwrite them.
@@ -309,6 +310,7 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 	Contract.fill_rider_intent(input, _intent)
 	rider.tuning = RiderSimScript.tuning_for_realism(int(input.get("realism", Contract.DEFAULT_REALISM)))
 	rider.sail_area_m2 = RiderSimScript.sail_area_for_size(int(input.get("sail_size", Contract.DEFAULT_SAIL_SIZE)))
+	rider.board_type = int(input.get("board", Contract.DEFAULT_BOARD))
 	if int((player.inventory as Dictionary).get("tailwind_until_ms", -1)) > now_ms:
 		rider.boost_charge = 1.0
 	rider.step(delta, _intent)
@@ -352,6 +354,8 @@ func _write_pose(player_id: String, player: Dictionary, rider: RiderSim) -> void
 	transform_state.position = body_transform.origin
 	transform_state.yaw = wrapf(body_transform.basis.get_euler().y, -PI, PI)
 	transform_state.velocity = rider.body.velocity
+	# Clients cast this rider's wind shadow only while its sail is up.
+	player.sail_up = not rider.is_wiped_out
 	_written_poses[player_id] = {
 		"position": transform_state.position,
 		"yaw": transform_state.yaw,
@@ -389,6 +393,7 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 		return {
 			"realism": input.get("realism", Contract.DEFAULT_REALISM),
 			"sail_size": input.get("sail_size", Contract.DEFAULT_SAIL_SIZE),
+			"board": input.get("board", Contract.DEFAULT_BOARD),
 		}
 	return input
 

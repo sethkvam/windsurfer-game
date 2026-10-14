@@ -165,10 +165,18 @@ func _test_remote_rider_matches_local_sim() -> void:
 	server.join_peer(1, _hello("Mira", "coral"), 0)
 	server.join_peer(2, _hello("Ivo", "ocean"), 0)
 	var spawn := ((server.players["2"] as Dictionary).transform as Dictionary).position as Vector3
+	# As in the game, the host drives its own rider (here it holds still and
+	# casts no wind shadow), so only rider 2 is simulated by the room.
+	var host_spawn := ((server.players["1"] as Dictionary).transform as Dictionary).position as Vector3
+	server.set_authority_transform("1", host_spawn, 0.0, Vector3.ZERO)
+	# The comparison rider sails an identical field of its own: on one field
+	# the two copies, side by side, would sail in each other's wind shadow.
+	var local_field := WindField.new()
 	var local := RiderSimScript.new()
-	local.wind_field = field
+	local.wind_field = local_field
 	local.tuning = RiderSimScript.tuning_for_realism(0)
 	local.sail_area_m2 = RiderSimScript.SAIL_SIZES_M2[2]
+	local.board_type = BoardTypes.SLALOM
 	local.spawn_transform = Transform3D(Basis.IDENTITY, spawn)
 	local.reset_to_spawn()
 	var intent := RiderIntentScript.new()
@@ -181,19 +189,23 @@ func _test_remote_rider_matches_local_sim() -> void:
 		command.boost = tick >= 400 and tick < 440
 		command.realism = 0
 		command.sail_size = 2
+		command.board = BoardTypes.SLALOM
 		server.handle_command(2, command, now_ms)
 		Contract.fill_rider_intent(Contract.sanitize_command(command).value as Dictionary, intent)
 		field.simulation_time_seconds += dt
+		local_field.simulation_time_seconds = field.simulation_time_seconds
 		local.step(dt, intent)
 		server.step(now_ms, dt)
 	var remote := (server.players["2"] as Dictionary).transform as Dictionary
 	var gap := (remote.position as Vector3).distance_to(local.body.global_transform.origin)
+	local_field.free()
 	_metrics.gap = gap
 	_expect(gap < 0.001, "a remote rider sails exactly like a local RiderSim given the same intents (gap %.4f m)" % gap)
 	var travelled := Vector2((remote.position as Vector3).x - spawn.x, (remote.position as Vector3).z - spawn.z).length()
 	_expect(travelled > 20.0, "a remote rider sails away from spawn under real physics (%.1f m)" % travelled)
 	_expect((remote.position as Vector3).y < 0.5, "a remote rider rides on the water, not at the old arcade height")
 	_expect(int((server.snapshot(now_ms).players["2"] as Dictionary).sail_size) == 2, "snapshots carry the sail size the rider's input chose")
+	_expect(int((server.snapshot(now_ms).players["2"] as Dictionary).board) == BoardTypes.SLALOM, "snapshots carry the board the rider's input chose")
 	server = null
 	field.free()
 
@@ -212,15 +224,22 @@ func _test_bot_sails_real_physics() -> void:
 	var start := ((server.players[bot_id] as Dictionary).transform as Dictionary).position as Vector3
 	var top_speed := 0.0
 	var now_ms := 0
+	var path := 0.0
+	var last := start
 	for tick in 1200:
 		now_ms += 16
 		server.step(now_ms, 1.0 / 60.0)
+		var position := ((server.players[bot_id] as Dictionary).transform as Dictionary).position as Vector3
+		path += Vector2(position.x - last.x, position.z - last.z).length()
+		last = position
 		var velocity := ((server.players[bot_id] as Dictionary).transform as Dictionary).velocity as Vector3
 		top_speed = maxf(top_speed, Vector2(velocity.x, velocity.z).length())
 	var finish := ((server.players[bot_id] as Dictionary).transform as Dictionary).position as Vector3
-	_metrics.bot_distance = start.distance_to(finish)
+	_metrics.bot_distance = path
 	_metrics.bot_top_speed = top_speed
-	_expect(start.distance_to(finish) > 30.0, "the bot sails under RiderSim (%.1f m in 20 s)" % start.distance_to(finish))
+	# The bot roams back and forth near the spawn, so measure the water it
+	# sails rather than how far it ends from where it started.
+	_expect(path > 100.0 and start.distance_to(finish) > 5.0, "the bot sails under RiderSim (%.1f m sailed in 20 s)" % path)
 	_expect(top_speed < 25.0, "the bot is bound by sailing physics, not the 44 m/s arcade cap (%.1f m/s)" % top_speed)
 
 
@@ -332,7 +351,9 @@ func _test_remote_rider_meets_islands() -> void:
 	var travelled := ((blocked[1] as Vector3) - spawn).dot(heading)
 	var unblocked := ((free_ride[1] as Vector3) - spawn).dot(heading)
 	_metrics.wall_margin = 12.0 - travelled
-	_expect(unblocked > 20.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
+	# The wall stands 12 m out; an unhooked rider starting in gusty 11.5 m/s
+	# eases the sail, so allow a margin rather than a fixed 20 m.
+	_expect(unblocked > 15.0, "without a body the rider sails through the wall (%.1f m)" % unblocked)
 	_expect(travelled < 11.0, "with a body the rider stops at the wall (%.1f m of 12)" % travelled)
 	_expect(bodies.size() == 2, "the factory makes one body per simulated rider (%d for 2)" % bodies.size())
 	await process_frame

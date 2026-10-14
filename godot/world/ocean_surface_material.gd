@@ -61,6 +61,11 @@ uniform float gust_cycles = 0.0;
 uniform vec2 gust_along = vec2(1.0, 0.0);
 uniform float gust_wavelength = 128.0;
 uniform float gust_strength = 0.0;
+// WindField.apply_shadows_to publishes each sail's wind shadow: the caster's
+// x, z and flow direction, then length, peak deficit and core half-width.
+uniform int shadow_count = 0;
+uniform vec4 shadow_casters[8];
+uniform vec4 shadow_shapes[8];
 // A low sun barely lights flat water; this much of the sky shows in it as
 // reflection regardless (TimeOfDay).
 uniform float sky_fill : hint_range(0.0, 1.0) = 0.0;
@@ -144,6 +149,29 @@ float gust_presence(vec2 p) {
     return wave * wave * (3.0 - 2.0 * wave) * patches * gust_strength;
 }
 
+// The same wake profile as WindField.shadow_deficit_at, eased so its whole
+// length reads, and combed into lanes that drift along the flow so it reads
+// as moving air: the air there is slower, so the ripples die down.
+float shadow_presence(vec2 p) {
+    float clear_air = 1.0;
+    for (int i = 0; i < shadow_count; i++) {
+        vec4 caster = shadow_casters[i];
+        vec4 shape = shadow_shapes[i];
+        vec2 offset = p - caster.xy;
+        float along = dot(offset, caster.zw);
+        if (along <= 0.0 || along >= shape.x) {
+            continue;
+        }
+        float across = offset.y * caster.z - offset.x * caster.w;
+        float half_width = shape.z + 0.22 * along;
+        float lateral = exp(-(across * across) / (half_width * half_width));
+        float fade = pow(1.0 - along / shape.x, 1.5) * smoothstep(0.0, shape.z, along);
+        float lanes = mix(0.5, 1.0, noise(vec2(along * 0.07 - wave_time * 0.6, across * 0.8 + float(i) * 17.0)));
+        clear_air *= 1.0 - shape.y * fade * lateral * lanes;
+    }
+    return clamp(pow(1.0 - clear_air, 0.75) * 2.4, 0.0, 1.0);
+}
+
 void vertex() {
     vec2 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
     vec3 sample = surface(p);
@@ -157,6 +185,7 @@ void fragment() {
     vec2 p = wave_world_position.xz;
     vec3 sample = surface(p);
     float gust = gust_presence(p);
+    float shadow = shadow_presence(p);
     // Small capillary ripples perturb lighting only. Fade subpixel detail at
     // distance so the horizon does not sparkle or alias in first person.
     float distance_fade = 1.0 - smoothstep(18.0, 95.0, length(VERTEX));
@@ -164,7 +193,7 @@ void fragment() {
     vec2 ripples = vec2(
         sin(dot(p, vec2(7.1, 2.3)) - wave_time * 3.6 + ripple_warp) + 0.45 * sin(dot(p, vec2(-4.8, 8.2)) - wave_time * 4.2),
         cos(dot(p, vec2(3.7, 6.1)) - wave_time * 3.1 + ripple_warp) + 0.4 * cos(dot(p, vec2(9.2, -3.4)) - wave_time * 4.8)
-    ) * 0.012 * wave_gain * distance_fade * (1.0 + gust * 1.2);
+    ) * 0.012 * wave_gain * distance_fade * (1.0 + gust * 1.2) * (1.0 - shadow * 0.8);
     vec3 world_normal = normalize(vec3(-sample.y - ripples.x, 1.0, -sample.z - ripples.y));
     vec3 facet = normalize(cross(dFdx(wave_world_position), dFdy(wave_world_position)));
     facet *= sign(facet.y);
@@ -210,6 +239,9 @@ void fragment() {
     float sky_height = smoothstep(-0.1, 0.65, reflected.y);
     vec3 sky = mix(sky_horizon.rgb, sky_zenith.rgb, sky_height);
     water = mix(water, sky, fresnel * 0.72 * (1.0 - gust * 0.55));
+    // A wind shadow leaves a slick: smoother, paler water that mirrors more
+    // sky, the way calm air behind a sail looks from the water.
+    water = mix(water, mix(shallow_color.rgb, sky, 0.6) * 1.12, shadow * 0.32);
     // Sunlight scattering through thin wave crests: turquoise glow when the
     // camera looks toward the sun across the swell.
     vec3 sun_level = normalize(vec3(sun_direction.x, sun_direction.y * 0.35, sun_direction.z));
@@ -239,7 +271,7 @@ void fragment() {
     shoreline *= smoothstep(0.28, 0.70, breakup + 0.12 * sin(wave_time * shore_flow_speed + p.x)) * shore_foam_strength;
     float foam = clamp(crest_mask * max(foam_strength, big_wave_gain * 0.85) + shoreline, 0.0, 0.92);
     ALBEDO = mix(water, shore_foam_color.rgb * 0.7, foam);
-    ROUGHNESS = mix(0.30, 0.48, foam) + gust * 0.12;
+    ROUGHNESS = mix(0.30, 0.48, foam) + gust * 0.12 - shadow * 0.14;
     METALLIC = 0.0;
     SPECULAR = 0.24 * (1.0 - gust * 0.6);
     EMISSION = sun_color.rgb * (sun_glint * 0.85 + broad_glint * 0.09) * specular_strength * (1.0 - foam);

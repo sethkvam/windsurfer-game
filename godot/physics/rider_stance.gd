@@ -39,6 +39,10 @@ class Frame extends RefCounted:
 	var pump_stroke := 0.0
 	## How far this stroke pulls the rig toward the rider, about the mast foot.
 	var pump_tilt_rad := 0.0
+	## 0..1: how much of the rider's hang the harness lines carry.
+	var harness_load := 0.0
+	## Nose-up pitch of a flying foil board, shown on the board (rad).
+	var foil_pitch := 0.0
 	var forward_acceleration := 0.0
 	var sail_force_world := Vector3.ZERO
 	var maneuver: StringName = &"none"
@@ -105,6 +109,17 @@ const HANG_RIG_RAKE_MAX_RAD := deg_to_rad(22.0)
 ## How closely the rig follows the rider's arms during a pumping stroke.
 const PUMP_RIG_RESPONSE := 30.0
 const HANG_RELEASE_RAD := deg_to_rad(58.0)
+## Hooked into the harness the rider hangs from the lines, not from their
+## arms, so the arms bend: the torso fits the grips with this share of the
+## arm's full reach. It also matches the skinned arm, about 0.6 m to the palm
+## against this table's 0.75 m (A30), so hooked-in palms sit on the boom. The
+## hips sit HOOKED_HIP_DROP lower into the harness.
+const HOOKED_ARM_REACH := 0.8
+const HOOKED_HIP_DROP := 0.06
+## Hooked in, the body hangs out on the lines as one straight column from the
+## feet, further than the physical lean alone shows, so the hips swing clear of
+## the boom and the lines run down to them in front of the chest.
+const HOOKED_HANG_GAIN := 0.6
 ## A free hand (crossing the mast in a tack or gybe, or regripping) reaches at
 ## up to this speed (m/s), speeding up and slowing down at the acceleration.
 const FREE_HAND_SPEED := 4.5
@@ -359,6 +374,7 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	target_position.y -= minf(absf(hang), 0.6) * 0.12 + absf(frame.steering) * 0.035 + frame.planing_factor * 0.025
 	# A pumping stroke drops the hips and throws the body weight back off the boom.
 	target_position.y -= frame.pump_stroke * 0.09
+	target_position.y -= frame.harness_load * HOOKED_HIP_DROP
 	target_position.z += clampf(frame.forward_acceleration / 5.0, -1.0, 1.0) * 0.035
 	target_position.y -= 0.06 + transfer_pose * 0.10
 	target_position.z -= transfer_pose * (0.48 if frame.maneuver == &"tack" else 0.10)
@@ -375,7 +391,7 @@ func _update_rider_pose(delta: float, frame: Frame) -> void:
 	# Let the legs absorb part of board pitch while the upper body stays steadier.
 	target_rotation.x -= clampf(frame.water_pitch * 0.45 + frame.water_pitch_rate * 0.06, -0.14, 0.14) * wave_balance
 	# Hinge the whole body at the feet by the physical lean.
-	target_rotation.z -= hang + stance_side * frame.pump_stroke * 0.16
+	target_rotation.z -= hang * (1.0 + HOOKED_HANG_GAIN * clampf(frame.harness_load, 0.0, 1.0)) + stance_side * frame.pump_stroke * 0.16
 	target_rotation.y += transfer_pose * deg_to_rad(12.0 if frame.maneuver == &"tack" else 30.0) * frame.maneuver_start_wind_side
 	# Square up toward the bow while a hand crosses the mast.
 	target_rotation.y += athletic_torso_yaw(sail.basis.get_euler().y) * (1.0 - transfer_pose) * (1.0 if transfer_hand.is_empty() else 0.0)
@@ -555,7 +571,8 @@ func _fit_sailing_stance(frame: Frame) -> void:
 			if hand_gripping.get(side, false) or frame.recovery_phase == &"climbing":
 				arms.append([shoulder, grip_target(side), reach * 0.98, maxf(reach * 0.35, fold), false])
 		elif counterbalancing:
-			arms.append([shoulder, rail_target(side, hand_rails.get(side, stance_side)), reach * 0.98, fold, true])
+			var bent := lerpf(0.98, HOOKED_ARM_REACH, clampf(frame.harness_load, 0.0, 1.0))
+			arms.append([shoulder, rail_target(side, hand_rails.get(side, stance_side)), reach * bent, fold, true])
 	var legs: Array[Array] = []
 	for side in ["Left", "Right"]:
 		if foot_support.get(side, false) or frame.recovery_phase in [&"riding", &"climbing"]:

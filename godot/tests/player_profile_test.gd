@@ -36,6 +36,7 @@ func _test_round_trip_and_detachment() -> void:
 		"graphics_quality": 2,
 		"sailing_realism": 0,
 		"sail_size": 2,
+		"board_type": 2,
 		"reduced_motion": true,
 		"camera_shake": false,
 		"high_readability": false,
@@ -65,6 +66,7 @@ func _test_round_trip_and_detachment() -> void:
 	_expect(loaded.load(), "schema-versioned profile loads")
 	_expect(loaded.snapshot() == store.snapshot(), "profile round-trips without loss")
 	_expect(int(loaded.snapshot().settings.sail_size) == 2, "the chosen sail size persists")
+	_expect(int(loaded.snapshot().settings.board_type) == 2, "the chosen board persists")
 	var serialized := FileAccess.get_file_as_string(_save_path).to_lower()
 	for forbidden in ["account", "network", "email", "user_id", "provider"]:
 		_expect(forbidden not in serialized, "profile stores no %s facts" % forbidden)

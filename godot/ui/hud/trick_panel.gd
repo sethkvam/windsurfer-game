@@ -7,6 +7,8 @@ const InputBindingsScript := preload("res://core/input_bindings.gd")
 
 var _device := "keyboard_mouse"
 var _trick_label: Label
+## What a named move the last air resembled needed (TrickController).
+var _entry_note: Label
 var _score: Label
 var _combo: Label
 var _flow_label: Label
@@ -28,6 +30,11 @@ func _init() -> void:
 	_trick_label.text = "READY"
 	_trick_label.add_theme_font_size_override("font_size", 20)
 	column.add_child(_trick_label)
+	_entry_note = caption_label("", 11, Color("#ffd48a"))
+	_entry_note.name = "TrickEntryNote"
+	_entry_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_entry_note.visible = false
+	column.add_child(_entry_note)
 	var score_row := HBoxContainer.new()
 	column.add_child(score_row)
 	_score = Label.new()
@@ -67,6 +74,9 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 	if label.strip_edges().is_empty():
 		label = "READY"
 	_trick_label.text = label if pending <= 0 else "%s  +%d" % [label, pending]
+	var note := str(data.get("entry_note", ""))
+	_entry_note.visible = not note.is_empty()
+	_entry_note.text = note.to_upper()
 	_score.text = "SCORE  %06d" % total
 	_combo.text = "COMBO  x%d" % combo
 	var signature_label := InputBindingsScript.primary_prompt("trick_signature", _device, "F" if _device == "keyboard_mouse" else "X")

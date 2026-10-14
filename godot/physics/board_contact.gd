@@ -15,7 +15,9 @@ var mean_height := 0.0
 var water_velocity := Vector3.ZERO
 var slope_acceleration := Vector3.ZERO
 
-func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel: float, roll_rate: float, ride_height: float, yaw_rate := 0.0) -> void:
+## `touch_margin` is how far above its ride height a probe still counts as in
+## the water; a flying foil board keeps contact through the troughs of chop.
+func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel: float, roll_rate: float, ride_height: float, yaw_rate := 0.0, touch_margin := 0.18) -> void:
 	var heights: Array[float] = []
 	var speeds: Array[float] = []
 	var attitude := Basis.from_euler(Vector3(pitch, 0, heel))
@@ -37,7 +39,7 @@ func sample(waves, time: float, transform: Transform3D, velocity: Vector3, heel:
 		var error: float = water.height + ride_height - location.y
 		# Gravity preload gives exact equilibrium at the authored waterline.
 		# Only submerged support points exert forces; no attractive water spring.
-		if error > -0.18:
+		if error > -touch_margin:
 			support += clampf(GameConfig.GRAVITY + 54.0 * error - 10.0 * relative.dot(water.normal), 0.0, 55.0)
 			touching = true
 			closing_speed = maxf(closing_speed, -relative.dot(water.normal))

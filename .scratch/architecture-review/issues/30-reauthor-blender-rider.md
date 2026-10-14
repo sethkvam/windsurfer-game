@@ -38,6 +38,14 @@ lists what the runtime can't fix. Two points matter most here:
   planing or tacking. A re-author would also need the `Pose*` anchors and
   `RiderStance.JOINTS` to match the bones.
 
+2026-10-13: Harness lines
+([gear-and-tactics 04](../../gear-and-tactics/issues/04-harness-lines.md))
+narrow the arm-length point. A planing rider is now hooked in, and hooked in
+the stance bends the arms to about the skinned arm's reach. At 16 m/s the mean
+palm gap falls from 8.0 cm (max 11.4) to 1.1 cm (max 2.2). What remains for
+this decision: the unhooked mid-tack/gybe gap (up to 13 cm), the hip skin and
+the rigid wrists.
+
 2026-10-13: [Visuals 05](../../visuals/issues/05-rider-secondary-motion.md)
 adds springs (carve lean, landing dip, torso lag, breathing, free-hand
 follow-through) as the owner asked to try before deciding this. Two findings

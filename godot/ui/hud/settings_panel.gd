@@ -25,6 +25,8 @@ var _time_of_day_button: Button
 var _camera_button: Button
 var _realism_button: Button
 var _sail_size_button: Button
+var _board_button: Button
+var _board_help: Label
 var _reduced_motion_button: Button
 var _camera_shake_button: Button
 var _rumble_button: Button
@@ -62,7 +64,11 @@ func _init() -> void:
 	_realism_button = option_button(column, "Sailing realism", cycle_realism)
 	_sail_size_button = option_button(column, "Sail size", cycle_sail_size)
 	_sail_size_button.name = "SailSize"
-	column.add_child(help_label("4.7 m² stays controllable in strong wind and squalls but struggles to plane in light air. 6.2 m² is the all-round sail. 7.8 m² planes early in light wind but overpowers you and catapults more in gusts. Online, the host sails your chosen size."))
+	column.add_child(help_label("4.7 m² stays controllable in strong wind and squalls but struggles to plane in light air. 6.2 m² is the all-round sail. 7.8 m² planes early in light wind; once it overpowers you, you have to ease it and it slows you down, and it catapults more in gusts. Online, the host sails your chosen size."))
+	_board_button = option_button(column, "Board", cycle_board)
+	_board_button.name = "BoardType"
+	_board_help = help_label("")
+	column.add_child(_board_help)
 	_sea_button = option_button(column, "Sea condition", func() -> void:
 		var settings := _settings()
 		settings.set_sea_condition(settings.sea_condition + 1))
@@ -122,6 +128,8 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_sail_size_button.text = "Sail size                                       %s" % snapshot.get("sail_size_name", "6.2 m²")
+	_board_button.text = "Board                                            %s" % snapshot.get("board_type_name", "Freeride")
+	_board_help.text = "%s. Online, the host sails your chosen board." % snapshot.get("board_type_summary", "")
 	_reduced_motion_button.text = "Reduced motion                               %s" % ("ON" if snapshot.reduced_motion else "OFF")
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
 	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
@@ -151,6 +159,11 @@ func cycle_sail_size() -> void:
 	var settings := _settings()
 	if settings != null:
 		settings.set_sail_size(int(settings.sail_size) + 1)
+
+func cycle_board() -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.set_board_type(int(settings.board_type) + 1)
 
 func _toggle_setting(property: StringName, setter: StringName) -> void:
 	var settings := _settings()

@@ -134,6 +134,8 @@ func _test_activity_flow() -> void:
 	_expect(course.course_id == DailyCircuitScript.record_id(today) and is_zero_approx(course.best_seconds), "the daily times against today's record, not the Windward best")
 	_expect(field.sea_override == int(conditions.sea_condition), "the daily holds today's sea")
 	_expect(course.course == DailyCircuitScript.course(today) and game.world.course == course.course, "the daily times and shows today's course")
+	_expect(field.shift_pattern == int(conditions.shift_pattern) and is_equal_approx(field.shift_start_time, field.simulation_time_seconds), "the daily's wind shifts start with its countdown")
+	_expect(daily_button.text.contains(WindField.shift_pattern_title(int(conditions.shift_pattern))), "the Daily button names today's shifts (%s)" % daily_button.text)
 	var sun := game.world.get_node("WarmSun") as DirectionalLight3D
 	var daily_light := TimeOfDay.sun_rotation_degrees(int(conditions.time_of_day))
 	_expect(game.style_director.time_of_day() == int(conditions.time_of_day) and sun.rotation_degrees.is_equal_approx(daily_light), "the daily lights the sea at today's time of day")
@@ -147,6 +149,7 @@ func _test_activity_flow() -> void:
 	director.call("_on_exit_requested")
 	_expect(course.course_id == "windward-circuit" and is_equal_approx(course.best_seconds, 70.0), "leaving restores the Windward record and best")
 	_expect(field.sea_override == -1 and settings.sea_condition == original_sea, "leaving returns the player's sea setting")
+	_expect(field.shift_pattern == WindField.SHIFT_NONE, "leaving returns a steady wind direction")
 	_expect(game.weather_director.weather_snapshot() == weather_before, "leaving resumes the player's weather where it paused")
 	_expect(game.style_director.time_of_day() == int(settings.time_of_day) and sun.rotation_degrees.is_equal_approx(TimeOfDay.sun_rotation_degrees(settings.time_of_day)), "leaving returns the player's own time of day")
 	var note := game.activity_hud.find_child("Activity_daily_circuit_Note", true, false) as Label

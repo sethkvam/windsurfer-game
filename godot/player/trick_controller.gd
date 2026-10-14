@@ -25,12 +25,43 @@ const MIN_GRIND_SPEED_MPS := 2.8
 const MAX_GRIND_SPEED_MPS := 20.0
 const GRIND_POP_IMPULSE_MPS := 5.8
 const MIN_RAIL_ALIGNMENT := 0.58
+## Named freestyle moves: real moves recognised from the air's rotation and
+## how the rider took off (see begin_airborne's `takeoff`). Each names its
+## entry rule; the same rotation from the wrong entry scores as a plain spin or
+## flip, and `entry_note` says what the named move needed. Flips are signed
+## by the board's pitch: forward (nose down) is negative. Spins are signed by
+## its yaw; "downwind" turns the bow away from the wind.
+const NAMED_MOVES: Array[Dictionary] = [
+	{"label": "Double Forward Loop", "flip": -720, "spin": 0, "score": 2600, "rule": "two forward rotations off a crest or ramp at speed"},
+	{"label": "Forward Loop", "flip": -360, "spin": 0, "score": 1100, "rule": "a forward rotation off a crest or ramp at speed"},
+	{"label": "Backloop", "flip": 360, "spin": 0, "score": 900, "rule": "a backward rotation at speed"},
+	{"label": "Spock", "flip": 0, "spin": 360, "score": 1300, "rule": "a full downwind spin popped from the plane on a reach"},
+	{"label": "Vulcan", "flip": 0, "spin": 180, "score": 800, "rule": "a half downwind spin popped from the plane on a reach"},
+	{"label": "Air Jibe", "flip": 0, "spin": 180, "score": 700, "rule": "a half downwind spin off the wind"},
+	{"label": "Table Top", "flip": 0, "spin": 0, "score": 600, "rule": "a held Fin Reach in big air at speed"},
+]
+## Entry thresholds: "at speed" for loops and table tops, the backloop's
+## speed, planing for a pop, and the wind angles of a reach and off the wind.
+const LOOP_SPEED_MPS := 9.0
+const BACKLOOP_SPEED_MPS := 6.0
+const TABLE_TOP_SPEED_MPS := 7.0
+const TABLE_TOP_AIR_SECONDS := 0.9
+const TABLE_TOP_HOLD_SECONDS := 0.4
+const POP_PLANING := 0.6
+const REACH_DEGREES := Vector2(60.0, 110.0)
+const OFF_THE_WIND_DEGREES := 110.0
 
+## How fast spins and flips rotate on the rider's board (BoardTypes `spin`).
+var rotation_scale := 1.0
 var total_score := 0
 var pending_score := 0
 var combo_count := 0
 var flow := 0.0
 var current_label := ""
+## After a landing, what a named move the air resembled needed but missed.
+var entry_note := ""
+## How this air began (see begin_airborne).
+var takeoff: Dictionary = {}
 var grinding := false
 var grind_balance := 0.0
 var last_result := "idle"
@@ -63,9 +94,16 @@ var _grind_score_float := 0.0
 var _grind_time := 0.0
 var _grind_drift_phase := 0.0
 
-func begin_airborne(preserve_last_result: bool = false) -> void:
+## Starts an air. `takeoff_facts` describes how it began, for named moves:
+## `speed_mps`, `planing`, `wind_off_bow_degrees`, `downwind_spin` (+1 when a
+## positive spin turns the bow downwind, -1 the other way), `kicker` (left a
+## crest, a ramp or a rising wave face) and `source` ("pop", "launch", "rail").
+## Without it the air scores plain spins, flips and grabs.
+func begin_airborne(preserve_last_result: bool = false, takeoff_facts: Dictionary = {}) -> void:
 	if opportunity_active or grinding:
 		return
+	takeoff = takeoff_facts.duplicate()
+	entry_note = ""
 	opportunity_active = true
 	spin_degrees = 0.0
 	flip_degrees = 0.0
@@ -118,8 +156,8 @@ func update_airborne(
 		current_label = "Storm Orbit"
 		_publish_state()
 		return
-	spin_degrees += clampf(spin_input, -1.0, 1.0) * SPIN_RATE_DEGREES * step
-	flip_degrees += clampf(flip_input, -1.0, 1.0) * FLIP_RATE_DEGREES * step
+	spin_degrees += clampf(spin_input, -1.0, 1.0) * SPIN_RATE_DEGREES * rotation_scale * step
+	flip_degrees += clampf(flip_input, -1.0, 1.0) * FLIP_RATE_DEGREES * rotation_scale * step
 	var next_grab := _grab_from_input(grab_left, grab_right)
 	if next_grab != current_grab:
 		_finalize_current_grab()
@@ -140,6 +178,7 @@ func resolve_landing() -> Dictionary:
 	if not bool(safety.safe):
 		return bail(String(safety.reason))
 	var scored := _score_airborne()
+	entry_note = str(scored.get("note", ""))
 	opportunity_active = false
 	spin_degrees = 0.0
 	flip_degrees = 0.0
@@ -179,6 +218,7 @@ func resolve_landing() -> Dictionary:
 		"score": banked,
 		"boost_reward": boost_reward,
 		"variety_multiplier": variety_multiplier,
+		"entry_note": entry_note,
 	}
 
 func bail(reason: String) -> Dictionary:
@@ -363,6 +403,7 @@ func get_state() -> Dictionary:
 		"grinding": grinding,
 		"grind_balance": grind_balance,
 		"last_result": last_result,
+		"entry_note": entry_note,
 	}
 
 func get_presentation_rotation() -> Vector3:
@@ -516,20 +557,73 @@ func _score_airborne() -> Dictionary:
 	if absf(flip_degrees) >= 150.0:
 		flip_target = maxi(360, int(round(absf(flip_degrees) / 360.0)) * 360)
 		score += int(float(flip_target) / 360.0 * 520.0)
-	if spin_target > 0 and flip_target == 0:
-		parts.append("%d°" % spin_target)
-	elif spin_target > 0:
-		parts.append("%d° Spin" % spin_target)
-	if flip_target > 0:
-		parts.append("%d° Flip" % flip_target)
+	var named := _named_move(spin_target, flip_target)
+	if named.has("label"):
+		# A named move replaces the plain rotation's name and score.
+		score = int(named.score)
+		parts.append(str(named.label))
+	else:
+		if spin_target > 0 and flip_target == 0:
+			parts.append("%d°" % spin_target)
+		elif spin_target > 0:
+			parts.append("%d° Spin" % spin_target)
+		if flip_target > 0:
+			parts.append("%d° Flip" % flip_target)
 	for grab_name in ["Sail Grab", "Fin Reach", "Rig Transfer"]:
 		if not _completed_grabs.has(grab_name):
 			continue
 		var held := float(_completed_grabs[grab_name])
 		var base := 650 if grab_name == "Rig Transfer" else (300 if grab_name == "Fin Reach" else 260)
 		score += base + int(round(minf(held, 1.2) * 150.0))
-		parts.append(grab_name)
-	return {"label": " + ".join(parts), "base_score": score}
+		# A Table Top is a held Fin Reach; it is not named twice.
+		if not (grab_name == "Fin Reach" and named.get("label", "") == "Table Top"):
+			parts.append(grab_name)
+	return {"label": " + ".join(parts), "base_score": score, "note": str(named.get("note", ""))}
+
+## The named move this air's rotation and takeoff make, as {label, score}, or
+## {note} when the rotation matches one whose entry was missed, or {}.
+func _named_move(spin_target: int, flip_target: int) -> Dictionary:
+	if takeoff.is_empty():
+		return {}
+	var flip := int(signf(flip_degrees)) * flip_target
+	var downwind := int(signf(spin_degrees) * signf(float(takeoff.get("downwind_spin", 0.0)))) > 0
+	var note := ""
+	for move: Dictionary in NAMED_MOVES:
+		var shape := false
+		if int(move.flip) != 0:
+			shape = flip == int(move.flip) and spin_target == 0
+		elif int(move.spin) != 0:
+			shape = flip_target == 0 and spin_target == int(move.spin) and downwind
+		else:
+			shape = flip_target == 0 and spin_target == 0 and float(_completed_grabs.get("Fin Reach", 0.0)) >= TABLE_TOP_HOLD_SECONDS
+		if not shape:
+			continue
+		if _entry_met(str(move.label)):
+			return {"label": move.label, "score": move.score}
+		if note.is_empty():
+			note = "%s needs %s" % [move.label, move.rule]
+	return {"note": note} if not note.is_empty() else {}
+
+func _entry_met(label: String) -> bool:
+	var speed := float(takeoff.get("speed_mps", 0.0))
+	var off_bow := float(takeoff.get("wind_off_bow_degrees", 0.0))
+	match label:
+		"Double Forward Loop", "Forward Loop":
+			return bool(takeoff.get("kicker", false)) and speed >= LOOP_SPEED_MPS
+		"Backloop":
+			return speed >= BACKLOOP_SPEED_MPS
+		"Spock", "Vulcan":
+			return (
+				str(takeoff.get("source", "")) == "pop"
+				and not bool(takeoff.get("kicker", false))
+				and float(takeoff.get("planing", 0.0)) >= POP_PLANING
+				and off_bow >= REACH_DEGREES.x and off_bow <= REACH_DEGREES.y
+			)
+		"Air Jibe":
+			return off_bow >= OFF_THE_WIND_DEGREES
+		"Table Top":
+			return speed >= TABLE_TOP_SPEED_MPS and air_time >= TABLE_TOP_AIR_SECONDS
+	return false
 
 func _refresh_airborne_preview() -> void:
 	var preview_grabs := _completed_grabs.duplicate()

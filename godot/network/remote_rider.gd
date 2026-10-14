@@ -16,10 +16,13 @@ signal presentation_changed(metadata: Dictionary)
 var _visual_root: Node3D
 var _target_position := Vector3.ZERO
 var _target_yaw := 0.0
+var _target_velocity := Vector3.ZERO
 var _has_target := false
 var _metadata: Dictionary = {}
 ## The hero's sail parts and their rigged transforms, scaled to the rider's sail.
 var _sail_parts: Dictionary = {}
+## The hero's hull and fin, shaped to the rider's board.
+var _board_parts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -52,6 +55,7 @@ func build_presentation() -> Node3D:
 			var sail_rig := hero.find_child("SailRig", true, false) as Node3D
 			if sail_rig != null:
 				_sail_parts = RiderPresentation.sail_part_transforms(sail_rig)
+			_board_parts = RiderPresentation.board_part_transforms(hero)
 	_apply_metadata_to_presentation()
 	return _visual_root
 
@@ -60,6 +64,7 @@ func build_presentation() -> Node3D:
 ## reuse; a later build_presentation() recreates it.
 func clear_presentation() -> void:
 	_sail_parts = {}
+	_board_parts = {}
 	if not is_instance_valid(_visual_root):
 		_visual_root = null
 		return
@@ -111,7 +116,11 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 		"movement_mode": str(player_snapshot.get("movement_mode", "mounted")),
 		"score": int(player_snapshot.get("score", 0)),
 		"sail_size": clampi(int(player_snapshot.get("sail_size", Contract.DEFAULT_SAIL_SIZE)), 0, Contract.SAIL_SIZES - 1),
+		"sail_up": bool(player_snapshot.get("sail_up", true)),
+		"board": clampi(int(player_snapshot.get("board", Contract.DEFAULT_BOARD)), 0, Contract.BOARDS - 1),
 	}
+	var velocity_value: Variant = (transform_state as Dictionary).get("velocity", Vector3.ZERO)
+	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and _finite_vector(velocity_value as Vector3) else Vector3.ZERO
 	_target_position = position_value as Vector3
 	_target_yaw = wrapf(yaw, -PI, PI)
 	if not _has_target:
@@ -142,6 +151,18 @@ func advance_presentation(delta: float) -> void:
 	global_rotation = next_rotation
 
 
+## On an online client, the host simulates this rider's sail; casting its wind
+## shadow into the client's own field lets the local rider feel that wake as
+## the host will. The host's riders cast their own.
+func cast_wind_shadow(wind_field: WindField) -> void:
+	var caster := get_instance_id()
+	if not _has_target or _metadata.is_empty() or bool(_metadata.health.eliminated) or not bool(_metadata.sail_up):
+		wind_field.clear_shadow(caster)
+		return
+	var wind := wind_field.sample_at(global_position, wind_field.simulation_time_seconds, caster).velocity
+	wind_field.cast_shadow(caster, global_position, wind - _target_velocity, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
+
+
 func _apply_metadata_to_presentation() -> void:
 	if not is_instance_valid(_visual_root) or _metadata.is_empty():
 		return
@@ -154,6 +175,14 @@ func _apply_metadata_to_presentation() -> void:
 	_visual_root.set_meta("health_max", int(health.max))
 	_visual_root.visible = not bool(health.eliminated)
 	RiderPresentation.scale_sail_parts(_sail_parts, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
+	RiderPresentation.shape_board_parts(_board_parts, int(_metadata.board))
+	var foil := bool(BoardTypes.spec(int(_metadata.board)).get("foil", false))
+	var assembly := _visual_root.get_node_or_null("FoilAssembly") as Node3D
+	if foil and assembly == null:
+		assembly = RiderPresentation.make_foil_assembly()
+		_visual_root.add_child(assembly)
+	if assembly != null:
+		assembly.visible = foil
 
 
 func _scrub_local_only_nodes(root_node: Node) -> void:

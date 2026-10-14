@@ -12,6 +12,7 @@ var failures: Array[String] = []
 var reach_speed := 0.0
 var upwind_speed := 0.0
 var sail_table := ""
+var board_table := ""
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -26,9 +27,10 @@ func _run() -> void:
 	_test_pumping()
 	_test_overpowered_pumping()
 	_test_sail_sizes()
+	_test_board_quiver()
 	field.free()
 	if failures.is_empty():
-		print("PASS rider_sim_test: headless reach (%.1f m/s), jump, determinism, no-go limit (%.2f m/s upwind), wipeout recovery, reset and sail sizes 4.7/6.2/7.8 m² (%s)" % [reach_speed, upwind_speed, sail_table])
+		print("PASS rider_sim_test: headless reach (%.1f m/s), jump, determinism, no-go limit (%.2f m/s upwind), wipeout recovery, reset, sail sizes 4.7/6.2/7.8 m² (%s) and boards (%s)" % [reach_speed, upwind_speed, sail_table, board_table])
 		quit(0)
 	else:
 		for failure in failures:
@@ -209,14 +211,19 @@ func _test_reset(field: WindField) -> void:
 ## catapulted least and so covers the most water.
 func _test_sail_sizes() -> void:
 	var light: Array[Dictionary] = []
+	var strong: Array[Dictionary] = []
 	var squall: Array[Dictionary] = []
 	for area in RiderSimScript.SAIL_SIZES_M2:
 		light.append(_sail_trial(area, 7.0, false, 0.0, 2400))
+		strong.append(_sail_trial(area, 16.0, false, 0.0, 2400))
 		squall.append(_sail_trial(area, 20.0, true, -40.0, 2400))
-	sail_table = "7 m/s %.1f/%.1f/%.1f m/s, 20 m/s squall %d/%d/%d wipeouts" % [
+	sail_table = "7 m/s %.1f/%.1f/%.1f m/s, steady 16 m/s %.1f/%.1f/%.1f m/s, 20 m/s squall %d/%d/%d wipeouts" % [
 		light[0].speed, light[1].speed, light[2].speed,
+		strong[0].speed, strong[1].speed, strong[2].speed,
 		squall[0].wipeouts, squall[1].wipeouts, squall[2].wipeouts,
 	]
+	# A32: overpowered, the rider eases the 7.8 and it gives up speed.
+	_expect(maxf(strong[0].speed, strong[1].speed) >= strong[2].speed and strong[2].wipeouts == 0, "in a steady 16 m/s the 4.7 or 6.2 must be at least as fast as the overpowered 7.8, which stays holdable (%s)" % sail_table)
 	_expect(light[0].speed < light[1].speed and light[1].speed < light[2].speed, "a bigger sail must be faster in light wind (%s)" % sail_table)
 	_expect(light[2].planed and not light[1].planed and not light[0].planed, "only the 7.8 m² sail must plane in a steady 7 m/s")
 	_expect(squall[0].wipeouts < squall[2].wipeouts, "a squall must catapult the 7.8 m² sail more often than the 4.7 (%s)" % sail_table)
@@ -252,6 +259,55 @@ func _sail_trial(area: float, wind_mps: float, squall: bool, heading_degrees: fl
 	result.progress = Vector2(travelled.x, travelled.z).length() / (ticks * DT)
 	field.free()
 	return result
+
+## Each board sails differently: the slalom is fastest flat out and planes
+## earliest but turns widest and pops lowest; the wave board turns tightest;
+## the freestyle board pops highest and spins fastest; the freeride sits in
+## between.
+func _test_board_quiver() -> void:
+	var rows := {}
+	for board in BoardTypes.BOARDS.size():
+		var field := WindField.new()
+		field.base_speed_mps = 11.0
+		field.prevailing_direction = Vector3.RIGHT
+		field.gust_delta_mps = 0.0
+		field.turbulence_limit_mps = 0.0
+		field.waves.set_sea_state(0, 1200.0, true)
+		var sim := _make_sim(field, 0.0)
+		sim.board_type = board
+		var row := {"speed": 0.0, "yaw_rate": 0.0, "apex": 0.0}
+		var base_height := 0.0
+		# Jump once planed at 10 s, then reach on to a steady top speed at 30 s.
+		_ride(sim, field, 1800, func(tick: int, intent: RiderIntentScript):
+			var yaw: float = sim.body.global_transform.basis.get_euler().y
+			intent.steer = clampf(wrapf(yaw, -PI, PI) * 1.5, -1.0, 1.0)
+			if tick == 599:
+				base_height = sim.body.global_transform.origin.y
+			intent.jump = tick == 600
+			if tick > 600 and tick < 780:
+				row.apex = maxf(row.apex, sim.body.global_transform.origin.y - base_height))
+		row.speed = _speed(sim)
+		# Then a 2 s full-lock turn.
+		_ride(sim, field, 120, func(_tick: int, intent: RiderIntentScript):
+			intent.steer = 1.0
+			row.yaw_rate = maxf(row.yaw_rate, absf(sim.yaw_rate_rps)))
+		rows[board] = row
+		field.free()
+	var free: Dictionary = rows[BoardTypes.FREERIDE]
+	var slalom: Dictionary = rows[BoardTypes.SLALOM]
+	var wave: Dictionary = rows[BoardTypes.WAVE]
+	var freestyle: Dictionary = rows[BoardTypes.FREESTYLE]
+	board_table = "slalom/freeride/wave/freestyle %.1f/%.1f/%.1f/%.1f m/s, turn %.2f/%.2f/%.2f/%.2f rad/s, jump %.1f/%.1f/%.1f/%.1f m" % [
+		slalom.speed, free.speed, wave.speed, freestyle.speed,
+		slalom.yaw_rate, free.yaw_rate, wave.yaw_rate, freestyle.yaw_rate,
+		slalom.apex, free.apex, wave.apex, freestyle.apex,
+	]
+	_expect(slalom.speed > free.speed * 1.05 and free.speed > wave.speed and wave.speed > freestyle.speed, "the slalom is fastest and the freestyle slowest flat out (%s)" % board_table)
+	_expect(wave.yaw_rate > free.yaw_rate and free.yaw_rate > slalom.yaw_rate, "the wave board turns tightest and the slalom widest (%s)" % board_table)
+	_expect(freestyle.apex > free.apex and wave.apex > free.apex and free.apex > slalom.apex, "freestyle and wave boards pop higher than the freeride, the slalom lower (%s)" % board_table)
+	var freestyle_sim := RiderSimScript.new()
+	freestyle_sim.board_type = BoardTypes.FREESTYLE
+	_expect(freestyle_sim.trick_controller.rotation_scale > 1.2, "a freestyle board spins faster in the air")
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

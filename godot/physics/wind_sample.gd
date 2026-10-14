@@ -7,6 +7,13 @@ var gust_velocity := Vector3.ZERO
 var turbulence_velocity := Vector3.ZERO
 var air_density := GameConfig.AIR_DENSITY
 var gust_factor := 0.0
+## The wind's swing off its trend line in compass degrees, positive veered (see
+## WindField.SHIFT_PATTERNS). The base velocity already includes it.
+var shift_degrees := 0.0
+## 0..1: how much slower other sails' wind shadows make this air (see
+## WindField.cast_shadow). The velocity already includes it; the base, gust
+## and turbulence parts do not.
+var shadow_deficit := 0.0
 
 func speed() -> float:
 	return velocity.length()
@@ -30,4 +37,6 @@ func as_telemetry() -> Dictionary:
 		"turbulence_velocity": turbulence_velocity,
 		"gust_factor": gust_factor,
 		"dynamic_pressure_pa": dynamic_pressure(),
+		"wind_shift_degrees": shift_degrees,
+		"wind_shadow": shadow_deficit,
 	}

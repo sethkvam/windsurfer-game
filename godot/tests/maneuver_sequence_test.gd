@@ -32,10 +32,11 @@ func _run() -> void:
 		quit(1)
 
 func _test_phase_order() -> void:
-	var field := _steady_field(13.0)
 	# [kind, degrees off the wind before, after]
 	for turn in [["tack", 50.0, 60.0], ["gybe", 135.0, 80.0]]:
 		for side in [1.0, -1.0]:
+			# Its own wind, clear of earlier riders' wind shadows.
+			var field := _steady_field(13.0)
 			var sim := _sail_turn(field, turn, 1, side, 1.0, 8)
 			var phases: Array[String] = []
 			var carry_sheeting := 1.0
@@ -54,10 +55,13 @@ func _test_phase_order() -> void:
 			_expect(carry_sheeting < 0.05 and carry_hold < 0.05, "a %s (side %+.0f) must flag the rig with no boom load in the carry (sheeting %.2f, hold %.2f)" % [turn[0], side, carry_sheeting, carry_hold])
 
 func _test_strong_wind_tack_exit() -> void:
-	var field := _steady_field(20.0)
 	for realism in [0, 1]:
 		for side in [1.0, -1.0]:
 			for limit in [0.7, 1.0]:
+				# Each rider gets its own wind: these steps never advance the
+				# field's clock, so earlier riders' wind shadows would never fade
+				# and the next rider would sail through their dirty air.
+				var field := _steady_field(20.0)
 				var sim := _sail_turn(field, ["tack", 50.0, 60.0], realism, side, limit, 8)
 				var reasons: Array[String] = []
 				sim.event_emitted.connect(func(event_name: StringName, arguments: Array) -> void:

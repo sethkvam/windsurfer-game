@@ -13,6 +13,10 @@ extends RefCounted
 ## downwind (a gybe). A bot stopped head to wind backs its sail out and steers
 ## the bow off, as a rider gets out of irons.
 ##
+## Racing, most bots play the wind: on a beat they tack when a wind shift
+## heads them or another sail's wind shadow slows them, and off the wind they
+## head up out of a shadow. One bot in three ignores both.
+##
 ## Bots are deliberately imperfect: they decide only every few tenths of a
 ## second, sail a little wide of the best close-hauled angle and wander a few
 ## degrees off their heading. All of it derives from the bot's index, the room
@@ -79,6 +83,12 @@ const IRONS_CLEAR_RAD := deg_to_rad(70.0)
 ## where it is on a beam reach, as a player would reset out of it.
 const STALL_SECONDS := 6.0
 const STALL_SPEED_MPS := 0.5
+## A beating bot tacks onto the lifted tack once headed this far.
+const HEADER_TACK_DEGREES := 5.0
+## Air this much slower in another sail's shadow is worth leaving: a beating
+## bot tacks out of it, a reaching one heads up by DIRTY_AIR_HEAD_UP_RAD.
+const DIRTY_AIR_DEFICIT := 0.12
+const DIRTY_AIR_HEAD_UP_RAD := deg_to_rad(12.0)
 
 var _index := 0
 var _heading := NAN
@@ -124,7 +134,10 @@ func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_
 	var upwind := upwind_yaw(rider.wind_field, position)
 	if clock_s >= _next_decision_s:
 		_next_decision_s = clock_s + DECISION_SECONDS + 0.05 * float(_index % 4)
-		_decide(position, yaw, speed, upwind, destination, hold_radius, clock_s, rider.is_wiped_out)
+		var field := rider.wind_field
+		var swing := field.shift_degrees_at(field.simulation_time_seconds).y
+		var shadow := field.shadow_deficit_at(position, field.simulation_time_seconds, rider.get_instance_id())
+		_decide(position, yaw, speed, upwind, destination, hold_radius, clock_s, rider.is_wiped_out, swing, shadow)
 		_heading = _swept_heading(rider.body, position, _heading, upwind, speed)
 	if _escaping_irons:
 		# Back the sail out and pivot the bow further off the side it already
@@ -151,6 +164,11 @@ func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_
 		# The bot only steers; Accessible assists trim the sail and keep it upright.
 		"realism": 0,
 	}
+
+
+## Whether this bot plays wind shifts and shadows; one in three does not.
+func plays_the_wind() -> bool:
+	return _index % 3 != 2
 
 
 ## Restarts a riding bot on a beam reach where it is after STALL_SECONDS with
@@ -209,7 +227,9 @@ static func _crosses_wind(yaw: float, turn: float, upwind: float) -> bool:
 	return absf(turn) >= to_wind
 
 
-func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destination: Vector3, hold_radius: float, clock_s: float, wiped_out: bool) -> void:
+## `swing_degrees` is the wind shift off its mean (positive veered) and
+## `shadow` how much slower other sails' wind shadows make the bot's air.
+func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destination: Vector3, hold_radius: float, clock_s: float, wiped_out: bool, swing_degrees := 0.0, shadow := 0.0) -> void:
 	var off_wind := absf(wrapf(yaw - upwind, -PI, PI)) if not is_nan(upwind) else PI
 	if wiped_out:
 		_escaping_irons = false
@@ -233,6 +253,13 @@ func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destina
 			if signf(bearing_off) != _tack_side and absf(bearing_off) > TACK_HYSTERESIS_RAD and clock_s >= _tack_held_until_s:
 				_tack_side = -_tack_side
 				_tack_held_until_s = clock_s + MIN_TACK_LEG_SECONDS
+			elif plays_the_wind() and clock_s >= _tack_held_until_s and speed >= TACK_MIN_SPEED_MPS:
+				# Starboard tack (+1) sails left of the wind, so a veer lifts it
+				# by about the veer and heads port tack as much.
+				var headed := _tack_side * swing_degrees < -HEADER_TACK_DEGREES
+				if headed or shadow > DIRTY_AIR_DEFICIT:
+					_tack_side = -_tack_side
+					_tack_held_until_s = clock_s + MIN_TACK_LEG_SECONDS
 			# Take the other tack early when this one sails into land or reef,
 			# leaving room for the tack itself: the board carries on ~15-20 m
 			# while it swings through the wind.
@@ -244,6 +271,10 @@ func _decide(position: Vector3, yaw: float, speed: float, upwind: float, destina
 			heading = upwind + _tack_side * close_hauled
 		else:
 			_tack_side = 0.0
+			var off := wrapf(heading - upwind, -PI, PI)
+			if plays_the_wind() and shadow > DIRTY_AIR_DEFICIT and absf(off) > close_hauled + DIRTY_AIR_HEAD_UP_RAD:
+				# Heading up puts the bot to windward of the sail shading it.
+				heading -= signf(off) * DIRTY_AIR_HEAD_UP_RAD
 	_turn_away = _turn_away_side(position, yaw)
 	# Wander a few degrees, as a rider never holds a heading exactly.
 	_heading = wrapf(heading + deg_to_rad(4.0) * sin(clock_s * 0.7 + float(_index) * 1.9), -PI, PI)

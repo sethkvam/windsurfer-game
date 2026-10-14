@@ -18,6 +18,8 @@ const EVENTS: Array[Dictionary] = [
 	{"id": "board.plane_entry", "group": "Wind & board", "label": "Board gets on the plane", "trigger": "planing_changed(true)", "note": "Rushing hiss as the hull frees", "cue": "plane_entry"},
 	{"id": "board.plane_exit", "group": "Wind & board", "label": "Board drops off the plane", "trigger": "planing_changed(false)", "note": "Low settling bump", "cue": "plane_exit"},
 	{"id": "rig.pump", "group": "Wind & board", "label": "Sail pump", "trigger": "sail_pumped", "note": "Short cloth pull, fuller for deeper reaches", "cue": "pump"},
+	{"id": "rig.harness_hook", "group": "Wind & board", "label": "Hooks into the harness", "trigger": "harness_hooked(true)", "note": "Bright clack of the hook on the line", "cue": "harness"},
+	{"id": "rig.harness_unhook", "group": "Wind & board", "label": "Unhooks from the harness", "trigger": "harness_hooked(false)", "note": "Softer, lower flick as the line falls free", "cue": "harness"},
 	{"id": "air.jump", "group": "Air", "label": "Jump takeoff", "trigger": "jump_started", "note": "Rising pop", "cue": "jump"},
 	{"id": "air.water_impact", "group": "Air", "label": "Touchdown on water", "trigger": "water_impact", "note": "Thump scaled by closing speed", "cue": "landing"},
 	{"id": "crash.wipeout", "group": "Crash & recovery", "label": "Wipeout", "trigger": "wipeout_started", "note": "Heavy splash scaled by sail force", "cue": "wipeout"},

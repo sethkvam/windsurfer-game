@@ -22,14 +22,14 @@ func _run() -> void:
 func _test_catalog_and_selection_guards() -> void:
 	var controller := ActivityControllerScript.new()
 	var catalog := controller.catalog()
-	_check(catalog.size() == 10, "catalog exposes the six activities, the Daily Circuit and three Skill trials")
+	_check(catalog.size() == 11, "catalog exposes the six activities, the Daily Circuit and four Skill trials")
 	var ids: Array[String] = []
 	for entry: Dictionary in catalog:
 		ids.append(str(entry.get("id", "")))
 		_check(not str(entry.get("title", "")).is_empty() and not str(entry.get("short_objective", "")).is_empty(), "catalog entry has readable title and objective")
 		_check(not str(entry.get("player_requirement_label", "")).is_empty(), "catalog entry has player requirement label")
 		_check(entry.has("solo_supported") and entry.has("multiplayer_supported") and entry.has("authority_backed"), "catalog entry exposes support and authority facts")
-	_check(ids == ["freeride", "windward-circuit", "downwind-slalom", "daily-circuit", "gale-run", "storm-crown", "warboard", "trial-carve-gybe", "trial-gust-gates", "trial-pump-to-plane"], "catalog activity IDs are stable")
+	_check(ids == ["freeride", "windward-circuit", "downwind-slalom", "daily-circuit", "gale-run", "storm-crown", "warboard", "trial-carve-gybe", "trial-gust-gates", "trial-pump-to-plane", "trial-foil-flight"], "catalog activity IDs are stable")
 	_check(not controller.select("not-an-activity"), "unknown activity is rejected")
 	_check(controller.snapshot().selected_activity_id.is_empty(), "invalid selection does not mutate state")
 	_check(controller.select("freeride"), "valid local activity can be selected")

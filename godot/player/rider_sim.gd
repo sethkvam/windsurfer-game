@@ -78,11 +78,47 @@ const PUMP_REACH_SECONDS := 0.45
 const PUMP_PULL_SECONDS := 0.18
 const PUMP_SETTLE_SECONDS := 0.4
 const PUMP_ARM_FORCE_N := 650.0
+## Pumping a sail too big for the wind throws the rider (A32): past this share
+## of what they can hold hooked in, judged from the sail's power over the last
+## POWER_AVERAGE_SECONDS of sailing rather than the stroke's own spike.
+const PUMP_OVERPOWER_CATAPULT := 1.15
+const POWER_AVERAGE_SECONDS := 1.5
 const PUMP_MIN_PULL_SPEED := 0.2
 ## How quickly the rider's arms move the rig while pumping; trim alone eases
 ## the sail more gently.
 const PUMP_ARM_RESPONSE := 30.0
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
+## An overpowered rider eases the sail to spill what they cannot hold (A32):
+## out over about SPILL_EASE_SECONDS, back in over SPILL_RECOVER_SECONDS. The
+## lag is why a sudden gust can still catapult them. They spill at most
+## MAX_SPILL; the rest they hang against.
+const SPILL_EASE_SECONDS := 0.35
+const SPILL_RECOVER_SECONDS := 0.8
+const MAX_SPILL := 0.85
+## Harness lines: settled on the plane with both hands on a drawing sail for
+## HOOK_IN_SECONDS, the rider hooks in and the load moves from their arms onto
+## the lines over HARNESS_LOAD_SECONDS. Hooked in they hold the sail's full
+## power (see SailingDynamics), but easing it takes HOOKED_SPILL_EASE_SECONDS
+## and a gust that tips them forward carries them over the boom sooner. They
+## unhook to tack, gybe, pump or jump, when they drop off the plane, and after
+## UNHOOK_LULL_SECONDS of a lull.
+const HOOK_IN_SECONDS := 0.6
+const HARNESS_LOAD_SECONDS := 0.35
+const HOOK_MIN_PULL_N := 80.0
+## A rider whose sail would still overpower them hooked in, so that they would
+## have to ease more than HOOK_MAX_SPILL of it, stays unhooked: it is no sail
+## to hang their weight on.
+const HOOK_MAX_SPILL := 0.25
+const UNHOOK_LULL_PULL_N := 30.0
+const UNHOOK_LULL_SECONDS := 0.5
+const HOOKED_SPILL_EASE_SECONDS := 0.75
+## When a gust loads the sail faster than the rider can ease it, the moment
+## still on them climbs past what they can hold. Unhooked, they let go with the
+## back hand and spill it at once. Hooked in they cannot: held more than
+## HOOKED_CATAPULT_RATIO over for HOOKED_CATAPULT_SECONDS, the lines carry them
+## over the boom.
+const HOOKED_CATAPULT_RATIO := 1.12
+const HOOKED_CATAPULT_SECONDS := 0.15
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
 	"stability_assist": 0.32,
@@ -134,6 +170,17 @@ var wind_field: WindField
 var tuning: Dictionary = DEFAULT_TUNING
 ## One of SAIL_SIZES_M2; owners set it from the rider's sail-size choice.
 var sail_area_m2: float = SAIL_SIZES_M2[DEFAULT_SAIL_SIZE]
+## Index into BoardTypes.BOARDS; owners set it from the rider's board choice.
+var board_type := BoardTypes.DEFAULT_BOARD:
+	set(value):
+		board_type = clampi(value, 0, BoardTypes.BOARDS.size() - 1)
+		board = BoardTypes.spec(board_type)
+		if trick_controller != null:
+			trick_controller.rotation_scale = float(board.spin)
+## The chosen board's numbers (see BoardTypes).
+var board: Dictionary = BoardTypes.spec(BoardTypes.DEFAULT_BOARD)
+## The hydrofoil under a foil board; it stays down on every other board.
+var foil := Hydrofoil.new()
 
 var contact: BoardContactScript = BoardContactScript.new()
 var stance: RiderStanceScript = RiderStanceScript.new()
@@ -163,6 +210,19 @@ var sail_sheeting: float:
 var boom_hold: float:
 	get: return sequence.boom_hold
 	set(value): sequence.boom_hold = value
+## 0..1: how much lift the rider spills because the sail overpowers them.
+var sail_spill := 0.0
+## Whether the rider is hooked into the harness lines, and 0..1 how much of
+## their hang the lines carry.
+var hooked_in := false
+var harness_load := 0.0
+## Riders who never hook in (tests comparing with and without harness).
+var harness_enabled := true
+var _hook_ready_seconds := 0.0
+var _lull_seconds := 0.0
+var _overload_seconds := 0.0
+## The sail's power ratio (SailingDynamics) averaged over recent sailing.
+var _steady_power_ratio := 0.0
 var boost_charge := 1.0
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
@@ -233,20 +293,25 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	var sail_distance_input := intent.sail
 	var transform: Transform3D = body.global_transform
 	var velocity: Vector3 = body.velocity
-	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor, yaw_rate_rps)
+	# A flying foil holds the board its ride height above the surface.
+	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor + foil.height, yaw_rate_rps, 0.18 + foil.height)
 	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -transform.basis.z.normalized()
 	var board_right := transform.basis.x.normalized()
-	var wind_sample := wind_field.sample_at(transform.origin, simulation_time)
+	# Other riders' sails shade this one's wind; its own wake trails behind it.
+	var wind_sample := wind_field.sample_at(transform.origin, simulation_time, get_instance_id())
 	var effective_wind := SailingDynamicsScript.resolve_true_wind(wind_sample)
 	var apparent := effective_wind - velocity
 	if is_wiped_out:
 		_last_rig_angle = NAN
+		# A sail lying in the water casts no wind shadow.
+		wind_field.clear_shadow(get_instance_id())
 		_update_wipeout(delta, wind_sample, apparent)
 		return
 	if trick_controller != null and trick_controller.grinding:
 		_last_rig_angle = NAN
+		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
 		_update_grinding_state(delta, board_pivot_input, intent.jump, wind_sample, apparent)
 		return
 	# Air controls rotate the presentation rig for tricks. They never rotate the
@@ -316,8 +381,15 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
 	sailing_input.drag_scale = float(tuning.drag_scale)
 	sailing_input.sail_area_m2 = sail_area_m2
+	sailing_input.board = board
 	sailing_input.sail_sheeting = sequence.sheeting
+	sailing_input.sail_spill = sail_spill
+	sailing_input.harness_load = harness_load
+	sailing_input.foil_flying = foil.is_flying()
 	SailingDynamicsScript.step(sailing_input, sailing_output)
+	_update_spill(delta, on_water)
+	_update_harness(delta, on_water and not is_airborne)
+	var foil_event := _update_foil(delta, on_water and not is_airborne, board_forward, intent)
 
 	velocity.x = sailing_output.horizontal_velocity.x
 	velocity.z = sailing_output.horizontal_velocity.z
@@ -339,11 +411,17 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 			sailing_output.wipeout_push_world,
 			sailing_output.wipeout_reason
 		)
-	elif pump_pulling and sailing_output.rider_boom_pull_n > PUMP_ARM_FORCE_N:
+	elif foil_event == "crashed":
+		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Breached the foil")
+	elif _overloaded_on_the_hook(delta):
+		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Catapulted")
+	elif pump_pulling and (sailing_output.rider_boom_pull_n > PUMP_ARM_FORCE_N or _steady_power_ratio > PUMP_OVERPOWER_CATAPULT):
 		# Mid-pull the rider cannot ease the sail: once it pulls harder than
-		# their arms can, it takes them over the boom.
+		# their arms can, or than they can hold, it takes them over the boom.
 		begin_wipeout(apparent, sailing_output.sail_force_n, false, Vector3.ZERO, "Catapulted")
 	_apply_rig_contact(apparent, board_right)
+	if not is_wiped_out:
+		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
 	_integrate_vertical(delta, on_water, intent.jump)
 	_rotate_body_yaw(sailing_output.yaw_delta_rad)
 	if freestyle_enabled and is_airborne and trick_controller != null:
@@ -402,6 +480,12 @@ func begin_wipeout(
 		trick_controller.bail("Wipeout")
 	_clear_trick_pose(true)
 	_reset_pump()
+	sail_spill = 0.0
+	if hooked_in:
+		_set_hooked(false)
+	_reset_harness()
+	_steady_power_ratio = 0.0
+	foil.reset()
 	var basis: Basis = body.global_transform.basis
 	var push_world := resolved_push_world if resolved_push_world.length_squared() >= 0.1 else sailing_output.sail_force
 	push_world.y = 0.0
@@ -673,12 +757,12 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 	var velocity: Vector3 = body.velocity
 	if jump_pressed and on_water:
 		intentional_air = true
-		velocity.y = GameConfig.JUMP_IMPULSE_MPS * (0.82 + 0.18 * sailing_output.planing_factor)
+		velocity.y = GameConfig.JUMP_IMPULSE_MPS * float(board.pop) * (0.82 + 0.18 * sailing_output.planing_factor)
 		body.velocity = velocity
 		is_airborne = true
 		landing_air_time = 0.0
 		if freestyle_enabled and trick_controller != null:
-			trick_controller.begin_airborne()
+			trick_controller.begin_airborne(false, _takeoff_facts("pop"))
 		_emit_event("jump_started")
 	elif on_water:
 		if is_airborne and landing_air_time > 0.16:
@@ -727,10 +811,36 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		if not intentional_air and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
 			intentional_air = true
 			if freestyle_enabled and trick_controller != null:
-				trick_controller.begin_airborne()
+				trick_controller.begin_airborne(false, _takeoff_facts("launch"))
 		velocity.y -= GameConfig.GRAVITY * delta
 		body.velocity = velocity
 	contact.advance(delta)
+
+## How an air began, for named freestyle moves (TrickController.begin_airborne):
+## "pop" off the jump button, "launch" off a ramp or crest without it, or
+## "rail". A pop counts as off a kicker when the bow is riding up a wave face.
+func _takeoff_facts(source: String) -> Dictionary:
+	var velocity: Vector3 = body.velocity
+	var transform: Transform3D = body.global_transform
+	var forward := Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z).normalized()
+	var right := Vector3(transform.basis.x.x, 0.0, transform.basis.x.z).normalized()
+	var wind := sailing_output.effective_true_wind
+	var incoming := -Vector3(wind.x, 0.0, wind.z)
+	var off_bow := 0.0
+	var downwind := 0.0
+	if incoming.length_squared() > 0.01:
+		incoming = incoming.normalized()
+		off_bow = rad_to_deg(forward.angle_to(incoming))
+		# A positive spin yaws the bow left, away from wind on the right.
+		downwind = signf(incoming.dot(right))
+	return {
+		"source": source,
+		"speed_mps": Vector2(velocity.x, velocity.z).length(),
+		"planing": sailing_output.planing_factor,
+		"wind_off_bow_degrees": off_bow,
+		"downwind_spin": downwind,
+		"kicker": source == "launch" or contact.pitch > 0.05 or contact.pitch_rate > 0.3,
+	}
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
 	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
@@ -777,7 +887,7 @@ func _update_grinding_state(
 		landing_air_time = 0.0
 		_clear_trick_pose(false)
 		if bool(result.get("clean", false)):
-			trick_controller.begin_airborne(true)
+			trick_controller.begin_airborne(true, _takeoff_facts("rail"))
 		_move_body(delta)
 	_advance_stance(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if presenter != null:
@@ -843,6 +953,10 @@ func reset_to_spawn() -> void:
 	sail_rotation_angle = _signed_sheet_angle(wind_field.sample_at(transform.origin, simulation_time).velocity, transform.basis.x)
 	sail_target_angle = sail_rotation_angle
 	sail_sheeting = 1.0
+	sail_spill = 0.0
+	_reset_harness()
+	_steady_power_ratio = 0.0
+	foil.reset()
 	boom_hold = 1.0
 	boost_charge = 1.0
 	_reset_pump()
@@ -917,6 +1031,83 @@ func _update_pump(delta: float, held: bool, can_pump: bool) -> void:
 		pump_position = move_toward(pump_position, 0.0, delta / PUMP_SETTLE_SECONDS)
 	_pump_held = held
 
+## Eases the sail toward spilling what the rider cannot hold, judged from the
+## moment the sail would make fully powered, so spilling never feeds back on
+## itself. Out of the water there is nothing to hold against.
+func _update_spill(delta: float, on_water: bool) -> void:
+	if not pump_pulling:
+		_steady_power_ratio = lerpf(_steady_power_ratio, sailing_output.power_ratio if on_water else 0.0, 1.0 - exp(-delta / POWER_AVERAGE_SECONDS))
+	var ratio := sailing_output.overpower_ratio if on_water else 0.0
+	var target := clampf(1.0 - 1.0 / ratio, 0.0, MAX_SPILL) if ratio > 1.0 else 0.0
+	var seconds := lerpf(SPILL_EASE_SECONDS, HOOKED_SPILL_EASE_SECONDS, harness_load) if target > sail_spill else SPILL_RECOVER_SECONDS
+	sail_spill = move_toward(sail_spill, target, delta / seconds)
+
+## Flies a foil board's wing: Q (left grab) presses the back foot to lift the
+## nose, E (right grab) the front foot to press it down. Grabs only act in the
+## air, so on the water they are free for this. Off a foil board, or off the
+## water, the foil settles down.
+func _update_foil(delta: float, riding: bool, board_forward: Vector3, intent: RiderIntentScript) -> String:
+	if not bool(board.get("foil", false)) or not riding:
+		if not bool(board.get("foil", false)):
+			foil.reset()
+		return ""
+	var velocity: Vector3 = body.velocity
+	var pitch_input := (1.0 if intent.grab_left else 0.0) - (1.0 if intent.grab_right else 0.0)
+	var event := foil.step(delta, velocity.dot(board_forward), pitch_input, float(tuning.stability_assist))
+	if event == "breached":
+		_emit_event("foil_breached")
+	return event
+
+## Whether a gust has overloaded a hooked-in rider long enough to carry them
+## over the boom. An unhooked rider spills the overload at once instead.
+func _overloaded_on_the_hook(delta: float) -> bool:
+	var held := sailing_output.overpower_ratio * (1.0 - sail_spill)
+	if held <= HOOKED_CATAPULT_RATIO:
+		_overload_seconds = 0.0
+		return false
+	if harness_load < 0.5:
+		sail_spill = clampf(1.0 - 1.0 / sailing_output.overpower_ratio, sail_spill, MAX_SPILL)
+		_overload_seconds = 0.0
+		return false
+	_overload_seconds += delta
+	return _overload_seconds >= HOOKED_CATAPULT_SECONDS
+
+## Hooks in once settled on the plane, and unhooks for anything that needs the
+## rider's arms or when the plane or the pull goes.
+func _update_harness(delta: float, riding: bool) -> void:
+	var pull := sailing_output.rider_boom_pull_n
+	var gripping: bool = stance.hand_gripping.get("Left", false) and stance.hand_gripping.get("Right", false)
+	var settled := (
+		harness_enabled and riding and gripping
+		and maneuver == Maneuver.NONE and rig_contact.stage == 0
+		and is_zero_approx(pump_position) and not pump_pulling
+	)
+	if hooked_in:
+		_lull_seconds = _lull_seconds + delta if pull < UNHOOK_LULL_PULL_N else 0.0
+		if not settled or sailing_output.planing_factor < 0.35 or _lull_seconds >= UNHOOK_LULL_SECONDS:
+			_set_hooked(false)
+	else:
+		var ready := settled and sailing_output.planing_factor >= 0.6 and pull >= HOOK_MIN_PULL_N and _steady_power_ratio <= 1.0 / (1.0 - HOOK_MAX_SPILL)
+		_hook_ready_seconds = _hook_ready_seconds + delta if ready else 0.0
+		if _hook_ready_seconds >= HOOK_IN_SECONDS:
+			_set_hooked(true)
+	harness_load = move_toward(harness_load, 1.0 if hooked_in else 0.0, delta / HARNESS_LOAD_SECONDS)
+
+func _set_hooked(hooked: bool) -> void:
+	if hooked == hooked_in:
+		return
+	hooked_in = hooked
+	_hook_ready_seconds = 0.0
+	_lull_seconds = 0.0
+	_emit_event("harness_hooked", [hooked])
+
+func _reset_harness() -> void:
+	hooked_in = false
+	harness_load = 0.0
+	_overload_seconds = 0.0
+	_hook_ready_seconds = 0.0
+	_lull_seconds = 0.0
+
 func _reset_pump() -> void:
 	pump_position = 0.0
 	pump_pulling = false
@@ -936,7 +1127,8 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.true_wind = true_wind
 	frame.gust_factor = gust_factor
 	frame.sail_force_n = sailing_output.sail_force_n
-	frame.sheet_tension = 1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)
+	# A spilling sail's leech twists off and flutters.
+	frame.sheet_tension = (1.0 - inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sail_sheet_angle)) * (1.0 - 0.7 * sail_spill)
 	frame.sail_rotation_angle = sail_rotation_angle
 	frame.sail_target_angle = sail_target_angle
 	frame.heel_angle = heel_angle
@@ -950,6 +1142,9 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.planing_factor = sailing_output.planing_factor
 	frame.pump_stroke = pump_stroke()
 	frame.pump_tilt_rad = pump_position * PUMP_TILT_RAD
+	frame.harness_load = harness_load
+	# The board noses up or down a little with the wing's trim while flying.
+	frame.foil_pitch = foil.trim * 0.08 if foil.is_flying() else 0.0
 	frame.forward_acceleration = (sailing_output.horizontal_velocity - sailing_input.horizontal_velocity).dot(sailing_input.board_forward) / maxf(delta, 0.001)
 	frame.sail_force_world = sailing_output.sail_force
 	frame.maneuver = &"none" if maneuver == Maneuver.NONE else (&"tack" if maneuver == Maneuver.TACK else &"gybe")

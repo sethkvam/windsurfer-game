@@ -35,6 +35,11 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"wipeout_sail_force_n",
 	&"trick_flow",
 	&"grind_balance",
+	&"wind_shift_degrees",
+	&"wind_shadow",
+	&"sail_spill",
+	&"harness_load",
+	&"foil_height",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -48,6 +53,9 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 	&"airborne",
 	&"wiped_out",
 	&"grinding",
+	&"hooked_in",
+	&"foil_board",
+	&"foiling",
 ]
 
 const STRING_TELEMETRY_KEYS: Array[StringName] = [
@@ -57,6 +65,8 @@ const STRING_TELEMETRY_KEYS: Array[StringName] = [
 	&"maneuver_phase",
 	&"recovery_phase",
 	&"trick_label",
+	&"wind_shift_pattern",
+	&"board_name",
 ]
 
 signal telemetry_updated(data: Dictionary)
@@ -65,6 +75,10 @@ signal gust_arrived(strength: float, direction: Vector3)
 signal planing_changed(is_planing: bool)
 ## A pumping pull began; strength 0..1 is how far the rig was reached out.
 signal sail_pumped(strength: float)
+## The local rider hooked into (true) or out of (false) the harness lines.
+signal harness_hooked(hooked: bool)
+## The local rider's foil wing broke the surface and lost its lift.
+signal foil_breached()
 signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)
