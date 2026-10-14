@@ -156,7 +156,7 @@ func set_sail_livery(value: int) -> void:
 func apply_persisted(values: Dictionary) -> void:
 	sea_condition = clampi(int(values.get("sea_condition", sea_condition)), 0, SEA_NAMES.size() - 1)
 	camera_view = clampi(int(values.get("camera_view", camera_view)), 0, CAMERA_NAMES.size() - 1)
-	time_of_day = clampi(int(values.get("time_of_day", time_of_day)), 0, TimeOfDayScript.NAMES.size() - 1)
+	time_of_day = TimeOfDayScript.clamp_preset(int(values.get("time_of_day", time_of_day)))
 	art_style = clampi(int(values.get("art_style", art_style)), 0, ART_STYLE_NAMES.size() - 1) as ArtStyle
 	graphics_quality = clampi(int(values.get("graphics_quality", graphics_quality)), 0, GRAPHICS_NAMES.size() - 1) as GraphicsQuality
 	var kit_values := kit.to_dict()

@@ -6,6 +6,8 @@ extends RefCounted
 
 signal changed(snapshot: Dictionary)
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
+
 const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://player_profile.json"
 const TEMP_SUFFIX := ".tmp"
@@ -347,11 +349,11 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	for key in SETTINGS_DEFAULTS:
 		if candidate.has(key):
 			clean[key] = candidate[key]
-	clean.art_style = clampi(int(clean.art_style), 0, 2)
-	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, 2)
+	clean.art_style = clampi(int(clean.art_style), 0, GameSettingsScript.ART_STYLE_NAMES.size() - 1)
+	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, GameSettingsScript.GRAPHICS_NAMES.size() - 1)
 	clean.sea_condition = clampi(int(clean.sea_condition), 0, WaveSurface.SEA_GAINS.size() - 1)
-	clean.camera_view = clampi(int(clean.camera_view), 0, 1)
-	clean.time_of_day = clampi(int(clean.time_of_day), 0, 3)
+	clean.camera_view = clampi(int(clean.camera_view), 0, GameSettingsScript.CAMERA_NAMES.size() - 1)
+	clean.time_of_day = TimeOfDay.clamp_preset(int(clean.time_of_day))
 	clean.merge(Kit.from_dict(clean).to_dict(), true)
 	clean.reduced_motion = bool(clean.reduced_motion)
 	clean.camera_shake = bool(clean.camera_shake)
@@ -360,9 +362,9 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.instrumented_hud = bool(clean.instrumented_hud)
 	var volume := float(clean.master_volume)
 	clean.master_volume = 0.8 if is_nan(volume) or is_inf(volume) else clampf(volume, 0.0, 1.0)
-	clean.outfit_style = clampi(int(clean.outfit_style), 0, 3)
-	clean.helmet_style = clampi(int(clean.helmet_style), 0, 3)
-	clean.skin_tone = clampi(int(clean.skin_tone), 0, 3)
-	clean.board_livery = clampi(int(clean.board_livery), 0, 3)
-	clean.sail_livery = clampi(int(clean.sail_livery), 0, 3)
+	clean.outfit_style = clampi(int(clean.outfit_style), 0, GameSettingsScript.OUTFIT_NAMES.size() - 1)
+	clean.helmet_style = clampi(int(clean.helmet_style), 0, GameSettingsScript.HELMET_NAMES.size() - 1)
+	clean.skin_tone = clampi(int(clean.skin_tone), 0, GameSettingsScript.SKIN_TONE_NAMES.size() - 1)
+	clean.board_livery = clampi(int(clean.board_livery), 0, GameSettingsScript.BOARD_LIVERY_NAMES.size() - 1)
+	clean.sail_livery = clampi(int(clean.sail_livery), 0, GameSettingsScript.SAIL_LIVERY_NAMES.size() - 1)
 	return clean
