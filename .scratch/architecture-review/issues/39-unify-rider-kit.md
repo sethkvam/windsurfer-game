@@ -33,3 +33,11 @@ inspected, not rerun while filing this issue. The glossary calls this **Kit**.
 The separate time-of-day validation inconsistency remains tracked in
 [A46](46-share-settings-choice-bounds.md). Activities can reuse this completed
 work in [A40](40-declare-activity-conditions.md).
+
+2026-10-13 — Owner confirmed candidate 1 is done. Preserve that disposition
+and its resolved borrowed-board network-input defect. The
+[review handoff](../review-2026-10-13.md#disposition-and-defect-coverage) maps
+all three original defects; the
+[original diagram](../artifacts/2026-10-13/architecture-review.html#gear)
+documents the earlier duplication. Its “gear” terminology predates the accepted
+Kit glossary entry and its recommendation predates this completion.

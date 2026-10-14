@@ -73,6 +73,15 @@ review, plus its remaining standalone settings finding. Strength is the review's
 assessment, not an implementation priority or readiness decision. Current state
 is recorded in each ticket; candidate 1 was already implemented in `c334cab`.
 
+The [review handoff and source map](review-2026-10-13.md) retain the notes,
+defect dispositions, prerequisites and focused validation starting points.
+The [original HTML report](artifacts/2026-10-13/architecture-review.html) and
+[original final response](artifacts/2026-10-13/review-summary.md) are preserved
+in the repository. The report is historical: candidate 1 is complete, and its
+styling and Mermaid diagrams require CDN access. A41 owns the remaining lab
+tack defect; A46 owns the latent settings-bound defect. The borrowed-board
+network defect is retained as resolved evidence in A39.
+
 | Candidate | Ticket | Review assessment |
 | --- | --- | --- |
 | 1 | [39: Resolve and present the rider's kit once](issues/39-unify-rider-kit.md) | Strong; completed |

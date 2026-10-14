@@ -19,6 +19,22 @@ This extends [ADR 0001](../../../docs/adr/0001-maneuver-phases.md). Preserve
 its wind-target decision and declared force schedules. First review the pending
 [owner playtest, section 3](../../playtests/issues/01-game-feel-and-recovery-session.md).
 
+## Context and artifacts
+
+[Detailed ownership and baseline notes](../review-2026-10-13.md#candidate-4--complete-change-of-sides-ownership) ·
+[Original before/after diagram](../artifacts/2026-10-13/architecture-review.html#maneuver)
+
+`RiderSim.step` derives backed/crossed/holding and calls `sequence.step`;
+`RiderStance.advance` calls `sequence.command`. Both recovery paths can
+interrupt. `test_wind_surfer.gd` calls private `_update_maneuver_state` and
+`_update_sail_rotation`, giving a concrete place to replace private-helper
+coupling with public behavior checks.
+
+This is an ownership investigation rather than a newly reproduced handling
+defect. Review owner feedback first, then pin a fresh probe baseline and keep
+tick ordering explicit while moving calculations. The ADR's earlier probe
+measurements remain historical evidence for that accepted decision.
+
 ## Acceptance criteria
 
 - [ ] One sequence update owns side/phase decisions for tacks, gybes and walks
@@ -35,3 +51,7 @@ its wind-target decision and declared force schedules. First review the pending
 
 2026-10-13 — Investigation candidate. Wait for the prerequisite playtest before
 committing to this further refactor of the newly changed maneuver behavior.
+
+2026-10-13 — Confirmed ADR 0001 and playtest 01 section 3 still mark owner
+handling verification pending. Linked the source map and preserved report;
+the prerequisite remains in place.

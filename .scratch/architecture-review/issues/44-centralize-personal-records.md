@@ -16,6 +16,23 @@ Inspect `godot/gameplay/course_director.gd`, `profile_director.gd`,
 `activity_director.gd`, `godot/core/player_profile.gd`,
 `godot/ui/activity_controller.gd`, `hud/course_panel.gd` and `profile_hud.gd`.
 
+## Context and artifacts
+
+[Detailed comparison, formatting and persistence notes](../review-2026-10-13.md#candidate-6--records-and-formatting) ·
+[Original before/after diagram](../artifacts/2026-10-13/architecture-review.html#records)
+
+`SkillTrialDirector.is_better` and `format_score` already distinguish exit speed
+(higher wins, displayed in knots) from time (lower wins, displayed in seconds).
+`ActivityDirector._session_trial_bests` preserves results without a profile;
+`ProfileDirector._restore_course_best` restores the live course record.
+Four lap-time formatters live in ActivityController, the course panel,
+ProfileDirector and ProfileHUD.
+
+Preserve the meaningful metric and label differences. `PlayerProfile.observe_lap`
+also advances a challenge, so its return value is not simply “new personal best.”
+Keep challenge progress, Daily retention, save compatibility and best-lap ghost
+association while consolidating comparison and formatting policy.
+
 ## Acceptance criteria
 
 - [ ] One owner defines best-result comparison per metric, preserving whether
@@ -32,3 +49,6 @@ Inspect `godot/gameplay/course_director.gd`, `profile_director.gd`,
 
 2026-10-13 — Proposal for triage. Keep metric differences explicit and retain
 PlayerProfile as the persistence boundary.
+
+2026-10-13 — Added metric semantics, profile side effects and existing regression
+starting points to the linked handoff; retained the original visual proposal.
