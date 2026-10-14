@@ -14,6 +14,8 @@ const WEATHER_START_SECONDS: Array[float] = [0.0, 180.0, 510.0]
 ## Flat Water, Gentle Chop and Rolling Swell. Big Wave Sets stays a choice
 ## riders make for themselves.
 const SEA_CONDITIONS: Array[int] = [0, 1, 2]
+## Dawn, golden hour and dusk: the day's session never sails at plain midday.
+const TIMES_OF_DAY: Array[int] = [1, 2, 3]
 
 
 ## The UTC date, as YYYY-MM-DD, of a Unix time.
@@ -36,14 +38,17 @@ static func record_id(date: String) -> String:
 	return "%s@%s" % [course(date).id, date]
 
 
-## The day's weather seed, weather start time and sea condition.
+## The day's weather seed, weather start time, sea condition and time of day.
 static func conditions(date: String) -> Dictionary:
 	var seed := int(date.replace("-", ""))
 	var random := RandomNumberGenerator.new()
 	random.seed = seed
-	return {
+	var result := {
 		"weather_seed": seed,
 		"weather_start_seconds": WEATHER_START_SECONDS[random.randi_range(0, WEATHER_START_SECONDS.size() - 1)],
 		"weather": {},
 		"sea_condition": SEA_CONDITIONS[random.randi_range(0, SEA_CONDITIONS.size() - 1)],
 	}
+	# Drawn last, so adding it left every earlier day's wind and sea unchanged.
+	result.time_of_day = TIMES_OF_DAY[random.randi_range(0, TIMES_OF_DAY.size() - 1)]
+	return result

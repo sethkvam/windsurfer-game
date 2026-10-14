@@ -9,6 +9,7 @@ Issues and specs live in the workstream folders below. Each issue file holds its
 | Courses | [New gate courses and the Daily rotation](courses/README.md) |
 | Game feel | [Planing feedback, pumping and skill challenges](game-feel/README.md) |
 | Playtests | [Hands-on sessions that close out feel-dependent work](playtests/README.md) |
+| Visuals | [Time of day, foam, shelves, weather scatter, rider springs and silhouette](visuals/README.md) |
 
 [Claude's build prioritization thoughts](build-prioritization/claude-build-prioritization-thoughts.md) suggests an order across these workstreams.
 

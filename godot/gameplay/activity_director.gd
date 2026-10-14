@@ -210,7 +210,9 @@ func _apply_snapshot(next: Dictionary) -> void:
 	if phase == "countdown" and entering:
 		_apply_conditions(activity_id)
 	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
-		_activity_hud.set_daily_label("Daily · %s" % DailyCircuitScript.course(DailyCircuitScript.today()).title)
+		var today := DailyCircuitScript.today()
+		var light: String = TimeOfDay.NAMES[int(DailyCircuitScript.conditions(today).time_of_day)]
+		_activity_hud.set_daily_label("Daily · %s · %s" % [DailyCircuitScript.course(today).title, light.to_lower()])
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
 	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
 	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
@@ -272,6 +274,9 @@ func _apply_conditions(activity_id: String) -> void:
 		pinned.merge(conditions.weather, true)
 		field.start_fixed_conditions(pinned, int(conditions.sea_condition))
 	_course_director.set_record_id(record_id)
+	var style := _style_director()
+	if style != null:
+		style.set_time_of_day_override(int(conditions.get("time_of_day", -1)))
 	# The countdown already shows the start position on the fixed water.
 	_reset_player()
 
@@ -284,6 +289,9 @@ func _restore_conditions() -> void:
 	if weather != null:
 		weather.stop_fixed_weather()
 	_player.wind_field.stop_fixed_conditions()
+	var style := _style_director()
+	if style != null:
+		style.set_time_of_day_override(-1)
 	_player.set_spawn_transform(_home_spawn)
 	_course_director.set_record_id("")
 
@@ -315,6 +323,10 @@ func _trial_best_label(trial_id: String) -> String:
 
 func _weather_director() -> WeatherDirector:
 	return get_tree().get_first_node_in_group("weather_director") as WeatherDirector if is_inside_tree() else null
+
+
+func _style_director() -> StyleDirector:
+	return get_tree().get_first_node_in_group("style_director") as StyleDirector if is_inside_tree() else null
 
 
 func _reset_player() -> void:

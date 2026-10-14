@@ -37,3 +37,18 @@ lists what the runtime can't fix. Two points matter most here:
   stance's joint table, so a gripping palm can sit 5–13 cm off the boom while
   planing or tacking. A re-author would also need the `Pose*` anchors and
   `RiderStance.JOINTS` to match the bones.
+
+2026-10-13: [Visuals 05](../../visuals/issues/05-rider-secondary-motion.md)
+adds springs (carve lean, landing dip, torso lag, breathing, free-hand
+follow-through) as the owner asked to try before deciding this. Two findings
+bear on the decision:
+
+- **No cloth bones.** `RiderBody` is a single skinned mesh; the shorts and
+  harness have no bones of their own, so they cannot spring independently. A
+  re-author that wants them to move would add hem and harness-hook bones.
+- **Arm reach limits the lean.** The body leans only as far as gripping hands
+  can still reach the boom, so the short skinned arms (above) also cap how
+  far the body can sway.
+
+[Playtest 03 §5](../../playtests/issues/03-visuals-session.md) asks the owner
+whether the rider still needs re-authoring with the springs in.

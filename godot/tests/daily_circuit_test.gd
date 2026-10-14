@@ -47,6 +47,10 @@ func _test_dates() -> void:
 		seas[conditions.sea_condition] = true
 		_expect(int(conditions.sea_condition) in DailyCircuitScript.SEA_CONDITIONS, "the daily sea is never Big Wave Sets")
 	_expect(seas.size() == DailyCircuitScript.SEA_CONDITIONS.size(), "a month of dates uses every daily sea (%s)" % [seas.keys()])
+	var lights := {}
+	for day in 30:
+		lights[DailyCircuitScript.conditions(DailyCircuitScript.date_key(day_start + day * 86400)).time_of_day] = true
+	_expect(lights.size() == 3 and not lights.has(TimeOfDay.Preset.MIDDAY), "a month of dates sails dawn, golden hour and dusk (%s)" % [lights.keys()])
 
 
 ## Samples wind and water through the same fixed-conditions start the activity
@@ -130,6 +134,9 @@ func _test_activity_flow() -> void:
 	_expect(course.course_id == DailyCircuitScript.record_id(today) and is_zero_approx(course.best_seconds), "the daily times against today's record, not the Windward best")
 	_expect(field.sea_override == int(conditions.sea_condition), "the daily holds today's sea")
 	_expect(course.course == DailyCircuitScript.course(today) and game.world.course == course.course, "the daily times and shows today's course")
+	var sun := game.world.get_node("WarmSun") as DirectionalLight3D
+	var daily_light := TimeOfDay.sun_rotation_degrees(int(conditions.time_of_day))
+	_expect(game.style_director.time_of_day() == int(conditions.time_of_day) and sun.rotation_degrees.is_equal_approx(daily_light), "the daily lights the sea at today's time of day")
 	director.controller.tick(now_ms + 4000)
 	await process_frame
 	_expect(bool(course.activity_enabled) and (game.hud.find_child("CourseTitle", true, false) as Label).text.begins_with("DAILY CIRCUIT"), "the daily runs the course under its own title")
@@ -141,6 +148,7 @@ func _test_activity_flow() -> void:
 	_expect(course.course_id == "windward-circuit" and is_equal_approx(course.best_seconds, 70.0), "leaving restores the Windward record and best")
 	_expect(field.sea_override == -1 and settings.sea_condition == original_sea, "leaving returns the player's sea setting")
 	_expect(game.weather_director.weather_snapshot() == weather_before, "leaving resumes the player's weather where it paused")
+	_expect(game.style_director.time_of_day() == int(settings.time_of_day) and sun.rotation_degrees.is_equal_approx(TimeOfDay.sun_rotation_degrees(settings.time_of_day)), "leaving returns the player's own time of day")
 	var note := game.activity_hud.find_child("Activity_daily_circuit_Note", true, false) as Label
 	_expect(note != null and note.visible and note.text.contains("01:20.00"), "selection shows today's daily best")
 	paused = false

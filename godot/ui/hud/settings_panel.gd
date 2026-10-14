@@ -21,6 +21,7 @@ var _device := "keyboard_mouse"
 var _art_button: Button
 var _graphics_button: Button
 var _sea_button: Button
+var _time_of_day_button: Button
 var _camera_button: Button
 var _realism_button: Button
 var _sail_size_button: Button
@@ -66,6 +67,11 @@ func _init() -> void:
 		var settings := _settings()
 		settings.set_sea_condition(settings.sea_condition + 1))
 	column.add_child(help_label("Big Wave Sets brings long, steep swells. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online, everyone sails the host's sea condition."))
+	_time_of_day_button = option_button(column, "Time of day", func() -> void:
+		var settings := _settings()
+		settings.set_time_of_day(settings.time_of_day + 1))
+	_time_of_day_button.name = "TimeOfDay"
+	column.add_child(help_label("Midday, dawn, golden hour or dusk light for your own sessions. The Daily Circuit sails in the day's own light."))
 	_camera_button = option_button(column, "View", func() -> void:
 		var settings := _settings()
 		settings.set_camera_view(settings.camera_view + 1))
@@ -112,6 +118,7 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
 	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
 	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
+	_time_of_day_button.text = "Time of day                                %s" % snapshot.get("time_of_day_name", "Midday")
 	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
 	_sail_size_button.text = "Sail size                                       %s" % snapshot.get("sail_size_name", "6.2 m²")

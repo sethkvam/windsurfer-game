@@ -2,11 +2,15 @@ class_name WeatherPresentation
 extends Node3D
 
 ## Camera-local precipitation. The weather provider owns state; this node only
-## turns its bounded snapshot into quality-aware visual feedback.
+## turns its bounded snapshot into quality-aware visual feedback. Performance
+## draws the rain as one shader-scattered mesh instead of particles.
 
+const ShaderScatterScript := preload("res://world/shader_scatter.gd")
 const RAIN_AMOUNTS := [150, 300, 520]
+const PERFORMANCE := 0
 
 var _rain: GPUParticles3D
+var _rain_scatter: MeshInstance3D
 var _precipitation := 0.0
 var _quality := 1
 var _reduced_motion := false
@@ -26,16 +30,28 @@ func apply_weather(weather: Dictionary, profile: Dictionary, quality: int, reduc
 	var density := int(round(float(RAIN_AMOUNTS[_quality]) * _precipitation))
 	if _reduced_motion:
 		density = mini(density, 180)
+	var scattered := _quality == PERFORMANCE
 	_rain.amount = maxi(1, density)
-	_rain.emitting = density > 4
+	_rain.emitting = density > 4 and not scattered
 	_rain.visibility_aabb = AABB(Vector3(-18.0, -13.0, -18.0), Vector3(36.0, 24.0, 36.0))
+	var rain_color: Color = profile.get("wind", Color("dceff0"))
+	rain_color.a = lerpf(0.18, 0.62, _precipitation)
+	var streak_length := 0.34 if _reduced_motion else lerpf(0.48, 0.92, _precipitation)
 	var rain_material := _rain.draw_pass_1.surface_get_material(0) as StandardMaterial3D
 	if rain_material != null:
-		var rain_color: Color = profile.get("wind", Color("dceff0"))
-		rain_color.a = lerpf(0.18, 0.62, _precipitation)
 		rain_material.albedo_color = rain_color
 		var quad := _rain.draw_pass_1 as QuadMesh
-		quad.size.y = 0.34 if _reduced_motion else lerpf(0.48, 0.92, _precipitation)
+		quad.size.y = streak_length
+	_rain_scatter.visible = scattered and density > 4
+	var scatter := _rain_scatter.material_override as ShaderMaterial
+	# A squall uses every streak; reduced motion keeps its lighter cap.
+	scatter.set_shader_parameter("amount", _precipitation * (0.5 if _reduced_motion else 1.0))
+	scatter.set_shader_parameter("tint", rain_color)
+	scatter.set_shader_parameter("streak_length", streak_length)
+	scatter.set_shader_parameter("fall_speed", 12.0 if _reduced_motion else 19.0)
+	var from_angle := deg_to_rad(float(weather.get("wind_from_degrees", 0.0)))
+	var downwind := -Vector3(sin(from_angle), 0.0, -cos(from_angle))
+	scatter.set_shader_parameter("wind", downwind * float(weather.get("wind_mps", 0.0)) * 0.3)
 
 
 func get_state() -> Dictionary:
@@ -45,12 +61,16 @@ func get_state() -> Dictionary:
 		"reduced_motion": _reduced_motion,
 		"amount": _rain.amount if _rain != null else 0,
 		"emitting": _rain.emitting if _rain != null else false,
+		"scattered": _rain_scatter.visible if _rain_scatter != null else false,
 	}
 
 
 func _ensure_rain() -> void:
 	if is_instance_valid(_rain):
 		return
+	_rain_scatter = ShaderScatterScript.rain_sheet()
+	_rain_scatter.visible = false
+	add_child(_rain_scatter)
 	_rain = GPUParticles3D.new()
 	_rain.name = "WeatherRain"
 	_rain.position.y = 9.0

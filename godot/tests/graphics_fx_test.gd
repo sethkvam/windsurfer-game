@@ -29,14 +29,15 @@ func _run() -> void:
 
 	var wake := effects.get_node_or_null("WakeTrail") as MeshInstance3D
 	var spray := effects.get_node_or_null("BoardSpray") as GPUParticles3D
-	_check(wake != null and wake.top_level and wake.mesh is ImmediateMesh, "a world-space wake trail is constructed")
+	_check(wake is FoamTrail and wake.top_level, "a world-space foam trail is constructed")
 	_check(wake != null and wake.is_in_group("board_wake"), "wake trail exposes its semantic group")
 	_check(spray != null and spray.is_in_group("spray_particles"), "spray exposes StyleDirector's budget group")
 	_check(spray != null and spray.process_material is ParticleProcessMaterial, "spray has physical ballistic particle motion")
 
 	effects.update_from_state(11.0, 0.92, true, false, 1.0)
 	_check(effects.intensity > 0.8, "planing boost drives strong visual intensity")
-	_check(effects.laying_wake and effects.trail_lifetime() > 2.0, "speed lays a long-lived wake trail")
+	_check(effects.laying_wake and effects.trail_lifetime() > 4.0, "speed lays foam that lasts several seconds")
+	var standard_lifetime := effects.trail_lifetime()
 	_check(spray.emitting and spray.amount_ratio > 0.7, "speed and boost drive spray emission")
 
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
@@ -49,9 +50,24 @@ func _run() -> void:
 	await process_frame
 	effects.update_from_state(11.0, 0.92, true, false, 1.0)
 	_check(spray.amount <= 51, "reduced motion sharply caps spray density")
-	_check(effects.trail_lifetime() < 1.8, "reduced motion shortens the wake footprint")
+	_check(effects.trail_lifetime() < standard_lifetime * 0.7, "reduced motion shortens the wake footprint")
 	effects.update_from_state(11.0, 1.0, true, true, 1.0)
 	_check(not spray.emitting and not effects.laying_wake, "airborne state suppresses water contact effects")
+
+	# Foam that resumes after a jump starts a new strip; the shader never joins
+	# a strip's first sample to the one before it.
+	var trail := FoamTrail.new()
+	root.add_child(trail)
+	trail.advance(0.1)
+	trail.lay(Vector3.ZERO, Vector3.RIGHT, 1.0, 0.4, 5.0)
+	trail.advance(0.1)
+	trail.lay(Vector3(0.0, 0.0, 1.0), Vector3.RIGHT, 1.0, 0.4, 5.0)
+	trail.lift()
+	trail.advance(1.0)
+	trail.lay(Vector3(0.0, 0.0, 20.0), Vector3.RIGHT, 1.0, 0.4, 5.0)
+	var strengths := [trail._image.get_pixel(0, 1).b, trail._image.get_pixel(1, 1).b, trail._image.get_pixel(2, 1).b]
+	_check(strengths[0] < 0.0 and strengths[1] > 0.0 and strengths[2] < 0.0, "foam after a lift starts a separate strip (%s)" % [strengths])
+	trail.free()
 
 	var sail_material := SailSurfaceMaterialScript.create(false)
 	_check(sail_material is ShaderMaterial and sail_material.shader != null, "sail factory creates a shader material")

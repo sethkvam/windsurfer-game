@@ -19,6 +19,7 @@ const COURSE_KIT_MAPS := {
 	"customization": "res://assets/textures/models/baked/course_kit_customization.png",
 }
 const WeatherContractScript := preload("res://world/weather_contract.gd")
+const TimeOfDayScript := preload("res://world/time_of_day.gd")
 
 var _world_root: Node
 var _additional_roots: Array[Node] = []
@@ -29,10 +30,15 @@ var _condition_snapshot: Dictionary = WeatherContractScript.new_condition()
 var _applied_condition_snapshot: Dictionary = WeatherContractScript.new_condition()
 var _environment_node: WorldEnvironment
 var _directional_lights: Array[DirectionalLight3D] = []
+## A Daily Circuit's time of day, over the player's setting; -1 for none.
+var _time_of_day_override := -1
+## Ocean shaders styled so far, for sunlight-driven caustics and glitter.
+var _water_materials: Array[ShaderMaterial] = []
 
 const CONDITION_VISUAL_STEP := 0.01
 
 func _ready() -> void:
+	add_to_group("style_director")
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
@@ -59,10 +65,7 @@ func register_presentation_root(presentation_root: Node) -> void:
 	var settings := _settings()
 	if settings != null:
 		var snapshot: Dictionary = settings.snapshot()
-		var profile := RiderCustomizationScript.customize_profile(
-			VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
-			snapshot
-		)
+		var profile := _profile_for(snapshot)
 		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
 		RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 
@@ -70,11 +73,34 @@ func get_current_profile() -> Dictionary:
 	var settings := _settings()
 	if settings == null:
 		return VisualProfileData.get_profile(0)
-	var snapshot: Dictionary = settings.snapshot()
-	return RiderCustomizationScript.customize_profile(
+	return _profile_for(settings.snapshot())
+
+## The art style and Rider Lab profile, lit for the session's time of day.
+func _profile_for(snapshot: Dictionary) -> Dictionary:
+	var profile := RiderCustomizationScript.customize_profile(
 		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
 		snapshot
 	)
+	return TimeOfDayScript.tint_profile(profile, time_of_day(snapshot))
+
+## The time of day in effect: a Daily Circuit's, else the player's setting.
+func time_of_day(snapshot: Dictionary = {}) -> int:
+	if _time_of_day_override >= 0:
+		return _time_of_day_override
+	if snapshot.is_empty() and _settings() != null:
+		snapshot = _settings().snapshot()
+	return TimeOfDayScript.clamp_preset(int(snapshot.get("time_of_day", 0)))
+
+## A Daily Circuit lights its session with the day's time of day; -1 returns
+## to the player's setting.
+func set_time_of_day_override(index: int) -> void:
+	var next := -1 if index < 0 else TimeOfDayScript.clamp_preset(index)
+	if next == _time_of_day_override:
+		return
+	_time_of_day_override = next
+	var settings := _settings()
+	if is_instance_valid(_world_root) and settings != null:
+		_apply_snapshot(settings.snapshot())
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	if is_instance_valid(_world_root):
@@ -88,10 +114,7 @@ func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 		_apply_weather_update(settings.snapshot())
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
-	var profile := RiderCustomizationScript.customize_profile(
-		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
-		snapshot
-	)
+	var profile := _profile_for(snapshot)
 	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
 	_apply_environment(profile, _weather_snapshot)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
@@ -116,13 +139,11 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 		events.style_applied.emit(snapshot)
 
 func _apply_weather_update(snapshot: Dictionary) -> void:
-	var profile := RiderCustomizationScript.customize_profile(
-		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
-		snapshot
-	)
+	var profile := _profile_for(snapshot)
 	_apply_environment(profile, _weather_snapshot)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_weather_presentation(profile, snapshot)
+	_apply_water_weather()
 	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
 		return
 	_apply_equipment_condition(_world_root, profile, snapshot)
@@ -141,6 +162,19 @@ func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> v
 		int(snapshot.get("graphics_quality", 1)),
 		bool(snapshot.get("reduced_motion", false))
 	)
+
+## Caustics on the sand need direct sun: cloud, rain and a sun on the horizon
+## all dim them. Glitter fades with cloud and rain.
+func _apply_water_weather() -> void:
+	var sunlight := clampf(float(_weather_snapshot.get("sunlight", 0.78)), 0.0, 1.0)
+	var precipitation := clampf(float(_weather_snapshot.get("precipitation", 0.0)), 0.0, 1.0)
+	var elevation := float(TimeOfDayScript.preset(time_of_day()).elevation)
+	var direct_sun := smoothstep(0.3, 0.85, sunlight) * (1.0 - precipitation) * smoothstep(2.0, 20.0, elevation)
+	# Glitter needs only a sun to mirror; a low sun lays the longest path.
+	var glitter := smoothstep(0.25, 0.8, sunlight) * (1.0 - precipitation)
+	for material in _water_materials:
+		material.set_shader_parameter("caustic_strength", direct_sun)
+		material.set_shader_parameter("glitter_strength", glitter)
 
 func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
 	var reduced_motion := bool(snapshot.get("reduced_motion", false))
@@ -189,13 +223,20 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	var sunlight := clampf(float(weather.get("sunlight", 0.78)), 0.0, 1.0)
 	var cloud_dim := clampf(precipitation * 0.58 + (1.0 - sunlight) * 0.34, 0.0, 0.72)
 	if environment.sky != null and environment.sky.sky_material is ShaderMaterial:
+		var zenith: Color = profile.get("sky_zenith", profile.sky.darkened(0.22))
+		var horizon: Color = profile.get("sky_horizon", profile.sky.lightened(0.30))
 		SkyMaterialScript.apply_colors(
 			environment.sky.sky_material as ShaderMaterial,
-			profile.sky.darkened(0.22 + cloud_dim * 0.46),
-			profile.sky.lightened(0.30).darkened(cloud_dim * 0.30),
+			zenith.darkened(cloud_dim * 0.46),
+			horizon.darkened(cloud_dim * 0.30),
 			profile.water.lerp(profile.fog, 0.35).darkened(0.18 + cloud_dim * 0.2),
 			0.32 + cloud_dim * 0.9,
 			precipitation
+		)
+		SkyMaterialScript.apply_glow(
+			environment.sky.sky_material as ShaderMaterial,
+			profile.get("sky_glow", Color.BLACK),
+			float(profile.get("glow_strength", 0.0)) * (1.0 - cloud_dim)
 		)
 		environment.background_mode = Environment.BG_SKY
 		environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -213,7 +254,7 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 		environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.background_energy_multiplier = lerpf(0.52, 0.92, sunlight) * (1.0 - precipitation * 0.16)
 	environment.ambient_light_color = profile.ambient.lerp(profile.fog, precipitation * 0.28)
-	environment.ambient_light_energy = lerpf(0.48, 0.82, sunlight) * (1.0 - precipitation * 0.12)
+	environment.ambient_light_energy = lerpf(0.48, 0.82, sunlight) * (1.0 - precipitation * 0.12) * float(profile.get("ambient_energy", 1.0))
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# Headroom for sunlit white gear and glints: a white point of 1.0 clips
@@ -247,10 +288,18 @@ func _apply_lights(root: Node, profile: Dictionary, quality: int, weather: Dicti
 	for light in _directional_lights:
 		if not is_instance_valid(light):
 			continue
+		if light.get_meta("style_role", "") == "sun":
+			light.rotation_degrees = TimeOfDayScript.sun_rotation_degrees(time_of_day())
 		light.light_color = profile.sun.lerp(profile.fog, precipitation * 0.24)
 		light.light_energy = float(profile.sun_energy) * lerpf(0.46, 1.04, sunlight) * (1.0 - precipitation * 0.24)
 		light.shadow_enabled = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
 		light.directional_shadow_max_distance = 105.0 if quality == GameSettingsData.GraphicsQuality.HIGH else 72.0
+	# Lamps such as the beacon's glow brighter as the light goes.
+	for node in root.get_tree().get_nodes_in_group("style_lighting") if root.is_inside_tree() else []:
+		if node is OmniLight3D and root.is_ancestor_of(node):
+			if not node.has_meta("base_light_energy"):
+				node.set_meta("base_light_energy", node.light_energy)
+			node.light_energy = float(node.get_meta("base_light_energy")) * float(profile.get("lamp_energy", 1.0))
 
 func _apply_meshes(
 	root: Node,
@@ -305,9 +354,19 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 	shader_material.set_shader_parameter("shallow_color", water_color.darkened(0.22))
 	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.83))
 	shader_material.set_shader_parameter("stylization", 1.0 if art_style == 0 else 0.0)
-	shader_material.set_shader_parameter("sky_horizon", profile.sky.lightened(0.12).darkened(0.20))
-	shader_material.set_shader_parameter("sky_zenith", profile.sky.darkened(0.40))
+	# A time of day mirrors its own horizon and zenith in the sea.
+	shader_material.set_shader_parameter("sky_horizon", (profile.get("sky_horizon", profile.sky.lightened(0.12)) as Color).darkened(0.20))
+	shader_material.set_shader_parameter("sky_zenith", (profile.get("sky_zenith", profile.sky) as Color).darkened(0.40 if not profile.has("sky_zenith") else 0.15))
 	shader_material.set_shader_parameter("sun_color", profile.sun)
+	shader_material.set_shader_parameter("sky_fill", float(profile.get("sky_fill", 0.0)))
+	shader_material.set_shader_parameter("shelf_color", (profile.land as Color).lerp(Color("e6d4a2"), 0.45))
+	if not _water_materials.has(shader_material):
+		_water_materials.append(shader_material)
+	_apply_water_weather()
+	for light in _directional_lights:
+		if is_instance_valid(light) and light.get_meta("style_role", "") == "sun":
+			shader_material.set_shader_parameter("sun_direction", light.global_basis.z.normalized() if light.is_inside_tree() else light.basis.z.normalized())
+			break
 	shader_material.set_shader_parameter("shore_foam_color", Color(profile.wind, 1.0))
 	shader_material.set_shader_parameter("shore_foam_strength", float([0.82, 0.66, 1.02][clampi(art_style, 0, 2)]))
 	# Clear a previous StandardMaterial override while preserving the authored shader.
