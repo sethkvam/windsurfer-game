@@ -18,6 +18,7 @@ const InputDirectorScript := preload("res://gameplay/input_director.gd")
 const PlaytestDirectorScript := preload("res://gameplay/playtest_director.gd")
 const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
 const PhotoModeScript := preload("res://ui/photo_mode.gd")
+const AudioTuningPanelScript := preload("res://ui/audio_tuning_panel.gd")
 
 var wind_field: WindField
 var world: WorldBuilder
@@ -40,6 +41,7 @@ var input_remap_hud: Node
 var input_director: Node
 var playtest_director: Node
 var audio_director: AudioDirector
+var audio_tuning_panel: CanvasLayer
 var haptics_director: HapticsDirector
 var photo_mode: Node
 ## Path of the Animation Lab draft the local rider uses for this launch, if any.
@@ -197,6 +199,11 @@ func _ready() -> void:
 	audio_director.name = "AudioDirector"
 	add_child(audio_director)
 	audio_director.configure(player, world)
+
+	audio_tuning_panel = AudioTuningPanelScript.new()
+	audio_tuning_panel.name = "AudioTuningPanel"
+	add_child(audio_tuning_panel)
+	audio_tuning_panel.configure(audio_director)
 
 	haptics_director = HapticsDirector.new()
 	haptics_director.name = "HapticsDirector"

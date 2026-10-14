@@ -1,8 +1,10 @@
 class_name AudioDirector
 extends Node
 
-## Asset-free adaptive sound bed. Loops and one-shots are synthesized once as
-## PCM WAV data, then inexpensive AudioStreamPlayers handle runtime playback.
+## Adaptive sound bed. Loops and one-shots are synthesized once as PCM WAV
+## data, then inexpensive AudioStreamPlayers handle runtime playback. Each game
+## event plays the cue AudioTuning maps it to; AdaptiveMusic layers the score
+## and AudioAmbience places surf, birds and the rig whistle in 3D.
 
 const SAMPLE_RATE := 22050
 
@@ -17,6 +19,15 @@ var _last_wind_mps := 0.0
 var _last_planing := 0.0
 var _rng := RandomNumberGenerator.new()
 var _one_shot_streams: Dictionary = {}
+var _whistle_stream: AudioStreamWAV
+var _bird_stream: AudioStreamWAV
+## Event mapping and mix levels; the playtest panel edits this live.
+var tuning := AudioTuning.new()
+var music: AdaptiveMusic
+var ambience: AudioAmbience
+## The last event played: {"id", "cue", "volume", "pitch"}. Set even where
+## playback is unavailable, so headless tests can observe the mapping.
+var last_event: Dictionary = {}
 
 func _ready() -> void:
 	_rng.seed = 0x57494e44
@@ -25,6 +36,15 @@ func _ready() -> void:
 	_build_one_shot_streams()
 	# Built after the one-shots so earlier seeded streams keep their sound.
 	_planing_player = _make_loop_player("PlaningBed", _synthesize_noise_loop(1.7, 0.30, 0.97))
+	_whistle_stream = _synthesize_whistle_loop(2.0, 880.0)
+	_bird_stream = _synthesize_gull_call()
+	# A saved playtest tuning applies to real play only; tests keep the defaults.
+	if playback_available():
+		tuning.load_file()
+	music = AdaptiveMusic.new()
+	music.name = "AdaptiveMusic"
+	music.tuning = tuning
+	add_child(music)
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
 		events.telemetry_updated.connect(_on_telemetry)
@@ -65,6 +85,13 @@ func _ready() -> void:
 func configure(player: Node, world: Node) -> void:
 	_player = player
 	_world = world
+	if ambience == null:
+		ambience = AudioAmbience.new()
+		ambience.name = "Ambience"
+		ambience.tuning = tuning
+		ambience.master_volume = _master_volume
+		add_child(ambience)
+		ambience.configure(player as Node3D, _whistle_stream, _bird_stream)
 
 func _exit_tree() -> void:
 	# Release generated playback references explicitly so short headless runs and
@@ -82,7 +109,7 @@ func _make_loop_player(player_name: String, stream: AudioStreamWAV) -> AudioStre
 	add_child(audio_player)
 	# Headless and Dummy-audio verification have no real mixer callback to retire
 	# WAV playback objects; streams stay attached so tests can inspect the graph.
-	if _audio_playback_available():
+	if playback_available():
 		audio_player.play()
 	return audio_player
 
@@ -103,70 +130,70 @@ func _on_telemetry(data: Dictionary) -> void:
 
 func _on_sail_pumped(strength: float) -> void:
 	# A deeper reach makes a fuller pull, so it sounds louder and higher.
-	_play_named_one_shot("pump", _master_volume * lerpf(0.22, 0.36, strength), lerpf(0.9, 1.25, strength))
+	_play_event("rig.pump", _master_volume * lerpf(0.22, 0.36, strength), lerpf(0.9, 1.25, strength))
 
 func _on_planing_changed(is_planing: bool) -> void:
 	if is_planing:
-		_play_named_one_shot("plane_entry", _master_volume * 0.40, 1.0)
+		_play_event("board.plane_entry", _master_volume * 0.40, 1.0)
 	else:
-		_play_named_one_shot("plane_exit", _master_volume * 0.22, 1.0)
+		_play_event("board.plane_exit", _master_volume * 0.22, 1.0)
 
 func _on_gust(strength: float, _direction: Vector3) -> void:
 	var intensity := clampf(strength if strength <= 1.5 else strength / 20.0, 0.25, 1.0)
-	_play_named_one_shot("gust", _master_volume * intensity * 0.42, lerpf(0.85, 1.15, intensity))
+	_play_event("wind.gust", _master_volume * intensity * 0.42, lerpf(0.85, 1.15, intensity))
 
 func _on_jump() -> void:
-	_play_named_one_shot("jump", _master_volume * 0.34, 1.0)
-
-func _on_landing(_label: String, score: int) -> void:
-	var emphasis := clampf(float(score) / 1000.0, 0.0, 1.0)
-	_play_named_one_shot("landing", _master_volume * lerpf(0.30, 0.52, emphasis), 1.0)
+	_play_event("air.jump", _master_volume * 0.34, 1.0)
 
 func _on_wipeout(_reason: String, sail_force_n: float) -> void:
 	var impact := clampf(sail_force_n / 1200.0, 0.35, 1.0)
-	_play_named_one_shot("wipeout", _master_volume * lerpf(0.28, 0.72, impact), lerpf(0.88, 1.08, impact))
+	_play_event("crash.wipeout", _master_volume * lerpf(0.28, 0.72, impact), lerpf(0.88, 1.08, impact))
 
 func _on_recovery_phase(phase: String) -> void:
 	match phase.to_lower():
 		"treading":
-			_play_named_one_shot("water_entry", _master_volume * 0.46, 1.0)
+			_play_event("recovery.treading", _master_volume * 0.46, 1.0)
 		"climbing":
-			_play_named_one_shot("reboard", _master_volume * 0.38, 1.0)
+			_play_event("recovery.climbing", _master_volume * 0.38, 1.0)
 
 func _on_gate_cleared(_gate_index: int, gate_count: int, _split_seconds: float) -> void:
 	var completion := clampf(float(_gate_index) / maxf(float(gate_count), 1.0), 0.0, 1.0)
-	_play_named_one_shot("gate_clear", _master_volume * lerpf(0.30, 0.46, completion), lerpf(0.94, 1.12, completion))
+	_play_event("course.gate", _master_volume * lerpf(0.30, 0.46, completion), lerpf(0.94, 1.12, completion))
 
 func _on_lap_completed(_lap_number: int, _lap_seconds: float, _best_seconds: float, is_personal_best: bool) -> void:
-	_play_named_one_shot("lap_complete", _master_volume * (0.62 if is_personal_best else 0.50), 1.0)
+	_play_event("course.lap", _master_volume * (0.62 if is_personal_best else 0.50), 1.0)
 
 func _on_trick_landed(_label: String, score: int, combo_count: int, _total_score: int) -> void:
 	var emphasis := clampf(float(score) / 2600.0 + float(combo_count - 1) * 0.08, 0.0, 1.0)
-	_play_named_one_shot("trick_land", _master_volume * lerpf(0.34, 0.62, emphasis), lerpf(0.96, 1.16, emphasis))
+	_play_event("trick.land", _master_volume * lerpf(0.34, 0.62, emphasis), lerpf(0.96, 1.16, emphasis))
 
 func _on_trick_bailed(_reason: String, lost_score: int) -> void:
 	var emphasis := clampf(float(lost_score) / 2200.0, 0.0, 1.0)
-	_play_named_one_shot("trick_bail", _master_volume * lerpf(0.30, 0.56, emphasis), lerpf(1.04, 0.84, emphasis))
+	_play_event("trick.bail", _master_volume * lerpf(0.30, 0.56, emphasis), lerpf(1.04, 0.84, emphasis))
 
 func _on_grind_started(_label: String) -> void:
-	_play_named_one_shot("grind_lock", _master_volume * 0.38, 1.0)
+	_play_event("grind.lock", _master_volume * 0.38, 1.0)
 
 func _on_grind_ended(_label: String, score: int) -> void:
 	if score <= 0:
 		return
 	var emphasis := clampf(float(score) / 1400.0, 0.0, 1.0)
-	_play_named_one_shot("grind_end", _master_volume * lerpf(0.26, 0.45, emphasis), lerpf(0.96, 1.10, emphasis))
+	_play_event("grind.end", _master_volume * lerpf(0.26, 0.45, emphasis), lerpf(0.96, 1.10, emphasis))
 
 func _on_signature_trick_started(_label: String) -> void:
-	_play_named_one_shot("signature", _master_volume * 0.58, 1.0)
+	_play_event("trick.signature", _master_volume * 0.58, 1.0)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	_master_volume = clampf(float(snapshot.get("master_volume", 0.8)), 0.0, 1.0)
+	if is_instance_valid(music):
+		music.master_volume = _master_volume
+	if is_instance_valid(ambience):
+		ambience.master_volume = _master_volume
 	if is_instance_valid(_wind_player):
 		_on_telemetry({"speed_mps": _last_speed_mps, "true_wind_mps": _last_wind_mps, "planing_factor": _last_planing})
 
 func _play_one_shot(stream: AudioStreamWAV, linear_volume: float, pitch: float) -> void:
-	if not _audio_playback_available():
+	if not playback_available():
 		return
 	var one_shot := AudioStreamPlayer.new()
 	one_shot.stream = stream
@@ -201,10 +228,28 @@ func _build_one_shot_streams() -> void:
 		"pump": _synthesize_noise_burst(0.26, 0.06, 0.55),
 	}
 
-func _play_named_one_shot(name: String, linear_volume: float, pitch: float) -> void:
-	var stream := get_one_shot_stream(name)
+func cue_names() -> Array:
+	var names := _one_shot_streams.keys()
+	names.sort()
+	return names
+
+## Plays the cue mapped to an event; the handler's emphasis supplies the base
+## volume and pitch, and the tuning row scales both.
+func _play_event(event_id: String, linear_volume: float, pitch: float) -> void:
+	var row := tuning.event(event_id)
+	last_event = {
+		"id": event_id,
+		"cue": str(row.cue),
+		"volume": linear_volume * float(row.volume),
+		"pitch": pitch * float(row.pitch),
+	}
+	var stream := get_one_shot_stream(row.cue)
 	if stream != null:
-		_play_one_shot(stream, linear_volume, pitch)
+		_play_one_shot(stream, last_event.volume, last_event.pitch)
+
+## Plays an event's mapped cue at a mid emphasis, for the tuning panel.
+func audition(event_id: String) -> void:
+	_play_event(event_id, _master_volume * 0.45, 1.0)
 
 func _synthesize_noise_loop(duration: float, smoothing: float, brightness: float) -> AudioStreamWAV:
 	var count := maxi(64, int(duration * SAMPLE_RATE))
@@ -253,6 +298,64 @@ func _synthesize_chirp(duration: float, start_hz: float, end_hz: float) -> Audio
 		samples[index] = (sin(phase_accumulator) * 0.72 + sin(phase_accumulator * 0.5) * 0.18) * envelope
 	return _wav_from_samples(samples, false)
 
+## Wind singing across the rig: noise through a narrow resonator whose centre
+## wavers slowly, plus a faint pure partial. Wobble cycles divide the loop.
+func _synthesize_whistle_loop(duration: float, center_hz: float) -> AudioStreamWAV:
+	var count := int(duration * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var radius := exp(-PI * 70.0 / float(SAMPLE_RATE))
+	var previous := 0.0
+	var before_previous := 0.0
+	var peak := 0.0001
+	for index in range(count):
+		var progress := float(index) / float(count)
+		var frequency := center_hz * (1.0 + 0.025 * sin(TAU * 3.0 * progress) + 0.01 * sin(TAU * 7.0 * progress))
+		var resonance := 2.0 * radius * cos(TAU * frequency / float(SAMPLE_RATE)) * previous - radius * radius * before_previous
+		var value := resonance + (1.0 - radius) * _rng.randf_range(-1.0, 1.0)
+		before_previous = previous
+		previous = value
+		samples[index] = value
+		peak = maxf(peak, absf(value))
+	for index in range(count):
+		var progress := float(index) / float(count)
+		samples[index] = samples[index] / peak * 0.8 + sin(TAU * center_hz * progress * duration) * 0.06
+	var crossfade := int(0.15 * SAMPLE_RATE)
+	for index in range(crossfade):
+		var blend := float(index) / float(crossfade)
+		var tail_index := count - crossfade + index
+		var mixed := lerpf(samples[tail_index], samples[index], blend)
+		samples[tail_index] = mixed
+		samples[index] = mixed
+	return _wav_from_samples(samples, true)
+
+## A gull's two-note "kee-ow ... kek": a rising then falling harmonic tone
+## with a slight rasp.
+func _synthesize_gull_call() -> AudioStreamWAV:
+	var syllables := [
+		{"start": 0.0, "length": 0.46, "from_hz": 1350.0, "peak_hz": 2250.0, "to_hz": 1050.0},
+		{"start": 0.56, "length": 0.18, "from_hz": 1600.0, "peak_hz": 2000.0, "to_hz": 1500.0},
+	]
+	var count := int(0.8 * SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for syllable in syllables:
+		var start := int(float(syllable.start) * SAMPLE_RATE)
+		var length := int(float(syllable.length) * SAMPLE_RATE)
+		var phase := 0.0
+		for offset in range(length):
+			var progress := float(offset) / float(length)
+			var frequency: float
+			if progress < 0.18:
+				frequency = lerpf(syllable.from_hz, syllable.peak_hz, progress / 0.18)
+			else:
+				frequency = lerpf(syllable.peak_hz, syllable.to_hz, (progress - 0.18) / 0.82)
+			phase += TAU * frequency / float(SAMPLE_RATE)
+			var envelope := minf(1.0, progress / 0.06) * pow(1.0 - progress, 1.4)
+			var rasp := 0.8 + 0.2 * sin(TAU * 48.0 * float(offset) / float(SAMPLE_RATE))
+			samples[start + offset] += (sin(phase) * 0.6 + sin(phase * 2.0) * 0.28 + sin(phase * 3.0) * 0.12) * envelope * rasp
+	return _wav_from_samples(samples, false)
+
 func _wav_from_samples(samples: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
@@ -278,8 +381,8 @@ func _settings() -> Node:
 func _events() -> Node:
 	return get_node_or_null("/root/GameEvents")
 
-func _audio_playback_available() -> bool:
+static func playback_available() -> bool:
 	return DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy"
 
 func _on_water_impact(speed: float) -> void:
-	_play_named_one_shot("landing", _master_volume * clampf(speed / 12.0, 0.1, 0.65), 1.0)
+	_play_event("air.water_impact", _master_volume * clampf(speed / 12.0, 0.1, 0.65), 1.0)
