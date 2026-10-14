@@ -35,6 +35,7 @@ for the no-coaching protocol and evidence threshold.
 
 - `godot/` — native Godot project, physics, world, presentation, and headless tests.
 - `tools/blender/` — reproducible Blender source scenes, GLB generators, and the audited project-scoped MCP setup.
+- `tools/audio/` — generator for the adaptive music stems and surf bed.
 - `go.sh` — root launcher for the Godot project.
 
 Blender is an authoring tool only; it is not required to run the game. See [tools/blender/README.md](tools/blender/README.md) to rebuild the checked-in Godot assets.
