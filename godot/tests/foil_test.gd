@@ -62,11 +62,11 @@ func _test_breach_crashes() -> void:
 func _test_presentation() -> void:
 	var visual := RiderPresentation.new()
 	root.add_child(visual)
-	visual.set_board_type(BoardTypes.FOIL)
+	visual.show_kit(Kit.new(BoardTypes.FOIL))
 	var assembly := visual.find_child("FoilAssembly", true, false) as Node3D
 	var fin := visual.find_child("BoardFin", true, false) as Node3D
 	_expect(assembly != null and assembly.visible and (fin == null or not fin.visible), "a foil board shows its foil in place of the fin")
-	visual.set_board_type(BoardTypes.FREERIDE)
+	visual.show_kit(Kit.new(BoardTypes.FREERIDE))
 	_expect(not assembly.visible and (fin == null or fin.visible), "a hull board hides the foil and shows its fin")
 	visual.queue_free()
 
@@ -82,8 +82,7 @@ func _run_board(board: int, wind: float, realism: int, script: Callable) -> Dict
 	field.simulation_time_seconds = 1200.0
 	var sim := RiderSimScript.new()
 	sim.wind_field = field
-	sim.board_type = board
-	sim.tuning = RiderSimScript.tuning_for_realism(realism)
+	sim.kit = Kit.new(board, Kit.DEFAULT_SAIL_SIZE, realism)
 	sim.spawn_transform = Transform3D(Basis.IDENTITY, Vector3(40.0, 0.0, 30.0))
 	sim.reset_to_spawn()
 	var result := {"speed": 0.0, "flying": 0.0, "height": 0.0, "breaches": 0, "crashes": 0}

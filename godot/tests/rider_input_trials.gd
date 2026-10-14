@@ -87,13 +87,13 @@ func _run() -> void:
 
 	settings.set_camera_view(1 if trial_view == "first-person" else 0)
 	if realtime or "--subset" in args:
-		settings.sailing_realism = 1
+		settings.kit.sailing_realism = 1
 		for camera_mode in ([trial_view] if not trial_view.is_empty() else ["normal", "close"]):
 			for scenario in ["tack_port", "tack_starboard", "gybe_port", "gybe_starboard", "interruption", "reversal"]:
-				await _run_case(player, field, settings.sailing_realism, 11.0, 8.0, scenario, camera_mode, label, rendered, caption)
+				await _run_case(player, field, settings.kit.sailing_realism, 11.0, 8.0, scenario, camera_mode, label, rendered, caption)
 	else:
 		for mode in MODES:
-			settings.sailing_realism = mode
+			settings.kit.sailing_realism = mode
 			for wind_speed in WIND_SPEEDS:
 				for initial_speed in [1.0, 8.0]:
 					for scenario in ["reach", "tack_port", "tack_starboard", "gybe_port", "gybe_starboard", "interruption", "reversal", "easing"]:

@@ -137,7 +137,7 @@ func _test_overpowered_pumping() -> void:
 		field.waves.set_sea_state(0, 1200.0, true)
 		field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
 		var sim := _make_sim(field, 0.0)
-		sim.sail_area_m2 = 7.8
+		sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, 2)
 		var wipeouts: Array[String] = []
 		sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
 			if event_name == &"wipeout_started":
@@ -213,7 +213,7 @@ func _test_sail_sizes() -> void:
 	var light: Array[Dictionary] = []
 	var strong: Array[Dictionary] = []
 	var squall: Array[Dictionary] = []
-	for area in RiderSimScript.SAIL_SIZES_M2:
+	for area in Kit.SAIL_SIZES_M2:
 		light.append(_sail_trial(area, 7.0, false, 0.0, 2400))
 		strong.append(_sail_trial(area, 16.0, false, 0.0, 2400))
 		squall.append(_sail_trial(area, 20.0, true, -40.0, 2400))
@@ -241,7 +241,7 @@ func _sail_trial(area: float, wind_mps: float, squall: bool, heading_degrees: fl
 	field.waves.set_sea_state(1, 1200.0, true)
 	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
 	var sim := _make_sim(field, heading_degrees)
-	sim.sail_area_m2 = area
+	sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.SAIL_SIZES_M2.find(area))
 	var start: Vector3 = sim.body.global_transform.origin
 	var target_yaw := deg_to_rad(heading_degrees)
 	var result := {"speed": 0.0, "planed": false, "wipeouts": 0, "progress": 0.0}
@@ -274,7 +274,7 @@ func _test_board_quiver() -> void:
 		field.turbulence_limit_mps = 0.0
 		field.waves.set_sea_state(0, 1200.0, true)
 		var sim := _make_sim(field, 0.0)
-		sim.board_type = board
+		sim.kit = Kit.new(board)
 		var row := {"speed": 0.0, "yaw_rate": 0.0, "apex": 0.0}
 		var base_height := 0.0
 		# Jump once planed at 10 s, then reach on to a steady top speed at 30 s.
@@ -306,7 +306,7 @@ func _test_board_quiver() -> void:
 	_expect(wave.yaw_rate > free.yaw_rate and free.yaw_rate > slalom.yaw_rate, "the wave board turns tightest and the slalom widest (%s)" % board_table)
 	_expect(freestyle.apex > free.apex and wave.apex > free.apex and free.apex > slalom.apex, "freestyle and wave boards pop higher than the freeride, the slalom lower (%s)" % board_table)
 	var freestyle_sim := RiderSimScript.new()
-	freestyle_sim.board_type = BoardTypes.FREESTYLE
+	freestyle_sim.kit = Kit.new(BoardTypes.FREESTYLE)
 	_expect(freestyle_sim.trick_controller.rotation_scale > 1.2, "a freestyle board spins faster in the air")
 
 func _expect(condition: bool, message: String) -> void:

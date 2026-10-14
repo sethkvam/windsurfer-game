@@ -103,7 +103,7 @@ func _run() -> void:
 	game_events.wipeout_started.connect(func(reason: String, _force: float): events.append(["wipeout", reason]))
 	for view in views:
 		for mode in modes:
-			settings.sailing_realism = mode
+			settings.kit.sailing_realism = mode
 			var sides := []
 			for tack in tacks:
 				sides.append(await _run_case(player, spec, mode, tack, view, rendered))

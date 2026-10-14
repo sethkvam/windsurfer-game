@@ -88,7 +88,7 @@ func _run() -> void:
 		hold_reach.call(intent)
 		intent.grab_left = true)
 	_expect(not bool(stamped.passed) and str(stamped.summary).contains("Crashed off the foil"), "lifting the nose until the wing breaches crashes the attempt (%s)" % stamped.summary)
-	_expect(int(_player.board_override) == -1 and _player._get_board_type() == int(settings.board_type), "leaving the foil trial returns the player's own board")
+	_expect(_player.kit.equals(settings.kit) and _player.sim.kit.equals(settings.kit), "leaving the foil trial returns the player's own board")
 
 	var profile_director: Node = _game.profile_director
 	_expect(profile_director.skill_trial_best("trial-carve-gybe") > 0.0 and profile_director.skill_trial_best("trial-pump-to-plane") > 0.0 and profile_director.skill_trial_best("trial-gust-gates") > 0.0, "each passed trial's best reaches the profile")

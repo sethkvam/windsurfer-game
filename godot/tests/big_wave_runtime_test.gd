@@ -42,7 +42,7 @@ func run() -> void:
 			child.visible = false
 	settings = root.get_node("GameSettings")
 	settings.set_sea_condition(3)
-	settings.set_sailing_realism(1)
+	settings.set_kit(Kit.new())
 	settings.set_art_style(1)
 	settings.set_graphics_quality(1)
 	settings.set_camera_view(0)

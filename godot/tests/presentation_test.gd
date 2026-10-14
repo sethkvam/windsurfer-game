@@ -107,7 +107,7 @@ func _run() -> void:
 	var director := StyleDirectorScript.new()
 	root.add_child(director)
 	await process_frame
-	settings.set_sailing_realism(GameSettingsScript.SailingRealism.SIMULATION)
+	settings.set_kit(Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, Kit.Realism.SIMULATION))
 	settings.set_art_style(GameSettingsScript.ArtStyle.COASTAL_INK)
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
 	director.apply_current_style(world)
@@ -125,7 +125,7 @@ func _run() -> void:
 	_check(wind_particles.amount == 28, "Performance uses the wind-streak budget")
 	_check(wind_multimesh.material_override != null, "style colors MultiMesh wind cues")
 	_check(multimesh.visible_instance_count == 28, "Performance budgets MultiMesh wind cues")
-	_check(settings.sailing_realism == GameSettingsScript.SailingRealism.SIMULATION, "visual changes leave sailing realism untouched")
+	_check(settings.kit.sailing_realism == Kit.Realism.SIMULATION, "visual changes leave sailing realism untouched")
 	var coastal_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	var water_material_before_weather := water.material_override
@@ -408,7 +408,7 @@ func _run() -> void:
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))
-	settings.set_sailing_realism(int(original.sailing_realism))
+	settings.set_kit(Kit.from_dict(original))
 	settings.set_reduced_motion(bool(original.reduced_motion))
 	settings.set_camera_shake(bool(original.camera_shake))
 	settings.set_high_readability(bool(original.high_readability))

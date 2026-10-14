@@ -151,19 +151,20 @@ func cycle_graphics() -> void:
 		settings.set_graphics_quality(int(settings.graphics_quality) + 1)
 
 func cycle_realism() -> void:
-	var settings := _settings()
-	if settings != null:
-		settings.set_sailing_realism(int(settings.sailing_realism) + 1)
+	_change_kit(func(kit: Kit) -> void: kit.sailing_realism = wrapi(kit.sailing_realism + 1, 0, Kit.REALISM_TUNING.size()))
 
 func cycle_sail_size() -> void:
-	var settings := _settings()
-	if settings != null:
-		settings.set_sail_size(int(settings.sail_size) + 1)
+	_change_kit(func(kit: Kit) -> void: kit.sail_size = wrapi(kit.sail_size + 1, 0, Kit.SAIL_SIZES_M2.size()))
 
 func cycle_board() -> void:
+	_change_kit(func(kit: Kit) -> void: kit.board_type = wrapi(kit.board_type + 1, 0, BoardTypes.BOARDS.size()))
+
+func _change_kit(change: Callable) -> void:
 	var settings := _settings()
 	if settings != null:
-		settings.set_board_type(int(settings.board_type) + 1)
+		var kit: Kit = settings.kit.copy()
+		change.call(kit)
+		settings.set_kit(kit)
 
 func _toggle_setting(property: StringName, setter: StringName) -> void:
 	var settings := _settings()

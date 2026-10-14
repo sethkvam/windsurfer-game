@@ -98,7 +98,7 @@ func _run() -> void:
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))
-	settings.set_sailing_realism(int(original.sailing_realism))
+	settings.set_kit(Kit.from_dict(original))
 	settings.set_reduced_motion(bool(original.reduced_motion))
 	settings.set_master_volume(float(original.master_volume))
 	audio.queue_free()

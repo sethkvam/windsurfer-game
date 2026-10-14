@@ -75,21 +75,21 @@ func _exercise_rig(authored: bool) -> void:
 		_expect(windsock.position.y > sail.to_local(mast_point).y, "windsock clears every mast corner")
 	var canopy := visual.find_child("SailCanopy", true, false) as MeshInstance3D
 	var canopy_top := _top_in(canopy, sail)
-	visual.set_sail_area(7.8)
+	visual.show_kit(Kit.new(BoardTypes.DEFAULT_BOARD, 2))
 	_expect(absf(_top_in(canopy, sail) / canopy_top - sqrt(7.8 / GameConfig.SAIL_AREA_M2)) < 0.001, "a 7.8 m² sail shows a canopy taller by its linear size")
 	_expect(windsock.position.y > _top_in(mast, sail), "windsock rides the taller mast")
-	visual.set_sail_area(GameConfig.SAIL_AREA_M2)
+	visual.show_kit(Kit.new())
 	_expect(absf(_top_in(canopy, sail) - canopy_top) < 0.001, "the default sail restores the authored canopy")
 	var hull := visual.find_child("Board", true, false) as MeshInstance3D
 	var fin := visual.find_child("BoardFin", true, false) as MeshInstance3D
 	if hull != null and fin != null:
 		var hull_length := _length_in(hull, visual)
 		var fin_depth := _depth_in(fin, visual)
-		visual.set_board_type(BoardTypes.WAVE)
+		visual.show_kit(Kit.new(BoardTypes.WAVE))
 		_expect(absf(_length_in(hull, visual) / hull_length - float(BoardTypes.spec(BoardTypes.WAVE).length)) < 0.001, "a wave board shows a shorter hull")
-		visual.set_board_type(BoardTypes.SLALOM)
+		visual.show_kit(Kit.new(BoardTypes.SLALOM))
 		_expect(_depth_in(fin, visual) > fin_depth * 1.2, "a slalom board shows a deeper fin")
-		visual.set_board_type(BoardTypes.FREERIDE)
+		visual.show_kit(Kit.new(BoardTypes.FREERIDE))
 		_expect(absf(_length_in(hull, visual) - hull_length) < 0.001 and absf(_depth_in(fin, visual) - fin_depth) < 0.001, "the freeride restores the authored hull and fin")
 	var material := visual.get_sail_surface_material()
 	_expect(float(material.get_shader_parameter("wind_pressure")) > 0.0, "sail responds to supplied wind and force")

@@ -60,7 +60,7 @@ func _capture() -> void:
 	elif capture_mode.begins_with("board-"):
 		# board-<BoardTypes index>: the same close-up of another board.
 		_prepare_board_capture(player)
-		player.presentation.set_board_type(int(capture_mode.trim_prefix("board-")))
+		player.lend_board(int(capture_mode.trim_prefix("board-")))
 	elif capture_mode == "sail-shadow":
 		_prepare_sail_shadow_capture(game, player)
 	elif capture_mode == "windsock":
@@ -563,8 +563,7 @@ func _prepare_foil_capture(game: Node, player: WindSurfer) -> void:
 	field.set_weather({"wind_mps": 8.0, "wind_from_degrees": 270.0, "gust_delta_mps": 0.0, "gust_period_seconds": 9.0, "turbulence_mps": 0.0})
 	field.simulation_time_seconds += 30.0
 	player.set_physics_process(false)
-	player.sim.board_type = BoardTypes.FOIL
-	player.presentation.set_board_type(BoardTypes.FOIL)
+	player.lend_board(BoardTypes.FOIL)
 	player.sim.spawn_transform = Transform3D(Basis.IDENTITY, player.global_position)
 	player.sim.reset_to_spawn()
 	var intent := RiderIntent.new()

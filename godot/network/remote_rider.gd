@@ -19,10 +19,8 @@ var _target_yaw := 0.0
 var _target_velocity := Vector3.ZERO
 var _has_target := false
 var _metadata: Dictionary = {}
-## The hero's sail parts and their rigged transforms, scaled to the rider's sail.
-var _sail_parts: Dictionary = {}
-## The hero's hull and fin, shaped to the rider's board.
-var _board_parts: Dictionary = {}
+## Shows the rider's kit on the hero model.
+var _kit_visuals: KitVisuals
 
 
 func _ready() -> void:
@@ -52,10 +50,7 @@ func build_presentation() -> Node3D:
 			hero.name = "RemoteWindsurferHero"
 			_visual_root.add_child(hero)
 			_scrub_local_only_nodes(hero)
-			var sail_rig := hero.find_child("SailRig", true, false) as Node3D
-			if sail_rig != null:
-				_sail_parts = RiderPresentation.sail_part_transforms(sail_rig)
-			_board_parts = RiderPresentation.board_part_transforms(hero)
+			_kit_visuals = KitVisuals.new(hero, hero.find_child("SailRig", true, false) as Node3D)
 	_apply_metadata_to_presentation()
 	return _visual_root
 
@@ -63,8 +58,7 @@ func build_presentation() -> Node3D:
 ## Immediately releases optional presentation while leaving the proxy safe to
 ## reuse; a later build_presentation() recreates it.
 func clear_presentation() -> void:
-	_sail_parts = {}
-	_board_parts = {}
+	_kit_visuals = null
 	if not is_instance_valid(_visual_root):
 		_visual_root = null
 		return
@@ -115,9 +109,8 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 		},
 		"movement_mode": str(player_snapshot.get("movement_mode", "mounted")),
 		"score": int(player_snapshot.get("score", 0)),
-		"sail_size": clampi(int(player_snapshot.get("sail_size", Contract.DEFAULT_SAIL_SIZE)), 0, Contract.SAIL_SIZES - 1),
 		"sail_up": bool(player_snapshot.get("sail_up", true)),
-		"board": clampi(int(player_snapshot.get("board", Contract.DEFAULT_BOARD)), 0, Contract.BOARDS - 1),
+		"kit": Kit.from_dict(player_snapshot.get("kit", {}) as Dictionary).to_dict(),
 	}
 	var velocity_value: Variant = (transform_state as Dictionary).get("velocity", Vector3.ZERO)
 	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and _finite_vector(velocity_value as Vector3) else Vector3.ZERO
@@ -160,7 +153,7 @@ func cast_wind_shadow(wind_field: WindField) -> void:
 		wind_field.clear_shadow(caster)
 		return
 	var wind := wind_field.sample_at(global_position, wind_field.simulation_time_seconds, caster).velocity
-	wind_field.cast_shadow(caster, global_position, wind - _target_velocity, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
+	wind_field.cast_shadow(caster, global_position, wind - _target_velocity, Kit.from_dict(_metadata.kit).sail_area_m2())
 
 
 func _apply_metadata_to_presentation() -> void:
@@ -174,15 +167,8 @@ func _apply_metadata_to_presentation() -> void:
 	_visual_root.set_meta("health_current", int(health.current))
 	_visual_root.set_meta("health_max", int(health.max))
 	_visual_root.visible = not bool(health.eliminated)
-	RiderPresentation.scale_sail_parts(_sail_parts, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
-	RiderPresentation.shape_board_parts(_board_parts, int(_metadata.board))
-	var foil := bool(BoardTypes.spec(int(_metadata.board)).get("foil", false))
-	var assembly := _visual_root.get_node_or_null("FoilAssembly") as Node3D
-	if foil and assembly == null:
-		assembly = RiderPresentation.make_foil_assembly()
-		_visual_root.add_child(assembly)
-	if assembly != null:
-		assembly.visible = foil
+	if _kit_visuals != null:
+		_kit_visuals.show(Kit.from_dict(_metadata.kit))
 
 
 func _scrub_local_only_nodes(root_node: Node) -> void:

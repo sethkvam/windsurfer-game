@@ -984,7 +984,7 @@ func play_in_game() -> Error:
 	_play_pid = OS.create_process(OS.get_executable_path(), [
 		"--path", ProjectSettings.globalize_path("res://"), "--script", "res://tests/trick_trial.gd", "--",
 		"--trick=" + trick, "--tack=" + tack_name(), "--view=close",
-		"--mode=%d" % get_node("/root/GameSettings").sailing_realism,
+		"--mode=%d" % get_node("/root/GameSettings").kit.sailing_realism,
 		"--profile=" + profile, "--output-dir=" + output,
 	])
 	_status.text = ("Playing %s on %s in the game with the working copy…" % [catalog[selected].name, tack_name()]) if _play_pid > 0 else "Play in game could not start Godot"

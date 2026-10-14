@@ -174,9 +174,8 @@ func _test_remote_rider_matches_local_sim() -> void:
 	var local_field := WindField.new()
 	var local := RiderSimScript.new()
 	local.wind_field = local_field
-	local.tuning = RiderSimScript.tuning_for_realism(0)
-	local.sail_area_m2 = RiderSimScript.SAIL_SIZES_M2[2]
-	local.board_type = BoardTypes.SLALOM
+	var kit := Kit.new(BoardTypes.SLALOM, 2, Kit.Realism.ACCESSIBLE)
+	local.kit = kit
 	local.spawn_transform = Transform3D(Basis.IDENTITY, spawn)
 	local.reset_to_spawn()
 	var intent := RiderIntentScript.new()
@@ -187,9 +186,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 		var command := _step_input(tick, -0.4 if tick < 30 else 0.0)
 		command.steer = 0.7 if tick >= 200 and tick < 320 else 0.0
 		command.boost = tick >= 400 and tick < 440
-		command.realism = 0
-		command.sail_size = 2
-		command.board = BoardTypes.SLALOM
+		command.kit = kit.to_dict()
 		server.handle_command(2, command, now_ms)
 		Contract.fill_rider_intent(Contract.sanitize_command(command).value as Dictionary, intent)
 		field.simulation_time_seconds += dt
@@ -204,8 +201,7 @@ func _test_remote_rider_matches_local_sim() -> void:
 	var travelled := Vector2((remote.position as Vector3).x - spawn.x, (remote.position as Vector3).z - spawn.z).length()
 	_expect(travelled > 20.0, "a remote rider sails away from spawn under real physics (%.1f m)" % travelled)
 	_expect((remote.position as Vector3).y < 0.5, "a remote rider rides on the water, not at the old arcade height")
-	_expect(int((server.snapshot(now_ms).players["2"] as Dictionary).sail_size) == 2, "snapshots carry the sail size the rider's input chose")
-	_expect(int((server.snapshot(now_ms).players["2"] as Dictionary).board) == BoardTypes.SLALOM, "snapshots carry the board the rider's input chose")
+	_expect(Kit.from_dict((server.snapshot(now_ms).players["2"] as Dictionary).kit).equals(kit), "snapshots carry the kit the rider's input chose")
 	server = null
 	field.free()
 

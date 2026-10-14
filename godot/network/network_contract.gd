@@ -15,22 +15,15 @@ extends RefCounted
 ## 9: snapshot players carry `sail_up`, and the host's `world` its wind-shift
 ##    pattern, so clients feel every sail's wind shadow and the same shifts.
 ## 10: input and snapshot players carry the rider's `board` (BoardTypes index).
-const PROTOCOL_VERSION := 10
+## 11: input and snapshot players carry the rider's whole `kit` (Kit.to_dict())
+##     in place of the separate `realism`, `sail_size` and `board`.
+const PROTOCOL_VERSION := 11
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
 const DEFAULT_ROOM_ID := "windfall"
 const AUTHORITY_TICK_HZ := 30
 const SNAPSHOT_HZ := 20
-## Sailing-realism levels (Accessible, Balanced, Simulation); see RiderSim.
-const REALISM_LEVELS := 3
-const DEFAULT_REALISM := 1
-## Sail sizes (4.7, 6.2, 7.8 m²); see RiderSim.SAIL_SIZES_M2.
-const SAIL_SIZES := 3
-const DEFAULT_SAIL_SIZE := 1
-## Boards in BoardTypes.BOARDS.
-const BOARDS := 5
-const DEFAULT_BOARD := 0
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
@@ -88,8 +81,7 @@ static func make_player(
 			"velocity": Vector3.ZERO,
 		},
 		"movement_mode": "mounted",
-		"sail_size": DEFAULT_SAIL_SIZE,
-		"board": DEFAULT_BOARD,
+		"kit": Kit.new().to_dict(),
 		"health": {"current": 100, "max": 100, "eliminated": false, "respawn_at_ms": -1},
 		"inventory": {"selected": WEAPONS[0], "weapons": weapons, "tailwind_until_ms": -1},
 		"score": 0,
@@ -210,15 +202,12 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		return _denied("invalid-input", "Sailing axes must stay in [-1, 1].")
 	if not _finite(aim_yaw) or not _finite_in_range(aim_pitch, -1.5, 1.5):
 		return _denied("invalid-input", "Aim values are outside the accepted range.")
-	var realism := int(command.get("realism", DEFAULT_REALISM))
-	if realism < 0 or realism >= REALISM_LEVELS:
-		return _denied("invalid-input", "Sailing realism level is unknown.")
-	var sail_size := int(command.get("sail_size", DEFAULT_SAIL_SIZE))
-	if sail_size < 0 or sail_size >= SAIL_SIZES:
-		return _denied("invalid-input", "Sail size is unknown.")
-	var board := int(command.get("board", DEFAULT_BOARD))
-	if board < 0 or board >= BOARDS:
-		return _denied("invalid-input", "Board is unknown.")
+	var kit: Variant = command.get("kit", {})
+	if not kit is Dictionary:
+		return _denied("invalid-input", "Kit must be a record of choices.")
+	var unknown := Kit.unknown_choice(kit as Dictionary)
+	if not unknown.is_empty():
+		return _denied("invalid-input", "Kit choice %s is unknown." % unknown)
 	return _accepted({
 		"type": "input",
 		"sequence": sequence,
@@ -234,9 +223,7 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"grab_right": bool(command.get("grab_right", false)),
 		"signature": bool(command.get("signature", false)),
 		"pump": bool(command.get("pump", false)),
-		"realism": realism,
-		"sail_size": sail_size,
-		"board": board,
+		"kit": Kit.from_dict(kit as Dictionary).to_dict(),
 	})
 
 

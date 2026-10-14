@@ -170,9 +170,8 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		if sequence <= int(player.get("last_processed_input", -1)):
 			return _error("stale-input", "Input sequence was already processed.")
 		player.last_processed_input = sequence
-		# Snapshots carry the sail size so every client draws this rider's sail.
-		player.sail_size = int(command.sail_size)
-		player.board = int(command.board)
+		# Snapshots carry the kit so every client draws this rider's sail and board.
+		player.kit = (command.kit as Dictionary).duplicate()
 		var buffered := command.duplicate(true)
 		# Only the latest command is kept, so carry presses the host has not
 		# simulated yet instead of letting a newer command overwrite them.
@@ -308,9 +307,9 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 	if frozen or delta <= 0.0:
 		return
 	Contract.fill_rider_intent(input, _intent)
-	rider.tuning = RiderSimScript.tuning_for_realism(int(input.get("realism", Contract.DEFAULT_REALISM)))
-	rider.sail_area_m2 = RiderSimScript.sail_area_for_size(int(input.get("sail_size", Contract.DEFAULT_SAIL_SIZE)))
-	rider.board_type = int(input.get("board", Contract.DEFAULT_BOARD))
+	var kit := Kit.from_dict(input.get("kit", {}) as Dictionary)
+	if not kit.equals(rider.kit):
+		rider.kit = kit
 	if int((player.inventory as Dictionary).get("tailwind_until_ms", -1)) > now_ms:
 		rider.boost_charge = 1.0
 	rider.step(delta, _intent)
@@ -389,12 +388,8 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 	for edge in Contract.INPUT_EDGES:
 		command[edge] = false
 	if now_ms - int(buffered.get("received_at_ms", 0)) > INPUT_TIMEOUT_MS:
-		# A stalled client lets go of the controls but keeps its handling and sail.
-		return {
-			"realism": input.get("realism", Contract.DEFAULT_REALISM),
-			"sail_size": input.get("sail_size", Contract.DEFAULT_SAIL_SIZE),
-			"board": input.get("board", Contract.DEFAULT_BOARD),
-		}
+		# A stalled client lets go of the controls but keeps its kit.
+		return {"kit": input.get("kit", {})}
 	return input
 
 
