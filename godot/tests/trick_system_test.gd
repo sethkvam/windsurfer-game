@@ -11,10 +11,12 @@ func _run() -> void:
 	_test_airborne_scoring()
 	_test_signature_gate_and_reward()
 	_test_rail_acquisition_and_resolution()
+	_test_named_moves()
+	_test_takeoff_facts()
 	await _test_wind_surfer_integration()
 
 	if failures.is_empty():
-		print("PASS trick_system_test: aerial scoring, signature flow, and deterministic rails")
+		print("PASS trick_system_test: aerial scoring, signature flow, deterministic rails, and named moves with their entry rules")
 		quit(0)
 	else:
 		for failure in failures:
@@ -74,6 +76,69 @@ func _test_airborne_scoring() -> void:
 	_expect(int(held_result.get("score", 0)) == int(single_result.get("score", 0)), "held grabs must score once by duration, not once per frame")
 	tricks.reset()
 	_expect(tricks.total_score == 0 and tricks.flow == 0.0 and tricks.last_result == "reset", "run reset must clear score, flow, and active state")
+
+## Real moves are named from the air's rotation and its takeoff; the same
+## rotation from the wrong entry scores plainly and says what was missing.
+func _test_named_moves() -> void:
+	var crest := {"source": "launch", "kicker": true, "speed_mps": 11.0, "planing": 1.0, "wind_off_bow_degrees": 100.0, "downwind_spin": 1.0}
+	var flat_pop := {"source": "pop", "kicker": false, "speed_mps": 11.0, "planing": 1.0, "wind_off_bow_degrees": 90.0, "downwind_spin": 1.0}
+	var off_the_wind := {"source": "pop", "kicker": false, "speed_mps": 10.0, "planing": 1.0, "wind_off_bow_degrees": 140.0, "downwind_spin": 1.0}
+	var forward := _air(crest, 1.2, 0.0, -1.0)
+	_expect(forward.label == "Forward Loop" and int(forward.score) > 0, "a forward rotation off a crest at speed is a Forward Loop (%s)" % forward.label)
+	var flat_forward := _air(flat_pop, 1.2, 0.0, -1.0)
+	_expect(flat_forward.label == "360° Flip" and str(flat_forward.entry_note).begins_with("Forward Loop needs"), "the same rotation off flat water is a plain flip with a note (%s / %s)" % [flat_forward.label, flat_forward.entry_note])
+	_expect(int(forward.score) > int(flat_forward.score), "a named move outscores the same plain rotation")
+	_expect(_air(crest, 2.4, 0.0, -1.0).label == "Double Forward Loop", "two forward rotations off a crest are a Double Forward Loop")
+	_expect(_air(flat_pop, 1.2, 0.0, 1.0).label == "Backloop", "a backward rotation at speed is a Backloop")
+	var slow := flat_pop.duplicate()
+	slow.speed_mps = 4.0
+	_expect(_air(slow, 1.2, 0.0, 1.0).label == "360° Flip", "a slow backward rotation is a plain flip")
+	_expect(_air(flat_pop, 0.5, 1.0, 0.0).label == "Vulcan", "a half downwind spin popped from the plane on a reach is a Vulcan")
+	_expect(_air(flat_pop, 1.0, 1.0, 0.0).label == "Spock", "a full downwind spin from the same pop is a Spock")
+	var upwind := _air(flat_pop, 0.5, -1.0, 0.0)
+	_expect(upwind.label == "180°" and str(upwind.entry_note).is_empty(), "a half spin toward the wind is a plain 180 (%s)" % upwind.label)
+	_expect(_air(off_the_wind, 0.5, 1.0, 0.0).label == "Air Jibe", "a half downwind spin off the wind is an Air Jibe")
+	var table := TrickControllerScript.new()
+	table.begin_airborne(false, flat_pop)
+	table.update_airborne(0.6, 0.0, 0.0, false, true, false)
+	table.update_airborne(0.5, 0.0, 0.0, false, false, false)
+	var table_result: Dictionary = table.resolve_landing()
+	_expect(str(table_result.label) == "Table Top", "a held Fin Reach in big air at speed is a Table Top (%s)" % table_result.label)
+	var plain := TrickControllerScript.new()
+	plain.begin_airborne()
+	plain.update_airborne(1.2, 0.0, -1.0, false, false, false)
+	_expect(str(plain.resolve_landing().label) == "360° Flip", "without takeoff facts an air scores plain rotations")
+
+## Rotates for `seconds` at full spin and flip input from `takeoff`, lands and
+## returns {label, score, entry_note}.
+func _air(takeoff: Dictionary, seconds: float, spin: float, flip: float) -> Dictionary:
+	var tricks := TrickControllerScript.new()
+	tricks.begin_airborne(false, takeoff)
+	tricks.update_airborne(seconds, spin, flip, false, false, false)
+	var result: Dictionary = tricks.resolve_landing()
+	return {"label": str(result.get("label", "")), "score": int(result.get("score", 0)), "entry_note": str(result.get("entry_note", tricks.entry_note))}
+
+## A rider's takeoff records the wind's angle off the bow and which way a
+## spin turns the bow downwind: with the wind from the left, a negative
+## (rightward) spin.
+func _test_takeoff_facts() -> void:
+	var field := WindField.new()
+	field.base_speed_mps = 11.0
+	field.prevailing_direction = Vector3.RIGHT
+	field.gust_delta_mps = 0.0
+	field.turbulence_limit_mps = 0.0
+	field.simulation_time_seconds = 1200.0
+	var sim := RiderSim.new()
+	sim.wind_field = field
+	sim.spawn_transform = Transform3D(Basis.IDENTITY, Vector3(40.0, 0.0, 30.0))
+	sim.reset_to_spawn()
+	var intent := RiderIntent.new()
+	for tick in 300:
+		field.simulation_time_seconds += 1.0 / 60.0
+		sim.step(1.0 / 60.0, intent)
+	var facts: Dictionary = sim._takeoff_facts("pop")
+	_expect(absf(float(facts.wind_off_bow_degrees) - 90.0) < 15.0 and is_equal_approx(float(facts.downwind_spin), -1.0) and not bool(facts.kicker), "a flat beam-reach pop with the wind from the left spins downwind to the right (%s)" % [facts])
+	field.free()
 
 func _test_signature_gate_and_reward() -> void:
 	var tricks = TrickControllerScript.new()

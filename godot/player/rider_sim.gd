@@ -763,7 +763,7 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		is_airborne = true
 		landing_air_time = 0.0
 		if freestyle_enabled and trick_controller != null:
-			trick_controller.begin_airborne()
+			trick_controller.begin_airborne(false, _takeoff_facts("pop"))
 		_emit_event("jump_started")
 	elif on_water:
 		if is_airborne and landing_air_time > 0.16:
@@ -812,10 +812,36 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		if not intentional_air and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
 			intentional_air = true
 			if freestyle_enabled and trick_controller != null:
-				trick_controller.begin_airborne()
+				trick_controller.begin_airborne(false, _takeoff_facts("launch"))
 		velocity.y -= GameConfig.GRAVITY * delta
 		body.velocity = velocity
 	contact.advance(delta)
+
+## How an air began, for named freestyle moves (TrickController.begin_airborne):
+## "pop" off the jump button, "launch" off a ramp or crest without it, or
+## "rail". A pop counts as off a kicker when the bow is riding up a wave face.
+func _takeoff_facts(source: String) -> Dictionary:
+	var velocity: Vector3 = body.velocity
+	var transform: Transform3D = body.global_transform
+	var forward := Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z).normalized()
+	var right := Vector3(transform.basis.x.x, 0.0, transform.basis.x.z).normalized()
+	var wind := sailing_output.effective_true_wind
+	var incoming := -Vector3(wind.x, 0.0, wind.z)
+	var off_bow := 0.0
+	var downwind := 0.0
+	if incoming.length_squared() > 0.01:
+		incoming = incoming.normalized()
+		off_bow = rad_to_deg(forward.angle_to(incoming))
+		# A positive spin yaws the bow left, away from wind on the right.
+		downwind = signf(incoming.dot(right))
+	return {
+		"source": source,
+		"speed_mps": Vector2(velocity.x, velocity.z).length(),
+		"planing": sailing_output.planing_factor,
+		"wind_off_bow_degrees": off_bow,
+		"downwind_spin": downwind,
+		"kicker": source == "launch" or contact.pitch > 0.05 or contact.pitch_rate > 0.3,
+	}
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
 	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
@@ -862,7 +888,7 @@ func _update_grinding_state(
 		landing_air_time = 0.0
 		_clear_trick_pose(false)
 		if bool(result.get("clean", false)):
-			trick_controller.begin_airborne(true)
+			trick_controller.begin_airborne(true, _takeoff_facts("rail"))
 		_move_body(delta)
 	_advance_stance(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if presenter != null:
