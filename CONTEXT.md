@@ -17,6 +17,12 @@ foam and rings appear.
 The automatic sequence from catapult through treading water and climbing aboard
 that returns the rider to sailing at the board's current location.
 
+**Change of sides**:
+The rider's walk round the mast to the rig's other side in a tack, a gybe,
+or when the sail is taken aback outside a turn. It runs as three phases:
+depower, carry and sheet in. Each phase declares what the sail and the
+rider's hands carry ([ADR 0001](docs/adr/0001-maneuver-phases.md)).
+
 **Daily Circuit**:
 The Windward Circuit sailed in the day's wind and sea, chosen from the UTC
 date so every rider gets the same conditions that day, with its own best time

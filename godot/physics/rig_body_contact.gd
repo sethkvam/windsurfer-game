@@ -14,8 +14,6 @@ const OVERLOAD_HOLD_TWO_FEET_S := 0.35
 const OVERLOAD_HOLD_ONE_FOOT_S := 0.15
 const SAIL_MIN := Vector3(-0.14, 0.20, 0.0)
 const SAIL_MAX := Vector3(0.10, 4.25, 2.22)
-const ROUTE_DEADBAND_RAD := 0.14
-const ROUTE_COMMIT_RAD := 0.30
 
 # WindSurfer owns this state; the rig adapter supplies authored joint reach.
 # All transforms are board-local, so camera, material and world position do not
@@ -33,66 +31,62 @@ var roll_moment_nm := 0.0
 var fall_requested := false
 # Seconds the stance has been loaded past its capacity; a brief knock is absorbed.
 var overload_seconds := 0.0
-var last_maneuver: StringName = &"none"
 
 func reset() -> void:
 	initialized = false
 	stage = 0
-	last_maneuver = &"none"
 	blocked_angle = 0.0
 	force_n = 0.0
 	roll_moment_nm = 0.0
 	fall_requested = false
 	overload_seconds = 0.0
 
-func prepare(maneuver: StringName, requested_yaw: float, stepping: bool, rails: Dictionary) -> void:
-	# Outside a tack or gybe the sail only changes sides once it fills there.
-	# A luffing rig flaps across the centreline, so a smaller angle would walk
-	# the rider round the mast and back indefinitely (A28). `requested_yaw` is
-	# where the wind puts the sail, not the rig angle the route holds (A34).
-	var deadband := ROUTE_DEADBAND_RAD if maneuver != &"none" else ROUTE_COMMIT_RAD
-	var requested_side := signf(requested_yaw)
-	if absf(requested_yaw) < deadband:
-		requested_side = exit_side
-	if stage == 0 and ((maneuver != &"none" and last_maneuver == &"none") or (absf(requested_yaw) > deadband and requested_side != exit_side)):
+## Starts a walk round the mast from the side the rig is on. ManeuverSequence
+## decides when; the route only walks.
+func begin_walk() -> void:
+	stage = 1
+	entry_side = exit_side
+	exit_side = -entry_side
+
+## Sends a walk in progress to `side`. A cancelled turn returns along the same
+## clear route. Reversing while returning first goes back around the mast
+## before changing sides again.
+func walk_to(side: float) -> void:
+	if stage >= 4 and side != exit_side:
 		stage = 1
-		entry_side = exit_side
-		exit_side = -entry_side
-	if stage > 0:
-		# A cancelled turn returns along the same clear route. Reversing while
-		# returning first goes back around the mast before changing sides again.
-		if maneuver == &"none" or requested_side != entry_side:
-			if stage >= 4 and requested_side != exit_side:
-				stage = 1
-				entry_side = -signf(body.origin.x)
-			exit_side = requested_side
-		var targets := [Vector3.ZERO,
-			Vector3(-entry_side * 0.60, -0.15, -0.15),
-			Vector3(-entry_side * 0.60, -0.15, -1.45),
-			Vector3(-exit_side * 0.30, -0.15, -1.45),
-			Vector3(-exit_side * 0.60, -0.15, -1.45),
-			Vector3(-exit_side * 0.60, -0.15, 0.0),
-			Vector3(-exit_side * 0.10, -0.06, 0.0)]
-		target = targets[stage]
-		if stage == 3:
-			# Stand in front of the actual mast plane so both transfer gates
-			# remain in front of the chest even with a fully eased sail.
-			target = rig.origin + rig.basis * Vector3(0, 0, -0.65) - Vector3(0, 0.15, 0.65)
-			target.y = -0.15
-		var ready: bool = stage != 3 or (rails.get("Left", entry_side) == exit_side and rails.get("Right", entry_side) == exit_side)
-		# The last step only settles the rider beside the mast. Once they are on
-		# the exit side the sailing stance fits the body from wherever it is; a
-		# rig sheeted near the centreline can block the settle target (A28).
-		var settled := stage == targets.size() - 1 and body.origin.x * exit_side < -0.05
-		# Walking back aft, a boom sheeted in on the exit side can stop the body
-		# short of the outboard target. Once the rider's body (0.6 m aft of the
-		# rider origin) is back beside the mast on the exit side, that step is
-		# done too; until then the route never ended and the hands never took
-		# the boom (A34).
-		var back_aft := stage == 5 and body.origin.x * exit_side < -0.30 and body.origin.z + 0.6 > rig.origin.z
-		if ready and (settled or back_aft or body.origin.distance_to(target) < 0.10) and not stepping:
-			stage = (stage + 1) % targets.size()
-	last_maneuver = maneuver
+		entry_side = -signf(body.origin.x)
+	exit_side = side
+
+## Advances the walk one step when the body reaches this stage's target.
+func advance_route(stepping: bool, rails: Dictionary) -> void:
+	if stage == 0:
+		return
+	var targets := [Vector3.ZERO,
+		Vector3(-entry_side * 0.60, -0.15, -0.15),
+		Vector3(-entry_side * 0.60, -0.15, -1.45),
+		Vector3(-exit_side * 0.30, -0.15, -1.45),
+		Vector3(-exit_side * 0.60, -0.15, -1.45),
+		Vector3(-exit_side * 0.60, -0.15, 0.0),
+		Vector3(-exit_side * 0.10, -0.06, 0.0)]
+	target = targets[stage]
+	if stage == 3:
+		# Stand in front of the actual mast plane so both transfer gates
+		# remain in front of the chest even with a fully eased sail.
+		target = rig.origin + rig.basis * Vector3(0, 0, -0.65) - Vector3(0, 0.15, 0.65)
+		target.y = -0.15
+	var ready: bool = stage != 3 or (rails.get("Left", entry_side) == exit_side and rails.get("Right", entry_side) == exit_side)
+	# The last step only settles the rider beside the mast. Once they are on
+	# the exit side the sailing stance fits the body from wherever it is; a
+	# rig sheeted near the centreline can block the settle target (A28).
+	var settled := stage == targets.size() - 1 and body.origin.x * exit_side < -0.05
+	# Walking back aft, a boom sheeted in on the exit side can stop the body
+	# short of the outboard target. Once the rider's body (0.6 m aft of the
+	# rider origin) is back beside the mast on the exit side, that step is
+	# done too; until then the route never ended and the hands never took
+	# the boom (A34).
+	var back_aft := stage == 5 and body.origin.x * exit_side < -0.30 and body.origin.z + 0.6 > rig.origin.z
+	if ready and (settled or back_aft or body.origin.distance_to(target) < 0.10) and not stepping:
+		stage = (stage + 1) % targets.size()
 
 func resolve(desired_body: Transform3D, desired_rig: Transform3D, supported: Callable, recovering := false, delta := 1.0 / 60.0) -> void:
 	desired_body.basis = desired_body.basis.orthonormalized()

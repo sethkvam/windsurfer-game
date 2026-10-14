@@ -234,6 +234,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"tack": sim.tack_name(sim.stable_wind_side),
 		"maneuver": sim.maneuver_status(),
 		"maneuver_progress": sim.maneuver_progress,
+		"maneuver_phase": sim.sequence.status(),
 		"wiped_out": sim.is_wiped_out,
 		"recovery_phase": sim.recovery_phase_name(),
 		"wipeout_sail_force_n": sim.wipeout_sail_force_n,

@@ -7,6 +7,7 @@ const RiderIntentScript := preload("res://player/rider_intent.gd")
 const BoardContactScript := preload("res://physics/board_contact.gd")
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
 const RiderStanceScript := preload("res://physics/rider_stance.gd")
+const ManeuverSequenceScript := preload("res://physics/maneuver_sequence.gd")
 
 ## Headless rider state machine: sail trim, maneuvers, sailing forces, vertical
 ## motion, jumps and landing scores, grinding, wipeout and recovery. It advances
@@ -82,8 +83,6 @@ const PUMP_MIN_PULL_SPEED := 0.2
 ## the sail more gently.
 const PUMP_ARM_RESPONSE := 30.0
 const SPAWN_SETTLE_STEP_SECONDS := 1.0 / 60.0
-## Seconds to let the sail go, or to sheet it back in, around the mast.
-const SHEET_IN_SECONDS := 0.6
 const DEFAULT_TUNING := {
 	"auto_trim": 0.32,
 	"stability_assist": 0.32,
@@ -153,10 +152,17 @@ var sail_rotation_angle := 0.66
 ## Where the wind and sheet put the sail this tick, before the swing is eased
 ## and before the rig contact stops it.
 var sail_target_angle := 0.66
+## The rider's change of sides round the mast: when they walk, and what the
+## sail and their hands carry in each phase (ADR 0001).
+var sequence: ManeuverSequenceScript = ManeuverSequenceScript.new()
 ## 0..1: how far the rider has the sail sheeted in (see SailingDynamics).
-var sail_sheeting := 1.0
+var sail_sheeting: float:
+	get: return sequence.sheeting
+	set(value): sequence.sheeting = value
 ## 0..1: how much of the boom load the rider's hands carry (see SailingDynamics).
-var boom_hold := 1.0
+var boom_hold: float:
+	get: return sequence.boom_hold
+	set(value): sequence.boom_hold = value
 var boost_charge := 1.0
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
@@ -202,6 +208,7 @@ static func sail_area_for_size(size: int) -> float:
 	return SAIL_SIZES_M2[clampi(size, 0, SAIL_SIZES_M2.size() - 1)]
 
 func _init() -> void:
+	stance.sequence = sequence
 	trick_controller = TrickControllerScript.new()
 	trick_controller.state_updated.connect(_on_trick_state_updated)
 	trick_controller.landed.connect(_on_trick_landed)
@@ -288,14 +295,17 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.rider_lean_rad = rider_lean_rad
 	sailing_input.rider_lean_rate_rps = rider_lean_rate_rps
 	sailing_input.rider_side = rider_side
-	# The sail pulls or pushes the rider only through a hand on the boom (A36).
-	# The load moves into or out of their hands over the sheet-in time: taking
-	# the boom after the walk round the mast, a sudden full pull would throw an
-	# upright rider over it, and a grip the stance drops for a moment while a
-	# hand settles should not drop a hanging rider in backward.
+	# The sequence's schedule for this phase decides what the sail and the
+	# rider's hands carry (ADR 0001). The sail pulls or pushes the rider only
+	# through a hand on the boom (A36).
 	var holding: bool = stance.hand_gripping.get("Left", false) or stance.hand_gripping.get("Right", false)
-	boom_hold = move_toward(boom_hold, 1.0 if holding else 0.0, delta / SHEET_IN_SECONDS)
-	sailing_input.rider_boom_hold = boom_hold
+	# A sail held on its old side has the wind on its other face once the
+	# wind's sheet angle is on the other side (A34).
+	var backed := signf(sail_rotation_angle) != signf(_signed_sheet_angle(apparent, board_right))
+	# The sail has swung onto the rider's new side (A35).
+	var crossed := not is_zero_approx(rider_side) and SailingDynamicsScript.rider_side_for(sail_rotation_angle, rider_side) != signf(rider_side)
+	sequence.step(delta, rig_contact.stage, backed, crossed, holding, sailing_output.rider_pull_load)
+	sailing_input.rider_boom_hold = sequence.boom_hold
 	sailing_input.rider_stepping = rig_contact.stage > 0
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
@@ -306,19 +316,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.no_go_softening = float(tuning.no_go_softening)
 	sailing_input.drag_scale = float(tuning.drag_scale)
 	sailing_input.sail_area_m2 = sail_area_m2
-	# Walking forward to the mast (route stages 1-2) the rider has let go of
-	# the boom and the route holds the rig on its old side. Outside a tack or
-	# gybe, where backing it is no help, nobody holds that sail aback once the
-	# wind is on its other side: it flags instead of sailing the board
-	# backward, and past the mast the rider sheets in (A34).
-	var backed := rig_contact.stage in [1, 2] and maneuver == Maneuver.NONE and signf(sail_rotation_angle) != signf(_signed_sheet_angle(apparent, board_right))
-	# When the sail swings onto the rider's new side they take the boom with it
-	# eased and sheet in from there, rather than taking its full pull at once
-	# while still upright in front of the mast (A35).
-	if not is_zero_approx(rider_side) and SailingDynamicsScript.rider_side_for(sail_rotation_angle, rider_side) != signf(rider_side):
-		sail_sheeting = 0.0
-	sail_sheeting = move_toward(sail_sheeting, 0.0 if backed else 1.0, delta / SHEET_IN_SECONDS)
-	sailing_input.sail_sheeting = sail_sheeting
+	sailing_input.sail_sheeting = sequence.sheeting
 	SailingDynamicsScript.step(sailing_input, sailing_output)
 
 	velocity.x = sailing_output.horizontal_velocity.x
@@ -424,6 +422,7 @@ func begin_wipeout(
 	wipeout_sail_force_n = maxf(sail_force_n, 1.0)
 	wipeout_elapsed = 0.0
 	_reset_rider_balance()
+	sequence.interrupt()
 	is_wiped_out = true
 	recovery_phase = RecoveryPhase.CATAPULT
 	_announce_recovery_phase()
