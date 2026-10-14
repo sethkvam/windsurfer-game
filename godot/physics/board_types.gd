@@ -18,11 +18,14 @@ extends RefCounted
 ## - `pop`: jump impulse.
 ## - `spin`: how fast spins and flips rotate in the air.
 ## - `length`, `width`, `fin`: the shown hull and fin, relative to the freeride.
+## - `foil`: the board flies on a hydrofoil (see Hydrofoil) instead of a fin;
+##   its hull numbers apply only while it sits on the water.
 
 const FREERIDE := 0
 const SLALOM := 1
 const WAVE := 2
 const FREESTYLE := 3
+const FOIL := 4
 const DEFAULT_BOARD := FREERIDE
 
 const BOARDS: Array[Dictionary] = [
@@ -53,6 +56,14 @@ const BOARDS: Array[Dictionary] = [
 		"planing_mps": 6.0, "planing_drag": 0.023, "displacement_wetted": 0.52,
 		"turn": 1.22, "grip": 0.8, "pop": 1.18, "spin": 1.32,
 		"length": 0.84, "width": 1.0, "fin": 0.55,
+	},
+	{
+		"id": "foil", "name": "Hydrofoil",
+		"summary": "Flies on a wing from about 7 m/s of wind; ride height is yours to hold (Q lifts the nose, E presses it down)",
+		"planing_mps": 7.6, "planing_drag": 0.022, "displacement_wetted": 0.5,
+		"turn": 0.9, "grip": 1.1, "pop": 0.55, "spin": 0.7,
+		"length": 0.8, "width": 1.1, "fin": 0.0,
+		"foil": true,
 	},
 ]
 

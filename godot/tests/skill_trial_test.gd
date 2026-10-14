@@ -72,6 +72,24 @@ func _run() -> void:
 		intent.steer = clampf(-error * 3.0, -1.0, 1.0))
 	_expect(bool(gates.passed), "steering at each gate clears the gust gates (%s)" % gates.summary)
 
+	# Fly the foil: the trial rides the hydrofoil whatever the player's board.
+	# Feet that hold the height fly 15 s straight; stamping the back foot climbs
+	# until the wing breaches, and the board crashes back down.
+	var steady_feet := func(t: float, intent: RiderIntent) -> void:
+		hold_reach.call(intent)
+		var foil: Hydrofoil = _player.sim.foil
+		var want := -3.0 * (foil.height - Hydrofoil.CRUISE_HEIGHT_M) - 1.6 * foil.rate
+		var duty := fmod(t * 22.2, 1.0)
+		intent.grab_left = want > 0.0 and duty < absf(want)
+		intent.grab_right = want < 0.0 and duty < absf(want)
+	var flown := await _attempt("trial-foil-flight", steady_feet)
+	_expect(bool(flown.passed), "holding the ride height flies the foil trial (%s)" % flown.summary)
+	var stamped := await _attempt("trial-foil-flight", func(_t: float, intent: RiderIntent):
+		hold_reach.call(intent)
+		intent.grab_left = true)
+	_expect(not bool(stamped.passed) and str(stamped.summary).contains("Crashed off the foil"), "lifting the nose until the wing breaches crashes the attempt (%s)" % stamped.summary)
+	_expect(int(_player.board_override) == -1 and _player._get_board_type() == int(settings.board_type), "leaving the foil trial returns the player's own board")
+
 	var profile_director: Node = _game.profile_director
 	_expect(profile_director.skill_trial_best("trial-carve-gybe") > 0.0 and profile_director.skill_trial_best("trial-pump-to-plane") > 0.0 and profile_director.skill_trial_best("trial-gust-gates") > 0.0, "each passed trial's best reaches the profile")
 	var note := hud.find_child("Activity_trial_pump_to_plane_Note", true, false) as Label

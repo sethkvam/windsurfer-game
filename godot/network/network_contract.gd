@@ -29,7 +29,7 @@ const DEFAULT_REALISM := 1
 const SAIL_SIZES := 3
 const DEFAULT_SAIL_SIZE := 1
 ## Boards in BoardTypes.BOARDS.
-const BOARDS := 4
+const BOARDS := 5
 const DEFAULT_BOARD := 0
 
 ## One-shot input fields: true only in the command sampled after the press.

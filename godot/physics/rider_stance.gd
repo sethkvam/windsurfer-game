@@ -40,6 +40,8 @@ class Frame extends RefCounted:
 	var pump_tilt_rad := 0.0
 	## 0..1: how much of the rider's hang the harness lines carry.
 	var harness_load := 0.0
+	## Nose-up pitch of a flying foil board, shown on the board (rad).
+	var foil_pitch := 0.0
 	var forward_acceleration := 0.0
 	var sail_force_world := Vector3.ZERO
 	var maneuver: StringName = &"none"

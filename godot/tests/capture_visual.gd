@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|board-<index>|sail-shadow|wind-shadow|windsock|gusts|trick|harness|harness-off|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|board-<index>|sail-shadow|wind-shadow|windsock|gusts|trick|harness|harness-off|foil|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -77,6 +77,8 @@ func _capture() -> void:
 		_prepare_trick_capture(player)
 	elif capture_mode in ["harness", "harness-off"]:
 		_prepare_harness_capture(game, player, capture_mode == "harness")
+	elif capture_mode == "foil":
+		_prepare_foil_capture(game, player)
 	elif capture_mode == "custom":
 		_prepare_custom_capture(player)
 	elif capture_mode == "shore":
@@ -90,7 +92,7 @@ func _capture() -> void:
 			effects.update_from_state(11.0, 1.0, true, false, 1.0)
 	# The startup selector owns a separate CanvasLayer from GameHUD. Visual-only
 	# captures keep the frozen gameplay pose and show it without menu overlays.
-	if capture_mode.begins_with("board-") or capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "wind-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost", "harness", "harness-off"] or capture_mode.begins_with("lean-"):
+	if capture_mode.begins_with("board-") or capture_mode in ["catapult", "treading", "climbing", "board", "sail-shadow", "wind-shadow", "windsock", "gusts", "trick", "rail", "ramp", "custom", "ghost", "harness", "harness-off", "foil"] or capture_mode.begins_with("lean-"):
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
@@ -550,6 +552,43 @@ func _prepare_harness_capture(game: Node, player: WindSurfer, hooked: bool) -> v
 	camera.position = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
 	camera.fov = 42.0
+	camera.current = true
+
+
+## Flies the hydrofoil in 8 m/s for 15 s, then frames it from low on the
+## leeward side: the hull clear of the water and the wing below the surface.
+func _prepare_foil_capture(game: Node, player: WindSurfer) -> void:
+	var field := game.get_node("WindField") as WindField
+	game.get_node("WeatherDirector").set_physics_process(false)
+	field.set_weather({"wind_mps": 8.0, "wind_from_degrees": 270.0, "gust_delta_mps": 0.0, "gust_period_seconds": 9.0, "turbulence_mps": 0.0})
+	field.simulation_time_seconds += 30.0
+	player.set_physics_process(false)
+	player.sim.board_type = BoardTypes.FOIL
+	player.presentation.set_board_type(BoardTypes.FOIL)
+	player.sim.spawn_transform = Transform3D(Basis.IDENTITY, player.global_position)
+	player.sim.reset_to_spawn()
+	var intent := RiderIntent.new()
+	for tick in 900:
+		var yaw: float = player.global_transform.basis.get_euler().y
+		intent.clear()
+		intent.steer = clampf(wrapf(yaw, -PI, PI) * 1.5, -1.0, 1.0)
+		field.simulation_time_seconds += 1.0 / 60.0
+		player.sim.step(1.0 / 60.0, intent)
+	print("foil capture: flying %s at %.2f m, %.1f m/s" % [player.sim.foil.is_flying(), player.sim.foil.height, Vector2(player.velocity.x, player.velocity.z).length()])
+	var camera_rig := player.find_child("SpringFollowCamera", true, false) as Node3D
+	var camera := camera_rig.get_node_or_null("ChaseCamera") as Camera3D if camera_rig != null else null
+	if camera == null:
+		return
+	camera_rig.set_process(false)
+	camera_rig.set_physics_process(false)
+	var forward := -player.global_transform.basis.z.normalized()
+	var right := player.global_transform.basis.x.normalized()
+	# Leeward (east, +X) and a little ahead, just above the water.
+	camera_rig.global_position = player.global_position + right * 5.5 + forward * 1.5 + Vector3.UP * 0.35
+	camera_rig.look_at(player.global_position + Vector3.UP * 0.4, Vector3.UP)
+	camera.position = Vector3.ZERO
+	camera.rotation = Vector3.ZERO
+	camera.fov = 50.0
 	camera.current = true
 
 

@@ -50,7 +50,8 @@ func update_from_state(
 	planing_factor: float,
 	boost_active: bool,
 	airborne: bool,
-	delta: float
+	delta: float,
+	foiling := false
 ) -> void:
 	var speed_drive := smoothstep(1.8, 10.5, maxf(0.0, speed_mps))
 	var plane_drive := clampf(planing_factor, 0.0, 1.0)
@@ -63,6 +64,9 @@ func update_from_state(
 	_target_intensity = minf(1.0, _target_intensity + plane_burst * 0.4)
 	if airborne:
 		_target_intensity *= 0.06
+	elif foiling:
+		# Only the foil's mast cuts the water: a thin wake and little spray.
+		_target_intensity *= 0.3
 
 	var response := 1.0 - exp(-maxf(delta, 0.0) * (4.2 if _reduced_motion else 6.8))
 	intensity = lerpf(intensity, _target_intensity, response)

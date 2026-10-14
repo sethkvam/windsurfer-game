@@ -262,6 +262,7 @@ func _apply_conditions(activity_id: String) -> void:
 		record_id = DailyCircuitScript.record_id(_daily_date)
 	elif not trial.is_empty():
 		conditions = trial.conditions
+		_player.set("board_override", int(trial.get("board", -1)))
 		var spawn: Vector4 = trial.get("spawn", Vector4.INF)
 		_player.set_spawn_transform(_home_spawn if not spawn.is_finite() else Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
 	if conditions.is_empty():
@@ -302,6 +303,7 @@ func _restore_conditions() -> void:
 	if weather != null:
 		weather.stop_fixed_weather()
 	_player.wind_field.stop_fixed_conditions()
+	_player.set("board_override", -1)
 	_player.set_spawn_transform(_home_spawn)
 	_course_director.set_record_id("")
 

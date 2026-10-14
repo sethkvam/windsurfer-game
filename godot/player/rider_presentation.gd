@@ -36,6 +36,7 @@ var board_type := BoardTypes.DEFAULT_BOARD
 var _board_part_base_transforms: Dictionary = {}
 ## The fin's root under the hull, which a bigger or smaller fin grows from.
 const FIN_ROOT := Vector3(0.0, -0.09, 0.96)
+var _foil_assembly: Node3D
 var _mast_top_base := 4.30
 var _visual_wind_pressure := 0.0
 var _visual_gust_strength := 0.0
@@ -221,6 +222,12 @@ static func scale_sail_parts(parts: Dictionary, area_m2: float) -> float:
 func set_board_type(board: int) -> void:
 	board_type = clampi(board, 0, BoardTypes.BOARDS.size() - 1)
 	shape_board_parts(_board_part_base_transforms, board_type)
+	var foil := bool(BoardTypes.spec(board_type).get("foil", false))
+	if foil and _foil_assembly == null:
+		_foil_assembly = make_foil_assembly()
+		add_child(_foil_assembly)
+	if _foil_assembly != null:
+		_foil_assembly.visible = foil
 
 
 ## The hull and fin nodes under `root` that set_board_type() shapes, mapped to
@@ -245,10 +252,58 @@ static func shape_board_parts(parts: Dictionary, board: int) -> void:
 		var base := parts[part] as Transform3D
 		if part.name == "BoardFin":
 			var fin := float(spec.fin)
-			var grow := Basis.from_scale(Vector3(1.0, fin, fin))
-			part.transform = Transform3D(grow, FIN_ROOT - grow * FIN_ROOT) * base
+			# A foil board's mast stands where the fin would.
+			part.visible = fin > 0.0
+			if fin > 0.0:
+				var grow := Basis.from_scale(Vector3(1.0, fin, fin))
+				part.transform = Transform3D(grow, FIN_ROOT - grow * FIN_ROOT) * base
 		else:
 			part.transform = Transform3D(Basis.from_scale(Vector3(float(spec.width), 1.0, float(spec.length))), Vector3.ZERO) * base
+
+
+## The hydrofoil under a foil board, in board-rig space: a carbon mast down
+## from the hull's foil box, the fuselage, the front wing and the tail wing,
+## with a bright leading edge so the wing reads through the water.
+static func make_foil_assembly() -> Node3D:
+	var assembly := Node3D.new()
+	assembly.name = "FoilAssembly"
+	var carbon := StandardMaterial3D.new()
+	carbon.albedo_color = Color("1b2027")
+	carbon.metallic = 0.25
+	carbon.roughness = 0.35
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = Color("3fe0ff")
+	edge.emission_enabled = true
+	edge.emission = Color("3fe0ff") * 0.25
+	var parts := [
+		# name, size, position, material
+		["FoilMast", Vector3(0.022, 0.86, 0.13), Vector3(0.0, -0.58, 0.62), carbon],
+		["FoilFuselage", Vector3(0.036, 0.036, 0.78), Vector3(0.0, -1.02, 0.56), carbon],
+		["FoilFrontWing", Vector3(0.86, 0.016, 0.17), Vector3(0.0, -1.04, 0.24), carbon],
+		["FoilLeadingEdge", Vector3(0.84, 0.018, 0.022), Vector3(0.0, -1.04, 0.15), edge],
+		["FoilTailWing", Vector3(0.36, 0.012, 0.08), Vector3(0.0, -1.02, 0.92), carbon],
+	]
+	for part in parts:
+		var mesh := BoxMesh.new()
+		mesh.size = part[1]
+		var instance := MeshInstance3D.new()
+		instance.name = part[0]
+		instance.mesh = mesh
+		instance.position = part[2]
+		instance.material_override = part[3]
+		assembly.add_child(instance)
+	# A gentle arc in the front wing's tips.
+	for side in [-1.0, 1.0]:
+		var tip_mesh := BoxMesh.new()
+		tip_mesh.size = Vector3(0.12, 0.014, 0.12)
+		var tip := MeshInstance3D.new()
+		tip.name = "FoilWingTip" + ("Left" if side < 0.0 else "Right")
+		tip.mesh = tip_mesh
+		tip.material_override = carbon
+		tip.position = Vector3(side * 0.47, -1.02, 0.25)
+		tip.rotation.z = side * deg_to_rad(18.0)
+		assembly.add_child(tip)
+	return assembly
 
 
 ## Sail and rider rig transforms relative to this node, for ghost recording.
@@ -523,7 +578,7 @@ func _apply_trick_visual_pose(delta: float, frame: Frame) -> void:
 	var trick_rotation := frame.trick_rotation if active else Vector3.ZERO
 	# Water pitch is physical; the rig must not add a separate decorative bow lift.
 	var trim_pitch := frame.water_pitch
-	var target_x := trick_rotation.x + (trim_pitch if not active else 0.0)
+	var target_x := trick_rotation.x + (trim_pitch + frame.foil_pitch if not active else 0.0)
 	var target_y := trick_rotation.y + _visual_snap_yaw_offset
 	var target_z := frame.heel_angle + trick_rotation.z
 	if frame.grinding:

@@ -39,6 +39,7 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"wind_shadow",
 	&"sail_spill",
 	&"harness_load",
+	&"foil_height",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -53,6 +54,8 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 	&"wiped_out",
 	&"grinding",
 	&"hooked_in",
+	&"foil_board",
+	&"foiling",
 ]
 
 const STRING_TELEMETRY_KEYS: Array[StringName] = [
@@ -72,6 +75,8 @@ signal planing_changed(is_planing: bool)
 signal sail_pumped(strength: float)
 ## The local rider hooked into (true) or out of (false) the harness lines.
 signal harness_hooked(hooked: bool)
+## The local rider's foil wing broke the surface and lost its lift.
+signal foil_breached()
 signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)

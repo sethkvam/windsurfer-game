@@ -11,6 +11,7 @@ var _world: Node
 var _wind_player: AudioStreamPlayer
 var _water_player: AudioStreamPlayer
 var _planing_player: AudioStreamPlayer
+var _foil_player: AudioStreamPlayer
 var _master_volume := 0.8
 var _last_speed_mps := 0.0
 var _last_wind_mps := 0.0
@@ -25,6 +26,9 @@ func _ready() -> void:
 	_build_one_shot_streams()
 	# Built after the one-shots so earlier seeded streams keep their sound.
 	_planing_player = _make_loop_player("PlaningBed", _synthesize_noise_loop(1.7, 0.30, 0.97))
+	# A foil's wing sings as it flies; it carries no hull hiss.
+	_foil_player = _make_loop_player("FoilHum", _synthesize_tone_loop(1.0, 330.0))
+	_foil_player.volume_db = _to_db(0.0)
 	var events := _events()
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
 		events.telemetry_updated.connect(_on_telemetry)
@@ -71,7 +75,7 @@ func configure(player: Node, world: Node) -> void:
 func _exit_tree() -> void:
 	# Release generated playback references explicitly so short headless runs and
 	# hot reloads do not retain loop streams until engine teardown.
-	for audio_player in [_wind_player, _water_player, _planing_player]:
+	for audio_player in [_wind_player, _water_player, _planing_player, _foil_player]:
 		if is_instance_valid(audio_player):
 			audio_player.stop()
 			audio_player.stream = null
@@ -100,6 +104,11 @@ func _on_telemetry(data: Dictionary) -> void:
 	_water_player.pitch_scale = lerpf(0.76, 1.34, water_mix)
 	# A bright hull hiss that only speaks up once the board is skimming.
 	var planing_mix := smoothstep(0.3, 1.0, _last_planing)
+	var foiling := bool(data.get("foiling", false))
+	if foiling:
+		planing_mix = 0.0
+	_foil_player.volume_db = _to_db(_master_volume * 0.16 * smoothstep(3.0, 12.0, _last_speed_mps) if foiling else 0.0)
+	_foil_player.pitch_scale = lerpf(0.8, 1.6, clampf(_last_speed_mps / 18.0, 0.0, 1.0))
 	_planing_player.volume_db = _to_db(_master_volume * 0.30 * planing_mix)
 	_planing_player.pitch_scale = lerpf(0.92, 1.22, water_mix)
 
@@ -246,6 +255,19 @@ func _synthesize_noise_burst(duration: float, smoothing: float, brightness: floa
 		var envelope := sin(phase * PI) * (1.0 - phase * 0.35)
 		samples[index] = filtered * envelope
 	return _wav_from_samples(samples, false)
+
+## A steady tone with a slow beat and a little breath, looping seamlessly: a
+## whole number of cycles of each part fits the loop.
+func _synthesize_tone_loop(duration: float, hz: float) -> AudioStreamWAV:
+	var count := maxi(64, int(duration * SAMPLE_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var cycles := roundf(hz * duration)
+	for index in range(count):
+		var phase := TAU * float(index) / float(count)
+		var beat := 0.8 + 0.2 * sin(phase * 3.0)
+		samples[index] = (sin(phase * cycles) * 0.6 + sin(phase * cycles * 2.0) * 0.18 + sin(phase * (cycles + 3.0)) * 0.12) * beat
+	return _wav_from_samples(samples, true)
 
 func _synthesize_chirp(duration: float, start_hz: float, end_hz: float) -> AudioStreamWAV:
 	var count := maxi(32, int(duration * SAMPLE_RATE))

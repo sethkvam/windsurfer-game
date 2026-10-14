@@ -176,6 +176,13 @@ func _apply_metadata_to_presentation() -> void:
 	_visual_root.visible = not bool(health.eliminated)
 	RiderPresentation.scale_sail_parts(_sail_parts, RiderSim.sail_area_for_size(int(_metadata.sail_size)))
 	RiderPresentation.shape_board_parts(_board_parts, int(_metadata.board))
+	var foil := bool(BoardTypes.spec(int(_metadata.board)).get("foil", false))
+	var assembly := _visual_root.get_node_or_null("FoilAssembly") as Node3D
+	if foil and assembly == null:
+		assembly = RiderPresentation.make_foil_assembly()
+		_visual_root.add_child(assembly)
+	if assembly != null:
+		assembly.visible = foil
 
 
 func _scrub_local_only_nodes(root_node: Node) -> void:

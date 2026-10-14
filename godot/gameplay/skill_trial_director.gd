@@ -14,7 +14,8 @@ const GameEventsScript := preload("res://core/game_events.gd")
 ## shape: a weather seed and start time, `weather` fields pinned over that
 ## seed, and a sea. `spawn` is x, y, z and yaw in degrees; `start_speed_mps`
 ## launches the board along it. `goal` picks the pass condition below; `score`
-## is "exit_speed" (higher is better) or "seconds" (lower is better).
+## is "exit_speed" (higher is better) or "seconds" (lower is better). An
+## optional `board` (a BoardTypes index) rides that board for the trial.
 const TRIALS := [
 	{
 		"id": "trial-carve-gybe",
@@ -72,6 +73,26 @@ const TRIALS := [
 			"sea_condition": 0,
 		},
 	},
+	{
+		"id": "trial-foil-flight",
+		"title": "Fly the foil",
+		"objective": "On the hydrofoil, take off and stay flying for 15 s straight. Q lifts the nose, E presses it down.",
+		"goal": "foil_flight",
+		"flight_seconds": 15.0,
+		"score": "seconds",
+		"limit_seconds": 60.0,
+		"board": BoardTypes.FOIL,
+		"spawn": Vector4(30.0, 0.12, -30.0, 180.0),
+		"start_speed_mps": 3.0,
+		# A light, gusty beam reach: too light to plane a hull, enough to fly,
+		# and the gusts lift the foil so the height needs minding.
+		"conditions": {
+			"weather_seed": 4404,
+			"weather_start_seconds": 0.0,
+			"weather": {"wind_mps": 8.0, "wind_from_degrees": 90.0, "gust_delta_mps": 2.0, "gust_period_seconds": 9.0, "direction_variation_degrees": 2.0, "turbulence_mps": 0.6},
+			"sea_condition": 1,
+		},
+	},
 ]
 
 var active: Dictionary = {}
@@ -82,6 +103,7 @@ var _best_label := ""
 var _planing := false
 var _gybing := false
 var _gates_cleared := 0
+var _flight_seconds := 0.0
 
 
 static func trial(activity_id: String) -> Dictionary:
@@ -137,6 +159,7 @@ func _begin() -> void:
 	elapsed_seconds = 0.0
 	_gybing = false
 	_gates_cleared = 0
+	_flight_seconds = 0.0
 	_planing = bool(_player.get("is_planing"))
 	var speed := float(active.get("start_speed_mps", 0.0))
 	if speed > 0.0:
@@ -151,6 +174,12 @@ func _physics_process(delta: float) -> void:
 	# A gybe that never crosses the wind is abandoned without an event.
 	if _gybing and int(_player.get("maneuver")) == RiderSim.Maneuver.NONE:
 		_gybing = false
+	if active.goal == "foil_flight":
+		var foil: Hydrofoil = _player.sim.foil if _player.get("sim") != null else null
+		_flight_seconds = _flight_seconds + delta if foil != null and foil.is_flying() else 0.0
+		if _flight_seconds >= float(active.flight_seconds):
+			_finish(true, elapsed_seconds, "Flew %d s straight, done in %s." % [roundi(float(active.flight_seconds)), format_score(active.id, elapsed_seconds)])
+			return
 	if elapsed_seconds >= float(active.limit_seconds):
 		_finish(false, 0.0, "Time's up.")
 	else:
@@ -189,9 +218,11 @@ func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 	_finish(true, exit_speed, "Gybed on the plane, exiting at %s." % format_score(active.id, exit_speed))
 
 
-func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
+func _on_wipeout_started(reason: String, _sail_force_n: float) -> void:
 	if not active.is_empty() and active.goal == "planing_gybe":
 		_finish(false, 0.0, "Wiped out.")
+	elif not active.is_empty() and active.goal == "foil_flight":
+		_finish(false, 0.0, "Crashed off the foil." if reason == "Breached the foil" else "Wiped out.")
 
 
 func _on_gate_cleared(gate_index: int, _gate_count: int, _split_seconds: float) -> void:
@@ -217,6 +248,8 @@ func _status() -> String:
 			return "GATES %d / %d" % [_gates_cleared, int(active.gates)]
 		"plane":
 			return "PUMP WITH P  •  NOT PLANING YET"
+		"foil_flight":
+			return "FLYING %.1f / %d s" % [_flight_seconds, roundi(float(active.flight_seconds))] if _flight_seconds > 0.0 else "ON THE WATER  •  HOLD Q TO FLY"
 	return ""
 
 

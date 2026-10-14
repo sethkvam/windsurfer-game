@@ -30,6 +30,7 @@ var compass: WindCompass
 var _wind_label: Label
 var _effect_label: Label
 var _shift_label: Label
+var _device := "keyboard_mouse"
 var _key_labels: Dictionary = {}
 var _key_states: Dictionary = {}
 
@@ -103,12 +104,30 @@ func show_telemetry(data: Dictionary) -> void:
 	compass.set_control_state(float(data.get("sail_rotation_degrees", 0.0)), drive, yaw_moment)
 	compass.set_shift(float(data.get("wind_shift_degrees", 0.0)), not str(data.get("wind_shift_pattern", "")).is_empty())
 	_update_control_effect(wind, drive, yaw_moment, float(data.get("sail_spill", 0.0)))
+	if bool(data.get("foil_board", false)):
+		_coach_foil(bool(data.get("foiling", false)), float(data.get("foil_height", 0.0)), float(data.get("speed_mps", 0.0)))
 	_update_shift_label(str(data.get("wind_shift_pattern", "")))
 
 func apply_settings(snapshot: Dictionary) -> void:
 	compass.set_high_readability(bool(snapshot.get("high_readability", true)))
 
+## Coaches ride height on a foil board in place of the drive line.
+func _coach_foil(flying: bool, height: float, speed_mps: float) -> void:
+	var lift := InputBindingsScript.primary_prompt("trick_grab_left", _device, "Q" if _device == "keyboard_mouse" else "LB")
+	var press := InputBindingsScript.primary_prompt("trick_grab_right", _device, "E" if _device == "keyboard_mouse" else "RB")
+	if not flying:
+		if speed_mps > 3.0:
+			_effect_label.text = "FOIL • HOLD %s TO LIFT THE NOSE AND FLY" % lift
+		return
+	if height > Hydrofoil.BREACH_HEIGHT_M * 0.8:
+		_effect_label.text = "TOO HIGH • %s PRESSES THE NOSE DOWN" % press
+	elif height < Hydrofoil.CRUISE_HEIGHT_M * 0.4:
+		_effect_label.text = "SINKING • %s LIFTS THE NOSE" % lift
+	else:
+		_effect_label.text = "FLYING %.2f m • %s LIFT  •  %s PRESS" % [height, lift, press]
+
 func refresh_prompts(device: String) -> void:
+	_device = device
 	var fallbacks: Dictionary = CONTROL_FALLBACKS[device]
 	for action_id in _key_labels:
 		(_key_labels[action_id] as Label).text = InputBindingsScript.primary_prompt(action_id, device, str(fallbacks[action_id]))

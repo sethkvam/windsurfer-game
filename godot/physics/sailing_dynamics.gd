@@ -57,6 +57,14 @@ const UNHOOKED_HOLD_FRACTION := 0.75
 ## tips them this far forward the lines carry them over it (catapult), where
 ## a rider holding on with their hands lets the rig go until RIDER_FALL_FORWARD_RAD.
 const HOOKED_FALL_FORWARD_RAD := deg_to_rad(-18.0)
+## A hydrofoil's drag through the water: a fixed part for the mast, fuselage
+## and wing, and a part growing with speed squared (profile and induced drag
+## at cruise). Past FOIL_CAVITATION_MPS the wing cavitates and drag climbs
+## steeply, which tops a foil out below a slalom board in strong wind.
+const FOIL_DRAG_N := 12.0
+const FOIL_DRAG_PER_SPEED2 := 0.9
+const FOIL_CAVITATION_MPS := 15.0
+const FOIL_CAVITATION_DRAG := 40.0
 
 
 class StepInput:
@@ -122,6 +130,9 @@ class StepInput:
 	var board: Dictionary = BoardTypes.BOARDS[BoardTypes.DEFAULT_BOARD]
 	## 0..1: how much of the rider's hang the harness lines carry (RiderSim).
 	var harness_load := 0.0
+	## A foil board flying on its wing (see Hydrofoil): the hull is clear of
+	## the water, so only the foil drags.
+	var foil_flying := false
 
 
 class StepOutput:
@@ -251,6 +262,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 		drag_scale,
 		lerpf(1.0, 1.45, stability_assist) * float(board.grip),
 		board,
+		input.foil_flying,
 		output
 	)
 
@@ -534,6 +546,7 @@ static func _calculate_hydrodynamics(
 	drag_scale: float,
 	lateral_resistance_scale: float,
 	board: Dictionary,
+	foil_flying: bool,
 	output: StepOutput
 ) -> Vector3:
 	if not on_water:
@@ -569,6 +582,17 @@ static func _calculate_hydrodynamics(
 	# At planing speed, fin-induced drag pays for lateral grip. Displacement
 	# side-slip is hull resistance, not foil lift, and must not add induced drag.
 	longitudinal_drag_n += signf(forward_speed) * 0.002 * lateral_force_n * lateral_force_n * planing / (1.0 + forward_speed * forward_speed)
+	if bool(board.get("foil", false)):
+		if foil_flying:
+			# Flying, the hull is out of the water: no hull drag, and the board
+			# counts as planing for every planing cue.
+			longitudinal_drag_n = 0.0
+			planing = 1.0
+		var foil_speed := absf(forward_speed)
+		var foil_drag_n := FOIL_DRAG_N * minf(foil_speed, 1.0) + FOIL_DRAG_PER_SPEED2 * foil_speed * foil_speed
+		if foil_speed > FOIL_CAVITATION_MPS:
+			foil_drag_n += FOIL_CAVITATION_DRAG * pow(foil_speed - FOIL_CAVITATION_MPS, 2.0)
+		longitudinal_drag_n += foil_drag_n * signf(forward_speed)
 	var hydrodynamic_force := (
 		-board_forward * longitudinal_drag_n * drag_scale
 		- hydrodynamic_right * lateral_force_n
