@@ -170,7 +170,7 @@ func _run() -> void:
 		return
 
 	var settings := root.get_node("GameSettings")
-	var original_realism: int = int(settings.sailing_realism)
+	var original_realism: int = int(settings.kit.sailing_realism)
 	settings.set_art_style(0)
 	await process_frame
 	var board_shell := player.find_child("Board", true, false) as MeshInstance3D
@@ -192,7 +192,7 @@ func _run() -> void:
 	settings.set_art_style(int(settings.art_style) + 1)
 	settings.set_graphics_quality(int(settings.graphics_quality) + 1)
 	await process_frame
-	if not _require(int(settings.sailing_realism) == original_realism, "visual settings stay independent of physics realism"):
+	if not _require(int(settings.kit.sailing_realism) == original_realism, "visual settings stay independent of physics realism"):
 		return
 	var natural_board_material := _surface_material(board_shell)
 	var natural_rider_material := _garment_material(rider_torso, "RiderImpactVest")
@@ -283,7 +283,7 @@ func _run() -> void:
 		"condition updates reach live board, rider equipment, and reactive sail materials"
 	):
 		return
-	if not _require(int(settings.sailing_realism) == original_realism, "weather and equipment condition never change the selected sailing realism mode"):
+	if not _require(int(settings.kit.sailing_realism) == original_realism, "weather and equipment condition never change the selected sailing realism mode"):
 		return
 
 	# Animation Lab "Play freely": an ordinary launch keeps the runtime profile;

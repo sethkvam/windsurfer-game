@@ -76,7 +76,7 @@ func _test_strong_wind_tack_exit() -> void:
 func _sail_turn(field: WindField, turn: Array, realism: int, side: float, limit: float, seconds: int) -> RiderSim:
 	var sim := RiderSimScript.new()
 	sim.wind_field = field
-	sim.tuning = RiderSimScript.tuning_for_realism(realism)
+	sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, realism)
 	# Prevailing wind +X: yaw 90° is head to wind.
 	var start := deg_to_rad(90.0 - side * float(turn[1]))
 	sim.spawn_transform = Transform3D(Basis(Vector3.UP, start), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))

@@ -9,6 +9,13 @@ freestyle tricks and automatic water recovery.
 The visible board, sail and rider, including their sailing, trick and recovery
 poses, sail response and masthead wind cue.
 
+**Kit**:
+The rider's chosen board, sail size and sailing realism: everything besides
+each tick's input that the host needs to simulate a rider identically. It
+travels with the rider's input; a Skill trial can lend its own board. Looks
+such as liveries and outfits are not part of the kit.
+_Avoid_: loadout, gear, rider setup
+
 **Water contact**:
 The position on the water beside the displaced rider where recovery splashes,
 foam and rings appear.

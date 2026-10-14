@@ -119,38 +119,6 @@ const HOOKED_SPILL_EASE_SECONDS := 0.75
 ## over the boom.
 const HOOKED_CATAPULT_RATIO := 1.12
 const HOOKED_CATAPULT_SECONDS := 0.15
-const DEFAULT_TUNING := {
-	"auto_trim": 0.32,
-	"stability_assist": 0.32,
-	"no_go_softening": 0.12,
-	"drag_scale": 1.0,
-}
-## Handling assists per sailing-realism level (Accessible, Balanced,
-## Simulation). Shared by local settings and the network host, so a remote
-## rider is simulated with the realism its player chose.
-const REALISM_TUNING: Array[Dictionary] = [
-	{
-		"auto_trim": 0.82,
-		"stability_assist": 0.74,
-		"no_go_softening": 0.50,
-		"drag_scale": 0.92,
-	},
-	DEFAULT_TUNING,
-	{
-		"auto_trim": 0.0,
-		"stability_assist": 0.08,
-		"no_go_softening": 0.0,
-		"drag_scale": 1.05,
-	},
-]
-const DEFAULT_REALISM := 1
-## Rigged sail areas (m²), a common three-sail freeride quiver for an 82 kg
-## rider: 4.7 for strong wind and squalls (more control, little power in light
-## air), the all-round 6.2, and 7.8 to plane early in light wind (overpowered
-## and wipeout-prone once it blows). Like realism, the size is the rider's own
-## choice and travels with their input, so the host simulates it identically.
-const SAIL_SIZES_M2: Array[float] = [4.7, 6.2, 7.8]
-const DEFAULT_SAIL_SIZE := 1
 
 ## Kinematic stand-in for a CharacterBody3D when no collision world exists.
 class FreeBody:
@@ -167,17 +135,21 @@ var body: Object = FreeBody.new()
 var presenter: Object = null
 var rail_source := Callable()
 var wind_field: WindField
-var tuning: Dictionary = DEFAULT_TUNING
-## One of SAIL_SIZES_M2; owners set it from the rider's sail-size choice.
-var sail_area_m2: float = SAIL_SIZES_M2[DEFAULT_SAIL_SIZE]
-## Index into BoardTypes.BOARDS; owners set it from the rider's board choice.
-var board_type := BoardTypes.DEFAULT_BOARD:
+## The rider's kit (see Kit). Assign a new kit to change it; the handling
+## assists, sail area and board numbers below follow it.
+var kit := Kit.new():
 	set(value):
-		board_type = clampi(value, 0, BoardTypes.BOARDS.size() - 1)
-		board = BoardTypes.spec(board_type)
+		kit = value.copy()
+		tuning = kit.tuning()
+		sail_area_m2 = kit.sail_area_m2()
+		board = kit.board()
 		if trick_controller != null:
 			trick_controller.rotation_scale = float(board.spin)
-## The chosen board's numbers (see BoardTypes).
+## The kit's handling assists (see Kit.REALISM_TUNING).
+var tuning: Dictionary = Kit.REALISM_TUNING[Kit.DEFAULT_REALISM]
+## The kit's rigged sail area (m²).
+var sail_area_m2: float = Kit.SAIL_SIZES_M2[Kit.DEFAULT_SAIL_SIZE]
+## The kit's board numbers (see BoardTypes).
 var board: Dictionary = BoardTypes.spec(BoardTypes.DEFAULT_BOARD)
 ## The hydrofoil under a foil board; it stays down on every other board.
 var foil := Hydrofoil.new()
@@ -260,12 +232,6 @@ var rider_lean_rate_rps := 0.0
 var rider_side := 0.0
 var _grind_reacquire_cooldown := 0.0
 var _frame := RiderStanceScript.Frame.new()
-
-static func tuning_for_realism(level: int) -> Dictionary:
-	return REALISM_TUNING[clampi(level, 0, REALISM_TUNING.size() - 1)]
-
-static func sail_area_for_size(size: int) -> float:
-	return SAIL_SIZES_M2[clampi(size, 0, SAIL_SIZES_M2.size() - 1)]
 
 func _init() -> void:
 	stance.sequence = sequence

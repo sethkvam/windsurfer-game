@@ -99,11 +99,11 @@ func _run() -> void:
 	var canopy := rider.find_child("SailCanopy", true, false) as MeshInstance3D
 	var canopy_top := _canopy_top(canopy)
 	var next_player := player.duplicate(true)
-	next_player.sail_size = 2
+	next_player.kit.sail_size = 2
 	_expect(rider.apply_player_snapshot(next_player), "remote rider accepts a rider on the big sail")
-	var bigger := sqrt(RiderSim.SAIL_SIZES_M2[2] / GameConfig.SAIL_AREA_M2)
+	var bigger := sqrt(Kit.SAIL_SIZES_M2[2] / GameConfig.SAIL_AREA_M2)
 	_expect(canopy != null and absf(_canopy_top(canopy) / canopy_top - bigger) < 0.001, "a remote rider on the 7.8 m² sail shows a canopy taller by its linear size")
-	next_player.sail_size = Contract.DEFAULT_SAIL_SIZE
+	next_player.kit.sail_size = Kit.DEFAULT_SAIL_SIZE
 	next_player.transform.position = Vector3(10.0, 0.5, -4.0)
 	next_player.transform.yaw = PI
 	next_player.health.current = 72

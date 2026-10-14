@@ -25,7 +25,7 @@ func _run() -> void:
 		Engine.time_scale = 10.0
 	var settings := root.get_node("GameSettings")
 	# Direct values keep scripted trials out of the player's saved preferences.
-	settings.sailing_realism = int(args[1]) if args.size() > 1 else 1
+	settings.kit.sailing_realism = int(args[1]) if args.size() > 1 else 1
 	settings.graphics_quality = 1
 	settings.sea_condition = int(args[3]) if args.size() > 3 else 0
 	var game := preload("res://main.tscn").instantiate()
@@ -34,7 +34,7 @@ func _run() -> void:
 	game.profile_director._persistence_enabled = false
 	game.profile_director.profile._autosave = false
 	settings.sea_condition = int(args[3]) if args.size() > 3 else 0
-	settings.sailing_realism = int(args[1]) if args.size() > 1 else 1
+	settings.kit.sailing_realism = int(args[1]) if args.size() > 1 else 1
 	for child in game.get_children():
 		_freeze(child)
 		if child is CanvasLayer:
@@ -152,7 +152,7 @@ func _run() -> void:
 				if tick in [299, 719]:
 					await RenderingServer.frame_post_draw
 					root.get_texture().get_image().save_png(TestTemp.path("windfall-realism/%s-%s-%d.png") % [label, trial[0], tick])
-		observations.append({"max_pitch": max_pitch, "min_clearance": min_clearance, "max_clearance": max_clearance, "airborne_ticks": airborne_ticks, "sea": settings.sea_condition, "case": trial[0], "realism": int(settings.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player.sim.sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
+		observations.append({"max_pitch": max_pitch, "min_clearance": min_clearance, "max_clearance": max_clearance, "airborne_ticks": airborne_ticks, "sea": settings.sea_condition, "case": trial[0], "realism": int(settings.kit.sailing_realism), "wind_mps": trial[1], "speed_5s": speed_at_five, "speed_12s": Vector2(player.velocity.x, player.velocity.z).length(), "max_speed": max_speed, "max_heel_degrees": max_heel, "max_arm_stretch": max_arm_stretch, "collision_frames": collisions, "colliders": collision_names.keys(), "end_position": str(player.position), "recovery_frames": recovery_frames, "maneuvers": maneuvers.duplicate(), "planing": player.sim.sailing_output.planing_factor, "drive_n": last_telemetry.get("drive_force_n", 0.0), "height": player.position.y})
 		print(JSON.stringify(observations.back()))
 	for action in ["steer_left", "steer_right", "sail_in", "sail_out"]:
 		Input.action_release(action)

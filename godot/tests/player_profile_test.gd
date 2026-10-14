@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_round_trip_and_detachment()
 	_test_monotonic_records_and_challenges()
 	_test_recovery_defaults()
+	_test_saved_kit()
 	_cleanup()
 	if _failures.is_empty():
 		print("PASS player_profile_test: local roundtrip, records, challenges, detachment and recovery")
@@ -132,6 +133,19 @@ func _test_recovery_defaults() -> void:
 	var recovered = PlayerProfileScript.new(_save_path, false)
 	_expect(recovered.load(), "valid backup recovers an interrupted or corrupt primary")
 	_expect(int(recovered.snapshot().records.freestyle_high_score) == 777, "backup recovery restores the last valid data")
+
+
+## Saves written before Kit name its choices with the same keys, so they load
+## into the same kit; out-of-range choices are clamped rather than kept.
+func _test_saved_kit() -> void:
+	_cleanup()
+	_write(JSON.stringify({"schema_version": 1, "settings": {"board_type": 4, "sail_size": 0, "sailing_realism": 2}}))
+	var store = PlayerProfileScript.new(_save_path, false)
+	_expect(store.load(), "a version 1 save with a kit loads")
+	_expect(Kit.from_dict(store.snapshot().settings).equals(Kit.new(BoardTypes.FOIL, 0, Kit.Realism.SIMULATION)), "a version 1 save keeps its board, sail size and sailing realism")
+	_expect(store.update_settings({"board_type": -5, "sail_size": 9, "sailing_realism": -3}), "out-of-range kit choices still update")
+	var clamped: Dictionary = store.snapshot().settings
+	_expect(int(clamped.board_type) == 0 and int(clamped.sail_size) == Kit.SAIL_SIZES_M2.size() - 1 and int(clamped.sailing_realism) == 0, "out-of-range kit choices are clamped to the nearest one")
 
 
 func _on_changed(snapshot: Dictionary) -> void:

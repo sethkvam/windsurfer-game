@@ -24,6 +24,9 @@ extends RefCounted
 
 const SailingDynamicsScript := preload("res://physics/sailing_dynamics.gd")
 
+## The bot only steers; Accessible assists trim the sail and keep it upright.
+const BOT_KIT := {"sailing_realism": Kit.Realism.ACCESSIBLE}
+
 ## Seconds between heading decisions; each bot adds its own offset.
 const DECISION_SECONDS := 0.35
 ## Close-hauled angle off the true wind; each bot adds 0-6°. A18 polar on Flat
@@ -144,7 +147,7 @@ func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_
 		# points to (A18 probe: ~2.5 s to clear 70° vs ~7 s on steer alone).
 		var side := signf(wrapf(yaw - upwind, -PI, PI))
 		_bearing_away = false
-		return {"steer": -side if side != 0.0 else 1.0, "sail": 1.0, "boost": false, "realism": 0}
+		return {"steer": -side if side != 0.0 else 1.0, "sail": 1.0, "boost": false, "kit": BOT_KIT}
 	var yaw_error := turn_toward(yaw, _heading, upwind, 0.0 if _bearing_away else speed)
 	# More than half a turn means it goes the long way round, avoiding the wind.
 	_bearing_away = absf(yaw_error) > PI
@@ -161,8 +164,7 @@ func input_for(rider: RiderSim, destination: Vector3, hold_radius: float, clock_
 		"steer": clampf(-yaw_error * STEER_GAIN, -max_steer, max_steer),
 		"sail": 0.0,
 		"boost": sin(clock_s * 0.43 + float(_index)) > 0.75 and absf(yaw_error) < BOOST_YAW_ERROR_RAD,
-		# The bot only steers; Accessible assists trim the sail and keep it upright.
-		"realism": 0,
+		"kit": BOT_KIT,
 	}
 
 

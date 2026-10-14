@@ -16,9 +16,10 @@ const DAILY_RECORDS_KEPT := 7
 const SETTINGS_DEFAULTS := {
 	"art_style": 0,
 	"graphics_quality": 1,
-	"sailing_realism": 1,
-	"sail_size": 1,
-	"board_type": 0,
+	# The kit (see Kit).
+	"sailing_realism": Kit.DEFAULT_REALISM,
+	"sail_size": Kit.DEFAULT_SAIL_SIZE,
+	"board_type": BoardTypes.DEFAULT_BOARD,
 	"sea_condition": 2,
 	"time_of_day": 0,
 	"camera_view": 0,
@@ -351,9 +352,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.sea_condition = clampi(int(clean.sea_condition), 0, WaveSurface.SEA_GAINS.size() - 1)
 	clean.camera_view = clampi(int(clean.camera_view), 0, 1)
 	clean.time_of_day = clampi(int(clean.time_of_day), 0, 3)
-	clean.sailing_realism = clampi(int(clean.sailing_realism), 0, 2)
-	clean.sail_size = clampi(int(clean.sail_size), 0, 2)
-	clean.board_type = clampi(int(clean.board_type), 0, BoardTypes.BOARDS.size() - 1)
+	clean.merge(Kit.from_dict(clean).to_dict(), true)
 	clean.reduced_motion = bool(clean.reduced_motion)
 	clean.camera_shake = bool(clean.camera_shake)
 	clean.controller_rumble = bool(clean.controller_rumble)

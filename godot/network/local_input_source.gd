@@ -99,28 +99,17 @@ func _emit_movement(delta: float) -> void:
 		"grab_right": Input.is_action_pressed("trick_grab_right"),
 		"signature": _pressed_since_send(&"trick_signature"),
 		"pump": Input.is_action_pressed("pump"),
-		# The host simulates this rider with the same handling assists and sail.
-		"realism": _sailing_realism(),
-		"sail_size": _sail_size(),
-		"board": _board(),
+		# The host simulates this rider with the same kit, including a board a
+		# Skill trial lends.
+		"kit": _kit().to_dict(),
 	}
 	_sequence += 1
 	command_ready.emit(command)
 
 
-func _sailing_realism() -> int:
-	var settings := get_node_or_null("/root/GameSettings")
-	return int(settings.get("sailing_realism")) if settings != null else Contract.DEFAULT_REALISM
-
-
-func _sail_size() -> int:
-	var settings := get_node_or_null("/root/GameSettings")
-	return int(settings.get("sail_size")) if settings != null else Contract.DEFAULT_SAIL_SIZE
-
-
-func _board() -> int:
-	var settings := get_node_or_null("/root/GameSettings")
-	return int(settings.get("board_type")) if settings != null else Contract.DEFAULT_BOARD
+func _kit() -> Kit:
+	var kit: Variant = _player.get("kit") if _player != null and is_instance_valid(_player) else null
+	return kit as Kit if kit is Kit else Kit.new()
 
 
 func _emit_actions() -> void:

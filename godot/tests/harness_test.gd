@@ -167,7 +167,7 @@ func _field(wind: float, squall: bool) -> WindField:
 func _sim(field: WindField, area: float, harness: bool) -> RiderSimScript:
 	var sim := RiderSimScript.new()
 	sim.wind_field = field
-	sim.sail_area_m2 = area
+	sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.SAIL_SIZES_M2.find(area))
 	sim.harness_enabled = harness
 	sim.spawn_transform = Transform3D(Basis.IDENTITY, Vector3(40.0, 0.0, 30.0))
 	sim.reset_to_spawn()

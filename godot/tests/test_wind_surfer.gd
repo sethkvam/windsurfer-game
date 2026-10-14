@@ -75,13 +75,16 @@ func _run() -> void:
 	for _tick in int(GameConfig.PHYSICS_HZ):
 		surfer._physics_process(1.0 / GameConfig.PHYSICS_HZ)
 	_expect(telemetry_count - packets_before == int(WindSurfer.TELEMETRY_HZ), "steady sailing publishes telemetry at TELEMETRY_HZ, not every physics tick")
-	settings.call("set_sailing_realism", 0)
-	var accessible: Dictionary = surfer._get_sailing_tuning()
-	settings.call("set_sailing_realism", 2)
-	var simulation: Dictionary = surfer._get_sailing_tuning()
+	settings.call("set_kit", Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, Kit.Realism.ACCESSIBLE))
+	surfer._physics_process(1.0 / GameConfig.PHYSICS_HZ)
+	var accessible: Dictionary = surfer.sim.tuning
+	settings.call("set_kit", Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, Kit.Realism.SIMULATION))
+	surfer._physics_process(1.0 / GameConfig.PHYSICS_HZ)
+	var simulation: Dictionary = surfer.sim.tuning
 	_expect(float(accessible.auto_trim) > float(simulation.auto_trim), "Accessible mode must add meaningful trim assistance")
 	_expect(float(accessible.stability_assist) > float(simulation.stability_assist), "Accessible mode must add meaningful stability assistance")
-	settings.call("set_sailing_realism", 1)
+	settings.call("set_kit", Kit.new())
+	_test_lent_board(surfer, settings)
 	settings.call("set_reduced_motion", true)
 	_expect(float(sail_material.get_shader_parameter("motion_scale")) < 0.3, "reduced motion limits sail deformation")
 	_expect(windsock.is_reduced_motion(), "reduced motion must limit windsock flutter")
@@ -191,6 +194,28 @@ func _test_real_maneuvers(surfer: WindSurfer) -> void:
 	_expect(surfer.maneuver == WindSurfer.Maneuver.NONE, "crossing dead downwind must complete the gybe")
 	_expect(maneuver_starts.has("gybe"), "a gybe must publish its start event")
 	_expect(maneuver_completions.has("gybe"), "a gybe must publish its completion event")
+## A board a Skill trial lends reaches the sim, the visuals and the input the
+## host simulates; returning it restores the saved kit everywhere.
+func _test_lent_board(surfer: WindSurfer, settings: Node) -> void:
+	settings.set_kit(Kit.new(BoardTypes.WAVE, 0, Kit.Realism.SIMULATION))
+	var source := LocalInputSource.new()
+	root.add_child(source)
+	source.configure(surfer)
+	source.set_active(true)
+	var sent: Array[Dictionary] = []
+	source.command_ready.connect(func(command: Dictionary) -> void: sent.append(command))
+	surfer.lend_board(BoardTypes.FOIL)
+	var lent := Kit.new(BoardTypes.FOIL, 0, Kit.Realism.SIMULATION)
+	source.call("_emit_movement", 1.0 / 30.0)
+	_expect(surfer.sim.kit.equals(lent) and surfer.presentation.kit.equals(lent), "a lent board is sailed and shown with the rest of the saved kit")
+	_expect(not sent.is_empty() and Kit.from_dict(sent.back().kit).equals(lent), "network input carries the lent board to the host")
+	surfer.return_board()
+	source.call("_emit_movement", 1.0 / 30.0)
+	_expect(surfer.sim.kit.equals(settings.kit) and surfer.presentation.kit.equals(settings.kit), "returning the board restores the saved kit")
+	_expect(Kit.from_dict(sent.back().kit).equals(settings.kit), "network input carries the saved kit again")
+	source.queue_free()
+	settings.set_kit(Kit.new())
+
 func _steering_toward(forward: Vector3, target: Vector3) -> float:
 	return 1.0 if forward.rotated(Vector3.UP, -0.08).angle_to(target) < forward.angle_to(target) else -1.0
 

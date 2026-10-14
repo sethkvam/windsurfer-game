@@ -29,19 +29,11 @@ func _initialize() -> void:
 	})
 	_expect(bool(input.ok), "bounded input is accepted")
 	_expect(not bool(input.value.grab_left) and not bool(input.value.signature), "missing trick fields default to released")
-	_expect(int(input.value.realism) == Contract.DEFAULT_REALISM, "missing realism defaults to Balanced handling")
-	var unknown_realism := (input.value as Dictionary).duplicate()
-	unknown_realism.realism = 7
-	_expect(not bool(Contract.sanitize_command(unknown_realism).ok), "an unknown realism level is rejected")
-	_expect(int(input.value.sail_size) == Contract.DEFAULT_SAIL_SIZE, "missing sail size defaults to the all-round sail")
-	var unknown_sail := (input.value as Dictionary).duplicate()
-	unknown_sail.sail_size = 3
-	_expect(not bool(Contract.sanitize_command(unknown_sail).ok), "an unknown sail size is rejected")
-	_expect(int(input.value.board) == Contract.DEFAULT_BOARD, "missing board defaults to the freeride")
-	var unknown_board := (input.value as Dictionary).duplicate()
-	unknown_board.board = Contract.BOARDS
-	_expect(not bool(Contract.sanitize_command(unknown_board).ok), "an unknown board is rejected")
-	_expect(Contract.BOARDS == BoardTypes.BOARDS.size(), "the contract knows every board in the quiver")
+	_expect(Kit.from_dict(input.value.kit).equals(Kit.new()), "a missing kit defaults to the freeride, the all-round sail and Balanced handling")
+	for choice in ["board_type", "sail_size", "sailing_realism"]:
+		var unknown := (input.value as Dictionary).duplicate(true)
+		unknown.kit[choice] = 99
+		_expect(not bool(Contract.sanitize_command(unknown).ok), "an unknown %s is rejected, not clamped" % choice)
 	var trick := Contract.sanitize_command({
 		"type": "input",
 		"sequence": 9,
@@ -93,7 +85,7 @@ func _initialize() -> void:
 		Contract.default_match()
 	)
 	_expect(Contract.snapshot_is_valid(snapshot), "canonical snapshot validates")
-	_expect(int(snapshot.players["2"].sail_size) == Contract.DEFAULT_SAIL_SIZE, "a snapshot player carries its sail size, the all-round sail until input says otherwise")
+	_expect(Kit.from_dict(snapshot.players["2"].kit).equals(Kit.new()), "a snapshot player carries its kit, the default until input says otherwise")
 	player.health.current = 0
 	_expect(int(snapshot.players["2"].health.current) == 100, "snapshot is detached from authority state")
 	var with_world := snapshot.duplicate(true)

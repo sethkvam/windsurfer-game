@@ -98,9 +98,7 @@ func _test_presented_matches_headless() -> void:
 		intent.steer = -1.0 if tick >= 80 and tick < 380 else 0.0
 		surfer.intent.copy_from(intent)
 		field._physics_process(DT)
-		var tuning: Dictionary = surfer._get_sailing_tuning()
-		surfer.sim.tuning = tuning
-		headless.tuning = tuning
+		headless.kit = surfer.kit
 		if tick == 390:
 			# An upright rider walks clear of the swinging rig, so place both
 			# riders against the mast as the sail comes across: the swing must
@@ -227,7 +225,7 @@ func _test_backwinded_reach_sails_on() -> void:
 				var field := _steady_field(13.0)
 				var sim := RiderSimScript.new()
 				sim.wind_field = field
-				sim.tuning = RiderSimScript.tuning_for_realism(realism)
+				sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, realism)
 				# Prevailing wind +X: yaw 90° is head to wind; hold 80° off it.
 				var heading := deg_to_rad(90.0 + side * 80.0)
 				sim.spawn_transform = Transform3D(Basis(Vector3.UP, heading), Vector3(45.0, WindSurfer.WATER_RIDE_HEIGHT, 30.0))
@@ -272,7 +270,7 @@ func _test_turn_sails_away_after_the_sail_comes_across() -> void:
 		for side in [1.0, -1.0]:
 			var sim := RiderSimScript.new()
 			sim.wind_field = field
-			sim.tuning = RiderSimScript.tuning_for_realism(case[1])
+			sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, case[1])
 			# Prevailing wind +X: yaw 90° is head to wind.
 			var start := deg_to_rad(90.0 - side * case[2])
 			var finish := deg_to_rad(90.0 + side * case[3])
@@ -310,7 +308,7 @@ func _test_hiked_tack_entry_comes_upright() -> void:
 		var side: float = case[2]
 		var sim := RiderSimScript.new()
 		sim.wind_field = field
-		sim.tuning = RiderSimScript.tuning_for_realism(case[1])
+		sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, case[1])
 		# Prevailing wind +X: yaw 90° is head to wind. Sail 55° off it, then tack
 		# onto 50° off the other way.
 		var start := deg_to_rad(90.0 - side * 55.0)
