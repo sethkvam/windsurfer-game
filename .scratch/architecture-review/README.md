@@ -66,6 +66,24 @@ This index maps every original action to its ticket. Current status lives in eac
 | [37: Stop a slow bot retrying the same failed tack](issues/37-bot-slow-tack-loop.md) | A36 fix |
 | [38: Stop a bot near land turning a slow bear-away back into a tack](issues/38-bot-tacks-into-land-loop.md) | A37 fix |
 
+## October 13 architecture candidates
+
+These tickets preserve the seven candidates from the thread's architecture
+review, plus its remaining standalone settings finding. Strength is the review's
+assessment, not an implementation priority or readiness decision. Current state
+is recorded in each ticket; candidate 1 was already implemented in `c334cab`.
+
+| Candidate | Ticket | Review assessment |
+| --- | --- | --- |
+| 1 | [39: Resolve and present the rider's kit once](issues/39-unify-rider-kit.md) | Strong; completed |
+| 2 | [40: Have activities declare their session conditions](issues/40-declare-activity-conditions.md) | Strong |
+| 3 | [41: Drive Animation Lab motion through RiderSim](issues/41-run-animation-lab-through-rider-sim.md) | Strong; includes tack defect |
+| 4 | [42: Give ManeuverSequence full ownership of the change of sides](issues/42-complete-maneuver-sequence-ownership.md) | Worth exploring; owner playtest prerequisite |
+| 5 | [43: Publish one RiderSim observation per step](issues/43-publish-rider-step-observation.md) | Worth exploring |
+| 6 | [44: Centralize personal records and time formatting](issues/44-centralize-personal-records.md) | Worth exploring |
+| 7 | [45: Simplify GameEvents around telemetry and rider events](issues/45-simplify-game-events.md) | Speculative |
+| Settings finding | [46: Share settings choice bounds between profile and runtime](issues/46-share-settings-choice-bounds.md) | Latent validation defect |
+
 ## Related work
 
 [Animation Lab follow-ups](../animation-lab/README.md) capture the remaining mirroring, phase shaping, draft free-play, and verification work. See [all tracked work](../README.md) to discover open issues across workstreams.
