@@ -21,11 +21,13 @@ func _draw() -> void:
 		var x := float(second) / duration * size.x
 		draw_line(Vector2(x, 30), Vector2(x, 65), Color("2b3846"))
 		draw_string(font, Vector2(x + 4, 61), "%ds" % second, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("8c9dad"))
-	var points := PackedVector2Array()
-	for i in 161:
-		var t := float(i) / 160.0 * duration
-		var state := Catalog.sample(clip, t)
-		points.append(Vector2(t / duration * size.x, 49.0 - float(state.height) * 10.0))
-	draw_polyline(points, Color("78d9c5"), 1.5, true)
+	# Simulated clips stay on flat water; only fixtures supply a height.
+	if not Catalog.simulated(clip):
+		var points := PackedVector2Array()
+		for i in 161:
+			var t := float(i) / 160.0 * duration
+			var state := Catalog.sample(clip, t)
+			points.append(Vector2(t / duration * size.x, 49.0 - float(state.height) * 10.0))
+		draw_polyline(points, Color("78d9c5"), 1.5, true)
 	var playhead := seconds / duration * size.x
 	draw_line(Vector2(playhead, 0), Vector2(playhead, 67), Color("ffc878"), 2.0)

@@ -124,3 +124,10 @@ Probe script: git-ignored `godot/.godot/lab_window_probe.gd`; log in
   Confirm that no pop is visible on either tack.
 - **Hands in tacks and gybes.** Mast hand transfers now speed up off the boom
   and slow onto the new grip. Do they read as natural, or still mechanical?
+
+2026-10-14 — [A41](../../architecture-review/issues/41-run-animation-lab-through-rider-sim.md)
+now drives the lab's tacks, gybes, cancelled tack, pumping and wipeouts through
+a headless RiderSim, with longer clips (tack 7.5 s, gybe 6.0 s) and ADR 0001
+phase markers. Please include them in the animation-quality look on both tacks.
+Earlier lab captures of those clips show the old fixtures.
+

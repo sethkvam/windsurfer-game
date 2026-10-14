@@ -252,7 +252,7 @@ func _build_ui() -> void:
 	_button(transport, "Save draft", func(): save_profile(DRAFT_PATH))
 	_button(transport, "Load…", func(): _open_file_dialog("load"))
 	_button(transport, "Export…", func(): _open_file_dialog("export"))
-	_status = _label("Supplied-state pose replay · Space play/pause · ←/→ step · Drafts stay local", 12, MUTED)
+	_status = _label("Space play/pause · ←/→ step · Drafts stay local", 12, MUTED)
 	all.add_child(_status)
 	_file_dialog = FileDialog.new()
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
@@ -380,6 +380,7 @@ func _select_clip(index: int) -> void:
 	playhead = 0.0
 	_pending_seek = -1
 	_heading.text = catalog[selected].name
+	_status.text = Catalog.source(catalog[selected])
 	_scrubber.set_block_signals(true)
 	_scrubber.max_value = roundi(float(catalog[selected].duration) * Catalog.FPS)
 	_scrubber.set_block_signals(false)
@@ -850,7 +851,7 @@ func _open_file_dialog(action: String) -> void:
 func capture_details(path: String) -> Dictionary:
 	return {
 		"schema": CAPTURE_SCHEMA,
-		"claim": "Supplied-state pose replay, not gameplay physics evidence",
+		"claim": Catalog.source(catalog[selected]),
 		"clip": catalog[selected].id, "tick": floori(playhead * Catalog.FPS), "side": active_clip().get("side", 1.0),
 		"fps": Catalog.FPS, "authored": authored,
 		"art_style": get_node("/root/GameSettings").art_style,

@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 
 const Catalog := preload("res://tools/animation_lab/catalog.gd")
 const Replay := preload("res://tools/animation_lab/replay.gd")
+const SimClip := preload("res://tools/animation_lab/sim_clip.gd")
 const Tuning := preload("res://player/rider_animation_tuning.gd")
 const LabScene := preload("res://tools/animation_lab/animation_lab.tscn")
 var failures: Array[String] = []
@@ -40,6 +41,9 @@ func run() -> void:
 			for transform in forward:
 				check(transform.is_finite(), clip.id + " has finite mesh transforms")
 		print("Animation Lab %s: %d clips in %.2fs" % ["authored" if authored else "fallback", clips.size(), (Time.get_ticks_msec() - batch_started) / 1000.0])
+	var sim_started := Time.get_ticks_msec()
+	check_simulated_clips(clips, baseline)
+	print("Animation Lab simulated clips against headless RiderSim in %.2fs" % ((Time.get_ticks_msec() - sim_started) / 1000.0))
 	# An edit must alter the displayed limb, leave the reference unchanged, and
 	# reproduce after a resource round trip (the same resource gameplay loads).
 	# Edits derive from the loaded profile, so these checks stay meaningful
@@ -179,6 +183,79 @@ func run() -> void:
 		push_error(failure)
 	print("%s animation_lab_test: 46 replay cases, deterministic scrubbing, tuning isolation, persistence and transport in %.2fs" % ["PASS" if failures.is_empty() else "FAIL", (Time.get_ticks_msec() - started) / 1000.0])
 	quit(0 if failures.is_empty() else 1)
+
+## Lab turns, pumping and recovery are the gameplay sim's (A41). The lane
+## shows the sim's own stance; presenting it leaves the sim identical to a
+## headless one on the same script; a walk round the mast follows the wind
+## target while the route holds the rig on its old side; and the phase markers
+## sit where the sim reaches each phase, on both tacks.
+func check_simulated_clips(clips: Array[Dictionary], baseline: Tuning) -> void:
+	var replay := Replay.new()
+	root.add_child(replay)
+	var field := SimClip.make_field()
+	for clip in clips:
+		if not Catalog.simulated(clip):
+			check(is_finite(Catalog.sample(clip, 1.0).frame.sail_target_angle), clip.id + " fixture declares its sail target")
+			continue
+		for side in [1.0, -1.0]:
+			var staged := Catalog.on_tack(clip, side)
+			if float(staged.get("side", 1.0)) != side:
+				continue
+			var label := "%s on %s" % [clip.id, "port" if side > 0.0 else "starboard"]
+			replay.configure(staged, baseline, true)
+			var headless := SimClip.new()
+			headless.rebuild(staged, field, baseline, null)
+			headless.start()
+			var shown: RiderSim = replay.sim_clip.sim
+			var bare: RiderSim = headless.sim
+			check(replay.visual.stance == shown.stance, label + " shows the sim's stance")
+			var start_side := signf(bare.sail_rotation_angle)
+			var diverged := -1
+			var held_opposite := 0
+			var followed_target := true
+			var pumped := false
+			var reached := {}
+			var last_stage := 0
+			for tick in roundi(float(staged.duration) * Catalog.FPS) + 1:
+				replay.seek(tick)
+				headless.advance_to(tick)
+				if diverged < 0 and (shown.stance.rider != bare.stance.rider or shown.sail_rotation_angle != bare.sail_rotation_angle
+						or shown.rig_contact.stage != bare.rig_contact.stage or shown.sequence.phase != bare.sequence.phase):
+					diverged = tick
+				var route := bare.rig_contact
+				if route.stage > 0 and signf(bare.sail_rotation_angle) != signf(bare.sail_target_angle) and absf(bare.sail_target_angle) >= ManeuverSequence.ROUTE_DEADBAND_RAD:
+					held_opposite += 1
+					followed_target = followed_target and route.exit_side == signf(bare.sail_target_angle)
+				if route.stage != last_stage and not reached.has(route.stage):
+					reached[route.stage] = tick * Catalog.DT
+				last_stage = route.stage
+				pumped = pumped or replay.frame.pump_stroke > 0.3
+			field.clear_shadow(bare.get_instance_id())
+			check(diverged < 0, "%s: the shown sim matches a headless sim (first difference at tick %d)" % [label, diverged])
+			var gripping: bool = bare.stance.hand_gripping.get("Left", false) and bare.stance.hand_gripping.get("Right", false)
+			check(gripping and route_done(bare), label + " ends sailing with both hands on the boom")
+			match clip.kind:
+				"tack", "gybe", "reversal":
+					var phases := Catalog.phases(staged)
+					var stages := [1, 3, 5, 0] if clip.kind != "reversal" else [1, 3, 0]
+					for index in stages.size():
+						var at: float = reached.get(stages[index], INF)
+						check(absf(at - float(phases[index + 1][0])) <= 0.3, "%s: %s marker at %.2f s, sim reaches it at %.2f s" % [label, phases[index + 1][1], phases[index + 1][0], at])
+					var end_side := signf(bare.sail_rotation_angle)
+					if clip.kind == "reversal":
+						check(end_side == start_side, label + " returns the sail to its own side")
+					else:
+						check(end_side == -start_side, label + " brings the sail onto the new side")
+						check(held_opposite > 0 and followed_target, "%s: the walk follows the wind target while the rig is held on its old side (%d ticks)" % [label, held_opposite])
+				"pumping":
+					check(pumped, label + " shows the sim's pump strokes")
+				"recovery":
+					check(reached.is_empty() and replay.frame.recovery_phase == &"riding", label + " climbs back aboard and sails")
+	replay.free()
+	field.free()
+
+func route_done(sim: RiderSim) -> bool:
+	return sim.rig_contact.stage == 0 and not sim.is_wiped_out
 
 ## A supported offset whose X differs from `from` by `step` degrees.
 func distinct_offset(from: Vector3, step: float) -> Vector3:
