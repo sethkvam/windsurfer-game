@@ -10,6 +10,8 @@ signal record_changed(record_id: String)
 ## Laps are now timed on a different course; WorldBuilder shows its gates.
 signal course_changed(course: CourseDefinition)
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
+
 var course: CourseDefinition
 ## Keys this course's personal best and saved ghost: the course's own id, or a
 ## record set with set_record_id, such as a Daily Circuit date.
@@ -143,7 +145,7 @@ func _clear_expected_gate() -> void:
 func _complete_lap() -> void:
 	var completed_lap := lap_number
 	var lap_seconds := elapsed_seconds
-	var is_personal_best := best_seconds <= 0.0 or lap_seconds < best_seconds
+	var is_personal_best := PersonalRecordsScript.is_better(lap_seconds, best_seconds)
 	if is_personal_best:
 		best_seconds = lap_seconds
 	_emit_event("lap_completed", [completed_lap, lap_seconds, best_seconds, is_personal_best])

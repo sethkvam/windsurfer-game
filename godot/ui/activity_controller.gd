@@ -6,6 +6,7 @@ extends RefCounted
 
 signal changed(snapshot: Dictionary)
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const COUNTDOWN_MS := 3000
 const PHASE_SELECTION := "selection"
 const PHASE_COUNTDOWN := "countdown"
@@ -125,8 +126,8 @@ func observe_local_lap(lap_seconds: float, best_seconds: float, personal_best: b
 		return
 	if not _finite_nonnegative(lap_seconds) or not _finite_nonnegative(best_seconds):
 		return
-	var time_label := _format_seconds(lap_seconds)
-	var best_label := _format_seconds(best_seconds)
+	var time_label := PersonalRecordsScript.format_seconds(lap_seconds)
+	var best_label := PersonalRecordsScript.format_seconds(best_seconds)
 	var summary := "Finished in %s%s" % [time_label, " — new personal best!" if personal_best else "."]
 	if _selected_activity_id == "daily-circuit":
 		summary = "Finished in %s%s" % [time_label, " — new best for today!" if personal_best else ". Today's best: %s." % best_label]
@@ -369,7 +370,3 @@ static func _activities() -> Array:
 
 static func _finite_nonnegative(value: float) -> bool:
 	return not is_nan(value) and not is_inf(value) and value >= 0.0
-
-
-static func _format_seconds(seconds: float) -> String:
-	return "%.2f s" % seconds

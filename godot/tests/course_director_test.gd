@@ -155,6 +155,18 @@ func _run() -> void:
 	settings.set_graphics_quality(int(original_settings.graphics_quality))
 	settings.set_reduced_motion(bool(original_settings.reduced_motion))
 
+	# Exercise the live completion's comparison, including its existing unchecked
+	# input contract. Persistence separately rejects these invalid lap times.
+	for time in [4.0, 3.0, 5.0]:
+		_director.elapsed_seconds = time
+		_director._complete_lap()
+		_expect(bool(_lap_events.back().is_personal_best) == (time == 3.0), "only a strict time improvement is marked as a live best")
+	_expect(is_equal_approx(_director.best_seconds, 3.0), "tie, improvement and worse lap retain the fastest time")
+	_director.best_seconds = 0.0
+	_director.elapsed_seconds = 0.0
+	_director._complete_lap()
+	_expect(bool(_lap_events.back().is_personal_best), "the live clock preserves its unchecked zero-first-lap behavior")
+
 	_director.queue_free()
 	_player.queue_free()
 	await process_frame

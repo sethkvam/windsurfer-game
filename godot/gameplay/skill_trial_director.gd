@@ -8,6 +8,7 @@ extends Node
 
 signal finished(result: Dictionary)
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
 
 ## The first set, in list order. `conditions` has DailyCircuit.conditions'
@@ -114,15 +115,17 @@ static func trial(activity_id: String) -> Dictionary:
 
 
 static func format_score(trial_id: String, score: float) -> String:
-	if trial(trial_id).get("score", "") == "exit_speed":
+	if higher_is_better(trial_id):
 		return "%.1f kn" % (score * GameEventsScript.KNOTS_PER_MPS)
-	return "%.2f s" % score
+	return PersonalRecordsScript.format_seconds(score)
 
 
 static func is_better(trial_id: String, score: float, old_score: float) -> bool:
-	if old_score <= 0.0:
-		return true
-	return score > old_score if trial(trial_id).get("score", "") == "exit_speed" else score < old_score
+	return PersonalRecordsScript.is_better(score, old_score, higher_is_better(trial_id))
+
+
+static func higher_is_better(trial_id: String) -> bool:
+	return trial(trial_id).get("score", "") == "exit_speed"
 
 
 func configure(player: Node) -> void:
