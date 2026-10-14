@@ -10,6 +10,8 @@ const MastWindsockScript := preload("res://player/mast_windsock.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const RigBodyContact := preload("res://physics/rig_body_contact.gd")
 const RiderStanceScript := preload("res://physics/rider_stance.gd")
+const RiderSilhouetteScript := preload("res://player/rider_silhouette.gd")
+const RiderSecondaryMotionScript := preload("res://player/rider_secondary_motion.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 
 const Frame := RiderStanceScript.Frame
@@ -28,6 +30,22 @@ var _rider_rig: Node3D
 const FIRST_PERSON_HIDDEN_LAYER := 1 << 19
 var _eye_anchor: MeshInstance3D
 var _sail_surface_material: ShaderMaterial
+var _sail_canopy: MeshInstance3D
+## The rider's outline through waves and the sail; see update_silhouette().
+var silhouette: RiderSilhouette
+## Springs on the body, torso, breath and free hands (skinned rider only).
+var secondary: RiderSecondaryMotion = RiderSecondaryMotionScript.new()
+## Maps the stance's contacts into the rig after the secondary body offset,
+## so feet and gripping hands stay where the stance put them.
+var _contact_fix := Transform3D.IDENTITY
+## Per side: [position, rate] of the shown hand, in the rig parent's space.
+var _hand_springs: Dictionary = {}
+const FREE_HAND_OMEGA := 14.0
+const FREE_HAND_DAMPING := 0.55
+## Spine bones the torso spring and breath turn, and the neck that steadies
+## the head against them.
+var _spine_bones: Array[int] = []
+var _neck_bone := -1
 ## Rigged sail area shown; see set_sail_area().
 var sail_area_m2 := GameConfig.SAIL_AREA_M2
 var _sail_part_base_transforms: Dictionary = {}
@@ -107,6 +125,8 @@ func _ready() -> void:
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_visual_settings_changed):
 		settings.settings_changed.connect(_on_visual_settings_changed)
+	if settings != null:
+		secondary.reduced_motion = bool(settings.reduced_motion)
 
 
 ## Display a stance another owner advances (the rider simulation).
@@ -147,6 +167,8 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_limb_blend = 1.0
 	_limb_pose = ""
 	_limb_shape = {}
+	secondary.reset()
+	_hand_springs.clear()
 	_sync_skeleton()
 
 
@@ -353,11 +375,19 @@ func advance(frame: Frame, delta: float) -> void:
 	_limb_blend = minf(1.0, _limb_blend + _pose_delta / LIMB_BLEND_SECONDS)
 	_limb_elapsed += _pose_delta
 	_apply_trick_visual_pose(delta, frame)
+	if _skeleton != null:
+		var board := get_parent() as Node3D
+		secondary.step(board.global_transform if board != null and board.is_inside_tree() else Transform3D.IDENTITY, frame, delta)
 	_show_rig()
-	_harness_lines.update_lines(stance.sail, stance.rider, float(stance.hand_rails.get("Left", stance.stance_side)), frame.harness_load)
+	# The lines meet the shown body, which secondary motion sways off the stance.
+	var shown_rider := _rider_rig.transform if _rider_rig != null else stance.rider
+	_harness_lines.update_lines(stance.sail, shown_rider, float(stance.hand_rails.get("Left", stance.stance_side)), frame.harness_load)
 	if _mast_windsock != null:
 		# A moving masthead feels apparent wind, just like the loaded sail.
 		_mast_windsock.update_from_wind(frame.apparent_wind, frame.gust_factor, delta)
+	if stance.limbs_rotated or frame.trick_active:
+		# Tricks place the hands; free-hand springs start afresh after.
+		_hand_springs.clear()
 	if stance.limbs_rotated:
 		_apply_rider_limb_pose(stance.limb_rotations[&"left_arm"], stance.limb_rotations[&"right_arm"], stance.limb_rotations[&"left_leg"], stance.limb_rotations[&"right_leg"])
 		_reach_trick_limbs()
@@ -398,8 +428,46 @@ func _show_rig() -> void:
 	if _rider_rig != null:
 		var rider := stance.rider
 		rider.origin += _rider_base_position - RiderStanceScript.RIDER_BASE.origin
-		_rider_rig.transform = rider
+		# Secondary motion moves the body about the feet; the contacts stay
+		# put, so the limbs re-bend to reach them (_contact_fix).
+		var offset := _secondary_offset(rider)
+		_rider_rig.transform = offset * rider
 		_rider_rig.scale = _rider_base_scale
+		_contact_fix = rider.affine_inverse() * offset.affine_inverse() * rider
+
+## The body offset in the rider rig's parent space, rolled about the
+## midpoint of the planted feet.
+func _secondary_offset(rider: Transform3D) -> Transform3D:
+	if _skeleton == null or (secondary.weight <= 0.0 and secondary.heave_weight <= 0.0):
+		return Transform3D.IDENTITY
+	var feet := Vector3.ZERO
+	if stance.planted_feet.has("Left") and stance.planted_feet.has("Right"):
+		feet = (stance.planted_feet["Left"] + stance.planted_feet["Right"]) * 0.5
+	var parent := _rider_rig.get_parent() as Node3D
+	# The springs work in the board's axes; the rig's parent may sit under
+	# the presentation with its own transform.
+	var board_from_parent := global_transform.affine_inverse() * parent.global_transform if parent != null and is_inside_tree() else Transform3D.IDENTITY
+	var pivot := board_from_parent * (rider * feet)
+	# Lean only as far as the arms allow: a gripping hand must still reach its
+	# boom grip from the moved shoulder.
+	for scale in [1.0, 0.66, 0.33]:
+		var offset: Transform3D = board_from_parent.affine_inverse() * secondary.body_offset(pivot, scale) * board_from_parent
+		if _grips_within_reach(rider.affine_inverse() * offset.affine_inverse() * rider):
+			return offset
+	return Transform3D.IDENTITY
+
+func _grips_within_reach(contact_fix: Transform3D) -> bool:
+	if _sailing_joints.size() != 12:
+		return true
+	for side in ["Left", "Right"]:
+		if not stance.posed_gripping.get(side, false) or not stance.posed_hands.has(side):
+			continue
+		var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
+		var reach: float = shoulder.distance_to(_sailing_joints[side + "Elbow"]) + (_sailing_joints[side + "Elbow"] as Vector3).distance_to(_sailing_joints[side + "Hand"]) - 0.002
+		var hand: Vector3 = stance.posed_hands[side]
+		if shoulder.distance_to(contact_fix * hand) > maxf(reach, shoulder.distance_to(hand)):
+			return false
+	return true
 
 func _cache_sailing_joints() -> void:
 	for rail in ["Port", "Starboard"]:
@@ -430,14 +498,14 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		return
 	# Knees bend over the toes, which point across the deck toward the sail and
 	# turn with the deck stance rather than the torso.
-	var toes := stance.rider.basis.inverse() * (Basis(Vector3.UP, -stance.stance_side * RiderStanceScript.STANCE_FOOT_YAW) * Vector3.FORWARD)
+	var toes := _contact_fix.basis * stance.rider.basis.inverse() * (Basis(Vector3.UP, -stance.stance_side * RiderStanceScript.STANCE_FOOT_YAW) * Vector3.FORWARD)
 	for side in ["Left", "Right"]:
 		if not stance.planted_feet.has(side) or not stance.posed_hands.has(side):
 			continue
 		var foot: Vector3 = _sailing_joints[side + "Foot"]
 		var knee: Vector3 = _sailing_joints[side + "Knee"]
 		var hip: Vector3 = _sailing_joints[side + "Hip"]
-		var planted: Vector3 = stance.planted_feet[side]
+		var planted: Vector3 = _contact_fix * (stance.planted_feet[side] as Vector3)
 		var bent_knee := _two_bone_joint(hip, planted, hip.distance_to(knee), knee.distance_to(foot), toes, side + "Knee")
 		_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
 		_pose_segment(side + "Shin", foot, knee, planted, bent_knee)
@@ -446,17 +514,43 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
 		var elbow: Vector3 = _sailing_joints[side + "Elbow"]
 		var hand: Vector3 = _sailing_joints[side + "Hand"]
-		var hand_target: Vector3 = stance.posed_hands[side]
-		var bent_elbow := _two_bone_joint(shoulder, hand_target, shoulder.distance_to(elbow), elbow.distance_to(hand), _elbow_pole(side), side + "Elbow")
+		var hand_target: Vector3 = _contact_fix * (stance.posed_hands[side] as Vector3)
+		var shown_hand := _sprung_hand(side, hand_target, bool(stance.posed_gripping.get(side, false)))
+		var bent_elbow := _two_bone_joint(shoulder, shown_hand, shoulder.distance_to(elbow), elbow.distance_to(hand), _elbow_pole(side), side + "Elbow")
 		_pose_segment(side + "UpperArm", shoulder, elbow, shoulder, bent_elbow)
-		_pose_segment(side + "Forearm", elbow, hand, bent_elbow, hand_target)
-		_pose_endpoint(side + "Hand", hand, hand_target)
+		_pose_segment(side + "Forearm", elbow, hand, bent_elbow, shown_hand)
+		_pose_endpoint(side + "Hand", hand, shown_hand)
 		set_meta(side.to_lower() + "_hand_gripping", stance.posed_gripping.get(side, false))
 		if stance.hand_holds.has(side):
 			set_meta(side.to_lower() + "_hand_hold", stance.hand_holds[side])
 		# Expose contact positions for geometry-based playtest assertions.
 		set_meta(side.to_lower() + "_foot_world", _rider_rig.to_global(planted))
 		set_meta(side.to_lower() + "_hand_world", _rider_rig.to_global(hand_target))
+
+## A free hand follows its target on a spring, so a released hand swings
+## through and settles. The spring lets go as the hand nears its next grip,
+## so a gripping hand sits exactly on the boom with no pop. Board-space
+## springs, so the board's own motion never drags them.
+func _sprung_hand(side: String, target: Vector3, gripping: bool) -> Vector3:
+	var target_board := _rider_rig.transform * target
+	if _skeleton == null or gripping:
+		_hand_springs[side] = [target_board, Vector3.ZERO]
+		return target
+	var state: Array = _hand_springs.get(side, [target_board, Vector3.ZERO])
+	var position: Vector3 = state[0]
+	var rate: Vector3 = state[1]
+	var acceleration := -FREE_HAND_OMEGA * FREE_HAND_OMEGA * (position - target_board) - 2.0 * FREE_HAND_DAMPING * FREE_HAND_OMEGA * rate
+	rate += acceleration * _pose_delta
+	position += rate * _pose_delta
+	_hand_springs[side] = [position, rate]
+	var destination: Vector3 = stance.hand_targets.get(side, target)
+	var settle := smoothstep(0.02, 0.18, (stance.posed_hands[side] as Vector3).distance_to(destination))
+	var lag := (position - target_board).limit_length(0.1) * settle
+	var shown := _rider_rig.transform.affine_inverse() * (target_board + lag)
+	# Stay within the arm's reach, so the limb never stretches to follow.
+	var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
+	var reach: float = shoulder.distance_to(_sailing_joints[side + "Elbow"]) + (_sailing_joints[side + "Elbow"] as Vector3).distance_to(_sailing_joints[side + "Hand"]) - 0.002
+	return shoulder + (shown - shoulder).limit_length(maxf(reach, shoulder.distance_to(target)))
 
 ## Limbs reaching for a tuned trick target bend at the elbow/knee like sailing
 ## limbs. The procedural fallback keeps the stance's rigid aim rotation.
@@ -736,6 +830,12 @@ func _bind_skeleton() -> void:
 	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
 	if _skeleton == null:
 		return
+	_spine_bones.clear()
+	for bone_name in ["spine_02", "spine_03"]:
+		var bone := _skeleton.find_bone(bone_name)
+		if bone >= 0:
+			_spine_bones.append(bone)
+	_neck_bone = _skeleton.find_bone("neck_01")
 	var rig_from_skeleton := _rider_rig.global_transform.affine_inverse() * _skeleton.global_transform
 	for side in ["Left", "Right"]:
 		var suffix := "_l" if side == "Left" else "_r"
@@ -812,6 +912,7 @@ func _sync_skeleton() -> void:
 	var weight := smoothstep(0.0, 1.0, _limb_blend)
 	if not _limb_shape.is_empty():
 		weight = RiderStanceScript.AnimationTuning.shape_weight(_limb_shape, _limb_elapsed)
+	var torso := _pose_torso(skeleton_from_rig)
 	for limb in _skeleton_limbs:
 		var end_rest: Transform3D = limb.end_proxy_rest
 		var end_proxy := rig_inverse * (limb.end_proxy as Node3D).global_transform
@@ -833,7 +934,7 @@ func _sync_skeleton() -> void:
 		var upper: float = limb.upper_length
 		var lower: float = limb.lower_length
 		if limb.clavicle >= 0:
-			root = _reach_shoulder(limb, end.origin, upper + lower + hand_length, skeleton_from_rig)
+			root = _reach_shoulder(limb, end.origin, upper + lower + hand_length, skeleton_from_rig, torso)
 		# The hand continues the forearm with a straight wrist. A few passes move
 		# the wrist until the palm, not the wrist, lands on the grip.
 		var wrist := end.origin - (end.origin - root).normalized() * hand_length
@@ -870,9 +971,10 @@ func _sync_skeleton() -> void:
 ## The skinned arms are shorter than the stance's arm reach, so a hand target
 ## beyond the arm first swings the shoulder toward it about the collarbone.
 ## Returns the shoulder joint the arm then reaches from.
-func _reach_shoulder(limb: Dictionary, target: Vector3, reach: float, skeleton_from_rig: Transform3D) -> Vector3:
-	var rest: Transform3D = limb.clavicle_rest
-	var shoulder: Vector3 = limb.root
+## `torso` carries the collarbone with the chest's secondary motion.
+func _reach_shoulder(limb: Dictionary, target: Vector3, reach: float, skeleton_from_rig: Transform3D, torso := Transform3D.IDENTITY) -> Vector3:
+	var rest: Transform3D = torso * (limb.clavicle_rest as Transform3D)
+	var shoulder: Vector3 = torso * (limb.root as Vector3)
 	var arm := shoulder - rest.origin
 	var toward := target - rest.origin
 	var shortfall := shoulder.distance_to(target) - reach * 0.98
@@ -883,6 +985,36 @@ func _reach_shoulder(limb: Dictionary, target: Vector3, reach: float, skeleton_f
 		swing = Basis(arm.cross(toward).normalized(), turn)
 	_set_bone_pose(limb.clavicle, Transform3D(swing * rest.basis, rest.origin), skeleton_from_rig)
 	return rest.origin + swing * arm
+
+## Turns the waist and chest by the torso spring and the breath, and lets the
+## neck keep the head steadier than the chest. Returns how the chest moved in
+## rig space, so the arms reach from where the shoulders now are.
+func _pose_torso(skeleton_from_rig: Transform3D) -> Transform3D:
+	if _spine_bones.size() != 2:
+		return Transform3D.IDENTITY
+	var to_skeleton := skeleton_from_rig.basis.orthonormalized()
+	# The springs turn in the board's axes; the rig is the rider, turned
+	# sideways on the deck.
+	var rig_basis := _rider_rig.transform.basis.orthonormalized()
+	var turn_rig := rig_basis.inverse() * secondary.torso_rotation() * rig_basis
+	# Breathing lifts the chest about the rider's own shoulder line.
+	var chest_rig := turn_rig * Basis(Vector3.RIGHT, secondary.breath())
+	var waist := Quaternion.IDENTITY.slerp((to_skeleton * turn_rig * to_skeleton.inverse()).get_rotation_quaternion(), 0.5)
+	var chest := (to_skeleton * chest_rig * to_skeleton.inverse()).get_rotation_quaternion()
+	var waist_rest := _skeleton.get_bone_global_rest(_spine_bones[0])
+	var chest_rest := _skeleton.get_bone_global_rest(_spine_bones[1])
+	var waist_basis := Basis(waist)
+	var chest_basis := Basis(chest)
+	var chest_pose := Transform3D(chest_basis * chest_rest.basis, waist_rest.origin + waist_basis * (chest_rest.origin - waist_rest.origin))
+	_skeleton.set_bone_global_pose(_spine_bones[0], Transform3D(waist_basis * waist_rest.basis, waist_rest.origin))
+	_skeleton.set_bone_global_pose(_spine_bones[1], chest_pose)
+	var chest_move := chest_pose * chest_rest.affine_inverse()
+	if _neck_bone >= 0:
+		var neck_rest := _skeleton.get_bone_global_rest(_neck_bone)
+		# The head keeps only part of the chest's turn, so the gaze stays level.
+		var neck_basis := Basis(Quaternion.IDENTITY.slerp(chest, 0.4))
+		_skeleton.set_bone_global_pose(_neck_bone, Transform3D(neck_basis * neck_rest.basis, chest_move * neck_rest.origin))
+	return skeleton_from_rig.affine_inverse() * chest_move * skeleton_from_rig
 
 func _set_bone_pose(bone: int, rig_pose: Transform3D, skeleton_from_rig: Transform3D) -> void:
 	var pose := skeleton_from_rig * rig_pose
@@ -1051,6 +1183,18 @@ func _attach_sail_surface(sail: MeshInstance3D) -> void:
 	)
 	sail.material_override = _sail_surface_material
 	sail.set_meta("wind_deformed_sail", true)
+	_sail_canopy = sail
+
+
+## Outlines the rider through a wave face or the sail while `enabled` (the
+## rider the camera follows); `waves` is the sea they sail on.
+func update_silhouette(enabled: bool, waves: WaveSurface, time: float) -> void:
+	if silhouette == null:
+		if not enabled or _rider_rig == null:
+			return
+		silhouette = RiderSilhouetteScript.new(_rider_rig, _sail_canopy)
+	silhouette.set_enabled(enabled)
+	silhouette.update(waves, time)
 
 func _on_visual_settings_changed(snapshot: Dictionary) -> void:
 	SailSurfaceMaterialScript.apply_reduced_motion(
@@ -1059,3 +1203,4 @@ func _on_visual_settings_changed(snapshot: Dictionary) -> void:
 	)
 	if _mast_windsock != null:
 		_mast_windsock.set_reduced_motion(bool(snapshot.get("reduced_motion", false)))
+	secondary.reduced_motion = bool(snapshot.get("reduced_motion", false))

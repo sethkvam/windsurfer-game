@@ -167,6 +167,10 @@ class StepOutput:
 	var fin_load_n := 0.0
 	var rider_lean_ratio := 0.0
 	var rider_boom_pull_n := 0.0
+	## How hard the boom pulls the rider forward against what they can hold
+	## from planted feet: the passive forward torque over their strength. At 1
+	## they are being pulled over the boom; 0 when the pull is no load.
+	var rider_pull_load := 0.0
 	var overload_ratio := 0.0
 	## The heel moment the sail would make fully powered, over the rider's
 	## holdable moment; past 1 the rider has to spill (see sail_spill).
@@ -464,6 +468,7 @@ static func _update_rider_balance(
 	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
 	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
 	strength *= 1.0 - SPILL_STRENGTH_LOSS * clampf(input.sail_spill, 0.0, 1.0)
+	output.rider_pull_load = maxf(-passive, 0.0) / strength
 	if input.rider_stepping:
 		# Walking round the mast, the rider steps their feet back under their
 		# weight (the walk starts with a step out to the windward rail) instead
@@ -668,6 +673,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.fin_load_n = 0.0
 	output.rider_lean_ratio = 0.0
 	output.rider_boom_pull_n = 0.0
+	output.rider_pull_load = 0.0
 	output.overload_ratio = 0.0
 	output.overpower_ratio = 0.0
 	output.power_ratio = 0.0

@@ -5,11 +5,12 @@ extends Node3D
 ## sailing state, keeping this module out of the physics and telemetry loops.
 
 const GameSettingsData := preload("res://core/game_settings.gd")
+const ShaderScatterScript := preload("res://world/shader_scatter.gd")
 
-const WAKE_MAX_LIFETIME := 2.8
-const WAKE_MIN_LIFETIME := 0.8
-const WAKE_MAX_SAMPLES := 72
-const WAKE_SAMPLE_SPACING := 0.3
+const FoamTrailScript := preload("res://player/foam_trail.gd")
+## Seconds foam lasts on the water, at a crawl and planing flat out.
+const WAKE_MAX_LIFETIME := 6.0
+const WAKE_MIN_LIFETIME := 2.5
 # Board-space point behind the fin where foam leaves the tail.
 const WAKE_TAIL := Vector3(0.0, 0.0, 1.75)
 const PLANING_SPEED_MPS := 5.4
@@ -22,15 +23,19 @@ var _reduced_motion := false
 var _spray_budget := 96
 var _player: Node3D
 var laying_wake := false
-var _wake: MeshInstance3D
-var _wake_mesh: ImmediateMesh
-# Newest first: {position, right, age, strength, width}.
-var _wake_samples: Array[Dictionary] = []
+var _wake: FoamTrail
 var _wake_lifetime := WAKE_MIN_LIFETIME
+## Smoothed yaw rate (rad/s, positive turning to port) for carve foam.
+var _turn_rate := 0.0
+var _last_yaw := 0.0
+var _has_heading := false
 var _planing := 0.0
 ## 1 at plane entry, fading to 0: a brief, taller sheet of spray.
 var plane_burst := 0.0
 var _spray: GPUParticles3D
+## Performance throws spray as shader-scattered specks instead of particles.
+var _spray_scatter: MeshInstance3D
+var _scatter_spray := false
 
 func _ready() -> void:
 	if get_node_or_null("WakeTrail") == null:
@@ -79,6 +84,7 @@ func set_planing(planing: bool) -> void:
 
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
+	_scatter_spray = int(snapshot.get("graphics_quality", GameSettingsData.GraphicsQuality.BALANCED)) == GameSettingsData.GraphicsQuality.PERFORMANCE
 	_spray_budget = maxi(1, int(budget.get("spray_particles", 96)))
 	if is_instance_valid(_spray):
 		_spray.amount = _effective_spray_budget()
@@ -87,127 +93,59 @@ func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 func _build_effects() -> void:
 	_wake = _make_wake()
 	_spray = _make_spray()
+	_spray_scatter = ShaderScatterScript.spray_sheet()
+	_spray_scatter.position = _spray.position
+	_spray_scatter.visible = false
 	add_child(_wake)
 	add_child(_spray)
+	add_child(_spray_scatter)
 
-## World-space foam trail laid from the board's recent path. It stays where it
-## was laid, curves through turns, widens and breaks up as it ages.
-func _make_wake() -> MeshInstance3D:
-	var wake := MeshInstance3D.new()
+## World-space foam laid from the board's recent path. It stays where it was
+## laid, curves through turns, spreads into lace and fades over seconds.
+func _make_wake() -> FoamTrail:
+	var wake := FoamTrailScript.new()
 	wake.name = "WakeTrail"
-	wake.top_level = true
-	wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wake.extra_cull_margin = 16.0
 	wake.add_to_group("board_wake")
-	wake.set_meta("presentation_effect", "wake_foam")
-	_wake_mesh = ImmediateMesh.new()
-	wake.mesh = _wake_mesh
-	wake.material_override = _make_wake_material()
 	return wake
 
-## Seconds a patch of foam survives; speed and planing lengthen the trail.
+## Seconds new foam lasts; speed, planing and carving lengthen it.
 func trail_lifetime() -> float:
 	return _wake_lifetime
 
 func _update_wake(delta: float, airborne: bool) -> void:
 	if not is_instance_valid(_wake):
 		return
-	var motion_scale := 0.58 if _reduced_motion else 1.0
-	_wake_lifetime = lerpf(WAKE_MIN_LIFETIME, WAKE_MAX_LIFETIME, intensity) * motion_scale
+	_wake.advance(delta)
+	var carve := _carve(delta)
+	var motion_scale := 0.6 if _reduced_motion else 1.0
+	_wake_lifetime = (lerpf(WAKE_MIN_LIFETIME, WAKE_MAX_LIFETIME, intensity) + carve * 1.5) * motion_scale
+	var was_laying := laying_wake
 	laying_wake = intensity > 0.025 and not airborne
-	for sample in _wake_samples:
-		sample.age = float(sample.age) + delta
-	while not _wake_samples.is_empty() and float(_wake_samples.back().age) > _wake_lifetime:
-		_wake_samples.pop_back()
 	if laying_wake and is_inside_tree():
-		var tail := global_transform * WAKE_TAIL
-		var sample := {
-			"position": tail,
-			"right": global_basis.x.normalized(),
-			"age": 0.0,
-			"strength": intensity,
-			"width": lerpf(0.34, 0.62, _planing),
-		}
-		if _wake_samples.size() < 2 or (_wake_samples[1].position as Vector3).distance_to(tail) >= WAKE_SAMPLE_SPACING:
-			_wake_samples.push_front(sample)
-		else:
-			# Keep the head glued to the tail between committed samples.
-			_wake_samples[0] = sample
-		while _wake_samples.size() > WAKE_MAX_SAMPLES:
-			_wake_samples.pop_back()
-	_wake.visible = _wake_samples.size() >= 2
-	_rebuild_wake_mesh()
-	if _wake.material_override is ShaderMaterial and _player is WindSurfer and _player.wind_field != null:
+		var right := global_basis.x.normalized()
+		# A carve throws its foam to the outside of the turn in a broad fan.
+		var tail := global_transform * WAKE_TAIL + right * signf(_turn_rate) * carve * 0.3
+		var width := lerpf(0.34, 0.62, _planing) * (1.0 + carve * 1.3)
+		_wake.lay(tail, right, minf(1.0, intensity * (1.0 + carve * 0.5)), width, _wake_lifetime)
+	elif was_laying:
+		_wake.lift()
+	if _player is WindSurfer and _player.wind_field != null:
 		_player.wind_field.waves.apply_to(_wake.material_override, _player.simulation_time)
 		_wake.material_override.set_shader_parameter("water_level", GameConfig.WATER_LEVEL)
 
-func _rebuild_wake_mesh() -> void:
-	_wake_mesh.clear_surfaces()
-	if _wake_samples.size() < 2:
-		return
-	_wake_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for sample in _wake_samples:
-		var age := float(sample.age) / maxf(_wake_lifetime, 0.01)
-		# Foam spreads quickly behind the fin, then drifts apart and fades.
-		var width := float(sample.width) + 2.4 * sqrt(age)
-		var fade := float(sample.strength) * (1.0 - smoothstep(0.7, 1.0, age))
-		var position: Vector3 = sample.position
-		var right: Vector3 = sample.right
-		_wake_mesh.surface_set_color(Color(1.0, 1.0, 1.0, fade))
-		_wake_mesh.surface_set_uv(Vector2(0.0, age))
-		_wake_mesh.surface_add_vertex(position - right * width * 0.5)
-		_wake_mesh.surface_set_color(Color(1.0, 1.0, 1.0, fade))
-		_wake_mesh.surface_set_uv(Vector2(1.0, age))
-		_wake_mesh.surface_add_vertex(position + right * width * 0.5)
-	_wake_mesh.surface_end()
-
-func _make_wake_material() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, world_vertex_coords;
-""" + preload("res://physics/wave_surface.gd").shader_code() + """
-
-uniform vec4 foam_color : source_color = vec4(0.90, 0.98, 1.0, 0.9);
-uniform float water_level = 0.0;
-varying vec3 world_position;
-
-float foam_hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float foam_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(foam_hash(i), foam_hash(i + vec2(1.0, 0.0)), f.x),
-		mix(foam_hash(i + vec2(0.0, 1.0)), foam_hash(i + vec2(1.0)), f.x), f.y);
-}
-
-void vertex() {
-	VERTEX.y = water_level + surface(VERTEX.xz).x + 0.03;
-	world_position = VERTEX;
-}
-
-void fragment() {
-	float age = UV.y;
-	float across = abs(UV.x * 2.0 - 1.0);
-	// Foam is anchored in world space: it stays where it was laid and
-	// dissolves into lace as it ages instead of scrolling with the board.
-	vec2 p = world_position.xz;
-	float lace = foam_noise(p * 1.4) * 0.55 + foam_noise(p * 3.7 + 7.1) * 0.3 + foam_noise(p * 9.0) * 0.15;
-	float threshold = mix(0.40, 0.74, age);
-	float foam = smoothstep(threshold, threshold + 0.18, lace + (1.0 - across) * 0.14);
-	float edges = 1.0 - smoothstep(0.62, 1.0, across);
-	// Fresh white water directly behind the fin.
-	float churn = (1.0 - smoothstep(0.0, 0.12, age)) * (1.0 - smoothstep(0.1, 0.5, across)) * 0.85;
-	ALBEDO = foam_color.rgb;
-	ALPHA = clamp(max(foam * edges * 0.8, churn), 0.0, 1.0) * COLOR.a * foam_color.a;
-}
-"""
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	return material
+## How hard the board is turning (0..1), from its heading change: a carve gybe
+## at speed reaches 1.
+func _carve(delta: float) -> float:
+	if not is_inside_tree() or delta <= 0.0:
+		return 0.0
+	var heading := global_basis.z
+	var yaw := atan2(heading.x, heading.z)
+	if _has_heading:
+		var rate := wrapf(yaw - _last_yaw, -PI, PI) / delta
+		_turn_rate = lerpf(_turn_rate, rate, 1.0 - exp(-8.0 * delta))
+	_last_yaw = yaw
+	_has_heading = true
+	return smoothstep(0.25, 1.1, absf(_turn_rate)) * intensity
 
 func _make_spray() -> GPUParticles3D:
 	var spray := GPUParticles3D.new()
@@ -272,8 +210,14 @@ func _apply_state(speed_mps: float, planing_factor: float, boost_active: bool, a
 	_planing = planing_factor
 
 	_spray.amount = _effective_spray_budget()
-	_spray.emitting = not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)
+	var spraying := not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)
+	_spray.emitting = spraying and not _scatter_spray
 	_spray.amount_ratio = clampf(intensity * (1.12 if boost_active else 0.9), 0.05, 1.0)
+	if is_instance_valid(_spray_scatter):
+		_spray_scatter.visible = spraying and _scatter_spray
+		var scatter := _spray_scatter.material_override as ShaderMaterial
+		scatter.set_shader_parameter("intensity", _spray.amount_ratio * (0.4 if _reduced_motion else 1.0))
+		scatter.set_shader_parameter("speed_scale", lerpf(0.6, 1.15, clampf(speed_mps / 12.0, 0.0, 1.0)) * motion_scale * (1.0 + plane_burst * 0.5))
 	var particle_material := _spray.process_material as ParticleProcessMaterial
 	if particle_material != null:
 		var speed_boost := clampf(speed_mps / 12.0, 0.0, 1.0)

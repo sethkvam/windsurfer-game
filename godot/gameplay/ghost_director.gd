@@ -26,6 +26,12 @@ var _visual: Node3D
 var _sail_rig: Node3D
 var _rider_rig: Node3D
 var _material: StandardMaterial3D
+## The ghost lays its own pale foam, so its line stays readable behind it.
+var _foam: FoamTrail
+var _foam_previous := Vector3.INF
+## The replayed lap is placing the ghost this tick (even when it is faded out
+## close to the player).
+var _on_course := false
 
 
 ## Each course keeps one personal-best ghost, keyed by the course id.
@@ -55,7 +61,7 @@ func _ready() -> void:
 	_build_visual()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _course == null or not is_instance_valid(_course):
 		return
 	var lap_active: bool = _course.lap_active
@@ -67,6 +73,7 @@ func _physics_process(_delta: float) -> void:
 	if lap_active:
 		_record_sample(float(_course.elapsed_seconds), false)
 	_show_ghost(float(_course.elapsed_seconds) if lap_active else -1.0)
+	_update_foam(delta)
 
 
 func playable_lap() -> GhostLap:
@@ -141,9 +148,11 @@ func _show_ghost(time: float) -> void:
 	if _visual == null:
 		return
 	var lap := playable_lap()
+	_on_course = false
 	if lap == null or time < 0.0 or time > lap.duration():
 		_visual.visible = false
 		return
+	_on_course = true
 	var pose := lap.pose_at(time)
 	_visual.global_transform = pose.rig
 	if _sail_rig != null:
@@ -158,9 +167,33 @@ func _show_ghost(time: float) -> void:
 	_visual.visible = alpha > 0.01
 
 
+## The ghost's foam follows its replayed board: laid while it moves on the
+## water, lifted when it is airborne or the lap ends.
+func _update_foam(delta: float) -> void:
+	if _foam == null or delta <= 0.0:
+		return
+	_foam.advance(delta)
+	var rig := _visual.global_transform
+	var speed := rig.origin.distance_to(_foam_previous) / delta if _foam_previous.is_finite() else 0.0
+	_foam_previous = rig.origin if _on_course else Vector3.INF
+	var on_water := rig.origin.y < GameConfig.WATER_LEVEL + 0.8
+	if _on_course and on_water and speed > 1.8 and speed < 40.0:
+		var strength := smoothstep(1.8, 10.0, speed)
+		_foam.lay(rig * BoardVFX.WAKE_TAIL, rig.basis.x.normalized(), strength, 0.45, lerpf(BoardVFX.WAKE_MIN_LIFETIME, BoardVFX.WAKE_MAX_LIFETIME, strength))
+	else:
+		_foam.lift()
+	if _player is WindSurfer and _player.wind_field != null:
+		_player.wind_field.waves.apply_to(_foam.material_override, _player.simulation_time)
+
+
 func _build_visual() -> void:
 	if _visual != null:
 		return
+	_foam = FoamTrail.new()
+	_foam.name = "GhostFoam"
+	# Pale and cool like the ghost, and fainter than real foam.
+	_foam.set_foam_color(Color(0.72, 0.93, 1.0, 0.45))
+	add_child(_foam)
 	_material = StandardMaterial3D.new()
 	_material.albedo_color = Color(0.78, 0.95, 1.0, GHOST_ALPHA)
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

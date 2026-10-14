@@ -142,6 +142,8 @@ func _grind_rails() -> Array:
 
 func present_rider(frame: RiderPresentationScript.Frame, delta: float) -> void:
 	presentation.advance(frame, delta)
+	# Only the rider you sail keeps an outline through waves and the sail.
+	presentation.update_silhouette(reads_local_input, wind_field.waves if wind_field != null else null, simulation_time)
 
 func clear_trick_pose(pose_heel_angle: float, preserve_rider_pose := false) -> void:
 	presentation.clear_trick_pose(pose_heel_angle, preserve_rider_pose)
@@ -243,6 +245,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"tack": sim.tack_name(sim.stable_wind_side),
 		"maneuver": sim.maneuver_status(),
 		"maneuver_progress": sim.maneuver_progress,
+		"maneuver_phase": sim.sequence.status(),
 		"wiped_out": sim.is_wiped_out,
 		"recovery_phase": sim.recovery_phase_name(),
 		"wipeout_sail_force_n": sim.wipeout_sail_force_n,

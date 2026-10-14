@@ -52,7 +52,8 @@ Result: recovery usable? yes / no · camera problems ___
 ## 4. Near islands and the reef (A29)
 
 The long swells now shoal to calm water over the last 40 m before each island
-and the boundary reef.
+and the boundary reef. Since 2026-10-13 a sandy shelf with caustics shows
+under that calm water ([Visuals 03](../../visuals/issues/03-shallow-shelves.md)).
 
 - [ ] Sail from open water toward Home Island and toward the reef. Does the
       calming read as shallow, sheltered water rather than waves vanishing?

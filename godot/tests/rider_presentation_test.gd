@@ -36,6 +36,13 @@ func _exercise_rig(authored: bool) -> void:
 		body.queue_free()
 		await process_frame
 		return
+	# The rider you sail keeps an outline through waves and the sail; turning
+	# it off leaves no overlay behind.
+	visual.update_silhouette(true, WaveSurface.new(), 0.0)
+	var rider_meshes := rider.find_children("*", "MeshInstance3D", true, false)
+	_expect(not rider_meshes.is_empty() and rider_meshes.all(func(mesh: MeshInstance3D) -> bool: return mesh.material_overlay == visual.silhouette.material), "every rider mesh carries the silhouette overlay")
+	visual.update_silhouette(false, null, 0.0)
+	_expect(rider_meshes.all(func(mesh: MeshInstance3D) -> bool: return mesh.material_overlay == null), "a rider without the camera has no silhouette")
 	var body_transform := body.transform
 	var body_velocity := body.velocity
 	var rider_rest := rider.transform

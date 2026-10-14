@@ -33,8 +33,11 @@ func _run() -> void:
 	for quality in 3:
 		presentation.apply_weather({"precipitation": 1.0}, natural, quality, false)
 		state = presentation.get_state()
-		_expect(bool(state.emitting), "rain emits at quality level %d" % quality)
+		# Performance draws shader-scattered streaks; the others simulate particles.
+		_expect(bool(state.emitting) != (quality == 0) and bool(state.scattered) == (quality == 0), "rain falls as %s at quality level %d" % ["scattered streaks" if quality == 0 else "particles", quality])
 		_expect(int(state.amount) == [150, 300, 520][quality], "quality level %d applies its rain-particle budget" % quality)
+	presentation.apply_weather({"precipitation": 0.0}, natural, 0, false)
+	_expect(not bool(presentation.get_state().scattered), "clear weather hides the scattered rain")
 
 	presentation.apply_weather({"precipitation": 1.0}, natural, 2, true)
 	state = presentation.get_state()

@@ -45,3 +45,18 @@ the stance bends the arms to about the skinned arm's reach. At 16 m/s the mean
 palm gap falls from 8.0 cm (max 11.4) to 1.1 cm (max 2.2). What remains for
 this decision: the unhooked mid-tack/gybe gap (up to 13 cm), the hip skin and
 the rigid wrists.
+
+2026-10-13: [Visuals 05](../../visuals/issues/05-rider-secondary-motion.md)
+adds springs (carve lean, landing dip, torso lag, breathing, free-hand
+follow-through) as the owner asked to try before deciding this. Two findings
+bear on the decision:
+
+- **No cloth bones.** `RiderBody` is a single skinned mesh; the shorts and
+  harness have no bones of their own, so they cannot spring independently. A
+  re-author that wants them to move would add hem and harness-hook bones.
+- **Arm reach limits the lean.** The body leans only as far as gripping hands
+  can still reach the boom, so the short skinned arms (above) also cap how
+  far the body can sway.
+
+[Playtest 03 §5](../../playtests/issues/03-visuals-session.md) asks the owner
+whether the rider still needs re-authoring with the springs in.

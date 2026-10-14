@@ -1,4 +1,4 @@
-# 03: Playtest wind tactics, the quiver, harness lines, the foil and named moves
+# 04: Playtest wind tactics, the quiver, harness lines, the foil and named moves
 
 State: open
 Status: ready-for-human
