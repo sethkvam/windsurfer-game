@@ -135,10 +135,20 @@ the wrong side, the sail stuck near 0° and the board drifting backward until R.
       pull builds over about half a second. Does the rider read as upright
       during the walk, and does taking the new boom feel natural?
 
+- [ ] ([ADR 0001](../../../docs/adr/0001-maneuver-phases.md)) Turn on
+      Settings → Instrumented HUD; ROUND THE MAST shows the phase. In
+      16–20 m/s, tack and gybe at full speed 3 times on each tack. Through
+      "carry" the sail flags and the board coasts instead of speeding up.
+      In "sheet in" the pull builds only as fast as the rider can lean back
+      into it, so a fast exit eases rather than throwing them over the boom.
+      Does the board slow too much in the carry? Does the sheet-in feel like
+      the rider choosing how much to take, or like lost power?
+
 Result: stuck recoveries ___ / 10 · A28 loop visible? yes / no · A34 walk
 round: slow / fine, sail look ___ · A35 catapults after the sail came across
 ___ / 12, sheet-in feel: natural / sluggish · A36 backward falls at tack
-entry ___ / 6
+entry ___ / 6 · ADR 0001 carry speed loss: fine / too much, sheet-in: rider
+choice / lost power
 
 ## 4. Trick poses on both tacks (Animation Lab 01)
 

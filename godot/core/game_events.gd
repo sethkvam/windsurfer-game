@@ -53,6 +53,8 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 const STRING_TELEMETRY_KEYS: Array[StringName] = [
 	&"tack",
 	&"maneuver",
+	## The change of sides round the mast, such as "tack · carry"; empty while sailing.
+	&"maneuver_phase",
 	&"recovery_phase",
 	&"trick_label",
 ]

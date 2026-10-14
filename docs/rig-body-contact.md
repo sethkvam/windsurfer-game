@@ -9,8 +9,11 @@ roll; excess load enters the existing authoritative fall/recovery sequence.
 
 - `WindSurfer` owns `RigBodyContact`, adopts its accepted rig angle before the
   sailing force step, and starts at most one fall for an unresisted contact.
-- `RigBodyContact` owns board-local body/rig transforms, transfer routing, bounded
-  swept motion, and support load. It uses a torso/head sphere chain, boom/mast
+- `RigBodyContact` owns board-local body/rig transforms, bounded swept motion,
+  and support load. It walks the transfer route that `ManeuverSequence`
+  commands. Since [ADR 0001](adr/0001-maneuver-phases.md), the sequence
+  decides when the rider walks and to which side, and what the sail and hands
+  carry in each phase. It uses a torso/head sphere chain, boom/mast
   segments and a bounded sail slab with camber allowance. Cameras and materials
   do not participate in the solve.
 - `RiderPresentation` supplies the authored limb reach/support constraints and

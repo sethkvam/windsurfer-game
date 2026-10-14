@@ -4,7 +4,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## sail and follow the next objective; diagnostic forces and duplicate wind/flow
 ## readouts appear only with the Instrumented HUD setting.
 
-const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "drive", "heel", "flow"]
+const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "drive", "heel", "flow", "phase"]
 
 ## Row containers and value labels keyed by gauge id ("speed", "wind", ...).
 var rows: Dictionary = {}
@@ -31,6 +31,7 @@ func _init() -> void:
 		["flow", "FLOW / PLANING", "displacement"],
 		["point", "POINT OF SAIL", "—"],
 		["maneuver", "TACK / MANEUVER", "—"],
+		["phase", "ROUND THE MAST", "—"],
 	]:
 		_add_row(box, item[0], item[1], item[2])
 
@@ -47,6 +48,8 @@ func show_telemetry(data: Dictionary) -> void:
 	_set_value("heel", "%.1f deg" % float(data.get("heel_degrees", 0.0)))
 	_set_value("flow", "planing  %d %%" % roundi(clampf(flow, 0.0, 1.0) * 100.0) if flow >= 0.5 else "displacement")
 	_set_value("maneuver", str(data.get("maneuver", "—")))
+	var phase := str(data.get("maneuver_phase", ""))
+	_set_value("phase", phase if not phase.is_empty() else "—")
 	_set_value("point", str(data.get("point_of_sail", "—")))
 
 func set_instrumented(enabled: bool) -> void:

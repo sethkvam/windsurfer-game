@@ -8,6 +8,7 @@ extends RefCounted
 ## it once per tick; `RiderPresentation` only displays the result.
 
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
+const ManeuverSequenceScript := preload("res://physics/maneuver_sequence.gd")
 const AnimationTuning := preload("res://player/rider_animation_tuning.gd")
 
 var animation_tuning: AnimationTuning = preload("res://player/rider_animation_defaults.tres")
@@ -110,6 +111,9 @@ const FREE_HAND_SPEED := 4.5
 const FREE_HAND_ACCELERATION := 45.0
 
 var rig_contact := RigBodyContactScript.new()
+## Decides when the rider walks round the mast and to which side. RiderSim
+## supplies its own each tick; a standalone stance walks by this one.
+var sequence: ManeuverSequenceScript = ManeuverSequenceScript.new()
 ## Rider rig (torso root) and sail rig transforms in board-rig space.
 var rider := RIDER_BASE
 var sail := SAIL_BASE
@@ -190,6 +194,7 @@ func grip_target(side: String) -> Vector3:
 ## Explicit respawn/reset settles the rig; ordinary recovery keeps its pose.
 func reset(sail_rotation_angle: float) -> void:
 	rig_contact.reset()
+	sequence.reset()
 	foot_targets.clear()
 	_elbow_offsets.clear()
 	hand_rails.clear()
@@ -253,16 +258,10 @@ func advance(frame: Frame, delta: float) -> void:
 		rider = rig_contact.body
 		rig_contact.initialized = true
 	if frame.recovery_phase == &"riding":
-		# Sides follow the wind's target, not the eased angle: that one starts
-		# each tick from the accepted rig, so a rig the route holds, or the
-		# rider's body stops, would hide where the wind wants it (A34). Between
-		# routes a rig already swung further onto the target's side (a recovery
-		# lays it over) still counts.
-		var requested := frame.sail_rotation_angle
-		var target := frame.sail_target_angle
-		if not is_nan(target) and not (rig_contact.stage == 0 and signf(requested) == signf(target) and absf(requested) > absf(target)):
-			requested = target
-		rig_contact.prepare(frame.maneuver, requested, not step_side.is_empty(), hand_rails)
+		# The sequence decides whether and where to walk round the mast; the
+		# route only walks it (ADR 0001).
+		sequence.command(rig_contact, frame.maneuver, frame.sail_target_angle, frame.sail_rotation_angle)
+		rig_contact.advance_route(not step_side.is_empty(), hand_rails)
 	var angles := sail.basis.get_euler()
 	if frame.recovery_phase != &"riding":
 		var slam_side := signf(frame.wipeout_push_local.x)
@@ -307,7 +306,7 @@ func advance(frame: Frame, delta: float) -> void:
 		rig_contact.stage = 0
 		var body_x := rig_contact.body.origin.x
 		rig_contact.exit_side = -signf(body_x) if absf(body_x) > 0.05 else stance_side
-		rig_contact.last_maneuver = &"none"
+		sequence.interrupt()
 	rig_contact.resolve(rider, desired_sail, _supports_feet, frame.recovery_phase != &"riding", delta)
 	rider = rig_contact.body
 	sail = rig_contact.rig
