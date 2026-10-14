@@ -18,6 +18,22 @@ direct connections for proven local pairs and table-driven audio wiring in
 `godot/audio/audio_director.gd` and `audio_tuning.gd`. Inspect dispatch in
 `godot/player/wind_surfer.gd` and course updates in `course_director.gd`.
 
+## Context and artifacts
+
+[Detailed inventory notes and evidence limits](../review-2026-10-13.md#candidate-7--event-seam-inventory) ·
+[Original before/after diagram](../artifacts/2026-10-13/architecture-review.html#events)
+
+The report named `foil_breached`, `landing_scored`, `course_updated`,
+`skill_trial_updated` and `style_applied` as inventory candidates. Recheck its
+listener counts across runtime, tests, dynamic string dispatch and scenes.
+`WindSurfer._emit_event` currently ignores an unknown name via `has_signal`;
+the review did not demonstrate an actual misspelling or lost player event.
+
+Keep the canonical detached telemetry contract and broadcast rider moments.
+Compare AudioDirector's manual wiring with `AudioTuning.EVENTS`; use a table
+only if it represents real handler arguments and connection lifetime simply.
+Record why each proposed direct connection reduces coupling before adopting it.
+
 ## Acceptance criteria
 
 - [ ] Record a producer/consumer inventory, including tests and dynamic signal
@@ -33,3 +49,6 @@ direct connections for proven local pairs and table-driven audio wiring in
 
 2026-10-13 — Speculative cleanup, pending evidence of a simpler ownership model.
 A single listener alone does not establish that a signal should be removed.
+
+2026-10-13 — Preserved the original event candidates as hypotheses requiring
+inventory, with current dispatch evidence and the report linked for context.

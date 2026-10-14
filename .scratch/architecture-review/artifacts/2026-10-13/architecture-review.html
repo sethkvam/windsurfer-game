@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Architecture review for Windfall</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .dashed-seam { border-style: dashed; }
+      .diagram { min-height: 300px; }
+      .label { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-6xl mx-auto px-6 py-12 space-y-14">
+      <header class="space-y-4">
+        <p class="label text-slate-500">godot/ · branch t3/e9140f4c · 2026-10-13</p>
+        <h1 class="font-serif text-4xl">Windfall: deepening opportunities</h1>
+        <p class="text-slate-600 max-w-3xl">Scope: the last ~150 commits. The hot spots are <span class="font-mono text-sm">wind_surfer.gd</span> (30 commits), <span class="font-mono text-sm">rider_presentation.gd</span> (24), <span class="font-mono text-sm">rider_sim.gd</span> (21), <span class="font-mono text-sm">activity_director.gd</span> and the settings → profile → network chain. Prior-review items A6–A16 are done and not re-suggested.</p>
+        <div class="flex flex-wrap gap-5 text-xs text-slate-600 items-center">
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border border-slate-400 bg-white"></span>module</span>
+          <span class="flex items-center gap-2"><svg width="30" height="8"><line x1="0" y1="4" x2="30" y2="4" stroke="#64748b" stroke-width="2" class="seam"/></svg>seam</span>
+          <span class="flex items-center gap-2"><svg width="30" height="8"><line x1="0" y1="4" x2="30" y2="4" stroke-width="2" class="leak"/></svg>leakage</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep rounded-sm border-2 border-slate-900"></span>deep module</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-12">
+
+        <!-- 1. Rider gear -->
+        <article id="gear" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">1 · One Rider gear module: board, sail and realism resolved once</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>player/wind_surfer.gd:279-312</li>
+            <li>player/rider_presentation.gd:213-289</li>
+            <li>network/remote_rider.gd:118-184</li>
+            <li>network/local_input_source.gd:103-123</li>
+            <li>network/network_contract.gd:26-33, 213-239</li>
+            <li>gameplay/native_game_server.gd:174, 311-313</li>
+            <li>core/game_settings.gd · core/player_profile.gd:349-368</li>
+            <li>player/rider_sim.gd:131-153 (SAIL_SIZES_M2, realism tables)</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-2">Before: four resolvers, two representations</p>
+              <pre class="mermaid">
+flowchart LR
+  GS[GameSettings<br/>sail_size index] --> WS[WindSurfer<br/>_get_board_type<br/>_rig_sail]
+  AD[ActivityDirector] -. "set('board_override')" .-> WS
+  GS --> LIS[LocalInputSource<br/>ignores override]
+  LIS --> NC[NetworkContract<br/>SAIL_SIZES := 3]
+  NC --> NGS[NativeGameServer<br/>index → m²]
+  NC --> RR[RemoteRider<br/>re-builds foil assembly]
+  WS --> RP[RiderPresentation<br/>set_board_type]
+  WS --> RS[RiderSim<br/>sail_area_m2]
+  PP[PlayerProfile<br/>clamp 0..2] --> GS
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class AD,LIS,RR leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-2">After: one value travels with the intent</p>
+              <pre class="mermaid">
+flowchart LR
+  GS[GameSettings] --> G
+  AD[Activity override] --> G
+  G[["Rider gear<br/>board · sail · realism<br/>resolve · sanitize · encode"]]
+  G --> RI[RiderIntent / input command]
+  RI --> RS[RiderSim]
+  RI --> NGS[NativeGameServer]
+  G --> RP["RiderPresentation.show_gear()"]
+  RP --> RR[RemoteRider]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class G deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>The board quiver and the hydrofoil each touched 22 scripts. Gear is resolved in four places, the sail-size count is kept in sync by hand, and an activity's board override never reaches the network input.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>A Rider gear value owns the tables, the sanitizer and the encoding. It travels with the rider's intent, and one presentation call shows it on both local and remote riders.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Locality: a new board is one table row</li>
+                <li>Leverage: one sanitizer, three callers</li>
+                <li>Override reaches the host's input</li>
+                <li>Delete five getters and setters</li>
+                <li>Tests: gear in, sim and visuals out</li>
+              </ul></div>
+          </div>
+          <p class="text-xs text-slate-500">"Rider gear" is not in CONTEXT.md yet; it would be added if we pursue this.</p>
+        </article>
+
+        <!-- 2. Session conditions -->
+        <article id="conditions" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">2 · Activities declare their conditions; the director applies one value</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>gameplay/activity_director.gd:12, 124, 149, 215-341</li>
+            <li>ui/activity_controller.gd:16-18, 244</li>
+            <li>network/network_gameplay_bridge.gd:130, 140, 266-272</li>
+            <li>ui/hud/course_panel.gd:6-10 · ui/multiplayer_hud.gd:352-360</li>
+            <li>gameplay/daily_circuit.gd:43 · gameplay/skill_trial_director.gd</li>
+            <li>ui/hud/{trick,sailing_telemetry,wind_control}_panel.gd</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">Before: every new condition adds a branch to three functions</p>
+              <div class="space-y-2 text-xs">
+                <div class="border border-slate-300 rounded p-2">
+                  <p class="label text-slate-500">ActivityDirector</p>
+                  <div class="grid grid-cols-3 gap-2 mt-2">
+                    <div class="border border-red-300 bg-red-50 rounded p-2"><b>_apply_conditions</b><br/>if daily… elif trial… board_override, spawn, weather, sea, light</div>
+                    <div class="border border-red-300 bg-red-50 rounded p-2"><b>_start_wind_shifts</b><br/>if daily… elif course or "gale-run"</div>
+                    <div class="border border-red-300 bg-red-50 rounded p-2"><b>_restore_conditions</b><br/>undo each, by hand</div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">LOCAL_ACTIVITIES</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">CIRCUIT_ACTIVITIES</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">AUTHORITY_ACTIVITIES ×3</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">COURSE_ACTIVITIES</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">begins_with("trial-") ×2</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">title map ×3</span>
+                  <span class="border border-red-300 rounded px-1.5 py-0.5 font-mono">panel id checks ×4</span>
+                </div>
+                <p class="text-slate-500">~10 files hold activity identity as strings.</p>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">After: catalog entries carry the facts</p>
+              <div class="space-y-3 text-xs">
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="border border-slate-300 rounded p-2">Daily Circuit<br/><span class="text-slate-500">conditions(date)</span></div>
+                  <div class="border border-slate-300 rounded p-2">Skill trial<br/><span class="text-slate-500">conditions</span></div>
+                  <div class="border border-slate-300 rounded p-2">Course · Gale Run<br/><span class="text-slate-500">conditions</span></div>
+                </div>
+                <div class="text-center text-slate-400">▼ one Session conditions value ▼</div>
+                <div class="deep text-white rounded-lg p-4 border-2 border-slate-900">
+                  <p class="label text-slate-300">Activity catalog + conditions</p>
+                  <p class="mt-1">kind · title · times_course · freestyle · weather · sea · light · shifts · board · spawn · record id</p>
+                  <p class="mt-2 font-mono text-slate-300">apply(conditions) · restore()</p>
+                </div>
+                <div class="border border-dashed border-slate-400 rounded p-2 text-slate-600">seam: public <span class="font-mono">start(id, mode) · exit() · rematch()</span>. Tests stop calling <span class="font-mono">_on_solo_requested</span>.</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>Skill trials, the Downwind Slalom, wind shifts and time of day each added branches to ActivityDirector and edited id lists in about 10 files.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>Each activity is a catalog entry that declares its kind and its Session conditions. The director applies and restores that one value.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Locality: new activity = one entry</li>
+                <li>Three title maps become one</li>
+                <li>Restore can't miss a condition</li>
+                <li>Tests start activities without main.tscn</li>
+                <li>Carries a Rider gear override (#1)</li>
+              </ul></div>
+          </div>
+        </article>
+
+        <!-- 3. Animation Lab -->
+        <article id="lab" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">3 · The Animation Lab sails a headless RiderSim instead of copying it</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>tools/animation_lab/catalog.gd:100-129, 161-167</li>
+            <li>tools/animation_lab/replay.gd:67</li>
+            <li>player/rider_sim.gd:340, 694-701, 1009-1032</li>
+            <li>physics/maneuver_sequence.gd:110 · tools/maneuver_probe.gd</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram relative">
+              <p class="label text-slate-500 mb-3">Before: two sources of truth that drift</p>
+              <svg viewBox="0 0 420 240" class="w-full">
+                <rect x="10" y="20" width="170" height="180" rx="6" fill="#fff" stroke="#94a3b8"/>
+                <text x="20" y="40" font-size="11" fill="#475569">RIDERSIM (GAME)</text>
+                <text x="20" y="70" font-size="11">pump reach/pull/settle</text>
+                <text x="20" y="92" font-size="11">tack swing smoothstep(.14,.86)</text>
+                <text x="20" y="114" font-size="11">load_support</text>
+                <text x="20" y="136" font-size="11">recovery phases</text>
+                <text x="20" y="158" font-size="11">sail_target_angle = wind</text>
+                <rect x="240" y="20" width="170" height="180" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+                <text x="250" y="40" font-size="11" fill="#b91c1c">CATALOG.GD (LAB)</text>
+                <text x="250" y="70" font-size="11">pump copy</text>
+                <text x="250" y="92" font-size="11">swing copy</text>
+                <text x="250" y="114" font-size="11">load_support copy</text>
+                <text x="250" y="136" font-size="11">phase sequence copy</text>
+                <text x="250" y="158" font-size="11" fill="#b91c1c">sail_target_angle = NAN</text>
+                <line x1="180" y1="66" x2="240" y2="66" class="leak" stroke-width="1.5"/>
+                <line x1="180" y1="88" x2="240" y2="88" class="leak" stroke-width="1.5"/>
+                <line x1="180" y1="110" x2="240" y2="110" class="leak" stroke-width="1.5"/>
+                <line x1="180" y1="154" x2="240" y2="154" class="leak" stroke-width="2.5"/>
+                <text x="150" y="225" font-size="11" fill="#b91c1c">→ lab tacks walk by the rig angle (ADR 0001 forbids)</text>
+              </svg>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">After: the lab scripts intents, the sim produces frames</p>
+              <pre class="mermaid">
+flowchart LR
+  C[Lab catalog<br/>scripted RiderIntent + fixed wind] --> S[["RiderSim (headless)"]]
+  S -->|Frame| P[RiderPresentation]
+  MP[maneuver_probe] --> S
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class S deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>catalog.gd re-implements the sim's pump, tack swing and recovery formulas. It never sets <span class="font-mono">sail_target_angle</span>, so its tacks already walk by a different rule than the game's.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>The lab drives a headless RiderSim with scripted intents, the same way <span class="font-mono">tools/maneuver_probe.gd</span> already does.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Lab poses match game poses</li>
+                <li>Delete the copied formulas</li>
+                <li>Leverage: the sim serves a third caller</li>
+                <li>Removes most <span class="font-mono">_owns_stance</span> branches</li>
+              </ul></div>
+          </div>
+        </article>
+
+        <!-- 4. Maneuver sequence -->
+        <article id="maneuver" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">4 · ManeuverSequence owns the whole change of sides</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>physics/maneuver_sequence.gd (184 lines)</li>
+            <li>physics/rider_stance.gd:278, 321-324, 433</li>
+            <li>player/rider_sim.gd:39, 248-260, 366-372, 509, 694-701</li>
+            <li>physics/rig_body_contact.gd · sailing_dynamics.gd (rider_side_for)</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">Before: cross-section of one tick</p>
+              <div class="space-y-1.5 text-xs">
+                <div class="h-11 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center justify-between"><span><b>RiderSim.step</b>: derives backed · crossed · holding</span><span class="font-mono text-red-600">sequence.step()</span></div>
+                <div class="h-11 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center justify-between"><span><b>RiderStance.advance</b>: from a presentation Frame</span><span class="font-mono text-red-600">sequence.command()</span></div>
+                <div class="h-11 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center justify-between"><span><b>Recovery paths</b>: in sim and in stance</span><span class="font-mono text-red-600">interrupt() ×2</span></div>
+                <div class="h-11 border-l-4 border-red-400 bg-red-50 px-3 flex items-center"><span><b>"Side"</b> stored ×6; 0.14 rad deadband copied into stance</span></div>
+                <div class="h-11 border-l-4 border-red-400 bg-red-50 px-3 flex items-center"><span><b>Turn kind</b> as enum → StringName → Kind enum</span></div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">After: one band</p>
+              <div class="space-y-1.5 text-xs">
+                <div class="h-11 border-l-4 border-slate-300 bg-slate-50 px-3 flex items-center text-slate-500">RiderSim.step: passes raw angles and pull load</div>
+                <div class="deep text-white rounded p-4 border-2 border-slate-900" style="min-height: 150px">
+                  <p class="label text-slate-300">ManeuverSequence</p>
+                  <p class="mt-2">one tick entry · derives backed/crossed/holding · owns side + deadband · interrupt</p>
+                  <p class="mt-2 text-slate-400">SCHEDULES · RigBodyContact route (internal)</p>
+                </div>
+                <div class="h-11 border-l-4 border-slate-300 bg-slate-50 px-3 flex items-center text-slate-500">RiderStance: reads the phase, poses it</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>ADR 0001 gave the decision to ManeuverSequence, but its inputs are still derived in RiderSim and its two entry points are called from two modules. That is the A24 → A38 failure shape.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>The sequence takes raw angles once per tick, derives its own inputs and owns "side". The stance only reads the result.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Tests run without a WindField</li>
+                <li>Locality: one place for side</li>
+                <li>Private-method tests can retire</li>
+              </ul></div>
+          </div>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-4 py-2 text-sm text-amber-900">Extends ADR 0001 rather than reopening it. Its owner playtest is still pending, so wait for it and re-run <span class="font-mono">tools/maneuver_probe.gd</span> against main.</div>
+        </article>
+
+        <!-- 5. Rider step observation -->
+        <article id="observation" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">5 · RiderSim publishes one step observation; WindSurfer stops forwarding</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>player/wind_surfer.gd:16-23, 52-96, 143-277</li>
+            <li>player/rider_sim.gd:26-32, 1118-1153</li>
+            <li>player/rider_presentation.gd:140-185, 361 (_owns_stance)</li>
+            <li>main.gd:77-81 (water-contact closure)</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">Before: mass diagram</p>
+              <div class="flex items-end gap-8 h-56 px-4">
+                <div class="text-center">
+                  <div class="flex items-end gap-1">
+                    <div class="w-12 bg-red-200 border border-red-400" style="height: 150px"></div>
+                    <div class="w-12 bg-slate-300 border border-slate-400" style="height: 170px"></div>
+                  </div>
+                  <p class="label mt-2">WindSurfer</p>
+                  <p class="text-xs text-slate-500">13 props · 8 consts · 6 pass-throughs</p>
+                </div>
+                <div class="text-center">
+                  <div class="flex items-end gap-1">
+                    <div class="w-12 bg-red-200 border border-red-400" style="height: 190px"></div>
+                    <div class="w-12 bg-slate-300 border border-slate-400" style="height: 210px"></div>
+                  </div>
+                  <p class="label mt-2">RiderSim</p>
+                  <p class="text-xs text-slate-500">~38 members read outside · 5 presenter callbacks</p>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 mt-2"><span class="inline-block w-3 h-3 bg-red-200 border border-red-400 align-middle"></span> interface <span class="inline-block w-3 h-3 bg-slate-300 border border-slate-400 align-middle ml-2"></span> implementation. Water contact is computed 3× (stance, presentation, main.gd).</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">After</p>
+              <div class="flex items-end gap-8 h-56 px-4">
+                <div class="text-center">
+                  <div class="flex items-end gap-1">
+                    <div class="w-12 bg-emerald-100 border border-emerald-400" style="height: 30px"></div>
+                    <div class="w-12 bg-slate-300 border border-slate-400" style="height: 110px"></div>
+                  </div>
+                  <p class="label mt-2">WindSurfer</p>
+                  <p class="text-xs text-slate-500">body adapter only</p>
+                </div>
+                <div class="text-center">
+                  <div class="flex items-end gap-1">
+                    <div class="w-12 bg-emerald-100 border border-emerald-400" style="height: 45px"></div>
+                    <div class="w-12 deep border-2 border-slate-900" style="height: 220px"></div>
+                  </div>
+                  <p class="label mt-2">RiderSim</p>
+                  <p class="text-xs text-slate-500">step(intent) → observation</p>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">Observation: pose Frame · Recovery (phase, progress, water contact) · telemetry fields. Read after the step; no callbacks.</p>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>RiderSim calls back into WindSurfer, which forwards 1:1 to the presentation. The forwarders exist mostly so tests can swap them, and the telemetry builder pulls about 37 sim fields from outside.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>After each step, RiderSim exposes one observation value. WindSurfer, the host and the Animation Lab all read the same thing.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Delete forwarders and callback loop</li>
+                <li>Water contact computed once</li>
+                <li>Telemetry lives beside its source</li>
+                <li>Tests assert on one value</li>
+              </ul></div>
+          </div>
+        </article>
+
+        <!-- 6. Records -->
+        <article id="records" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">6 · One Records module for bests and their formatting</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>gameplay/course_director.gd:146 · profile_director.gd:142, 184-196</li>
+            <li>core/player_profile.gd (observe_lap)</li>
+            <li>gameplay/activity_director.gd:34, 319-341</li>
+            <li>ui/activity_controller.gd:374 · course_panel.gd:74 · profile_hud.gd:436</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-2">Before</p>
+              <pre class="mermaid">
+flowchart TB
+  CD[CourseDirector<br/>decides best] --> AH[ActivityHUD]
+  PD[ProfileDirector<br/>writes CD.best_seconds] -.-> CD
+  PP[PlayerProfile<br/>decides best again] --> PD
+  AD[ActivityDirector<br/>session fallback] --> AH
+  PD --> AH
+  F1["%.2f s"] --- AH
+  F2["%02d:%05.2f ×2"] --- AH
+  F3["%02d:%02d.%02d"] --- AH
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class PD,AD leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-2">After</p>
+              <pre class="mermaid">
+flowchart TB
+  CD[CourseDirector] -->|lap| R
+  ST[Skill trial] -->|result| R
+  R[["Records<br/>record id → best · is_better · format"]]
+  R --> PP[PlayerProfile storage]
+  R --> AH[ActivityHUD / ProfileHUD]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class R deep
+              </pre>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>Three modules decide what a personal best is, and lap times are formatted four ways.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>Lap times and trial results go to a Records module keyed by record id, which decides, stores through the profile and formats.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>One "is better" rule</li>
+                <li>One time format</li>
+                <li>Pure, headless-testable</li>
+              </ul></div>
+          </div>
+        </article>
+
+        <!-- 7. GameEvents -->
+        <article id="events" class="rounded-xl border border-slate-200 bg-white p-7 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="font-serif text-2xl">7 · Trim GameEvents to its deep part</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Speculative</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid md:grid-cols-2 gap-x-6">
+            <li>core/game_events.gd:81, 88, 101, 150-154</li>
+            <li>player/wind_surfer.gd:314-318 (has_signal guard)</li>
+            <li>audio/audio_director.gd:54-85, 143-203 · audio_tuning.gd:16-35</li>
+            <li>gameplay/course_director.gd:85, 242</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-5">
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">Before: 25 signals on one seam</p>
+              <div class="grid grid-cols-5 gap-1.5 text-[10px] font-mono">
+                <div class="col-span-5 deep text-white rounded p-2">publish_telemetry · canonical schema</div>
+                <div class="border border-slate-300 rounded p-1">gust_arrived</div>
+                <div class="border border-slate-300 rounded p-1">planing_changed</div>
+                <div class="border border-slate-300 rounded p-1">wiped_out</div>
+                <div class="border border-slate-300 rounded p-1">harness_hooked</div>
+                <div class="border border-slate-300 rounded p-1">…</div>
+                <div class="border border-red-400 bg-red-50 rounded p-1">foil_breached ∅</div>
+                <div class="border border-red-400 bg-red-50 rounded p-1">landing_scored ∅</div>
+                <div class="border border-red-400 bg-red-50 rounded p-1">course_updated 1:1 every tick</div>
+                <div class="border border-red-400 bg-red-50 rounded p-1">skill_trial_updated 1:1</div>
+                <div class="border border-red-400 bg-red-50 rounded p-1">style_applied 1:1</div>
+              </div>
+              <p class="text-xs text-slate-500 mt-3">Typos are dropped silently by <span class="font-mono">has_signal</span>. AudioDirector makes 17 hand-written connects.</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 p-4 diagram">
+              <p class="label text-slate-500 mb-3">After</p>
+              <div class="space-y-2 text-xs">
+                <div class="deep text-white rounded p-3 border-2 border-slate-900">GameEvents: telemetry schema + rider moment signals (fail loudly on an unknown name)</div>
+                <div class="border border-dashed border-slate-400 rounded p-2">Single-pair signals become direct seams (course → course panel, trial → trial panel)</div>
+                <div class="border border-slate-300 rounded p-2">AudioTuning.EVENTS drives the audio wiring instead of documenting it</div>
+              </div>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-3 gap-5 text-sm">
+            <div><p class="label text-slate-500">Problem</p><p>The telemetry schema is deep, but it sits next to 1:1 pass-through and unused signals. A weather rule also lives inside the schema.</p></div>
+            <div><p class="label text-slate-500">Solution</p><p>Keep the schema and the rider moments. Move the single-pair signals to direct seams and let the AudioTuning table drive the wiring.</p></div>
+            <div><p class="label text-slate-500">Wins</p>
+              <ul class="list-disc ml-4 space-y-0.5">
+                <li>Misspelled events fail loudly</li>
+                <li>New sound = one table row</li>
+              </ul></div>
+          </div>
+        </article>
+      </section>
+
+      <section id="top-recommendation" class="rounded-2xl deep text-white p-8 space-y-3">
+        <p class="label text-slate-300">Top recommendation</p>
+        <h2 class="font-serif text-3xl"><a href="#gear" class="underline decoration-emerald-400 underline-offset-4">1 · One Rider gear module</a></h2>
+        <p class="text-slate-200 max-w-3xl">Gear is the most-repeated change in recent history: the board quiver and the hydrofoil each touched 22 scripts. It carries a live mismatch (a Skill trial's board never reaches the network input) and it is self-contained, with no ADR in the way. It also becomes the board override that #2's Session conditions value carries, so it is the right first step for both.</p>
+      </section>
+    </main>
+  </body>
+</html>

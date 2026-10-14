@@ -17,6 +17,23 @@ telemetry, the host and Animation Lab. Review `rider_sim.gd`,
 `rider_presentation.gd`, `wind_surfer.gd` and the water-contact callback in
 `main.gd`; compute water contact at its authoritative source.
 
+## Context and artifacts
+
+[Detailed consumer and water-contact notes](../review-2026-10-13.md#candidate-5--completed-step-observation-and-water-contact) ·
+[Original before/after diagram](../artifacts/2026-10-13/architecture-review.html#observation)
+
+Inventory presenter calls in sailing, recovery and grinding, plus reset,
+smooth-snap and trick-clear operations before replacing the callback interface.
+`RiderStance._recovery_water_position`,
+`RiderPresentation.water_contact_position`, and main's recovery-feedback
+callback currently reconstruct or transform the recovery position. Main projects
+the world point onto the sampled wave and returns it in board-local space.
+
+Define observation lifetime, water-contact coordinate space and sample time
+explicitly. Preserve telemetry cadence and immediate recovery-phase publication.
+Measure copying/allocation at the proposed boundary; avoid a large per-tick
+detached snapshot when a smaller completed-step view will serve the consumers.
+
 ## Acceptance criteria
 
 - [ ] Consumers read a coherent completed-step result, with explicit lifetime
@@ -34,3 +51,6 @@ telemetry, the host and Animation Lab. Review `rider_sim.gd`,
 [A41](41-run-animation-lab-through-rider-sim.md) and
 [A42](42-complete-maneuver-sequence-ownership.md) if pursued; neither needs to
 wait for a broad observation refactor to fix a specific defect.
+
+2026-10-13 — Added the consumer inventory boundary and water-contact coordinate
+chain to the handoff, alongside the original report and focused check pointers.
