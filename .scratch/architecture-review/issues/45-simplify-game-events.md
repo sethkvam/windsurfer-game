@@ -1,6 +1,6 @@
 # 45: Simplify GameEvents around telemetry and rider events
 
-State: open
+State: closed
 Status: needs-triage
 Category: enhancement
 Created: 2026-10-13
@@ -36,13 +36,13 @@ Record why each proposed direct connection reduces coupling before adopting it.
 
 ## Acceptance criteria
 
-- [ ] Record a producer/consumer inventory, including tests and dynamic signal
+- [x] Record a producer/consumer inventory, including tests and dynamic signal
       connections, and justify each removal or direct connection.
-- [ ] Preserve telemetry schema and broadcast rider events used across systems.
-- [ ] Unknown rider event names produce an actionable development failure.
-- [ ] Course/trial UI and audio subscriptions connect and disconnect correctly
+- [x] Preserve telemetry schema and broadcast rider events used across systems.
+- [x] Unknown rider event names produce an actionable development failure.
+- [x] Course/trial UI and audio subscriptions connect and disconnect correctly
       across activity changes and scene teardown.
-- [ ] Focused checks verify affected event delivery and audio mappings; retain
+- [x] Focused checks verify affected event delivery and audio mappings; retain
       the current structure wherever a proposed change adds coupling.
 
 ## Inventory (2026-10-14)
@@ -205,3 +205,5 @@ Local raw logs for reviewer inspection: `/tmp/windfall-45-import.log`,
 `/tmp/windfall-45-smoke.log`, `/tmp/windfall-45-trick.log`.
 These temporary logs are not committed; the commands, results, limitations
 and wall times above are the repository record.
+
+2026-10-15 — Closed: merged to main in PR #40 (`2fdb95a`, merge `3c79801`). Every acceptance criterion is covered by the inventory and the 2026-10-14 implementation notes above.

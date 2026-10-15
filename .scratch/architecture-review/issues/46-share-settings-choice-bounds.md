@@ -1,6 +1,6 @@
 # 46: Share settings choice bounds between profile and runtime
 
-State: open
+State: closed
 Status: needs-triage
 Category: bug
 Created: 2026-10-13
@@ -35,13 +35,13 @@ time-of-day choice is currently shown to be lost.
 
 ## Acceptance criteria
 
-- [ ] Profile and runtime time-of-day validation share the authoritative bounds
+- [x] Profile and runtime time-of-day validation share the authoritative bounds
       or a small existing normalization helper.
-- [ ] Review neighboring duplicated choice bounds and consolidate proven
+- [x] Review neighboring duplicated choice bounds and consolidate proven
       inconsistencies without introducing a general settings framework.
-- [ ] Focused coverage checks every supported time-of-day choice and invalid
+- [x] Focused coverage checks every supported time-of-day choice and invalid
       low/high saved values through profile load and runtime application.
-- [ ] Existing save compatibility, defaults and UI cycling behavior remain intact.
+- [x] Existing save compatibility, defaults and UI cycling behavior remain intact.
 
 ## Comments
 
@@ -76,3 +76,5 @@ writes and .NET socket initialization reported permission errors; the full run
 also reported 200 leaked ObjectDB instances, 13 resources still in use and a
 PagedAllocator cleanup error at exit. No suite test failures or script errors
 were reported in the successful runs. `git diff --check` passed.
+
+2026-10-15 — Closed: merged to main in PR #38 (`bdffb4a`, merge `f44d4b2`). Every acceptance criterion is covered by the 2026-10-14 implementation notes above.

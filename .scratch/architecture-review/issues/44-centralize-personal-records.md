@@ -1,6 +1,6 @@
 # 44: Centralize personal records and time formatting
 
-State: open
+State: closed
 Status: needs-triage
 Category: enhancement
 Created: 2026-10-13
@@ -35,14 +35,14 @@ association while consolidating comparison and formatting policy.
 
 ## Acceptance criteria
 
-- [ ] One owner defines best-result comparison per metric, preserving whether
+- [x] One owner defines best-result comparison per metric, preserving whether
       lower time or higher score wins and how ties and invalid results behave.
-- [ ] Course, Daily Circuit and Skill trial identities retain separate records;
+- [x] Course, Daily Circuit and Skill trial identities retain separate records;
       a ghost stays associated with its corresponding best lap.
-- [ ] Existing saved records survive loading and subsequent updates.
-- [ ] Result screens, course panels and profile views share time formatting,
+- [x] Existing saved records survive loading and subsequent updates.
+- [x] Result screens, course panels and profile views share time formatting,
       with explicit precision and empty-record behavior.
-- [ ] Focused headless tests cover improvement, tie, worse result, record
+- [x] Focused headless tests cover improvement, tie, worse result, record
       separation and save/load compatibility.
 
 ## Comments
@@ -172,3 +172,5 @@ Follow-up verification (bare commands, Godot 4.7.2):
 - Both runs report user-log write failures and a macOS CA lookup diagnostic.
   Full-suite shutdown reports 200 leaked ObjectDB instances, 13 resources still
   in use and VariantPools pages in use. Both commands completed successfully.
+
+2026-10-15 — Closed: merged to main in PR #39 (`0d5857d`, with the minute-carry follow-up `82c932c`; merge `a905f0b`). Every acceptance criterion is covered by the 2026-10-14 implementation and review notes above.
