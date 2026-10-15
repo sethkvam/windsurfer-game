@@ -4,6 +4,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## meter with its signature prompt, and rail balance while grinding.
 
 const InputBindingsScript := preload("res://core/input_bindings.gd")
+const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 
 var _device := "keyboard_mouse"
 var _trick_label: Label
@@ -63,7 +64,7 @@ func refresh_prompts(device: String) -> void:
 	_device = device
 
 func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
-	visible = phase in ["countdown", "play"] and activity_id == "freeride"
+	visible = phase in ["countdown", "play"] and bool(ActivityCatalogScript.find(activity_id).get("freestyle", false))
 
 func _on_trick_state_updated(data: Dictionary) -> void:
 	var total := maxi(0, int(data.get("total_score", data.get("score", 0))))

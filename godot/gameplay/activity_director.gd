@@ -9,7 +9,7 @@ const ActivityControllerScript := preload("res://ui/activity_controller.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
-const COURSE_ACTIVITIES := ["windward-circuit", "downwind-slalom", "daily-circuit", "trial-gust-gates"]
+const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 
 var controller: RefCounted
 var skill_trials: SkillTrialDirectorScript
@@ -25,9 +25,11 @@ var _previous_phase := ""
 var _connection_setup := false
 var _tutorial_session := false
 var _tutorial_starting := false
-## The activity whose fixed wind, sea and record are in place, if any.
+## The activity whose session overrides (wind, sea, light, board, spawn and
+## record) are in place, if any.
 var _conditions_activity_id := ""
-var _daily_date := ""
+## The selected activity's ActivityCatalog.session, fixed at its countdown.
+var _session: Dictionary = {}
 var _home_spawn := Transform3D.IDENTITY
 var _profile_director: Node
 ## Session bests when no profile is attached.
@@ -121,7 +123,7 @@ func _on_solo_requested(activity_id: String) -> void:
 		return
 	_connection_setup = false
 	_activity_hud.visible = true
-	if activity_id in ["gale-run", "storm-crown", "warboard"]:
+	if bool(ActivityCatalogScript.find(activity_id).get("authority_backed", false)):
 		if not _network_bridge.start_solo_activity(activity_id):
 			controller.exit_to_selection()
 			_activity_hud.set_connection_message(activity_id, "Could not start the local activity.")
@@ -146,7 +148,8 @@ func _on_rematch_requested() -> void:
 	if not controller.rematch(Time.get_ticks_msec()):
 		return
 	_reset_player()
-	if bool(before.get("authority_pending", false)) or str(before.get("selected_activity_id", "")) in ["gale-run", "storm-crown", "warboard"] or str(before.get("play_mode", "")) == "multiplayer":
+	var authority_backed := bool(ActivityCatalogScript.find(str(before.get("selected_activity_id", ""))).get("authority_backed", false))
+	if bool(before.get("authority_pending", false)) or authority_backed or str(before.get("play_mode", "")) == "multiplayer":
 		_network_bridge.request_rematch()
 
 
@@ -199,17 +202,25 @@ func _on_activity_changed(next: Dictionary) -> void:
 func _apply_snapshot(next: Dictionary) -> void:
 	_activity_hud.apply_snapshot(next)
 	var activity_id := str(next.get("selected_activity_id", ""))
+	var activity := ActivityCatalogScript.find(activity_id)
 	var phase := str(next.get("phase", "selection"))
 	var gameplay_active := phase == "play"
-	var tutorial_active := gameplay_active and activity_id == "freeride" and _tutorial_session
+	var freestyle := bool(activity.get("freestyle", false))
+	var tutorial_active := gameplay_active and freestyle and _tutorial_session
 	var entering := phase != _previous_phase or activity_id != _previous_activity_id
 	if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
 		_restore_conditions()
+	# Each countdown fixes the session, so a rematch after midnight UTC sails
+	# the new day's Daily.
+	if phase == "selection":
+		_session = {}
+	elif entering and (phase == "countdown" or _session.is_empty() or activity_id != _previous_activity_id):
+		_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
 	if entering:
-		_select_course(activity_id, phase)
+		_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
 	if phase == "countdown" and entering:
 		_apply_conditions(activity_id)
-		_start_wind_shifts(activity_id)
+		_player.wind_field.set_shift_pattern(int(_session.shift_pattern))
 	elif phase == "selection" and entering:
 		_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
 	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
@@ -219,12 +230,12 @@ func _apply_snapshot(next: Dictionary) -> void:
 		var shifts := WindField.shift_pattern_title(int(conditions.shift_pattern))
 		_activity_hud.set_daily_label("Daily · %s · %s · %s wind" % [DailyCircuitScript.course(today).title, light.to_lower(), shifts])
 	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
-	_course_director.set_activity_enabled(gameplay_active and (activity_id in COURSE_ACTIVITIES or tutorial_active))
-	_player.set_freestyle_enabled(gameplay_active and activity_id == "freeride")
+	_course_director.set_activity_enabled(gameplay_active and (bool(activity.get("times_course", false)) or tutorial_active))
+	_player.set_freestyle_enabled(gameplay_active and freestyle)
 	if not gameplay_active:
 		skill_trials.stop()
 	if gameplay_active and entering:
-		if activity_id.begins_with("trial-"):
+		if bool(activity.get("skill_trial", false)):
 			skill_trials.start(activity_id, _trial_best_label(activity_id))
 		_reset_player()
 	get_tree().paused = phase != "play"
@@ -232,16 +243,9 @@ func _apply_snapshot(next: Dictionary) -> void:
 	_previous_phase = phase
 
 
-## A course time trial (whose activity id is the course id) and the Daily
-## Circuit time their own course from its start; everything else, including
-## the menu, shows the Windward Circuit.
-func _select_course(activity_id: String, phase: String) -> void:
-	var next: CourseDefinition = CourseCatalogScript.WINDWARD_CIRCUIT
-	if phase != "selection":
-		if activity_id == DailyCircuitScript.ACTIVITY_ID:
-			next = DailyCircuitScript.course(DailyCircuitScript.today())
-		elif CourseCatalogScript.find(activity_id) != null:
-			next = CourseCatalogScript.find(activity_id)
+## The session's course is timed and shown from its own start; the menu shows
+## the Windward Circuit.
+func _select_course(next: CourseDefinition) -> void:
 	if next == _course_director.course:
 		return
 	_course_director.set_course(next)
@@ -249,63 +253,43 @@ func _select_course(activity_id: String, phase: String) -> void:
 	_reset_player()
 
 
-## Sets an activity's fixed wind, sea and record while its countdown holds the
-## world paused, so each attempt starts from the same conditions. The Daily
-## Circuit takes its conditions and record from today's UTC date; a Skill
-## trial brings its own conditions and start position, and times gates under
-## its own record so no Windward best or ghost appears.
+## Applies the session's overrides while its countdown holds the world paused,
+## so each attempt starts from the same conditions: fixed wind, sea and light,
+## a borrowed board, its own start and its own record.
 func _apply_conditions(activity_id: String) -> void:
-	var conditions := {}
-	var record_id := activity_id
-	var trial := SkillTrialDirectorScript.trial(activity_id)
-	if activity_id == DailyCircuitScript.ACTIVITY_ID:
-		_daily_date = DailyCircuitScript.today()
-		conditions = DailyCircuitScript.conditions(_daily_date)
-		record_id = DailyCircuitScript.record_id(_daily_date)
-	elif not trial.is_empty():
-		conditions = trial.conditions
-		var board := int(trial.get("board", -1))
-		if board >= 0:
-			_player.lend_board(board)
-		else:
-			_player.return_board()
-		var spawn: Vector4 = trial.get("spawn", Vector4.INF)
-		_player.set_spawn_transform(_home_spawn if not spawn.is_finite() else Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
-	if conditions.is_empty():
+	if not ActivityCatalogScript.overrides_player(_session):
 		return
 	_conditions_activity_id = activity_id
-	var field: WindField = _player.wind_field
-	var weather := _weather_director()
-	if weather != null:
-		weather.start_fixed_weather(int(conditions.weather_seed), float(conditions.weather_start_seconds), conditions.weather)
-		field.start_fixed_conditions(weather.weather_snapshot(), int(conditions.sea_condition))
+	var board := int(_session.board)
+	if board >= 0:
+		_player.lend_board(board)
 	else:
-		var pinned: Dictionary = field.weather.duplicate()
-		pinned.merge(conditions.weather, true)
-		field.start_fixed_conditions(pinned, int(conditions.sea_condition))
-	_course_director.set_record_id(record_id)
-	var style := _style_director()
-	if style != null:
-		style.set_time_of_day_override(int(conditions.get("time_of_day", -1)))
+		_player.return_board()
+	var spawn: Vector4 = _session.spawn
+	if spawn.is_finite():
+		_player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
+	_course_director.set_record_id(str(_session.record_id))
+	var conditions: Dictionary = _session.conditions
+	if not conditions.is_empty():
+		var field: WindField = _player.wind_field
+		var weather := _weather_director()
+		if weather != null:
+			weather.start_fixed_weather(int(conditions.weather_seed), float(conditions.weather_start_seconds), conditions.weather)
+			field.start_fixed_conditions(weather.weather_snapshot(), int(conditions.sea_condition))
+		else:
+			var pinned: Dictionary = field.weather.duplicate()
+			pinned.merge(conditions.weather, true)
+			field.start_fixed_conditions(pinned, int(conditions.sea_condition))
+		var style := _style_director()
+		if style != null:
+			style.set_time_of_day_override(int(conditions.get("time_of_day", -1)))
 	# The countdown already shows the start position on the fixed water.
 	_reset_player()
 
 
-## Races on a course sail slow back-and-forth wind shifts from the start of
-## each countdown, so every attempt meets the same shifts at the same moment
-## of the race: the Daily its day's pattern, the time trials and Gale Run the
-## oscillating one. Freeride and the Skill trials keep a steady direction.
-func _start_wind_shifts(activity_id: String) -> void:
-	var pattern := WindField.SHIFT_NONE
-	if activity_id == DailyCircuitScript.ACTIVITY_ID:
-		pattern = int(DailyCircuitScript.conditions(_daily_date).shift_pattern)
-	elif CourseCatalogScript.find(activity_id) != null or activity_id == "gale-run":
-		pattern = WindField.SHIFT_OSCILLATING
-	_player.wind_field.set_shift_pattern(pattern)
-
-
-## Leaving a fixed-conditions activity returns the player's own weather, where
-## their provider paused, their sea setting, spawn and the course's own record.
+## Leaving a session with overrides returns the player's own weather, where
+## their provider paused, their sea setting, light, board, the course start and
+## the course's own record.
 func _restore_conditions() -> void:
 	_conditions_activity_id = ""
 	var weather := _weather_director()
@@ -316,7 +300,7 @@ func _restore_conditions() -> void:
 	var style := _style_director()
 	if style != null:
 		style.set_time_of_day_override(-1)
-	_player.set_spawn_transform(_home_spawn)
+	_player.set_spawn_transform(_course_director.course.spawn_transform(_home_spawn))
 	_course_director.set_record_id("")
 
 

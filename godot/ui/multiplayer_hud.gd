@@ -10,6 +10,7 @@ signal offline_requested()
 signal command_requested(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
+const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 
 var _lobby_panel: PanelContainer
 var _name_edit: LineEdit
@@ -349,15 +350,9 @@ func _piece_label(piece: Dictionary) -> String:
 	return team + glyph
 
 
+## Titles an activity id, or a host match mode such as the open world.
 func _mode_title(mode: String) -> String:
-	return str({
-		"freeride": "Freeride",
-		"windward-circuit": "Windward Circuit",
-		"open-world": "Open World",
-		"gale-run": "Gale Run",
-		"storm-crown": "Storm Crown",
-		"warboard": "Warboard",
-	}.get(mode, mode.capitalize()))
+	return "Open World" if mode == "open-world" else ActivityCatalogScript.title(mode)
 
 
 func _line_edit(text: String, placeholder: String) -> LineEdit:

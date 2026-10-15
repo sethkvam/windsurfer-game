@@ -484,9 +484,8 @@ func _apply_countdown(selected: Dictionary, remaining_ms: int, ratio: float) -> 
 
 
 func _apply_play(selected: Dictionary, play_mode: String) -> void:
-	var activity_id := str(selected.get("id", ""))
 	_play_title.text = str(selected.get("title", "Activity"))
-	var local_freeride := activity_id == "freeride" and play_mode == "solo"
+	var local_freeride := bool(selected.get("freestyle", false)) and play_mode == "solo"
 	_play_action.name = "ActivityPlayFinish" if local_freeride else "ActivityPlayExit"
 	_play_action.text = "End session" if local_freeride else "Activities"
 	_play_action.set_meta("finishes_activity", local_freeride)
