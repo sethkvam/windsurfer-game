@@ -21,6 +21,8 @@ var rig_contact: RigBodyContact:
 	get: return stance.rig_contact
 	set(value): stance.rig_contact = value
 var _owns_stance := true
+## An authoring replay (`restart_preview`), which may show a lab sim's stance.
+var _previewing := false
 var _hero_asset_path: String
 var _sail_pivot: Node3D
 var _sail_base_position := Vector3.ZERO
@@ -229,12 +231,18 @@ func set_preview_time(seconds: float) -> void:
 		_mast_windsock.set_preview_time(seconds)
 
 
-## Restart a standalone authoring replay without rebuilding meshes or shaders.
-## A presentation bound to a live simulation must keep its owner's stance.
-func restart_preview(tuning: RiderStanceScript.AnimationTuning) -> void:
-	assert(_owns_stance, "Preview reset requires a standalone presentation")
-	stance = RiderStanceScript.new()
-	stance.animation_tuning = tuning
+## Restart an authoring replay without rebuilding meshes or shaders. It shows
+## its own stance, or `sim_stance` when a lab simulation advances one. A
+## presentation bound to a live gameplay simulation must keep its owner's stance.
+func restart_preview(tuning: RiderStanceScript.AnimationTuning, sim_stance: RiderStanceScript = null) -> void:
+	assert(_owns_stance or _previewing, "Preview reset requires a standalone presentation")
+	_previewing = true
+	if sim_stance != null:
+		bind_stance(sim_stance)
+	else:
+		stance = RiderStanceScript.new()
+		stance.animation_tuning = tuning
+		_owns_stance = true
 	_visual_wind_pressure = 0.0
 	_visual_gust_strength = 0.0
 	reset_pose(0.0, 0.0)
