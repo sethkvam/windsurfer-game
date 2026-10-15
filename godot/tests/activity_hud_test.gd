@@ -117,7 +117,7 @@ func _run() -> void:
 	_expect((hud.find_child("ActivityCountdownText", true, false) as Label).text == "STARTING IN 3", "countdown text is readable and rounded up")
 	_expect(not (hud.find_child("ActivitySelection", true, false) as Control).visible, "countdown hides selection")
 
-	hud.apply_snapshot({"phase": "play", "catalog": catalog, "selected": {"id": "freeride", "title": "Freeride"}, "play_mode": "solo"})
+	hud.apply_snapshot({"phase": "play", "catalog": catalog, "selected": {"id": "freeride", "title": "Freeride", "freestyle": true}, "play_mode": "solo"})
 	_expect((hud.find_child("ActivityInPlay", true, false) as Control).visible, "play phase exposes compact strip")
 	_expect((hud.find_child("ActivityPlayFinish", true, false) as Button).text == "End session", "local Freeride offers End session")
 	(hud.find_child("ActivityPlayFinish", true, false) as Button).emit_signal("pressed")

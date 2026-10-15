@@ -1,7 +1,6 @@
 # 40: Have activities declare their session conditions
 
-State: open
-Status: needs-triage
+State: closed
 Category: enhancement
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, candidate 2 (Strong)
@@ -36,16 +35,16 @@ and trial, including mode authority and the weather-provider fallback.
 
 ## Acceptance criteria
 
-- [ ] One activity definition supplies its title, supported modes and relevant
+- [x] One activity definition supplies its title, supported modes and relevant
       course/freestyle capabilities to the director, network bridge and UI.
-- [ ] Conditions cover weather, sea, light, wind shifts, borrowed board, spawn
+- [x] Conditions cover weather, sea, light, wind shifts, borrowed board, spawn
       and record identity where applicable; use the existing Kit from
       [A39](39-unify-rider-kit.md).
-- [ ] Start, exit and rematch apply and restore every override consistently,
+- [x] Start, exit and rematch apply and restore every override consistently,
       including returning the player's own weather and kit.
-- [ ] Daily records and ghosts remain separated by UTC date; Skill trials keep
+- [x] Daily records and ghosts remain separated by UTC date; Skill trials keep
       their own records and fixed conditions.
-- [ ] Focused lifecycle tests exercise public activity operations for a course,
+- [x] Focused lifecycle tests exercise public activity operations for a course,
       Daily Circuit, Skill trial and Freeride, preserving mode/authority rules.
 
 ## Comments
@@ -55,3 +54,34 @@ that serves these consumers; a general activity framework is outside scope.
 
 2026-10-13 — Expanded the handoff with current source entry points, existing
 test starting points and durable copies of the original review artifacts.
+
+2026-10-15 — Triaged ready-for-agent and implemented (Claude), on the owner's
+request to start it. `gameplay/activity_catalog.gd` declares every activity
+once: its selector fields, supported modes, `authority_backed`, the host
+`match_mode` it follows, and capabilities (`times_course`, `lap_records`,
+`freestyle`, `skill_trial`, `records_per_day`). Courses come from
+`CourseCatalog` and Skill trials from `SkillTrialDirector.TRIALS`, so adding
+either needs no other list. `ActivityCatalog.session(id, date)` resolves what a
+session sails: course, record id, fixed conditions (weather, sea, light), lent
+board, spawn and wind-shift pattern; the Daily's comes from
+`DailyCircuit` unchanged, so RNG draw order and per-UTC-day records and ghosts
+stay as they were.
+
+Consumers moved onto it: `ActivityController` (the local/circuit/authority
+lists and the `trial-` prefix are gone), `ActivityDirector` (fixes the session
+at each countdown, applies every override in one place and restores them all on
+exit), `NetworkGameplayBridge` (supported modes and titles),
+`ActivityHUD` (End session for freestyle activities), `CoursePanel`,
+`TrickPanel` and `MultiplayerHUD` titles. Two small behaviour changes: leaving a
+session with overrides returns the course's own start rather than the home
+spawn (identical today, as only the Windward Circuit is shown in the menu), and
+the Daily also returns any lent board (a no-op today).
+
+Verification (Godot 4.7.2, bare commands): new `activity_session_test` sails a
+course time trial, the Daily Circuit, the foil Skill trial (lent board, own
+start) and Freeride through the HUD's start, finish, rematch and exit signals,
+and checks course, record, sea, light, shifts, board and spawn at each
+countdown and after a rematch, and that exit returns every one of them plus the
+paused weather. It also checks the catalog declares every course and trial
+once. `activity_hud_test`'s Freeride fixture now carries `freestyle`. Full
+suite: 77 tests passed in 100.2 s.

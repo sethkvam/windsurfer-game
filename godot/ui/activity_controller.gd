@@ -12,11 +12,7 @@ const PHASE_SELECTION := "selection"
 const PHASE_COUNTDOWN := "countdown"
 const PHASE_PLAY := "play"
 const PHASE_RESULTS := "results"
-const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
-## Local alongside every Skill trial (ids start with "trial-").
-const LOCAL_ACTIVITIES := ["freeride", "windward-circuit", "downwind-slalom", "daily-circuit"]
-const CIRCUIT_ACTIVITIES := ["windward-circuit", "downwind-slalom", "daily-circuit"]
-const AUTHORITY_ACTIVITIES := ["gale-run", "storm-crown", "warboard"]
+const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 const PLAY_MODES := ["solo", "multiplayer"]
 
 var _selected_activity_id := ""
@@ -97,11 +93,13 @@ func tick(now_ms: int) -> void:
 func observe_match(match: Dictionary, server_time_ms: int) -> void:
 	if not _is_authority_selected() or _play_mode.is_empty():
 		return
-	var expected_mode := "open-world" if _selected_activity_id == "freeride" else _selected_activity_id
-	if str(match.get("mode", "")) != expected_mode:
+	var activity := _activity(_selected_activity_id)
+	if str(match.get("mode", "")) != str(activity.get("match_mode", "")):
 		return
 	var match_phase := str(match.get("phase", ""))
-	var mapped_phase := PHASE_PLAY if _selected_activity_id == "freeride" and match_phase == "idle" else _map_authority_phase(match_phase)
+	# The open world has no match of its own: its idle room is play.
+	var open_world := not bool(activity.get("authority_backed", false))
+	var mapped_phase := PHASE_PLAY if open_world and match_phase == "idle" else _map_authority_phase(match_phase)
 	if mapped_phase.is_empty():
 		return
 	_match = match.duplicate(true)
@@ -122,14 +120,15 @@ func observe_match(match: Dictionary, server_time_ms: int) -> void:
 
 
 func observe_local_lap(lap_seconds: float, best_seconds: float, personal_best: bool) -> void:
-	if _selected_activity_id not in CIRCUIT_ACTIVITIES or _phase != PHASE_PLAY:
+	var activity := _activity(_selected_activity_id)
+	if not bool(activity.get("lap_records", false)) or _phase != PHASE_PLAY:
 		return
 	if not _finite_nonnegative(lap_seconds) or not _finite_nonnegative(best_seconds):
 		return
 	var time_label := PersonalRecordsScript.format_seconds(lap_seconds)
 	var best_label := PersonalRecordsScript.format_seconds(best_seconds)
 	var summary := "Finished in %s%s" % [time_label, " — new personal best!" if personal_best else "."]
-	if _selected_activity_id == "daily-circuit":
+	if bool(activity.get("records_per_day", false)):
 		summary = "Finished in %s%s" % [time_label, " — new best for today!" if personal_best else ". Today's best: %s." % best_label]
 	_result = {
 		"kind": _selected_activity_id,
@@ -163,7 +162,7 @@ func observe_trial_result(trial_id: String, passed: bool, summary: String) -> vo
 
 
 func finish_local(summary: String) -> void:
-	if _selected_activity_id != "freeride" or _phase != PHASE_PLAY:
+	if not bool(_activity(_selected_activity_id).get("freestyle", false)) or _phase != PHASE_PLAY:
 		return
 	var readable_summary := summary.strip_edges()
 	if readable_summary.is_empty():
@@ -242,11 +241,15 @@ func _emit_if_changed() -> void:
 
 
 func _is_local_selected() -> bool:
-	return (_selected_activity_id in LOCAL_ACTIVITIES or _selected_activity_id.begins_with("trial-")) and _play_mode == "solo"
+	var activity := _activity(_selected_activity_id)
+	return not activity.is_empty() and not bool(activity.get("authority_backed", false)) and _play_mode == "solo"
 
 
+## A host match drives the lifecycle: always for a match activity, and online
+## for an activity that follows the host's open world.
 func _is_authority_selected() -> bool:
-	return _selected_activity_id in AUTHORITY_ACTIVITIES or (_selected_activity_id == "freeride" and _play_mode == "multiplayer")
+	var activity := _activity(_selected_activity_id)
+	return bool(activity.get("authority_backed", false)) or (activity.has("match_mode") and _play_mode == "multiplayer")
 
 
 func _activity(activity_id: String) -> Dictionary:
@@ -281,91 +284,7 @@ func _authority_result(match: Dictionary) -> Dictionary:
 
 
 static func _catalog() -> Array:
-	var skill_trials: Array = []
-	for trial: Dictionary in SkillTrialDirectorScript.TRIALS:
-		skill_trials.append({
-			"id": trial.id,
-			"title": trial.title,
-			"short_objective": trial.objective,
-			"player_requirement_label": "Skill trial · %d s limit" % int(trial.limit_seconds),
-			"solo_supported": true,
-			"multiplayer_supported": false,
-			"authority_backed": false,
-			"group": "skill-trial",
-			"start_label": "Start",
-		})
-	return _activities() + skill_trials
-
-
-static func _activities() -> Array:
-	return [
-		{
-			"id": "freeride",
-			"title": "Freeride",
-			"short_objective": "Sail and explore with no time limit.",
-			"player_requirement_label": "1–8 riders",
-			"solo_supported": true,
-			"multiplayer_supported": true,
-			"authority_backed": false,
-		},
-		{
-			"id": "windward-circuit",
-			"title": "Windward Circuit",
-			"short_objective": "Clear the course and set a faster lap.",
-			"player_requirement_label": "Solo time trial",
-			"solo_supported": true,
-			"multiplayer_supported": false,
-			"authority_backed": false,
-			"daily_activity_id": "daily-circuit",
-		},
-		{
-			"id": "downwind-slalom",
-			"title": "Downwind Slalom",
-			"short_objective": "Blast down the broad reaches and gybe at every gate.",
-			"player_requirement_label": "Solo time trial",
-			"solo_supported": true,
-			"multiplayer_supported": false,
-			"authority_backed": false,
-		},
-		# Started from the Windward Circuit card rather than listed on its own.
-		{
-			"id": "daily-circuit",
-			"title": "Daily Circuit",
-			"short_objective": "Today's course in today's wind and sea, the same for every rider.",
-			"player_requirement_label": "Solo time trial",
-			"solo_supported": true,
-			"multiplayer_supported": false,
-			"authority_backed": false,
-			"listed": false,
-		},
-		{
-			"id": "gale-run",
-			"title": "Gale Run",
-			"short_objective": "Race the wind through a competitive run.",
-			"player_requirement_label": "1+ riders; bots supported",
-			"solo_supported": true,
-			"multiplayer_supported": true,
-			"authority_backed": true,
-		},
-		{
-			"id": "storm-crown",
-			"title": "Storm Crown",
-			"short_objective": "Hold the crown zone through shifting storms.",
-			"player_requirement_label": "1+ riders; bots supported",
-			"solo_supported": true,
-			"multiplayer_supported": true,
-			"authority_backed": true,
-		},
-		{
-			"id": "warboard",
-			"title": "Warboard",
-			"short_objective": "Outmaneuver a rival on the tactical board.",
-			"player_requirement_label": "2 seats; bot opponent supported",
-			"solo_supported": true,
-			"multiplayer_supported": true,
-			"authority_backed": true,
-		},
-	]
+	return ActivityCatalogScript.all()
 
 
 static func _finite_nonnegative(value: float) -> bool:

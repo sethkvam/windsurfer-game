@@ -6,6 +6,7 @@ extends Node
 ## UI. Offline mode is inert and preserves the original local playground.
 
 const Contract := preload("res://network/network_contract.gd")
+const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 const SessionScript := preload("res://network/multiplayer_session.gd")
 const InputSourceScript := preload("res://network/local_input_source.gd")
 const RemoteRiderScript := preload("res://network/remote_rider.gd")
@@ -127,7 +128,7 @@ func go_offline() -> void:
 
 
 func prepare_multiplayer_activity(activity_id: String) -> bool:
-	if not activity_id in ["freeride", "gale-run", "storm-crown", "warboard"]:
+	if not bool(ActivityCatalogScript.find(activity_id).get("multiplayer_supported", false)):
 		return false
 	_pending_activity = activity_id
 	if _hud != null and _hud.has_method("open_connection_setup"):
@@ -137,7 +138,7 @@ func prepare_multiplayer_activity(activity_id: String) -> bool:
 
 
 func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
-	if not activity_id in ["gale-run", "storm-crown", "warboard"]:
+	if not bool(ActivityCatalogScript.find(activity_id).get("authority_backed", false)):
 		return false
 	go_offline()
 	_pending_activity = activity_id
@@ -255,7 +256,7 @@ func _make_host_rider_body() -> CharacterBody3D:
 
 
 func _start_pending_mode(peer_id: int) -> void:
-	if _server == null or _pending_activity == "freeride":
+	if _server == null or not bool(ActivityCatalogScript.find(_pending_activity).get("authority_backed", false)):
 		return
 	var result := _server.handle_command(peer_id, {"type": "join-mode", "mode": _pending_activity}, Time.get_ticks_msec())
 	if result.has("error"):
@@ -264,12 +265,7 @@ func _start_pending_mode(peer_id: int) -> void:
 
 
 func _activity_title(activity_id: String) -> String:
-	return str({
-		"freeride": "Freeride",
-		"gale-run": "Gale Run",
-		"storm-crown": "Storm Crown",
-		"warboard": "Warboard",
-	}.get(activity_id, activity_id.capitalize()))
+	return ActivityCatalogScript.title(activity_id)
 
 
 func _on_host_requested(options: Dictionary) -> void:
