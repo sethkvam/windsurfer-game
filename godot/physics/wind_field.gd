@@ -192,8 +192,15 @@ func host_state() -> Dictionary:
 
 
 ## Adopts a host_state and starts following the host. The clock jumps on the
-## first update and then slews toward the host's. Malformed state is ignored.
+## first update and then slews toward the host's. Between changes the host
+## sends only its clock, which is followed once a whole state has arrived.
+## Malformed state is ignored.
 func apply_host_state(state: Dictionary) -> bool:
+	if state.size() == 1 and state.has("time"):
+		if not follows_host or not _is_finite_number(state.time):
+			return false
+		_follow_host_clock(float(state.time))
+		return true
 	var target := _valid_parameters(state.get("target", null))
 	var from := _valid_parameters(state.get("from", null))
 	var host_time: Variant = state.get("time", null)
@@ -217,13 +224,17 @@ func apply_host_state(state: Dictionary) -> bool:
 	var shift_start: Variant = state.get("shift_start", 0.0)
 	shift_pattern = clampi(int(state.get("shift_pattern", SHIFT_NONE)), 0, SHIFT_PATTERNS.size() - 1)
 	shift_start_time = float(shift_start) if _is_finite_number(shift_start) else 0.0
-	var clock_error := float(host_time) - simulation_time_seconds
+	_follow_host_clock(float(host_time))
+	return true
+
+
+func _follow_host_clock(host_time: float) -> void:
+	var clock_error := host_time - simulation_time_seconds
 	if not follows_host or absf(clock_error) > CLOCK_SNAP_SECONDS:
-		simulation_time_seconds = float(host_time)
+		simulation_time_seconds = host_time
 	else:
 		simulation_time_seconds += clampf(clock_error, -CLOCK_SLEW_SECONDS, CLOCK_SLEW_SECONDS)
 	follows_host = true
-	return true
 
 
 ## Publishes the travelling gust band to the ocean shader, which darkens the

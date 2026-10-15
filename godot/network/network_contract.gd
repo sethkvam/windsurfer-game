@@ -17,13 +17,19 @@ extends RefCounted
 ## 10: input and snapshot players carry the rider's `board` (BoardTypes index).
 ## 11: input and snapshot players carry the rider's whole `kit` (Kit.to_dict())
 ##     in place of the separate `realism`, `sail_size` and `board`.
-const PROTOCOL_VERSION := 11
+## 12: between changes the host's `world` carries only its clock (`time`); the
+##     weather, sea and shifts come when they change and every
+##     WORLD_KEYFRAME_MS.
+const PROTOCOL_VERSION := 12
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
 const DEFAULT_ROOM_ID := "windfall"
 const AUTHORITY_TICK_HZ := 30
 const SNAPSHOT_HZ := 20
+## Longest gap between snapshots carrying the host's whole world, so a client
+## that lost one (snapshots are unreliable) catches up within a second.
+const WORLD_KEYFRAME_MS := 1000
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
