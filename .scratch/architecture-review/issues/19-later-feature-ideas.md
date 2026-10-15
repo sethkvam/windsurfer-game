@@ -2,7 +2,6 @@
 
 Legacy ID: A19
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: Ideas
 Original status: Backlog

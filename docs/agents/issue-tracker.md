@@ -7,10 +7,24 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - One feature per directory: `.scratch/<feature-slug>/`
 - The spec is `.scratch/<feature-slug>/spec.md`
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Issue lifecycle is recorded as `State: open` or `State: closed` near the top. Discover and triage only open issues; treat legacy files without a `State:` line as open.
-- Triage state for open issues is recorded as a `Status:` line near the top (see `triage-labels.md` for the role strings). Closed historical issues may omit `Status:`; closure preserves any existing triage role.
+- Issue lifecycle is recorded as `State: open` or `State: closed` near the top. Discover and triage only open issues.
+- Triage state for open issues is recorded as a `Status:` line near the top (see `triage-labels.md` for the role strings). A closed issue has no `Status:` line, except `Status: wontfix` for an issue closed without the work.
 - For triaged issues, record `Category: bug` or `Category: enhancement` near the top
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- `tools/tracker.sh check` enforces these lifecycle rules in CI.
+
+## Listing open issues
+
+Run `tools/tracker.sh open`: one line per open issue with its id, status, acceptance criteria ticked/total, `merged` when a commit subject names the issue, and title. Read an issue file only after it has earned a look from this list.
+
+## Finishing an issue
+
+The PR that finishes an issue also closes it, so merging the PR closes the issue:
+
+- Name the issue in the commit subject and PR title as `(<feature-slug>/<NN>)`, such as `(animation-lab/04)`. Architecture-review issues keep their `(A41)` form.
+- Tick the acceptance criteria the change meets.
+- When every criterion is met, set `State: closed`, remove the `Status:` line, and append a dated closing note naming the commits and checks under `## Comments`.
+- When a criterion needs a person (a playtest, a visual check), leave the issue open as `Status: ready-for-human` and say in a comment what they should look at.
 
 ## When a skill says "publish to the issue tracker"
 

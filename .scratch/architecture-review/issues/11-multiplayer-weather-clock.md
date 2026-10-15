@@ -2,7 +2,6 @@
 
 Legacy ID: A11
 State: closed
-Status: ready-for-agent
 Category: bug
 Finding: F1
 Original status: Open (after A10)

@@ -1,7 +1,6 @@
 # 05: Make the lab's grab release match gameplay
 
 State: closed
-Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), gameplay inspection

@@ -2,7 +2,6 @@
 
 Legacy ID: A16
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: F6
 Original status: Open (needs decision)

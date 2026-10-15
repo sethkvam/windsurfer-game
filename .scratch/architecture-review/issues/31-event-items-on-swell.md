@@ -2,7 +2,6 @@
 
 Legacy ID: A31
 State: closed
-Status: ready-for-agent
 Category: bug
 Finding: A11 follow-up
 Created: 2026-10-05

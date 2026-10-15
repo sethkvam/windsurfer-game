@@ -2,7 +2,6 @@
 
 Legacy ID: A29
 State: closed
-Status: needs-triage
 Category: bug
 Finding: A21 native/physics replay
 

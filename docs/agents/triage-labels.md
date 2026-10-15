@@ -12,6 +12,6 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-For this Local Markdown tracker, write the tracker label as the open issue file's `Status:` value. Record one triage state per open issue. `State: closed` records completion separately from the five triage roles; closed historical records may omit `Status:`.
+For this Local Markdown tracker, write the tracker label as the open issue file's `Status:` value. Record one triage state per open issue. `State: closed` records completion separately from the five triage roles; closing removes `Status:`, except `wontfix`, which stays to record why the issue closed.
 
 Edit the right-hand column to change the vocabulary later.

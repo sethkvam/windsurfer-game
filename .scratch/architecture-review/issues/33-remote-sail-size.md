@@ -1,7 +1,6 @@
 # 33: Show remote riders' sail size (A33)
 
 State: closed
-Status: ready-for-agent
 Category: bug
 Created: 2026-10-05
 Source: [A19 sail size](19-later-feature-ideas.md)

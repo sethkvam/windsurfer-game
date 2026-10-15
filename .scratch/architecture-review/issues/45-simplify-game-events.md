@@ -1,7 +1,6 @@
 # 45: Simplify GameEvents around telemetry and rider events
 
 State: closed
-Status: needs-triage
 Category: enhancement
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, candidate 7 (Speculative)

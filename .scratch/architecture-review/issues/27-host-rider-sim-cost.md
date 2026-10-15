@@ -1,7 +1,6 @@
 # 27: Measure the host's simulated-rider cost in a full room
 
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: F7
 Filed: 2026-10-03

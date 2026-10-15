@@ -1,7 +1,6 @@
 # 32: Make an overpowered sail cost speed, not only catapults (A32)
 
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-05
 Source: [A19 sail size](19-later-feature-ideas.md)

@@ -2,7 +2,6 @@
 
 Legacy ID: A15
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: F5
 Original status: Open

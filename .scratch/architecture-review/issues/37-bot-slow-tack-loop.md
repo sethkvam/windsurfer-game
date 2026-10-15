@@ -1,7 +1,6 @@
 # 37: Stop a slow bot retrying the same failed tack
 
 State: closed
-Status: needs-triage
 Category: bug
 Created: 2026-10-06
 Source: found while fixing [A36](36-tack-entry-falls-backward.md)

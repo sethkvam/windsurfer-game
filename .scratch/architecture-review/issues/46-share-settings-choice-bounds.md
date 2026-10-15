@@ -1,7 +1,6 @@
 # 46: Share settings choice bounds between profile and runtime
 
 State: closed
-Status: needs-triage
 Category: bug
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, settings validation finding

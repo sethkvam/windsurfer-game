@@ -2,7 +2,6 @@
 
 Legacy ID: A13
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: F4
 Original status: Open

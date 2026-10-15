@@ -1,7 +1,6 @@
 # 07: Ease hand transfers in tacks and gybes
 
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), tack/gybe inspection

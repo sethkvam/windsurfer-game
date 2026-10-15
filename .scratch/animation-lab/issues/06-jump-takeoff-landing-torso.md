@@ -1,7 +1,6 @@
 # 06: Keep the torso continuous through jump take-off and landing
 
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-05
 Source: [02: phase and transition controls](02-phase-transition-controls.md), jump/landing inspection

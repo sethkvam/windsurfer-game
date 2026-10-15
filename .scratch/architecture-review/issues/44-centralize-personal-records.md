@@ -1,7 +1,6 @@
 # 44: Centralize personal records and time formatting
 
 State: closed
-Status: needs-triage
 Category: enhancement
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, candidate 6 (Worth exploring)

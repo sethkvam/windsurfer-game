@@ -1,7 +1,6 @@
 # 02: Shape animation phases and transitions
 
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-03
 Source: [Animation Lab later recommendations](../../../docs/animation-lab-handoff.md#later-recommendations)

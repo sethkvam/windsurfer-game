@@ -2,7 +2,6 @@
 
 Legacy ID: A14
 State: closed
-Status: ready-for-agent
 Category: enhancement
 Finding: F3
 Original status: Open
