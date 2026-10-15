@@ -3,6 +3,20 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project_dir="$(cd "$script_dir/.." && pwd)"
+repo_dir="$(cd "$project_dir/.." && pwd)"
+
+echo "==> tracked GDScript UIDs"
+missing_uids=0
+while IFS= read -r -d '' script_path; do
+  if ! git -C "$repo_dir" ls-files --error-unmatch -- "$script_path.uid" >/dev/null 2>&1; then
+    echo "Missing tracked Godot UID: $script_path.uid" >&2
+    missing_uids=1
+  fi
+done < <(git -C "$repo_dir" ls-files -z -- 'godot/*.gd')
+if [[ "$missing_uids" -ne 0 ]]; then
+  echo "Run Godot --headless --path godot --import and add the generated .gd.uid files with their scripts." >&2
+  exit 1
+fi
 
 source "$script_dir/find_godot.sh"
 

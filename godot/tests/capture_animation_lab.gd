@@ -2,6 +2,7 @@ extends SceneTree
 
 ## Optional native render sweep. No game profile writes or input simulation.
 ## ./go.sh --script res://tests/capture_animation_lab.gd -- /tmp/animation-lab
+const TestTemp := preload("res://tests/test_temp.gd")
 const LabScene := preload("res://tools/animation_lab/animation_lab.tscn")
 
 func _initialize() -> void:
@@ -10,7 +11,7 @@ func _initialize() -> void:
 func run() -> void:
 	var started := Time.get_ticks_msec()
 	var args := OS.get_cmdline_user_args()
-	var output := args[0] if not args.is_empty() else OS.get_temp_dir().path_join("windfall-animation-lab")
+	var output := args[0] if not args.is_empty() else TestTemp.path("windfall-animation-lab")
 	DirAccess.make_dir_recursive_absolute(output)
 	var lab := LabScene.instantiate()
 	root.add_child(lab)

@@ -1,5 +1,6 @@
 extends "res://tests/test_case.gd"
 
+const TestTemp := preload("res://tests/test_temp.gd")
 const Catalog := preload("res://tools/animation_lab/catalog.gd")
 const Replay := preload("res://tools/animation_lab/replay.gd")
 const SimClip := preload("res://tools/animation_lab/sim_clip.gd")
@@ -60,7 +61,7 @@ func run() -> void:
 	replay.seek(90)
 	check(transforms(replay.visual) != reference_meshes, "pose offsets change the rendered rider")
 	var edited_meshes := transforms(replay.visual)
-	var path := OS.get_temp_dir().path_join("windfall-animation-lab-%s.tres" % OS.get_process_id())
+	var path := TestTemp.path("windfall-animation-lab-%s.tres" % OS.get_process_id())
 	check(ResourceSaver.save(edited, path) == OK, "tuning saves successfully")
 	var loaded := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as Tuning
 	check(loaded != null and loaded.is_valid(), "saved tuning loads successfully")
@@ -156,7 +157,7 @@ func run() -> void:
 	lab.set_camera("Close")
 	lab.edited.set_target("Sail Grab", "right_hand", Vector3(0.1, 1.6, 0.3))
 	lab.seek_tick(100)
-	var bundle := OS.get_temp_dir().path_join("windfall-lab-bundle-%s.png" % OS.get_process_id())
+	var bundle := TestTemp.path("windfall-lab-bundle-%s.png" % OS.get_process_id())
 	check(lab.write_bundle(bundle, Image.create(2, 2, false, Image.FORMAT_RGB8), lab.capture_details(bundle)) == OK, "a capture bundle writes")
 	var bundled_edit: Tuning = lab.edited.duplicate(true)
 	lab.reset_edited()
