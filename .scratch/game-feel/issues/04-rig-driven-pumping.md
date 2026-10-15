@@ -185,3 +185,28 @@ Tuning found:
 - **Pumping while planing pays less**: about +4 % speed at 12–14 m/s, since a
   loaded sail is slower to pull in. This mostly answers the earlier open
   question.
+
+### 2026-10-15 — Broad-reach catapults: resolved by later work (Claude)
+
+The "broad reaches never catapult" follow-up above no longer applies. Since
+then A32 judges overpowering from the sail's whole horizontal pull, and
+pumping catapults past `PUMP_OVERPOWER_CATAPULT` of that steady power as well
+as past the arm force. Re-measured on `main` (`587a874`) with a disposable
+probe: heading held for 60 s from rest on Gentle Chop, freeride board, all
+wipeouts "Catapulted".
+
+Pumping (hold 0.45 s, release, every 0.9 s, from 10 s), steady wind:
+
+| Sail | Beam reach, 12/14/16/18 m/s | Broad reach (130°), 12/14/16/18 m/s |
+| --- | --- | --- |
+| 6.2 m² | 0 / 0 / 0 / 1 | 0 / 0 / 1 / 1 |
+| 7.8 m² | 0 / 0 / 1 / 5 | 0 / 1 / 1 / 2 |
+
+Not pumping, gusts of ±60 % every 4.5 s, 12/16/20 m/s: the 7.8 m² is
+catapulted 1/3/5 times at 140°, 0/2/6 at 160° and 0/1/4 on a dead run; the
+6.2 m² 1/2/3, 0/3/5 and 0/1/4. Steady 20 m/s catapults both sails once or
+twice from 140° to 160°.
+
+So off the wind the rider now goes over the nose in gusts and when pumping an
+overpowered sail, which was the behaviour the follow-up asked for. No code
+change; whether it feels fair is part of playtest 01 §1 (pumping catapults) and §9 (sail size).
