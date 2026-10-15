@@ -67,6 +67,9 @@ var _written_poses: Dictionary = {}
 var _intent := RiderIntentScript.new()
 ## player_id -> BotPilot for every bot.
 var _bot_pilots: Dictionary = {}
+## The world last sent whole, without its clock, and when it is next due.
+var _sent_world: Dictionary = {}
+var _world_keyframe_due_ms := -1
 
 
 func _init(options: Dictionary = {}) -> void:
@@ -135,12 +138,15 @@ func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	_inputs.erase(player_id)
 	_combat.register_player(player_id, position)
 	_last_step_ms = now_ms if _last_step_ms < 0 else _last_step_ms
-	return {
+	var result := {
 		"ok": true,
 		"player_id": player_id,
 		"player": (player as Dictionary).duplicate(true),
 		"snapshot": snapshot(now_ms),
 	}
+	# The next broadcast carries the whole world for the new rider too.
+	_sent_world = {}
+	return result
 
 
 func disconnect_peer(peer_id: int) -> void:
@@ -290,8 +296,23 @@ func snapshot(now_ms: int) -> Dictionary:
 		_pickups,
 		_modes.match_snapshot(),
 		_modes.warboard_snapshot(),
-		_wind_field.host_state()
+		_world_state(now_ms)
 	)
+
+
+## The host's world for a snapshot. The clock goes every time. The weather,
+## sea and shifts, over a kilobyte, go when they change, at least every
+## WORLD_KEYFRAME_MS, and straight after a rider joins.
+func _world_state(now_ms: int) -> Dictionary:
+	var world := _wind_field.host_state()
+	var clock: float = world.time
+	world.erase("time")
+	if world == _sent_world and now_ms < _world_keyframe_due_ms:
+		return {"time": clock}
+	_sent_world = world.duplicate()
+	_world_keyframe_due_ms = now_ms + Contract.WORLD_KEYFRAME_MS
+	world.time = clock
+	return world
 
 
 func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool) -> void:

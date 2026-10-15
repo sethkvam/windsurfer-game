@@ -311,6 +311,25 @@ func _test_client_samples_host_world() -> void:
 	_expect(is_equal_approx(client.simulation_time_seconds - behind, WindField.CLOCK_SLEW_SECONDS), "a client slews a small clock error (%.3f s)" % (client.simulation_time_seconds - behind))
 	_expect(host.sample_at(point, later).velocity == client.sample_at(point, later).velocity, "the next snapshot brings the host's new weather")
 	_expect(not client.apply_host_state({"time": 1.0, "sea": PackedFloat64Array()}), "a malformed world is ignored")
+
+	# Between changes a snapshot carries only the host's clock, which the
+	# client follows on its last whole world; changes, keyframes and joins
+	# send the whole world again.
+	var whole_bytes := var_to_bytes(host.host_state()).size()
+	var unchanged := server.snapshot(2050).world as Dictionary
+	_expect(unchanged.keys() == ["time"] and var_to_bytes(unchanged).size() <= 32, "an unchanged world sends only its clock (%d bytes, whole %d)" % [var_to_bytes(unchanged).size(), whole_bytes])
+	client.simulation_time_seconds = host.simulation_time_seconds
+	host.simulation_time_seconds += WindField.CLOCK_SLEW_SECONDS
+	_expect(client.apply_host_state(bytes_to_var(var_to_bytes(server.snapshot(2100).world)) as Dictionary) and is_equal_approx(client.simulation_time_seconds, host.simulation_time_seconds), "a client follows the clock-only world")
+	_expect(host.sample_at(point, later).velocity == client.sample_at(point, later).velocity, "the client keeps the host's wind between whole worlds")
+	var joining := WindField.new()
+	_expect(not joining.apply_host_state(unchanged), "a client waits for a whole world before following the clock")
+	joining.free()
+	_expect(server.snapshot(2000 + Contract.WORLD_KEYFRAME_MS).world.has("weather"), "the whole world goes again every %d ms" % Contract.WORLD_KEYFRAME_MS)
+	host.set_weather({"wind_mps": 12.0, "wind_from_degrees": 210.0})
+	_expect(server.snapshot(3050).world.has("weather"), "a weather change sends the whole world")
+	var joined := server.join_peer(3, _hello("Noa", "violet"), 3060)
+	_expect(bool(joined.get("ok", false)) and server.snapshot(3100).world.has("weather"), "a joining rider gets the whole world")
 	server = null
 	host.free()
 	client.free()

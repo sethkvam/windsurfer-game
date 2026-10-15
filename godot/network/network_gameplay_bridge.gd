@@ -395,7 +395,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 func _follow_host_world(world: Dictionary) -> void:
 	if world.is_empty() or _player == null or _player.wind_field == null:
 		return
-	if not _player.wind_field.apply_host_state(world):
+	if not _player.wind_field.apply_host_state(world) or not world.has("weather"):
 		return
 	var director := _weather_director()
 	if director != null:
