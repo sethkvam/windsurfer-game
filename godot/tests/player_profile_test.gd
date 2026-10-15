@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 
 const TestTemp := preload("res://tests/test_temp.gd")
 
+const GameSettingsScript := preload("res://core/game_settings.gd")
 const PlayerProfileScript := preload("res://core/player_profile.gd")
 
 var _failures: Array[String] = []
@@ -19,6 +20,7 @@ func _run() -> void:
 	_test_monotonic_records_and_challenges()
 	_test_recovery_defaults()
 	_test_saved_kit()
+	_test_saved_choices()
 	_cleanup()
 	if _failures.is_empty():
 		print("PASS player_profile_test: local roundtrip, records, challenges, detachment and recovery")
@@ -146,6 +148,42 @@ func _test_saved_kit() -> void:
 	_expect(store.update_settings({"board_type": -5, "sail_size": 9, "sailing_realism": -3}), "out-of-range kit choices still update")
 	var clamped: Dictionary = store.snapshot().settings
 	_expect(int(clamped.board_type) == 0 and int(clamped.sail_size) == Kit.SAIL_SIZES_M2.size() - 1 and int(clamped.sailing_realism) == 0, "out-of-range kit choices are clamped to the nearest one")
+
+
+func _test_saved_choices() -> void:
+	_cleanup()
+	var settings := GameSettingsScript.new()
+	var choices := {
+		"time_of_day": TimeOfDay.NAMES,
+		"art_style": GameSettingsScript.ART_STYLE_NAMES,
+		"graphics_quality": GameSettingsScript.GRAPHICS_NAMES,
+		"camera_view": GameSettingsScript.CAMERA_NAMES,
+		"outfit_style": GameSettingsScript.OUTFIT_NAMES,
+		"helmet_style": GameSettingsScript.HELMET_NAMES,
+		"skin_tone": GameSettingsScript.SKIN_TONE_NAMES,
+		"board_livery": GameSettingsScript.BOARD_LIVERY_NAMES,
+		"sail_livery": GameSettingsScript.SAIL_LIVERY_NAMES,
+	}
+	for key in choices:
+		var count: int = choices[key].size()
+		for index in range(-1, count + 1):
+			var saved := {key: index}
+			_write(JSON.stringify({"schema_version": 1, "settings": saved}))
+			var store = PlayerProfileScript.new(_save_path, false)
+			_expect(store.load(), "%s %d loads from a version 1 save" % [key, index])
+			var expected := index
+			if index < 0:
+				expected = 0
+			elif index >= count:
+				expected = count - 1
+			_expect(int(store.snapshot().settings[key]) == expected, "profile clamps %s %d to %d" % [key, index, expected])
+			settings.apply_persisted(saved)
+			_expect(int(settings.snapshot()[key]) == expected, "runtime clamps %s %d to %d" % [key, index, expected])
+	settings.set_time_of_day(-1)
+	_expect(settings.time_of_day == TimeOfDay.NAMES.size() - 1, "UI cycles backward to the last time of day")
+	settings.set_time_of_day(TimeOfDay.NAMES.size())
+	_expect(settings.time_of_day == 0, "UI cycles forward to the first time of day")
+	settings.free()
 
 
 func _on_changed(snapshot: Dictionary) -> void:
