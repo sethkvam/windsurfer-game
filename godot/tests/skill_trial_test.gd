@@ -23,6 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var started := Time.get_ticks_msec()
 	_test_profile_migration()
+	_test_session_bests()
 	_game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(_game)
 	await process_frame
@@ -168,6 +169,18 @@ func _test_profile_migration() -> void:
 	_expect(profile.observe_skill_trial("trial-pump-to-plane", 8.0, false) and profile.observe_skill_trial("trial-pump-to-plane", 6.0, false) and not profile.observe_skill_trial("trial-pump-to-plane", 7.0, false), "a faster time replaces the best, a slower one does not")
 	_expect(profile.observe_skill_trial("trial-carve-gybe", 7.0, true) and not profile.observe_skill_trial("trial-carve-gybe", 6.5, true), "a slower exit speed does not replace the best")
 	DirAccess.remove_absolute(path)
+
+
+func _test_session_bests() -> void:
+	var director := preload("res://gameplay/activity_director.gd").new()
+	director.controller = preload("res://ui/activity_controller.gd").new()
+	for trial_id in ["trial-carve-gybe", "trial-pump-to-plane"]:
+		for score in [8.0, 8.0, 7.0, 9.0]:
+			director._on_skill_trial_finished({"trial_id": trial_id, "passed": true, "score": score, "summary": "Passed."})
+	_expect(director._session_trial_bests == {"trial-carve-gybe": 9.0, "trial-pump-to-plane": 7.0}, "without a profile, each trial retains its own best using its metric")
+	director._on_skill_trial_finished({"trial_id": "trial-carve-gybe", "passed": false, "score": 12.0, "summary": "Failed."})
+	_expect(director._session_trial_bests["trial-carve-gybe"] == 9.0, "a failed trial never replaces the session best")
+	director.free()
 
 
 func _freeze(node: Node) -> void:

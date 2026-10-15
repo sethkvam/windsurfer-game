@@ -4,6 +4,7 @@ extends Node
 ## Runtime adapter between the local-only profile, canonical gameplay events,
 ## GameSettings, cosmetic selection, and the presentation-only progress HUD.
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const PlayerProfileScript := preload("res://core/player_profile.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
@@ -77,7 +78,7 @@ func cycle_cosmetic(kind: String) -> bool:
 func observe_skill_trial(trial_id: String, score: float) -> bool:
 	if profile == null:
 		return false
-	var higher_is_better := str(SkillTrialDirectorScript.trial(trial_id).get("score", "")) == "exit_speed"
+	var higher_is_better := SkillTrialDirectorScript.higher_is_better(trial_id)
 	return profile.observe_skill_trial(trial_id, score, higher_is_better)
 
 
@@ -186,15 +187,11 @@ func _refresh_activity_notes(source: Dictionary) -> void:
 		return
 	var bests: Dictionary = source.records.course_best_seconds
 	var today_best := float(bests.get(DailyCircuitScript.record_id(DailyCircuitScript.today()), 0.0))
-	_activity_hud.set_activity_note(DailyCircuitScript.ACTIVITY_ID, "Today's best %s" % _format_time(today_best) if today_best > 0.0 else "")
+	_activity_hud.set_activity_note(DailyCircuitScript.ACTIVITY_ID, "Today's best %s" % PersonalRecordsScript.format_lap_time(today_best) if today_best > 0.0 else "")
 	var trial_bests: Dictionary = source.records.skill_trial_bests
 	for trial: Dictionary in SkillTrialDirectorScript.TRIALS:
 		var best := float(trial_bests.get(trial.id, 0.0))
 		_activity_hud.set_activity_note(trial.id, "Best %s" % SkillTrialDirectorScript.format_score(trial.id, best) if best > 0.0 else "Not passed yet")
-
-
-static func _format_time(seconds: float) -> String:
-	return "%02d:%05.2f" % [int(seconds / 60.0), fmod(seconds, 60.0)]
 
 
 func _presentation_snapshot(source: Dictionary) -> Dictionary:

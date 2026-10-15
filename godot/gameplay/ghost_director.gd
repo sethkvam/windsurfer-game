@@ -1,6 +1,8 @@
 class_name GhostDirector
 extends Node3D
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
+
 const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 
@@ -100,7 +102,7 @@ func _end_lap() -> void:
 	# read back from the lap counter and the best time it just set.
 	var best := float(_course.best_seconds)
 	var completed := int(_course.lap_number) > _lap_number_at_start
-	var new_best := best > 0.0 and (_best_at_start <= 0.0 or best < _best_at_start)
+	var new_best := best > 0.0 and PersonalRecordsScript.is_better(best, _best_at_start)
 	if finished == null or not completed or not new_best:
 		return
 	if best > GhostLapScript.MAX_LAP_SECONDS or finished.sample_count() < 2:

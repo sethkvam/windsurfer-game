@@ -7,6 +7,8 @@ extends CanvasLayer
 signal close_requested()
 signal reset_requested()
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
+
 var _root: Control
 var _course_personal_best: Label
 var _highest_freestyle_score: Label
@@ -241,11 +243,11 @@ func _render_course_bests(value: Variant) -> void:
 		for raw_key in keys:
 			var seconds := _numeric((value as Dictionary).get(raw_key), -1.0)
 			if seconds >= 0.0:
-				lines.append("%s · %s" % [_display_key(str(raw_key)), _format_time(seconds)])
+				lines.append("%s · %s" % [_display_key(str(raw_key)), PersonalRecordsScript.format_lap_time(seconds)])
 	else:
 		var seconds := _numeric(value, -1.0)
 		if seconds >= 0.0:
-			lines.append("Windward Circuit · %s" % _format_time(seconds))
+			lines.append("Windward Circuit · %s" % PersonalRecordsScript.format_lap_time(seconds))
 	_course_personal_best.text = "No course time recorded yet." if lines.is_empty() else "\n".join(lines)
 
 
@@ -431,14 +433,6 @@ func _numeric(value: Variant, fallback: float) -> float:
 	if value is String and (value as String).is_valid_float():
 		return (value as String).to_float()
 	return fallback
-
-
-func _format_time(seconds: float) -> String:
-	var total_centiseconds := maxi(0, roundi(seconds * 100.0))
-	var minutes := total_centiseconds / 6000
-	var remaining_seconds := (total_centiseconds / 100) % 60
-	var centiseconds := total_centiseconds % 100
-	return "%02d:%02d.%02d" % [minutes, remaining_seconds, centiseconds]
 
 
 func _format_number(value: float) -> String:

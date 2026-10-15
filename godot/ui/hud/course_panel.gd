@@ -3,6 +3,7 @@ extends "res://ui/hud/hud_panel.gd"
 ## Goal-first course card: next gate, distance, lap timing and progress for the
 ## course time trials, the Daily Circuit and first-ride gate practice.
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const COURSE_TITLES := {
 	"windward-circuit": "WINDWARD CIRCUIT",
 	"downwind-slalom": "DOWNWIND SLALOM",
@@ -67,12 +68,6 @@ func set_activity_context(activity_id: String, phase: String, tutorial_course_ac
 	_timer.visible = not tutorial_course_active
 	_best.visible = not tutorial_course_active
 
-static func format_time(seconds: float) -> String:
-	var safe_seconds := maxf(0.0, seconds)
-	var minutes := int(safe_seconds / 60.0)
-	var remainder := fmod(safe_seconds, 60.0)
-	return "%02d:%05.2f" % [minutes, remainder]
-
 func _on_course_updated(data: Dictionary) -> void:
 	var gate_count := maxi(1, int(data.get("gate_count", 7)))
 	var next_gate := clampi(int(data.get("next_gate", 1)), 1, gate_count)
@@ -85,6 +80,6 @@ func _on_course_updated(data: Dictionary) -> void:
 	_title.text = "FIRST RIDE  /  GATE PRACTICE" if _tutorial_course_active else "%s  /  LAP %02d" % [_course_title, lap]
 	var objective := str(data.get("objective", "GATE %d / %d" % [next_gate, gate_count])).to_upper()
 	_objective.text = "%s  •  %.0f m" % [objective, distance]
-	_timer.text = "TIME  %s" % (format_time(elapsed) if active else "--:--.--")
-	_best.text = "BEST  %s" % (format_time(best) if best > 0.0 else "--:--.--")
+	_timer.text = "TIME  %s" % (PersonalRecordsScript.format_lap_time(elapsed) if active else "--:--.--")
+	_best.text = "BEST  %s" % (PersonalRecordsScript.format_lap_time(best) if best > 0.0 else "--:--.--")
 	_progress.value = progress * 100.0

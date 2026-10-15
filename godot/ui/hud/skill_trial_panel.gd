@@ -3,8 +3,8 @@ extends "res://ui/hud/hud_panel.gd"
 ## Objective card for a running Skill trial: what to do, its live status, the
 ## clock against the time limit and the best result so far.
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
-const CoursePanel := preload("res://ui/hud/course_panel.gd")
 
 var _title: Label
 var _objective: Label
@@ -63,7 +63,7 @@ func set_activity_context(activity_id: String, phase: String, _tutorial_course_a
 	_title.text = "SKILL TRIAL  /  %s" % str(trial.title).to_upper()
 	_objective.text = str(trial.objective)
 	_status.text = "GET READY"
-	_timer.text = "TIME  %s  /  %s" % [CoursePanel.format_time(0.0), CoursePanel.format_time(float(trial.limit_seconds))]
+	_timer.text = "TIME  %s  /  %s" % [PersonalRecordsScript.format_lap_time(0.0), PersonalRecordsScript.format_lap_time(float(trial.limit_seconds))]
 	_limit.value = 0.0
 
 func _on_skill_trial_updated(data: Dictionary) -> void:
@@ -72,6 +72,6 @@ func _on_skill_trial_updated(data: Dictionary) -> void:
 	var elapsed := float(data.get("elapsed_seconds", 0.0))
 	var limit := maxf(float(data.get("limit_seconds", 1.0)), 0.001)
 	_status.text = str(data.get("status", ""))
-	_timer.text = "TIME  %s  /  %s" % [CoursePanel.format_time(elapsed), CoursePanel.format_time(limit)]
+	_timer.text = "TIME  %s  /  %s" % [PersonalRecordsScript.format_lap_time(elapsed), PersonalRecordsScript.format_lap_time(limit)]
 	_best.text = "BEST  %s" % str(data.get("best_label", "")).to_upper()
 	_limit.value = clampf(elapsed / limit, 0.0, 1.0) * 100.0

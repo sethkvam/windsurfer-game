@@ -7,6 +7,7 @@ extends RefCounted
 signal changed(snapshot: Dictionary)
 
 const GameSettingsScript := preload("res://core/game_settings.gd")
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 
 const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://player_profile.json"
@@ -159,15 +160,17 @@ func update_settings(settings: Dictionary) -> bool:
 	return true
 
 
+## Also advances the lap challenge. Reports progress changes or a best change
+## beyond is_equal_approx; the best-result comparison itself remains strict.
 func observe_lap(course_id: String, lap_seconds: float) -> bool:
 	var clean_id := course_id.strip_edges()
-	if clean_id.is_empty() or is_nan(lap_seconds) or is_inf(lap_seconds) or lap_seconds <= 0.0:
+	if clean_id.is_empty() or not PersonalRecordsScript.is_valid_result(lap_seconds):
 		return false
 	var bests: Dictionary = _profile.records.course_best_seconds
 	var old_best := float(bests.get(clean_id, 0.0))
 	var challenge: Dictionary = _profile.challenges["first-three-laps"]
 	var old_progress := int(challenge.progress)
-	if old_best <= 0.0 or lap_seconds < old_best:
+	if PersonalRecordsScript.is_better(lap_seconds, old_best):
 		bests[clean_id] = lap_seconds
 		_drop_old_daily_records(bests, clean_id)
 	_advance_challenge("first-three-laps", 1)
@@ -181,11 +184,11 @@ func observe_lap(course_id: String, lap_seconds: float) -> bool:
 ## true for a new best.
 func observe_skill_trial(trial_id: String, score: float, higher_is_better: bool) -> bool:
 	var clean_id := trial_id.strip_edges()
-	if clean_id.is_empty() or not is_finite(score) or score <= 0.0:
+	if clean_id.is_empty() or not PersonalRecordsScript.is_valid_result(score):
 		return false
 	var bests: Dictionary = _profile.records.skill_trial_bests
 	var old_best := float(bests.get(clean_id, 0.0))
-	if old_best > 0.0 and (score <= old_best if higher_is_better else score >= old_best):
+	if not PersonalRecordsScript.is_better(score, old_best, higher_is_better):
 		return false
 	bests[clean_id] = score
 	_publish_change()
@@ -300,7 +303,7 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 			for raw_course_id in bests:
 				var course_id := str(raw_course_id).strip_edges()
 				var seconds := float(bests[raw_course_id])
-				if not course_id.is_empty() and not is_nan(seconds) and not is_inf(seconds) and seconds > 0.0:
+				if not course_id.is_empty() and PersonalRecordsScript.is_valid_result(seconds):
 					clean.records.course_best_seconds[course_id] = seconds
 		# Profiles saved before Skill trials simply have no trial bests yet.
 		var trial_bests: Variant = records.get("skill_trial_bests")
@@ -308,7 +311,7 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 			for raw_trial_id in trial_bests:
 				var trial_id := str(raw_trial_id).strip_edges()
 				var score := float(trial_bests[raw_trial_id])
-				if not trial_id.is_empty() and is_finite(score) and score > 0.0:
+				if not trial_id.is_empty() and PersonalRecordsScript.is_valid_result(score):
 					clean.records.skill_trial_bests[trial_id] = score
 
 	var settings: Variant = candidate.get("settings")

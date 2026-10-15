@@ -18,6 +18,7 @@ func _run() -> void:
 	_cleanup()
 	_test_round_trip_and_detachment()
 	_test_monotonic_records_and_challenges()
+	_test_existing_records_and_updates()
 	_test_recovery_defaults()
 	_test_saved_kit()
 	_test_saved_choices()
@@ -135,6 +136,44 @@ func _test_recovery_defaults() -> void:
 	var recovered = PlayerProfileScript.new(_save_path, false)
 	_expect(recovered.load(), "valid backup recovers an interrupted or corrupt primary")
 	_expect(int(recovered.snapshot().records.freestyle_high_score) == 777, "backup recovery restores the last valid data")
+
+
+func _test_existing_records_and_updates() -> void:
+	_cleanup()
+	# Literal schema-v1 payload: do not generate the compatibility fixture with
+	# the implementation under test. Course and trial namespaces may share a key.
+	_write(JSON.stringify({
+		"schema_version": 1,
+		"records": {
+			"course_best_seconds": {"windward-circuit": 62.5, "windward-circuit@2026-10-14": 70.0, "downwind-slalom": 55.0},
+			"skill_trial_bests": {"trial-carve-gybe": 8.0, "trial-pump-to-plane": 9.0, "windward-circuit": 11.0},
+			"freestyle_high_score": 750,
+		},
+		"challenges": {"first-three-laps": {"progress": 1}},
+	}))
+	var store = PlayerProfileScript.new(_save_path, false)
+	_expect(store.load(), "existing schema-v1 records load")
+	var original: Dictionary = store.snapshot()
+	for invalid in [0.0, -1.0, NAN, INF, -INF]:
+		_expect(not store.observe_lap("windward-circuit", invalid), "invalid lap %s does not advance the challenge" % invalid)
+		for higher in [false, true]:
+			_expect(not store.observe_skill_trial("unrecorded-trial", invalid, higher), "invalid trial %s never creates a record" % invalid)
+	_expect(store.snapshot() == original, "invalid results change neither records nor challenges")
+	_expect(store.observe_lap("windward-circuit", 62.5), "a tied lap returns true when its challenge advances")
+	_expect(store.observe_lap("windward-circuit", 65.0), "a worse lap returns true when it completes the challenge")
+	_expect(not store.observe_lap("windward-circuit", 62.5), "a tied lap returns false after challenge completion")
+	_expect(not store.observe_lap("windward-circuit", 65.0), "a worse lap returns false after challenge completion")
+	_expect(store.observe_lap("windward-circuit", 60.0), "an improvement updates an existing course record")
+	_expect(not store.observe_skill_trial("trial-carve-gybe", 8.0, true) and not store.observe_skill_trial("trial-carve-gybe", 7.0, true), "speed ties and worse results keep the saved best")
+	_expect(store.observe_skill_trial("trial-carve-gybe", 9.0, true), "higher exit speed updates an existing record")
+	_expect(not store.observe_skill_trial("trial-pump-to-plane", 9.0, false) and not store.observe_skill_trial("trial-pump-to-plane", 10.0, false), "time ties and worse results keep the saved best")
+	_expect(store.observe_skill_trial("trial-pump-to-plane", 8.0, false), "lower time updates an existing trial record")
+	var updated: Dictionary = store.snapshot()
+	_expect(updated.records.course_best_seconds == {"windward-circuit": 60.0, "windward-circuit@2026-10-14": 70.0, "downwind-slalom": 55.0}, "course and Daily Circuit identities stay separate")
+	_expect(updated.records.skill_trial_bests == {"trial-carve-gybe": 9.0, "trial-pump-to-plane": 8.0, "windward-circuit": 11.0}, "trial identities and course/trial namespaces stay separate")
+	_expect(store.save(), "updated schema-v1 records save")
+	var loaded = PlayerProfileScript.new(_save_path, false)
+	_expect(loaded.load() and loaded.snapshot() == updated, "existing records and challenge progress survive update, save and reload")
 
 
 ## Saves written before Kit name its choices with the same keys, so they load

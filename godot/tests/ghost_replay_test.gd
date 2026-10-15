@@ -63,6 +63,10 @@ func _run() -> void:
 	_check(is_equal_approx(director.best_lap.lap_seconds, 4.0), "a slower lap does not replace the ghost")
 	_check(not ghost.visible, "the ghost hides between laps")
 
+	var first_samples := director.best_lap.samples.duplicate()
+	_sail_lap(course, director, player, 4.0, Vector3.BACK * 10.0)
+	_check(director.best_lap.samples == first_samples, "a tied lap keeps the poses associated with the existing best")
+
 	# A reset mid-lap discards the recording even if its time would be faster.
 	_start_lap(course, director)
 	course.elapsed_seconds = 1.0

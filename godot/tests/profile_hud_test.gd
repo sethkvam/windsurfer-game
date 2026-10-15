@@ -97,6 +97,11 @@ func _run() -> void:
 	close_button.emit_signal("pressed")
 	_expect(_closes == 1 and not hud.visible, "close action hides the overlay and emits intent")
 
+	hud.show_progress({"course_personal_bests": {"windward-circuit": 59.999}})
+	_expect((hud.find_child("CoursePersonalBest", true, false) as Label).text == "Windward Circuit · 01:00.00", "progress carries rounded hundredths into the next minute")
+	hud.show_progress({"course_personal_bests": {}})
+	_expect((hud.find_child("CoursePersonalBest", true, false) as Label).text == "No course time recorded yet.", "empty progress retains its existing text")
+
 	if _failures.is_empty():
 		print("PASS profile_hud_test: detached progress, focusable overlay, and confirmed reset intent")
 		quit(0)

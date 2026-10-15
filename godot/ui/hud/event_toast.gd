@@ -3,8 +3,8 @@ extends "res://ui/hud/hud_panel.gd"
 ## Centre callout that fades in for gates, laps, tricks, grinds and one-time
 ## coaching hints, then fades out on its own.
 
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const InputBindingsScript := preload("res://core/input_bindings.gd")
-const CoursePanelScript := preload("res://ui/hud/course_panel.gd")
 
 ## Light-wind pumping hint: shown once per session after a sustained stall
 ## below planing.
@@ -84,11 +84,11 @@ func _advance_pump_hint(delta: float) -> void:
 	show_message("LIGHT WIND   •   HOLD %s TO REACH THE RIG OUT, RELEASE TO PUMP" % pump_label, 5.0, Color("#d9f6ff"))
 
 func _on_gate_cleared(gate_index: int, gate_count: int, split_seconds: float) -> void:
-	show_message("GATE %d / %d   •   %s" % [gate_index, gate_count, CoursePanelScript.format_time(split_seconds)], 1.25, Color("#a7f4ff"))
+	show_message("GATE %d / %d   •   %s" % [gate_index, gate_count, PersonalRecordsScript.format_lap_time(split_seconds)], 1.25, Color("#a7f4ff"))
 
 func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: float, is_personal_best: bool) -> void:
 	show_message(
-		("NEW PERSONAL BEST" if is_personal_best else "LAP COMPLETE") + "   •   " + CoursePanelScript.format_time(lap_seconds),
+		("NEW PERSONAL BEST" if is_personal_best else "LAP COMPLETE") + "   •   " + PersonalRecordsScript.format_lap_time(lap_seconds),
 		3.0,
 		Color("#ffe985") if is_personal_best else Color("#d9f6ff")
 	)
