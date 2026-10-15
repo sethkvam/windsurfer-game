@@ -9,6 +9,11 @@ extends Node
 signal command_ready(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
+## Round trips longer than this are dropped as stale rather than averaged in.
+const MAX_ROUND_TRIP_SECONDS := 1.0
+const ROUND_TRIP_SMOOTHING := 0.1
+## Sent inputs remembered for measuring; at 30 Hz, about two seconds.
+const MAX_PENDING_INPUTS := 64
 const EDGE_ACTIONS: Array[StringName] = [
 	&"jump", &"trick_signature", &"interact", &"cycle_weapon", &"combat_reload", &"combat_fire",
 ]
@@ -21,6 +26,12 @@ var _accumulator := 0.0
 var _selected_weapon := Contract.WEAPONS[0]
 var _duel_active := false
 var _held_presses: Dictionary = {}
+## Smoothed time from sending an input to seeing the host's snapshot of it,
+## less the time the host held it. Zero until the first measurement.
+var round_trip_seconds := 0.0
+## Input sequence -> Time.get_ticks_msec() when sent, for recent inputs.
+var _sent_at_ms: Dictionary = {}
+var _measured := false
 
 
 func configure(player: Node3D) -> void:
@@ -31,19 +42,40 @@ func set_active(active: bool) -> void:
 	_active = active
 	_accumulator = 0.0
 	_held_presses.clear()
+	_sent_at_ms.clear()
+	round_trip_seconds = 0.0
+	_measured = false
 
 
-func apply_snapshot(snapshot: Dictionary, local_player_id: String) -> void:
+func apply_snapshot(snapshot: Dictionary, local_player_id: String, now_ms: int = Time.get_ticks_msec()) -> void:
 	if not Contract.snapshot_is_valid(snapshot):
 		return
 	var players := snapshot.players as Dictionary
 	var player := players.get(local_player_id, {}) as Dictionary
+	_measure_round_trip(player, int(snapshot.server_time_ms), now_ms)
 	var inventory := player.get("inventory", {}) as Dictionary
 	_selected_weapon = str(inventory.get("selected", _selected_weapon))
 	var match_state := snapshot.match as Dictionary
 	var warboard := snapshot.get("warboard", {}) as Dictionary
 	var duel_snapshot := warboard.get("duel_snapshot", warboard.get("duel", {})) as Dictionary
 	_duel_active = str(match_state.get("mode", "")) == "warboard" and not duel_snapshot.is_empty() and str(duel_snapshot.get("phase", "active")) == "active"
+
+
+## One round trip per new input the host has processed: the time since it was
+## sent, less how long the host held it before this snapshot.
+func _measure_round_trip(player: Dictionary, server_time_ms: int, now_ms: int) -> void:
+	var sequence := int(player.get("last_processed_input", -1))
+	if not _sent_at_ms.has(sequence):
+		return
+	var held_ms := server_time_ms - int(player.get("last_input_at_ms", server_time_ms))
+	var sample := float(now_ms - int(_sent_at_ms[sequence]) - maxi(held_ms, 0)) / 1000.0
+	for sent in _sent_at_ms.keys():
+		if int(sent) <= sequence:
+			_sent_at_ms.erase(sent)
+	if sample < 0.0 or sample > MAX_ROUND_TRIP_SECONDS:
+		return
+	round_trip_seconds = sample if not _measured else lerpf(round_trip_seconds, sample, ROUND_TRIP_SMOOTHING)
+	_measured = true
 
 
 func _physics_process(delta: float) -> void:
@@ -103,6 +135,9 @@ func _emit_movement(delta: float) -> void:
 		# Skill trial lends.
 		"kit": _kit().to_dict(),
 	}
+	_sent_at_ms[_sequence] = Time.get_ticks_msec()
+	if _sent_at_ms.size() > MAX_PENDING_INPUTS:
+		_sent_at_ms.erase(_sent_at_ms.keys()[0])
 	_sequence += 1
 	command_ready.emit(command)
 

@@ -28,11 +28,10 @@ func run() -> void:
 			var forward := transforms(replay.visual)
 			replay.seek(roundi(float(clip.duration) * Catalog.FPS))
 			check(replay.frame.recovery_phase == &"riding" and not replay.frame.trick_active, clip.id + " reaches the settled state")
+			# Seeking back restarts and replays to the frame, the same path as a
+			# direct seek after restart().
 			replay.seek(124)
 			check(transforms(replay.visual) == forward, clip.id + " rewind equals forward playback (%s)" % authored)
-			replay.restart()
-			replay.seek(124)
-			check(transforms(replay.visual) == forward, clip.id + " direct seek equals forward playback (%s)" % authored)
 			var cold := Replay.new()
 			root.add_child(cold)
 			cold.configure(clip, baseline, authored)

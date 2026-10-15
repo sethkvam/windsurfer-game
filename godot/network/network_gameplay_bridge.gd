@@ -388,10 +388,14 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 
 ## A client sails the host's clock, wind and sea condition and shows the host's
 ## weather, so its predicted rider and the host's copy of it ride the same water.
+## The world's clock is half a round trip old when it arrives, and this
+## client's input reaches the host half a round trip after it is sailed, so
+## the client runs a whole round trip ahead of the received clock: the host
+## then simulates each input on the wind and waves the client predicted it on.
 func _follow_host_world(world: Dictionary) -> void:
 	if world.is_empty() or _player == null or _player.wind_field == null:
 		return
-	if not _player.wind_field.apply_host_state(world) or not world.has("weather"):
+	if not _player.wind_field.apply_host_state(world, input_source.round_trip_seconds) or not world.has("weather"):
 		return
 	var director := _weather_director()
 	if director != null:

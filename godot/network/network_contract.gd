@@ -20,7 +20,9 @@ extends RefCounted
 ## 12: between changes the host's `world` carries only its clock (`time`); the
 ##     weather, sea and shifts come when they change and every
 ##     WORLD_KEYFRAME_MS.
-const PROTOCOL_VERSION := 12
+## 13: snapshot players carry `last_input_at_ms`, the host time their latest
+##     input arrived, so a client can measure its round trip.
+const PROTOCOL_VERSION := 13
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -92,6 +94,7 @@ static func make_player(
 		"inventory": {"selected": WEAPONS[0], "weapons": weapons, "tailwind_until_ms": -1},
 		"score": 0,
 		"last_processed_input": -1,
+		"last_input_at_ms": -1,
 	}
 
 
