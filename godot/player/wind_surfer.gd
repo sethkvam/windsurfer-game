@@ -307,9 +307,13 @@ func _wear_kit() -> void:
 
 func _emit_event(signal_name: StringName, arguments: Array = []) -> void:
 	var events := get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal(signal_name):
-		var runtime_signal: Signal = events.get(signal_name)
-		runtime_signal.emit.callv(arguments)
+	if events == null:
+		return
+	if not events.has_signal(signal_name):
+		assert(false, "Unknown rider event '%s'; declare it in GameEvents or fix the producer." % signal_name)
+		return
+	var runtime_signal: Signal = events.get(signal_name)
+	runtime_signal.emit.callv(arguments)
 
 func _build_collision() -> void:
 	add_child(make_board_collision())
