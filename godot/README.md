@@ -224,11 +224,28 @@ Local weather is offline and deterministic by default, cycling through clear, ov
 
 The validation script runs deterministic wind-regime transitions, sail/board/rider moment checks, cross-weather sailing integration, native protocol/transport trust checks, authoritative combat, Gale Run, Storm Crown, complete Warboard rules and duels, room integration, multiplayer UI/input seams, controller coverage/remapping/deadzone recovery, local profile/challenge recovery, force and recovery tests, freestyle scoring/flow and rail interaction, authored grind-course contracts, Rider Lab material isolation, ordered course timing, camera accessibility and impulse checks, recovery audiovisual feedback, Blender GLB import/hierarchy and board-quality checks, per-surface PBR styling, authored-player and VFX construction, world structure, style/quality independence, the fully composed scene smoke test, and a short main-scene runtime.
 
+Run the full script in agent sandboxes with their writable `TMPDIR` preserved.
+Validation logs, rig replays, and Animation Lab's temporary resources and capture
+bundles use that directory. Tests and capture scripts share `tests/test_temp.gd`,
+which falls back to `/tmp` when `TMPDIR` is empty or unset.
+
+Validation first checks that every tracked `.gd` script has a tracked `.gd.uid`
+companion. After importing a new script, add both files to Git before validating.
+
 ### Writing tests
 
 - **Add a suite test by extending the base.** Start the script with `extends "res://tests/test_case.gd"` and put it in `tests/`; `tests/run_tests.gd` discovers it, so no list needs editing. Write it as before: `_initialize()` starts it, `root`, `process_frame`, `physics_frame` and `paused` reach the shared tree, print a `PASS` line and finish with `quit(code)`.
-- **Run one or a few tests.** `godot --headless --audio-driver Dummy --path godot --script res://tests/run_tests.gd -- planing_feedback_test rider_sim_test`. Options starting with `-` pass through to the tests (`-- big_wave_runtime_test --capture`). `validate.sh` adds `--fixed-fps 60`, which keeps 1/60 s frames but drops real-time pacing.
+- **Run one or a few tests through the runner.** `godot --headless --audio-driver Dummy --path godot --script res://tests/run_tests.gd -- planing_feedback_test rider_sim_test`. Suite tests extend the shared base and need the runner's tree and lifecycle; launch them through `run_tests.gd`. Options starting with `-` pass through to the tests (`-- big_wave_runtime_test --capture`). `validate.sh` adds `--fixed-fps 60`, which keeps 1/60 s frames but drops real-time pacing.
 - **The suite shares one process.** Between tests the runner frees whatever the test added to the root, unpauses the tree, and restores `GameSettings`, the input map and the `Engine` time and physics rates. A test that changes other global state must restore it. A script that genuinely needs its own process (rendering through a real display, or a tool with its own command line such as `trick_trial.gd`) keeps `extends SceneTree`; a `*_test.gd` of that kind goes in `STANDALONE` in `run_tests.gd`, and one `validate.sh` should run goes in its `standalone_tests` list.
+- **Keep disposable probes in `godot/.godot/`.** Run a standalone `SceneTree` probe with `godot --headless --path godot --script res://.godot/<probe>.gd`. That directory is ignored by Git, and probes stay outside the suite's discovery directory. Put a probe worth keeping in `tests/` as a suite test and commit its generated `.uid`.
+
+### Cropping playtest captures
+
+For a centered crop on macOS, use `sips -c <height> <width> <input.png> --out <output.png>`.
+For a crop at a specific position, use
+`ffmpeg -i <input.png> -vf crop=<width>:<height>:<x>:<y> -frames:v 1 <output.png>`.
+These tools cover capture cropping without a Pillow dependency. Check the tool's
+result in the active sandbox; permissions can differ between agent providers.
 
 ### Writing rider tests
 
