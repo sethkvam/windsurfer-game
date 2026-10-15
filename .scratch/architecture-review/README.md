@@ -66,6 +66,7 @@ This index maps every original action to its ticket. Current status lives in eac
 | [37: Stop a slow bot retrying the same failed tack](issues/37-bot-slow-tack-loop.md) | A36 fix |
 | [38: Stop a bot near land turning a slow bear-away back into a tack](issues/38-bot-tacks-into-land-loop.md) | A37 fix |
 | [47: Send the host's weather only when it changes](issues/47-send-host-weather-on-change.md) | A11 caveat |
+| [48: Run a client's world clock a round trip ahead of the host's snapshots](issues/48-lead-client-clock-by-round-trip.md) | A11 caveat |
 
 ## October 13 architecture candidates
 

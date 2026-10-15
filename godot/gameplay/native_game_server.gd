@@ -176,6 +176,7 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		if sequence <= int(player.get("last_processed_input", -1)):
 			return _error("stale-input", "Input sequence was already processed.")
 		player.last_processed_input = sequence
+		player.last_input_at_ms = now_ms
 		# Snapshots carry the kit so every client draws this rider's sail and board.
 		player.kit = (command.kit as Dictionary).duplicate()
 		var buffered := command.duplicate(true)

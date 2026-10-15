@@ -192,14 +192,16 @@ func host_state() -> Dictionary:
 
 
 ## Adopts a host_state and starts following the host. The clock jumps on the
-## first update and then slews toward the host's. Between changes the host
-## sends only its clock, which is followed once a whole state has arrived.
-## Malformed state is ignored.
-func apply_host_state(state: Dictionary) -> bool:
+## first update and then slews toward the host's, run `lead_seconds` ahead of
+## the state's time. Between changes the host sends only its clock, which is
+## followed once a whole state has arrived. Malformed state is ignored.
+func apply_host_state(state: Dictionary, lead_seconds := 0.0) -> bool:
+	if not is_finite(lead_seconds):
+		return false
 	if state.size() == 1 and state.has("time"):
 		if not follows_host or not _is_finite_number(state.time):
 			return false
-		_follow_host_clock(float(state.time))
+		_follow_host_clock(float(state.time) + lead_seconds)
 		return true
 	var target := _valid_parameters(state.get("target", null))
 	var from := _valid_parameters(state.get("from", null))
@@ -224,7 +226,7 @@ func apply_host_state(state: Dictionary) -> bool:
 	var shift_start: Variant = state.get("shift_start", 0.0)
 	shift_pattern = clampi(int(state.get("shift_pattern", SHIFT_NONE)), 0, SHIFT_PATTERNS.size() - 1)
 	shift_start_time = float(shift_start) if _is_finite_number(shift_start) else 0.0
-	_follow_host_clock(float(host_time))
+	_follow_host_clock(float(host_time) + lead_seconds)
 	return true
 
 

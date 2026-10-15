@@ -75,6 +75,9 @@ Result: shoaling looks natural? yes / no · ever pinned? yes / no
       client set to Flat Water. The client should ride the host's sets (its
       status shows "Host's sea: Big Wave Sets"), with no more rubber-banding
       than on flat water. Leaving restores the client's Flat Water.
+      (A48) If the client is on a slower link than LAN (Wi-Fi across a
+      building, or a hotspot), its board should ride the same crests the
+      host's screen shows for it, not a fraction of a second behind.
 
 ## Acceptance criteria
 
