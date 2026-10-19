@@ -27,6 +27,15 @@ Iterate on tricks, sailing turns and recovery in the native Animation Lab:
 It includes synchronized reference/copy views, 23 motions, frame scrubbing,
 slow playback, pose tuning and portable drafts. See [the Animation Lab guide](docs/animation-lab.md).
 
+Work through the open playtest issues beside the running game, approving,
+denying, scoring or commenting on each step:
+
+```bash
+./playtest-studio.sh
+```
+
+Answers are written straight into the issue files. See [the Playtest Studio guide](docs/playtest-studio.md).
+
 First-session playtests can be recorded anonymously and locally from the
 activity selector. See [godot/docs/FIRST_SESSION_PLAYTEST.md](godot/docs/FIRST_SESSION_PLAYTEST.md)
 for the no-coaching protocol and evidence threshold.
