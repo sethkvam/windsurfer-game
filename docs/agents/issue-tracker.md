@@ -26,6 +26,10 @@ The PR that finishes an issue also closes it, so merging the PR closes the issue
 - When every criterion is met, set `State: closed`, remove the `Status:` line, and append a dated closing note naming the commits and checks under `## Comments`.
 - When a criterion needs a person (a playtest, a visual check), leave the issue open as `Status: ready-for-human` and say in a comment what they should look at.
 
+## Playtest issues
+
+The owner answers `.scratch/playtests/issues/` in the [Playtest Studio](../playtest-studio.md). It reads checklist items (`- [ ]`), `Score …:` lines (labels split on `·`, each ending in `___`) and `Result:` lines from every section except What to do, Acceptance criteria and Comments, so write new playtests in that shape. Their answers arrive as ticked boxes plus a `<!-- playtest-studio … -->` block under `## Comments`. Read that block for findings, and leave it unedited: the studio rewrites it on each save.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
