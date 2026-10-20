@@ -51,7 +51,6 @@ func _ready() -> void:
 	# The panel and its shortcuts keep working while the game is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_game_view = GameView.new()
-	_game_view.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_game_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_game_view.offset_right = -PANEL_WIDTH
 	add_child(_game_view)
@@ -250,6 +249,7 @@ func _set_score(label: String, value: int) -> void:
 
 func _on_note_focus(entered: bool) -> void:
 	_typing_hint.visible = entered
+	_game_view.blocks_keys = entered
 	if entered:
 		# Gameplay reads held keys directly, so typing would steer the rider.
 		_paused_by_note = not get_tree().paused
