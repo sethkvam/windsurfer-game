@@ -152,6 +152,8 @@ func smooth_snap(local_offset: Vector3, yaw_offset: float) -> void:
 func reset_presentation() -> void:
 	presentation.reset_pose(sim.heel_angle, sim.sail_rotation_angle)
 	presentation.rotation.x = sim.contact.pitch
+	if _board_vfx != null:
+		_board_vfx.teleported()
 
 func publish_rider_step(
 	delta: float,

@@ -19,6 +19,9 @@ const _YAW_INERTIA_KGM2 := 112.0
 const _MAX_ROLL_RATE_RPS := 1.45
 const _MAX_HEEL_RAD := deg_to_rad(31.0)
 const _BOOST_NO_GO_EFFICIENCY := 0.28
+## Charge an exhausted boost must refill to before it can fire again, so
+## holding boost on an empty charge does not pulse it on every other tick.
+const BOOST_RESTART_CHARGE := 0.25
 ## RMS distance of the reference sail's area aft of the mast. A sail swung about
 ## the mast (sheeting in or out) moves through the air at its angular rate times
 ## this radius, scaled with the sail's linear size.
@@ -101,6 +104,9 @@ class StepInput:
 	var rider_stepping := false
 	var boost_requested := false
 	var boost_charge := 1.0
+	## Boost ran the charge out and stays off until it refills to
+	## BOOST_RESTART_CHARGE. Carry StepOutput.boost_exhausted into the next step.
+	var boost_exhausted := false
 	## How fast the rider is swinging the sail about the mast, rad/s, in the
 	## sense of `sail_rotation_angle_rad` (sheeting in or out, and the sheet-in
 	## part of a pumping stroke). The sail meets that motion as extra wind.
@@ -146,6 +152,7 @@ class StepOutput:
 	var yaw_delta_rad := 0.0
 	var boost_charge := 1.0
 	var boost_active := false
+	var boost_exhausted := false
 	var rider_lean_rad := 0.0
 	var rider_lean_rate_rps := 0.0
 	var rider_side := 1.0
@@ -334,9 +341,11 @@ static func step(input: StepInput, output: StepOutput) -> void:
 			1.0
 		) * deg_to_rad(13.0)
 
+	var boost_exhausted := input.boost_exhausted and boost_charge < BOOST_RESTART_CHARGE
 	output.boost_active = (
 		input.boost_requested
 		and boost_charge > 0.0
+		and not boost_exhausted
 		and input.on_water
 		and not input.tack_in_progress
 		and not output.wipeout_requested
@@ -348,9 +357,11 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	if output.boost_active:
 		net_force += board_forward * GameConfig.BOOST_FORCE_NEWTONS
 		boost_charge = maxf(0.0, boost_charge - delta * 0.24)
+		boost_exhausted = boost_charge <= 0.0
 	else:
 		boost_charge = minf(1.0, boost_charge + delta * 0.085)
 	output.boost_charge = boost_charge
+	output.boost_exhausted = boost_exhausted
 
 	var next_velocity := integration_velocity + net_force / GameConfig.TOTAL_MASS_KG * delta
 	var horizontal_speed := next_velocity.length()
@@ -654,6 +665,7 @@ static func _reset_output(output: StepOutput) -> void:
 	output.yaw_delta_rad = 0.0
 	output.boost_charge = 0.0
 	output.boost_active = false
+	output.boost_exhausted = false
 	output.rider_lean_rad = 0.0
 	output.rider_lean_rate_rps = 0.0
 	output.rider_side = 1.0

@@ -183,8 +183,13 @@ func _test_wipeout_recovery(field: WindField) -> void:
 	)
 	_ride(sim, field, 180, func(_tick: int, _intent: RiderIntentScript): pass)
 	var before: Vector3 = sim.body.global_transform.origin
+	# A rig-contact fall leaves its overload at the hold; the rider who climbs
+	# back aboard must not start the next ride already strained.
+	sim.rig_contact.overload_seconds = 0.4
+	sim.rig_contact.fall_requested = true
 	sim.begin_wipeout(Vector3(10.0, 0.0, 0.0), 420.0)
 	_expect(sim.is_wiped_out and sim.recovery_phase == RiderSimScript.RecoveryPhase.CATAPULT, "a wipeout must start the catapult phase")
+	_expect(sim.rig_contact.overload_seconds == 0.0 and not sim.rig_contact.fall_requested, "a wipeout releases the rig-contact overload")
 	var recovery_seconds := RiderSimScript.CATAPULT_DURATION_SECONDS + RiderSimScript.TREADING_DURATION_SECONDS + RiderSimScript.CLIMB_DURATION_SECONDS
 	_ride(sim, field, int(ceil(recovery_seconds * 60.0)) + 2, func(_tick: int, _intent: RiderIntentScript): pass)
 	_expect(not sim.is_wiped_out, "recovery must finish automatically")

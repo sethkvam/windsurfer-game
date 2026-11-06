@@ -67,9 +67,14 @@ func _run() -> void:
 	_check(wipeout_impulse >= 0.85, "wipeout produces a strong bounded impulse")
 	_check(camera_rig.current_impulse_magnitude < wipeout_impulse, "impulse deterministically decays")
 
+	# Turning shake off clears the current impulse; a new landing must not add one.
 	settings.set_camera_shake(false)
-	events.landing_scored.emit("test", 900)
+	events.water_impact.emit(8.0)
 	_check(is_zero_approx(camera_rig.current_impulse_magnitude), "camera shake setting suppresses new impact impulses")
+	settings.set_camera_shake(true)
+	events.water_impact.emit(8.0)
+	_check(camera_rig.current_impulse_magnitude > 0.3, "a water landing with shake on produces an impulse")
+	camera_rig.current_impulse_magnitude = 0.0
 	settings.set_camera_shake(true)
 	events.trick_landed.emit("test combo", 1600, 4, 1600)
 	_check(camera_rig.current_impulse_magnitude >= 0.4 and camera_rig.current_impulse_magnitude <= 0.5, "large clean tricks produce restrained bounded emphasis")

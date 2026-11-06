@@ -13,6 +13,7 @@ const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://player_profile.json"
 const TEMP_SUFFIX := ".tmp"
 const BACKUP_SUFFIX := ".bak"
+const REJECTED_SUFFIX := ".rejected"
 ## Days of Daily Circuit bests kept in `course_best_seconds`.
 const DAILY_RECORDS_KEPT := 7
 
@@ -81,6 +82,9 @@ const CHALLENGE_DEFINITIONS := {
 var _path: String
 var _autosave: bool
 var _profile: Dictionary
+## The profile on disk could not be read and could not be copied aside, so
+## this session must not overwrite it.
+var _saves_blocked := false
 
 
 func _init(path: String = DEFAULT_PATH, autosave := true) -> void:
@@ -101,10 +105,12 @@ func reset() -> Dictionary:
 
 func load() -> bool:
 	_profile = _default_profile()
+	_saves_blocked = false
 	var loaded := _read_profile(_path)
 	if loaded.is_empty():
 		loaded = _read_profile(_path + BACKUP_SUFFIX)
 	if loaded.is_empty():
+		_keep_unreadable_profile()
 		changed.emit(snapshot())
 		return false
 	_profile = _sanitize_profile(loaded)
@@ -112,8 +118,23 @@ func load() -> bool:
 	return true
 
 
+## Path an unreadable profile (corrupt, newer schema) is copied to before this
+## session's defaults can be saved over it.
+func rejected_path() -> String:
+	return _path + REJECTED_SUFFIX
+
+
+## A profile that exists but could not be read is not a fresh start: keep a
+## copy, and if even that fails, leave the original alone for this session.
+func _keep_unreadable_profile() -> void:
+	if _path.is_empty() or not FileAccess.file_exists(_path):
+		return
+	var copied := DirAccess.copy_absolute(ProjectSettings.globalize_path(_path), ProjectSettings.globalize_path(rejected_path()))
+	_saves_blocked = copied != OK
+
+
 func save() -> bool:
-	if _path.is_empty():
+	if _path.is_empty() or _saves_blocked:
 		return false
 	var absolute_path := ProjectSettings.globalize_path(_path)
 	var absolute_temp := ProjectSettings.globalize_path(_path + TEMP_SUFFIX)

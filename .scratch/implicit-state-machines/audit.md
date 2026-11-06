@@ -261,9 +261,21 @@ These came out of implicit state but don't need a design discussion.
 
 Each has a regression test that fails on the old code, except B14, which is a tool. For B14 the fixed probe changed the turn matrix. On Rolling Swell it went from 204/224 to 216/222, and every stall and unfinished walk disappeared. See the correction in ADR 0001.
 
-Deliberately left for later:
-- B3's mouse-wheel binding
-- B6's profile load (separate from B5's bindings file)
+**Fixed on `fix/implicit-state-remaining` (2026-11-06):**
+- B6: ce4266d
+- B7: 0de8e17
+- B8: 5a70166
+- B9: 4c6915b
+- B10: a054a2d
+- B11: c8c1aa7
+- B12: 9c44cec
+- B13: 66f6ac2
+- B15: dea754c
+- B16: 8746ecf
+
+Every bug in Part 2 is now fixed. B11 and B13 were checked with probes rather than suite tests. For B15 the dead handler was removed, not connected, because every landing already reaches the camera through `water_impact`.
+
+Still open: B3's mouse-wheel binding.
 
 | # | Bug | Evidence | Fix | Files |
 |---|---|---|---|---|

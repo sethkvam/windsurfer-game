@@ -106,6 +106,15 @@ func _test_render_round_trip() -> void:
 	var cleared: String = reloaded.render("2026-10-20")
 	_expect(cleared.count(PlaytestPlan.BLOCK_START) == 1 and cleared.contains("2026-10-20 — "), "a later save replaces the block")
 	_expect(cleared.contains("- [ ] Use headphones."), "clearing a hand-ticked item's answer leaves it unticked")
+	# Clearing an approval the studio saved unticks the box and stays cleared.
+	var approved = PlaytestPlan.from_text(text)
+	approved.set_response(plan.steps[0].key, "", "", {})
+	var unapproved: String = approved.render("2026-10-20")
+	_expect(unapproved.contains("- [ ] Run `./go.sh`."), "clearing a saved approval unticks its box")
+	_expect(PlaytestPlan.from_text(unapproved).response(plan.steps[0].key).verdict.is_empty(), "a cleared approval is not approved again on reload")
+	var noted = PlaytestPlan.from_text(text)
+	noted.set_response(plan.steps[0].key, "", "worked on second try", {})
+	_expect(noted.render("2026-10-20").contains("- [ ] Run `./go.sh`."), "a cleared approval that keeps a note unticks its box")
 
 	var mid := PlaytestPlan.from_text(text + "\n## Later section\n\nText.\n")
 	var once: String = mid.render("2026-10-19")

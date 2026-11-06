@@ -232,6 +232,9 @@ func _test_persistence_recovery() -> void:
 	loaded.update({"sunlight": 1.0, "uv_index": 16.0}, 1.0, 3000.0)
 	_expect(not loaded.load(save_path), "future condition schemas are rejected without crashing")
 	_expect(loaded.get_snapshot() == WeatherContractScript.new_condition(), "future condition schemas recover to pristine")
+	_expect(FileAccess.get_file_as_string(save_path + ".rejected").contains("\"schema_version\":2"), "a rejected condition save is kept aside before it is overwritten")
+	if FileAccess.file_exists(save_path + ".rejected"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".rejected"))
 
 	_cleanup_save_files(save_path)
 	var missing := EquipmentConditionScript.new()

@@ -32,7 +32,9 @@ hold fn for the F keys.
 Every answer is written to its issue file at once, so quitting at any point
 loses nothing:
 
-- Approving a checklist item ticks its box; denying it unticks it.
+- Approving a checklist item ticks its box; denying it, or clearing the
+  approval, unticks it. A box ticked by hand before the studio first saves the
+  issue counts as approved. After that, the studio's answers decide every box.
 - One block under `## Comments`, between `<!-- playtest-studio … -->` and
   `<!-- /playtest-studio -->`, lists every answer by section. Its opening line
   keeps the raw answers as JSON so the studio can reload them. The studio

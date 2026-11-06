@@ -41,6 +41,14 @@ func reset() -> void:
 	fall_requested = false
 	overload_seconds = 0.0
 
+## The rider has let go of the rig (a wipeout): whatever overload they were
+## bracing against is gone, so climbing back aboard starts unstrained.
+func release_load() -> void:
+	fall_requested = false
+	overload_seconds = 0.0
+	force_n = 0.0
+	roll_moment_nm = 0.0
+
 ## Starts a walk round the mast from the side the rig is on. ManeuverSequence
 ## decides when; the route only walks.
 func begin_walk() -> void:

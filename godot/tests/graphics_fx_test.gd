@@ -54,6 +54,20 @@ func _run() -> void:
 	effects.update_from_state(11.0, 1.0, true, true, 1.0)
 	_check(not spray.emitting and not effects.laying_wake, "airborne state suppresses water contact effects")
 
+	# A reset moves the board far away and turns it; the wake must start a new
+	# strip there instead of one foam quad across the sea, and the turn is no carve.
+	var foam := wake as FoamTrail
+	effects.update_from_state(11.0, 0.92, false, false, 1.0 / 60.0)
+	effects.update_from_state(11.0, 0.92, false, false, 1.0 / 60.0)
+	player.position += Vector3(0.0, 0.0, 40.0)
+	player.rotation.y += 2.0
+	effects.teleported()
+	effects.update_from_state(11.0, 0.92, false, false, 1.0 / 60.0)
+	_check(foam._image.get_pixel(foam._committed, 1).b < 0.0, "foam after a reset starts a separate strip")
+	_check(is_zero_approx(effects._turn_rate), "the heading jump of a reset is not read as a carve")
+	player.position = Vector3.ZERO
+	player.rotation = Vector3.ZERO
+
 	# Foam that resumes after a jump starts a new strip; the shader never joins
 	# a strip's first sample to the one before it.
 	var trail := FoamTrail.new()

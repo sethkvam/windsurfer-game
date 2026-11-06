@@ -254,9 +254,6 @@ func _on_planing_changed(is_planing: bool) -> void:
 func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
 	_trigger_impulse(0.9)
 
-func _on_landing_scored(_label: String, score: int) -> void:
-	_trigger_impulse(clampf(0.14 + float(score) / 1600.0, 0.16, 0.42))
-
 func _on_trick_landed(_label: String, score: int, combo_count: int, _total_score: int) -> void:
 	_trigger_impulse(clampf(0.16 + float(score) / 4800.0 + float(combo_count - 1) * 0.035, 0.18, 0.48))
 

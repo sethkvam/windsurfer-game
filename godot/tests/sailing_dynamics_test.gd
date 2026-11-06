@@ -135,6 +135,23 @@ func _test_boost_gating_and_charge() -> void:
 	_expect(not empty_output.boost_active, "empty charge must block boost")
 	_expect(empty_output.boost_charge > 0.0, "empty inactive boost must begin regenerating")
 
+	# Held from full to empty and beyond, boost stays off until the charge
+	# refills to its restart level instead of pulsing on every other tick.
+	var held := _boost_input(Vector3.FORWARD, false, 0.003)
+	var held_output := _step(held)
+	_expect(held_output.boost_active and held_output.boost_exhausted, "a boost that empties the charge is exhausted")
+	var pulses := 0
+	var ticks := 0
+	while ticks < 600:
+		held.boost_charge = held_output.boost_charge
+		held.boost_exhausted = held_output.boost_exhausted
+		held_output = _step(held)
+		if held_output.boost_active:
+			pulses += 1
+			break
+		ticks += 1
+	_expect(pulses == 1 and held.boost_charge >= SailingDynamics.BOOST_RESTART_CHARGE - 0.01, "held boost waits to refill before firing again (%d ticks, charge %.2f)" % [ticks, held.boost_charge])
+
 
 func _test_speed_cap() -> void:
 	var input := _step_input()

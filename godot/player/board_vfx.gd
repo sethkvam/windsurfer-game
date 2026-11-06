@@ -78,6 +78,15 @@ func update_from_state(
 	_apply_state(speed_mps, plane_drive, boost_active, airborne)
 	_update_wake(maxf(delta, 0.0), airborne)
 
+## The board jumped (a reset or respawn): the wake must not join the old
+## position to the new one, and the heading change is not a carve.
+func teleported() -> void:
+	if laying_wake and is_instance_valid(_wake):
+		_wake.lift()
+	laying_wake = false
+	_has_heading = false
+	_turn_rate = 0.0
+
 func set_planing(planing: bool) -> void:
 	if planing:
 		plane_burst = 1.0

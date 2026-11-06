@@ -436,7 +436,9 @@ func _sprung_hand(side: String, target: Vector3, gripping: bool) -> Vector3:
 	rate += acceleration * _pose_delta
 	position += rate * _pose_delta
 	_hand_springs[side] = [position, rate]
-	var destination: Vector3 = stance.hand_targets.get(side, target)
+	# posed_hands is rider-space; hand_targets is board-space. Compare in rider
+	# space, or a leaned or walking torso keeps the lag from ever settling.
+	var destination: Vector3 = stance.rider.affine_inverse() * (stance.hand_targets[side] as Vector3) if stance.hand_targets.has(side) else target
 	var settle := smoothstep(0.02, 0.18, (stance.posed_hands[side] as Vector3).distance_to(destination))
 	var lag := (position - target_board).limit_length(0.1) * settle
 	var shown := _rider_rig.transform.affine_inverse() * (target_board + lag)
