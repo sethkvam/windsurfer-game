@@ -196,6 +196,8 @@ var _overload_seconds := 0.0
 ## The sail's power ratio (SailingDynamics) averaged over recent sailing.
 var _steady_power_ratio := 0.0
 var boost_charge := 1.0
+## Boost emptied the charge and waits to refill (SailingDynamics.BOOST_RESTART_CHARGE).
+var boost_exhausted := false
 var heel_angle := 0.0
 var roll_rate_rps := 0.0
 var yaw_rate_rps := 0.0
@@ -340,6 +342,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.rider_stepping = rig_contact.stage > 0
 	sailing_input.boost_requested = intent.boost
 	sailing_input.boost_charge = boost_charge
+	sailing_input.boost_exhausted = boost_exhausted
 	sailing_input.sail_swing_rate_rps = swing_rate
 	sailing_input.rig_pump_rate_rps = pump_rate
 	sailing_input.effective_true_wind = effective_wind
@@ -361,6 +364,7 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	velocity.z = sailing_output.horizontal_velocity.z
 	body.velocity = velocity
 	boost_charge = sailing_output.boost_charge
+	boost_exhausted = sailing_output.boost_exhausted
 	heel_angle = sailing_output.heel_angle_rad
 	roll_rate_rps = sailing_output.roll_rate_rps
 	yaw_rate_rps = sailing_output.yaw_rate_rps
@@ -925,6 +929,7 @@ func reset_to_spawn() -> void:
 	foil.reset()
 	boom_hold = 1.0
 	boost_charge = 1.0
+	boost_exhausted = false
 	_reset_pump()
 	heel_angle = 0.0
 	roll_rate_rps = 0.0
