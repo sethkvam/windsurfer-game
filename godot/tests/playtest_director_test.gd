@@ -25,6 +25,8 @@ func _run() -> void:
 	events.wipeout_started.emit("test", 400.0)
 	events.recovery_phase_changed.emit("treading")
 	events.recovery_phase_changed.emit("riding")
+	_expect(not bool(director.snapshot().report.milestones.recover.succeeded), "a Recovery cut short by a reset is not a recovery milestone")
+	events.recovery_completed.emit()
 	events.gate_cleared.emit(1, 7, 12.0)
 	events.lap_completed.emit(1, 64.0, 64.0, true)
 	var partial: Dictionary = director.snapshot().report

@@ -83,6 +83,10 @@ signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)
 signal recovery_phase_changed(phase: String)
+## The automatic Recovery finished: the rider climbed back aboard and sails
+## on. A reset (R, an activity restart) ends a Recovery without completing it,
+## so it never emits this.
+signal recovery_completed()
 signal jump_started()
 signal water_impact(closing_speed_mps: float)
 signal landing_scored(label: String, score: int)

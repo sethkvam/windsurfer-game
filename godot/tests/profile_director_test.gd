@@ -36,9 +36,14 @@ func _run() -> void:
 		events.lap_completed.emit(1, time, minf(time, 62.5), time == 58.25)
 	_expect(is_equal_approx(float(director.snapshot().records.course_best_seconds["windward-circuit"]), 58.25), "runtime retains the lower course personal best")
 	_expect("outfit:retro-wave" in director.snapshot().cosmetic_unlock_ids, "three observed laps unlock Retro Wave")
+	# A reset mid-wipeout goes straight from catapult to riding: an aborted
+	# Recovery, not a completed one.
 	for _index in 3:
 		events.recovery_phase_changed.emit("catapult")
 		events.recovery_phase_changed.emit("riding")
+	_expect("sail:ultraviolet" not in director.snapshot().cosmetic_unlock_ids, "resets during a wipeout do not count as recoveries")
+	for _index in 3:
+		events.recovery_completed.emit()
 	_expect("sail:ultraviolet" in director.snapshot().cosmetic_unlock_ids, "three completed recoveries unlock Ultraviolet")
 
 	activity_hud.profile_requested.emit()

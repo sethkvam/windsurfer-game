@@ -28,7 +28,6 @@ var _activity_hud: Node
 var _course_director: Node
 var _persistence_enabled := true
 var _restoring := false
-var _recovery_in_progress := false
 
 
 func configure(
@@ -111,8 +110,8 @@ func _connect_runtime() -> void:
 		events.lap_completed.connect(_on_lap_completed)
 	if not events.trick_state_updated.is_connected(_on_trick_state_updated):
 		events.trick_state_updated.connect(_on_trick_state_updated)
-	if not events.recovery_phase_changed.is_connected(_on_recovery_phase_changed):
-		events.recovery_phase_changed.connect(_on_recovery_phase_changed)
+	if not events.recovery_completed.is_connected(_on_recovery_completed):
+		events.recovery_completed.connect(_on_recovery_completed)
 
 
 func _restore_runtime(profile_snapshot: Dictionary) -> void:
@@ -158,13 +157,10 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 		profile.observe_trick_score(int(data.get("total_score", data.get("score", 0))))
 
 
-func _on_recovery_phase_changed(phase: String) -> void:
-	if phase in ["catapult", "treading", "climbing"]:
-		_recovery_in_progress = true
-	elif phase == "riding" and _recovery_in_progress:
-		_recovery_in_progress = false
-		if profile != null:
-			profile.observe_recovery()
+## Only an automatic Recovery counts; a reset mid-wipeout aborts it.
+func _on_recovery_completed() -> void:
+	if profile != null:
+		profile.observe_recovery()
 
 
 func _on_reset_requested() -> void:

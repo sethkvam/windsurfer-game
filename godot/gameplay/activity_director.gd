@@ -35,6 +35,8 @@ var _home_spawn := Transform3D.IDENTITY
 var _profile_director: Node
 ## Session bests when no profile is attached.
 var _session_trial_bests: Dictionary = {}
+## This director is resetting the rider itself, so its run_reset is not R.
+var _resetting := false
 
 
 func configure(
@@ -89,9 +91,22 @@ func set_profile_director(profile_director: Node) -> void:
 	_profile_director = profile_director
 
 
-## Public coordination seam used by the tutorial and observed-playtest flows.
+## Starts a first ride: Freeride with the tutorial and its gate practice,
+## leaving whatever activity is running. Used by the selector, Settings'
+## restart and the observed-playtest flow.
 func start_first_ride() -> void:
+	if str(controller.snapshot().get("phase", "selection")) != "selection":
+		_on_exit_requested()
 	_on_tutorial_requested()
+
+
+## Skip or Dismiss ends the first ride: the card hides and gate practice
+## stops, while the rider sails on in Freeride.
+func _on_first_ride_dismissed() -> void:
+	if not _tutorial_session:
+		return
+	_tutorial_session = false
+	_apply_snapshot(controller.snapshot())
 
 
 func _connect_hud() -> void:
@@ -107,12 +122,18 @@ func _connect_hud() -> void:
 		_activity_hud.finish_requested.connect(_on_finish_requested)
 	if not _activity_hud.tutorial_requested.is_connected(_on_tutorial_requested):
 		_activity_hud.tutorial_requested.connect(_on_tutorial_requested)
+	if _game_hud.has_signal("first_ride_requested") and not _game_hud.first_ride_requested.is_connected(start_first_ride):
+		_game_hud.first_ride_requested.connect(start_first_ride)
+	if _game_hud.has_signal("first_ride_dismissed") and not _game_hud.first_ride_dismissed.is_connected(_on_first_ride_dismissed):
+		_game_hud.first_ride_dismissed.connect(_on_first_ride_dismissed)
 
 
 func _connect_runtime() -> void:
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
 		events.lap_completed.connect(_on_lap_completed)
+	if events != null and not events.run_reset.is_connected(_on_run_reset):
+		events.run_reset.connect(_on_run_reset)
 	if not _network_bridge.match_updated.is_connected(_on_match_updated):
 		_network_bridge.match_updated.connect(_on_match_updated)
 	if not _network_bridge.activity_status_changed.is_connected(_on_activity_status_changed):
@@ -204,80 +225,98 @@ func _on_activity_changed(next: Dictionary) -> void:
 	_apply_snapshot(next)
 
 
+## The activity lifecycle: each phase has declared entry actions, run once
+## when the phase (or the selected activity) changes, and every snapshot
+## re-syncs the rules and HUD that follow from the phase.
+##
+## | Phase     | On entry                                                     |
+## | --------- | ------------------------------------------------------------ |
+## | selection | leave overrides, Windward Circuit, steady wind, Daily label  |
+## | countdown | fix the session, its course, then start the attempt          |
+## | play      | reset to the start, then start a Skill trial                 |
+## | results   | stop a Skill trial                                           |
+##
+## Starting an attempt (a countdown, or R in a local activity) is one path,
+## _start_attempt: the same pinned weather, sea, light and shift pattern each
+## time.
 func _apply_snapshot(next: Dictionary) -> void:
 	_activity_hud.apply_snapshot(next)
 	var activity_id := str(next.get("selected_activity_id", ""))
 	var activity := ActivityCatalogScript.find(activity_id)
 	var phase := str(next.get("phase", "selection"))
-	var gameplay_active := phase == "play"
-	var freestyle := bool(activity.get("freestyle", false))
-	var tutorial_active := gameplay_active and freestyle and _tutorial_session
 	var entering := phase != _previous_phase or activity_id != _previous_activity_id
-	if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
-		_restore_conditions()
-	# Each countdown fixes the session, so a rematch after midnight UTC sails
-	# the new day's Daily.
-	if phase == "selection":
-		_session = {}
-	elif entering and (phase == "countdown" or _session.is_empty() or activity_id != _previous_activity_id):
-		_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
 	if entering:
-		_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
-	if phase == "countdown" and entering:
-		_apply_conditions(activity_id)
-		_player.wind_field.set_shift_pattern(int(_session.shift_pattern))
-	elif phase == "selection" and entering:
-		_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
-	if phase == "selection" and _activity_hud.has_method("set_daily_label"):
+		if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
+			_restore_conditions()
+		match phase:
+			"selection":
+				_enter_selection()
+			"countdown":
+				_enter_countdown(activity_id)
+			"play":
+				_enter_play(activity_id, activity)
+			_:
+				skill_trials.stop()
+	_sync_rules(activity_id, activity, phase)
+	_previous_activity_id = activity_id
+	_previous_phase = phase
+
+
+func _enter_selection() -> void:
+	skill_trials.stop()
+	_session = {}
+	_select_course(CourseCatalogScript.WINDWARD_CIRCUIT)
+	_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
+	if _activity_hud.has_method("set_daily_label"):
 		var today := DailyCircuitScript.today()
 		var conditions := DailyCircuitScript.conditions(today)
 		var light: String = TimeOfDay.NAMES[int(conditions.time_of_day)]
 		var shifts := WindField.shift_pattern_title(int(conditions.shift_pattern))
 		_activity_hud.set_daily_label("Daily · %s · %s · %s wind" % [DailyCircuitScript.course(today).title, light.to_lower(), shifts])
-	_game_hud.set_activity_context(activity_id, phase, tutorial_active)
-	_course_director.set_activity_enabled(gameplay_active and (bool(activity.get("times_course", false)) or tutorial_active))
-	_player.set_freestyle_enabled(gameplay_active and freestyle)
-	if not gameplay_active:
-		skill_trials.stop()
-	if gameplay_active and entering:
-		if bool(activity.get("skill_trial", false)):
-			skill_trials.start(activity_id, _trial_best_label(activity_id))
-		_reset_player()
-	if phase == "play":
-		PauseScript.release_for(self, PauseScript.ACTIVITY)
-	else:
-		PauseScript.hold_for(self, PauseScript.ACTIVITY)
-	_previous_activity_id = activity_id
-	_previous_phase = phase
 
 
-## The session's course is timed and shown from its own start; the menu shows
-## the Windward Circuit.
-func _select_course(next: CourseDefinition) -> void:
-	if next == _course_director.course:
-		return
-	_course_director.set_course(next)
-	_player.set_spawn_transform(next.spawn_transform(_home_spawn))
+## Each countdown fixes the session, so a rematch after midnight UTC sails
+## the new day's Daily.
+func _enter_countdown(activity_id: String) -> void:
+	skill_trials.stop()
+	_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
+	_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
+	_apply_overrides(activity_id)
+	_start_attempt()
+	# The countdown already shows the start position on the fixed water.
 	_reset_player()
 
 
-## Applies the session's overrides while its countdown holds the world paused,
-## so each attempt starts from the same conditions: fixed wind, sea and light,
-## a borrowed board, its own start and its own record.
-func _apply_conditions(activity_id: String) -> void:
-	if not ActivityCatalogScript.overrides_player(_session):
-		return
-	_conditions_activity_id = activity_id
-	var board := int(_session.board)
-	if board >= 0:
-		_player.lend_board(board)
+func _enter_play(activity_id: String, activity: Dictionary) -> void:
+	# A host can move an activity straight to play without a local countdown.
+	if _session.is_empty():
+		_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
+		_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
+	# Reset first: a Skill trial's start sets the rider's starting speed.
+	_reset_player()
+	if bool(activity.get("skill_trial", false)):
+		skill_trials.start(activity_id, _trial_best_label(activity_id))
+
+
+## The rules that follow from the phase, re-applied on every snapshot.
+func _sync_rules(activity_id: String, activity: Dictionary, phase: String) -> void:
+	var gameplay_active := phase == "play"
+	var freestyle := bool(activity.get("freestyle", false))
+	var first_ride := gameplay_active and freestyle and _tutorial_session
+	_game_hud.set_activity_context(activity_id, phase, first_ride)
+	_course_director.set_activity_enabled(gameplay_active and (bool(activity.get("times_course", false)) or first_ride))
+	_player.set_freestyle_enabled(gameplay_active and freestyle)
+	if gameplay_active:
+		PauseScript.release_for(self, PauseScript.ACTIVITY)
 	else:
-		_player.return_board()
-	var spawn: Vector4 = _session.spawn
-	if spawn.is_finite():
-		_player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
-	_course_director.set_record_id(str(_session.record_id))
-	var conditions: Dictionary = _session.conditions
+		PauseScript.hold_for(self, PauseScript.ACTIVITY)
+
+
+## Pins what every attempt at this session starts from: the fixed weather,
+## sea and light of a Daily Circuit or Skill trial, and the shift pattern
+## from its start.
+func _start_attempt() -> void:
+	var conditions: Dictionary = _session.get("conditions", {})
 	if not conditions.is_empty():
 		var field: WindField = _player.wind_field
 		var weather := _weather_director()
@@ -291,8 +330,53 @@ func _apply_conditions(activity_id: String) -> void:
 		var style := _style_director()
 		if style != null:
 			style.set_time_of_day_override(int(conditions.get("time_of_day", -1)))
-	# The countdown already shows the start position on the fixed water.
+	_player.wind_field.set_shift_pattern(int(_session.get("shift_pattern", WindField.SHIFT_NONE)))
+
+
+## R in a local activity restarts the attempt as a rematch would: the lap and
+## Skill trial restart on run_reset, and the conditions restart here. Resets
+## this director makes itself, and an authority match's respawns, do not.
+func _on_run_reset() -> void:
+	if _resetting or controller == null:
+		return
+	var state: Dictionary = controller.snapshot()
+	if str(state.get("phase", "")) != "play" or _session.is_empty():
+		return
+	if bool(ActivityCatalogScript.find(str(state.get("selected_activity_id", ""))).get("authority_backed", false)):
+		return
+	_start_attempt()
+	# The reset placed the rider on the old clock's sea; place them again on
+	# the restarted one, as the countdown does. The lap and Skill trial simply
+	# restart once more on this reset's run_reset.
 	_reset_player()
+
+
+## The session's course is timed and shown from its own start; the menu shows
+## the Windward Circuit.
+func _select_course(next: CourseDefinition) -> void:
+	if next == _course_director.course:
+		return
+	_course_director.set_course(next)
+	_player.set_spawn_transform(next.spawn_transform(_home_spawn))
+	_reset_player()
+
+
+## Applies the session's player overrides while its countdown holds the world
+## paused: a borrowed board, its own start and its own record. The pinned
+## weather, sea and light are part of each attempt (_start_attempt).
+func _apply_overrides(activity_id: String) -> void:
+	if not ActivityCatalogScript.overrides_player(_session):
+		return
+	_conditions_activity_id = activity_id
+	var board := int(_session.board)
+	if board >= 0:
+		_player.lend_board(board)
+	else:
+		_player.return_board()
+	var spawn: Vector4 = _session.spawn
+	if spawn.is_finite():
+		_player.set_spawn_transform(Transform3D(Basis(Vector3.UP, deg_to_rad(spawn.w)), Vector3(spawn.x, spawn.y, spawn.z)))
+	_course_director.set_record_id(str(_session.record_id))
 
 
 ## Leaving a session with overrides returns the player's own weather, where
@@ -347,4 +431,6 @@ func _style_director() -> StyleDirector:
 
 func _reset_player() -> void:
 	if _player != null and is_instance_valid(_player) and _player.has_method("reset_to_spawn"):
+		_resetting = true
 		_player.reset_to_spawn()
+		_resetting = false

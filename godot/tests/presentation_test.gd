@@ -380,6 +380,7 @@ func _run() -> void:
 	events.recovery_phase_changed.emit("treading")
 	_check(hud.tutorial_snapshot().step_id == "recover", "tutorial waits for completed recovery after a wipeout")
 	events.recovery_phase_changed.emit("riding")
+	events.recovery_completed.emit()
 	await process_frame
 	_check(
 		bool(hud.tutorial_snapshot().complete)

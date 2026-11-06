@@ -11,6 +11,11 @@ extends CanvasLayer
 ## `visible = false` hides all of it at once.
 
 signal controls_requested()
+## Settings asked to restart the first-ride tutorial; the activity director
+## starts a first ride (Freeride with gate practice).
+signal first_ride_requested()
+## The player skipped or dismissed the first-ride tutorial.
+signal first_ride_dismissed()
 signal instrumented_hud_changed(enabled: bool)
 
 const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
@@ -154,6 +159,7 @@ func _build_interface() -> void:
 
 	_telemetry = SailingTelemetryPanel.new()
 	_tutorial = TutorialCard.new()
+	_tutorial.dismissed.connect(func() -> void: first_ride_dismissed.emit())
 	_settings_panel = SettingsPanel.new()
 	_rider_lab = RiderLabPanel.new()
 	_add_panel(safe_area, _telemetry)
@@ -179,7 +185,9 @@ func _build_interface() -> void:
 	_settings_panel.close_requested.connect(_set_settings_visible.bind(false))
 	_settings_panel.controls_requested.connect(func() -> void: controls_requested.emit())
 	_settings_panel.rider_lab_requested.connect(_set_customization_visible.bind(true))
-	_settings_panel.tutorial_restart_requested.connect(restart_tutorial)
+	_settings_panel.tutorial_restart_requested.connect(func() -> void:
+		restart_tutorial()
+		first_ride_requested.emit())
 	_settings_panel.instrumented_hud_toggled.connect(_toggle_instrumented_hud)
 	_add_panel(safe_area, _rider_lab)
 	_rider_lab.close_requested.connect(_set_customization_visible.bind(false))

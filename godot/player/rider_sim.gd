@@ -577,6 +577,7 @@ func _finish_recovery() -> void:
 	recovery_phase = RecoveryPhase.NONE
 	is_wiped_out = false
 	_announce_recovery_phase()
+	_emit_event("recovery_completed")
 
 func _update_maneuver_state(
 	steering: float,

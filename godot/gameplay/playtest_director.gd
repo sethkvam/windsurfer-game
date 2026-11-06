@@ -15,7 +15,6 @@ var _report_directory := DEFAULT_REPORT_DIRECTORY
 var _persistence_enabled := true
 var _active := false
 var _started_at_ms := 0
-var _recovery_in_progress := false
 var _last_report: Dictionary = {}
 var _last_save_path := ""
 var _last_save_succeeded := false
@@ -57,7 +56,6 @@ func start_session(now_ms: int = Time.get_ticks_msec()) -> bool:
 	_last_save_path = _make_report_path()
 	session = PlaytestSessionScript.new(_last_save_path if _persistence_enabled else "")
 	_started_at_ms = maxi(now_ms, 0)
-	_recovery_in_progress = false
 	_last_report = {}
 	_last_save_succeeded = false
 	_active = true
@@ -73,7 +71,6 @@ func finish_session() -> bool:
 	_last_report = session.report()
 	_last_save_succeeded = session.save() if _persistence_enabled else false
 	_active = false
-	_recovery_in_progress = false
 	_activity_hud.set_playtest_status(false, _last_report)
 	_activity_hud.show_playtest_result(_last_report, _last_save_succeeded)
 	return true
@@ -96,8 +93,8 @@ func _connect_events() -> void:
 		events.maneuver_completed.connect(_on_maneuver_completed)
 	if not events.wipeout_started.is_connected(_on_wipeout_started):
 		events.wipeout_started.connect(_on_wipeout_started)
-	if not events.recovery_phase_changed.is_connected(_on_recovery_phase_changed):
-		events.recovery_phase_changed.connect(_on_recovery_phase_changed)
+	if not events.recovery_completed.is_connected(_on_recovery_completed):
+		events.recovery_completed.connect(_on_recovery_completed)
 	if not events.gate_cleared.is_connected(_on_gate_cleared):
 		events.gate_cleared.connect(_on_gate_cleared)
 	if not events.lap_completed.is_connected(_on_lap_completed):
@@ -127,18 +124,13 @@ func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 
 
 func _on_wipeout_started(reason: String, _sail_force_n: float) -> void:
-	if _active:
-		_recovery_in_progress = true
-		if session != null:
-			session.observe_wipeout(reason)
+	if _active and session != null:
+		session.observe_wipeout(reason)
 
 
-func _on_recovery_phase_changed(phase: String) -> void:
-	if phase in ["catapult", "treading", "climbing"] and _active:
-		_recovery_in_progress = true
-	elif phase == "riding" and _recovery_in_progress:
-		_recovery_in_progress = false
-		_observe("recover")
+## Only an automatic Recovery counts; a reset mid-wipeout aborts it.
+func _on_recovery_completed() -> void:
+	_observe("recover")
 
 
 func _on_gate_cleared(_gate_index: int, _gate_count: int, _split_seconds: float) -> void:

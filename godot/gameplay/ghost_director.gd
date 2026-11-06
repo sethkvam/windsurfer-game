@@ -1,7 +1,6 @@
 class_name GhostDirector
 extends Node3D
 
-const PersonalRecordsScript := preload("res://core/personal_records.gd")
 
 const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
@@ -22,8 +21,6 @@ var _player: Node3D
 var _course: Node
 var _save_path := ""
 var _was_lap_active := false
-var _lap_number_at_start := 0
-var _best_at_start := 0.0
 var _visual: Node3D
 var _sail_rig: Node3D
 var _rider_rig: Node3D
@@ -61,6 +58,9 @@ func _on_record_changed(record_id: String) -> void:
 
 func _ready() -> void:
 	_build_visual()
+	var events := get_node_or_null("/root/GameEvents")
+	if events != null and not events.lap_completed.is_connected(_on_lap_completed):
+		events.lap_completed.connect(_on_lap_completed)
 
 
 func _physics_process(delta: float) -> void:
@@ -91,24 +91,28 @@ func playable_lap() -> GhostLap:
 func _begin_lap() -> void:
 	recording = GhostLapScript.new()
 	recording.course_id = str(_course.course_id)
-	_lap_number_at_start = int(_course.lap_number)
-	_best_at_start = float(_course.best_seconds)
 
 
+## A lap that ended without completing (a reset, leaving the activity) is
+## dropped. Completed laps are judged in _on_lap_completed.
 func _end_lap() -> void:
+	recording = null
+
+
+## Judged on the tick the lap completes, at the finish gate. Waiting for the
+## lap to end on a later tick fails: results pause the game in the same call,
+## and leaving them (a rematch, the next activity's record_changed) moves the
+## rider or drops the recording before this director runs again.
+func _on_lap_completed(_lap_number: int, lap_seconds: float, _best_seconds: float, personal_best: bool) -> void:
 	var finished := recording
 	recording = null
-	# The course director resets its timer on completion, so a completed lap is
-	# read back from the lap counter and the best time it just set.
-	var best := float(_course.best_seconds)
-	var completed := int(_course.lap_number) > _lap_number_at_start
-	var new_best := best > 0.0 and PersonalRecordsScript.is_better(best, _best_at_start)
-	if finished == null or not completed or not new_best:
+	_was_lap_active = false
+	if finished == null or not personal_best:
 		return
-	if best > GhostLapScript.MAX_LAP_SECONDS or finished.sample_count() < 2:
+	if lap_seconds > GhostLapScript.MAX_LAP_SECONDS or finished.sample_count() < 2:
 		return
-	_record_into(finished, best, true)
-	finished.lap_seconds = best
+	_record_into(finished, lap_seconds, true)
+	finished.lap_seconds = lap_seconds
 	best_lap = finished
 	finished.save_file(_save_path)
 	_remove_other_daily_ghosts()
