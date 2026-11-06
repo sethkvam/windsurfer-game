@@ -41,6 +41,12 @@ func toggle() -> void:
 	visible = not visible
 	if visible:
 		_sync_from_tuning()
+	elif director != null and director.music != null:
+		# An audition belongs to the open panel; closed, the score follows the
+		# game again, since nothing on screen says the music is held.
+		director.music.forced_clip = &""
+		if clip_option != null:
+			clip_option.select(0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey

@@ -113,6 +113,12 @@ func _run() -> void:
 	var whistle_row := panel.find_child("Mix_ambience_whistle", true, false) as Control
 	var gust_row := panel.find_child("Event_wind_gust", true, false) as Control
 	_check(whistle_row.visible and not gust_row.visible, "the filter narrows the list")
+	if audio.music != null:
+		panel.toggle()
+		panel.clip_option.item_selected.emit(2)
+		_check(not audio.music.forced_clip.is_empty(), "the open panel auditions a clip")
+		panel.toggle()
+		_check(audio.music.forced_clip.is_empty() and panel.clip_option.selected == 0, "closing the panel ends the audition")
 
 	panel.queue_free()
 	audio.queue_free()
