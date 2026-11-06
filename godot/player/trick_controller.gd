@@ -78,6 +78,11 @@ var _grab_elapsed := 0.0
 var _signature_elapsed := 0.0
 var _completed_grabs: Dictionary = {}
 var _landed_counts: Dictionary = {}
+## Pending elements since the last water landing, in order: an air trick
+## carried onto a rail ({kind "air", label, base_score, signature}) and each
+## clean grind ({kind "rail", label, base_score}). A clean water landing banks
+## them; a bail loses them.
+var _chain: Array[Dictionary] = []
 var _last_state: Dictionary = {}
 var _rail: Node3D
 var _rail_label := ""
@@ -183,55 +188,92 @@ func resolve_landing() -> Dictionary:
 		return bail(String(safety.reason))
 	var scored := _score_airborne()
 	entry_note = str(scored.get("note", ""))
-	opportunity_active = false
-	spin_degrees = 0.0
-	flip_degrees = 0.0
-	air_time = 0.0
-	current_grab = ""
-	_grab_elapsed = 0.0
-	_completed_grabs.clear()
 	var was_signature := signature_complete
-	signature_active = false
-	signature_complete = false
-	_signature_elapsed = 0.0
-	if scored.label.is_empty() or int(scored.base_score) <= 0:
+	_clear_air()
+	# A rail is part of the air: what was carried onto a rail, and each clean
+	# grind, banks with this landing, in order.
+	var elements := _chain.duplicate()
+	_chain.clear()
+	if not scored.label.is_empty() and int(scored.base_score) > 0:
+		elements.append({"kind": "air", "label": scored.label, "base_score": int(scored.base_score), "signature": was_signature})
+	if elements.is_empty():
 		pending_score = 0
 		current_label = ""
 		last_result = "no_trick"
 		_publish_state(true)
 		return {"landed": true, "label": "", "score": 0, "boost_reward": 0.0}
-	var label: String = scored.label
-	var repetition_count := int(_landed_counts.get(label, 0))
-	var variety_multiplier := maxf(0.35, pow(0.72, repetition_count))
-	var combo_multiplier := 1.0 + minf(float(combo_count), 5.0) * 0.12
-	var banked := maxi(1, int(round(float(scored.base_score) * variety_multiplier * combo_multiplier)))
-	_landed_counts[label] = repetition_count + 1
-	combo_count += 1
-	total_score += banked
-	flow = clampf(flow + 0.14 + minf(float(banked) / 4200.0, 0.34), 0.0, 1.0)
+	var banked_total := 0
+	var boost_total := 0.0
+	var variety_multiplier := 1.0
+	var labels := PackedStringArray()
+	for element in elements:
+		var banked := _bank(element)
+		banked_total += banked.score
+		boost_total += banked.boost_reward
+		if element.kind == "air":
+			variety_multiplier = banked.variety_multiplier
+		labels.append(element.label)
 	pending_score = 0
-	current_label = label
+	current_label = " + ".join(labels)
 	last_result = "landed"
-	var boost_reward := 0.30 if was_signature else minf(0.16, 0.045 + float(banked) / 12000.0)
-	landed.emit(label, banked, combo_count, total_score)
-	boost_reward_requested.emit(boost_reward)
 	_publish_state(true)
 	return {
 		"landed": true,
-		"label": label,
-		"score": banked,
-		"boost_reward": boost_reward,
+		"label": current_label,
+		"score": banked_total,
+		"boost_reward": boost_total,
 		"variety_multiplier": variety_multiplier,
 		"entry_note": entry_note,
 	}
 
-func bail(reason: String) -> Dictionary:
-	if not opportunity_active and not grinding:
-		return {"landed": false, "bailed": false, "reason": reason, "lost_score": 0}
-	var lost := pending_score
-	var was_grinding := grinding
-	var bailed_rail_label := _rail_label
-	var had_trick := opportunity_active and (lost > 0 or _has_rotation_attempt() or signature_active)
+
+## Banks one landed element: an air trick, with the variety and combo
+## multipliers, or a clean grind at its rail score.
+func _bank(element: Dictionary) -> Dictionary:
+	var label: String = element.label
+	var base := int(element.base_score)
+	var banked := base
+	var variety_multiplier := 1.0
+	var boost_reward := 0.0
+	if element.kind == "rail":
+		combo_count += 1
+		total_score += banked
+		flow = clampf(flow + 0.08 + minf(float(banked) / 5000.0, 0.25), 0.0, 1.0)
+		if banked > 0:
+			boost_reward = minf(0.10, 0.03 + float(banked) / 15000.0)
+	else:
+		var repetition_count := int(_landed_counts.get(label, 0))
+		variety_multiplier = maxf(0.35, pow(0.72, repetition_count))
+		var combo_multiplier := 1.0 + minf(float(combo_count), 5.0) * 0.12
+		banked = maxi(1, int(round(float(base) * variety_multiplier * combo_multiplier)))
+		_landed_counts[label] = repetition_count + 1
+		combo_count += 1
+		total_score += banked
+		flow = clampf(flow + 0.14 + minf(float(banked) / 4200.0, 0.34), 0.0, 1.0)
+		boost_reward = 0.30 if bool(element.get("signature", false)) else minf(0.16, 0.045 + float(banked) / 12000.0)
+	landed.emit(label, banked, combo_count, total_score)
+	if boost_reward > 0.0:
+		boost_reward_requested.emit(boost_reward)
+	return {"score": banked, "boost_reward": boost_reward, "variety_multiplier": variety_multiplier}
+
+
+## Reaching a rail ends the air without landing it. A trick that was safe to
+## land is carried onto the rail, pending; an unsafe rotation or an unfinished
+## Storm Orbit is saved by the rail: it scores nothing, but nothing bails.
+func _carry_air_onto_rail() -> void:
+	_finalize_current_grab()
+	var safety := _landing_safety()
+	if (signature_active and not signature_complete) or not bool(safety.safe):
+		entry_note = "Saved on the rail"
+	else:
+		var scored := _score_airborne()
+		entry_note = str(scored.get("note", ""))
+		if not scored.label.is_empty() and int(scored.base_score) > 0:
+			_chain.append({"kind": "air", "label": scored.label, "base_score": int(scored.base_score), "signature": signature_complete})
+	_clear_air()
+
+
+func _clear_air() -> void:
 	opportunity_active = false
 	spin_degrees = 0.0
 	flip_degrees = 0.0
@@ -242,6 +284,25 @@ func bail(reason: String) -> Dictionary:
 	signature_active = false
 	signature_complete = false
 	_signature_elapsed = 0.0
+
+
+func _chain_score() -> int:
+	var total := 0
+	for element in _chain:
+		total += int(element.base_score)
+	return total
+
+func bail(reason: String) -> Dictionary:
+	if not opportunity_active and not grinding:
+		return {"landed": false, "bailed": false, "reason": reason, "lost_score": 0}
+	# A bail loses the whole chain: the air and every rail since the last
+	# water landing.
+	var lost := pending_score + _chain_score()
+	var was_grinding := grinding
+	var bailed_rail_label := _rail_label
+	var had_trick := opportunity_active and (lost > 0 or _has_rotation_attempt() or signature_active)
+	_chain.clear()
+	_clear_air()
 	grinding = false
 	grind_balance = 0.0
 	_clear_rail_data()
@@ -337,9 +398,7 @@ func try_begin_grind(
 	if best.is_empty():
 		return {"acquired": false}
 	if opportunity_active:
-		var aerial_result := resolve_landing()
-		if bool(aerial_result.get("bailed", false)):
-			return {"acquired": false, "bailed": true, "reason": aerial_result.get("reason", "Unsafe rail entry")}
+		_carry_air_onto_rail()
 	_rail = best.rail
 	_rail_start = best.start
 	_rail_end = best.end
@@ -401,7 +460,9 @@ func update_grind(delta: float, steer_input: float, pop_pressed: bool) -> Dictio
 func get_state() -> Dictionary:
 	return {
 		"total_score": total_score,
-		"pending_score": pending_score,
+		# Everything at stake: this air or grind, plus the chain behind it.
+		"pending_score": pending_score + _chain_score(),
+		"chain_count": _chain.size(),
 		"combo_count": combo_count,
 		"flow": flow,
 		"current_label": current_label,
@@ -420,16 +481,8 @@ func get_presentation_rotation() -> Vector3:
 	return Vector3(deg_to_rad(flip_degrees), deg_to_rad(spin_degrees), 0.0)
 
 func _clear_active_state() -> void:
-	opportunity_active = false
-	spin_degrees = 0.0
-	flip_degrees = 0.0
-	air_time = 0.0
-	current_grab = ""
-	_grab_elapsed = 0.0
-	_completed_grabs.clear()
-	signature_active = false
-	signature_complete = false
-	_signature_elapsed = 0.0
+	_clear_air()
+	_chain.clear()
 	grinding = false
 	grind_balance = 0.0
 	pending_score = 0
@@ -453,20 +506,20 @@ func _finish_grind(clean: bool, reason: String) -> Dictionary:
 	grind_balance = 0.0
 	pending_score = 0
 	if clean:
-		combo_count += 1
-		total_score += score
-		flow = clampf(flow + 0.08 + minf(float(score) / 5000.0, 0.25), 0.0, 1.0)
+		# A rail is part of the air: the grind stays pending, with whatever was
+		# carried onto it, until the next clean water landing banks the chain.
+		_chain.append({"kind": "rail", "label": label, "base_score": score})
 		current_label = label
 		last_result = "grind " + reason
-		if score > 0:
-			boost_reward_requested.emit(minf(0.10, 0.03 + float(score) / 15000.0))
 		grind_ended.emit(label, score)
 	else:
+		var lost := score + _chain_score()
+		_chain.clear()
 		combo_count = 0
 		flow = maxf(0.0, flow - 0.28)
 		current_label = ""
 		last_result = "bailed: Lost rail balance"
-		bailed.emit("Lost rail balance", score)
+		bailed.emit("Lost rail balance", lost)
 		grind_ended.emit(label, 0)
 	_clear_rail_data()
 	_publish_state(true)

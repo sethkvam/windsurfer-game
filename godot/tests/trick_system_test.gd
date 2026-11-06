@@ -236,6 +236,58 @@ func _test_rail_acquisition_and_resolution() -> void:
 	interrupted_grind.update_grind(0.25, 0.0, false)
 	interrupted_grind.bail("Wipeout")
 	_expect(not interrupted_grind.grinding and interrupted_grind.pending_score == 0, "wipeout bail must clear the rail and lose its pending score")
+	_test_rail_is_part_of_the_air(long_rail)
+
+
+## A rail is part of the air: an air trick carried onto it and the grind stay
+## pending through the next air and bank together on a clean water landing;
+## an unsafe rotation is saved by the rail rather than bailed; losing the rail
+## loses the whole chain.
+func _test_rail_is_part_of_the_air(rail: Node3D) -> void:
+	var tricks = TrickControllerScript.new()
+	var landed: Array[String] = []
+	tricks.landed.connect(func(label: String, _score: int, _combo: int, _total: int) -> void: landed.append(label))
+	tricks.begin_airborne()
+	tricks.update_airborne(0.5, 1.0, 0.0, false, false, false)
+	_expect(absf(tricks.spin_degrees) >= 135.0, "the setup spins before the rail")
+	while absf(tricks.spin_degrees) < 180.0:
+		tricks.update_airborne(0.02, 1.0, 0.0, false, false, false)
+	tricks.spin_degrees = 180.0
+	tricks.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	_expect(tricks.grinding and tricks.total_score == 0 and landed.is_empty(), "a spin carried onto a rail stays pending")
+	tricks.update_grind(0.5, 0.0, false)
+	var exit: Dictionary = tricks.update_grind(0.01, 0.0, true)
+	_expect(bool(exit.get("clean", false)) and tricks.total_score == 0, "a clean grind stays pending until the water")
+	var at_stake: int = tricks.get_state().pending_score
+	_expect(at_stake > int(exit.get("score", 0)) and int(tricks.get_state().chain_count) == 2, "the HUD shows the whole chain at stake")
+	tricks.begin_airborne(true, {"source": "rail"})
+	var result: Dictionary = tricks.resolve_landing()
+	_expect(bool(result.get("landed", false)) and landed.size() == 2 and tricks.total_score > 0 and tricks.combo_count == 2, "a clean water landing banks the spin and the grind")
+
+	# Landing on the rail saves an under-rotated spin: no bail, no score.
+	var saved = TrickControllerScript.new()
+	var bails := [0]
+	saved.bailed.connect(func(_reason: String, _lost: int) -> void: bails[0] += 1)
+	saved.combo_count = 3
+	saved.begin_airborne()
+	saved.spin_degrees = 100.0
+	saved.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	_expect(saved.grinding and bails[0] == 0 and saved.combo_count == 3, "the rail saves an under-rotated spin")
+	_expect(saved.entry_note == "Saved on the rail" and int(saved.get_state().chain_count) == 0, "a saved rotation scores nothing")
+
+	# Losing the rail loses the air carried onto it too.
+	var lost_chain = TrickControllerScript.new()
+	var lost := [0]
+	lost_chain.bailed.connect(func(_reason: String, score: int) -> void: lost[0] = score)
+	lost_chain.begin_airborne()
+	lost_chain.spin_degrees = 180.0
+	lost_chain.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	var carried: int = lost_chain.get_state().pending_score
+	for _step in 30:
+		if not lost_chain.grinding:
+			break
+		lost_chain.update_grind(0.10, 1.0, false)
+	_expect(not lost_chain.grinding and lost[0] >= carried and carried > 0 and lost_chain.total_score == 0, "losing the rail loses the spin carried onto it")
 
 func _make_rail(label: String, start: Vector3, finish: Vector3, snap_radius: float, multiplier: float) -> Node3D:
 	var rail := Node3D.new()
