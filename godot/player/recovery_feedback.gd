@@ -21,6 +21,7 @@ var _spray_budget := 96
 var _ring_budget := 34
 var _ring_age := 0.0
 var _ring_duration := 1.05
+var _ring_loops := false
 
 func _ready() -> void:
 	add_to_group("recovery_feedback")
@@ -38,12 +39,15 @@ func configure(water_contact: Callable) -> void:
 		_refresh_anchor()
 
 func _process(delta: float) -> void:
-	if active_phase == "treading":
+	if active_phase in ["treading", "climbing"]:
 		_refresh_anchor()
+	# The ring's mode is fixed when it starts: it loops only while treading,
+	# and otherwise expands and fades out, climbing included.
+	if _water_ring == null or not _water_ring.visible:
+		return
+	if _ring_loops:
 		_update_treading_ring(delta)
-	elif active_phase == "climbing":
-		_refresh_anchor()
-	elif _water_ring != null and _water_ring.visible:
+	else:
 		_update_temporary_ring(delta)
 
 func active_effect_count() -> int:
@@ -237,7 +241,8 @@ func _start_ring(strength: float) -> void:
 	if not is_instance_valid(_water_ring):
 		return
 	_ring_age = 0.0
-	_ring_duration = 1.42 if active_phase == "treading" else 0.92
+	_ring_loops = active_phase == "treading"
+	_ring_duration = 1.42 if _ring_loops else 0.92
 	_water_ring.visible = true
 	_water_ring.scale = Vector3.ONE * (0.52 if _reduced_motion else 0.74)
 	var material := _water_ring.material_override as ShaderMaterial

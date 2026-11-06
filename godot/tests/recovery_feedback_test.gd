@@ -63,6 +63,11 @@ func _run() -> void:
 	_check(feedback.active_phase == "climbing", "climbing phase is observable")
 	_check(climb != null and climb.emitting, "climbing adds a short reboard spray")
 	_check(foam != null and not foam.emitting, "climbing stops treading foam")
+	var climb_ring_scale := ring.scale.x
+	feedback._process(0.3)
+	_check(ring.scale.x > climb_ring_scale + 0.1, "the climbing ring expands rather than freezing")
+	feedback._process(1.0)
+	_check(not ring.visible, "the climbing ring fades out before the rider is aboard")
 	events.recovery_phase_changed.emit("riding")
 	await process_frame
 	_check(feedback.active_phase == "riding" and feedback.active_effect_count() == 0, "riding clears recovery-only effects")
