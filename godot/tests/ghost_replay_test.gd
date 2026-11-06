@@ -6,6 +6,7 @@ extends "res://tests/test_case.gd"
 const TestTemp := preload("res://tests/test_temp.gd")
 const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
 const GhostLapScript := preload("res://gameplay/ghost_lap.gd")
+const PersonalRecordsScript := preload("res://core/personal_records.gd")
 
 var _failures := 0
 var _save_path := TestTemp.path("windfall-ghost-%d.ghost") % OS.get_process_id()
@@ -81,6 +82,26 @@ func _run() -> void:
 	_check(is_equal_approx(director.best_lap.lap_seconds, 3.0), "a faster lap replaces the ghost")
 	_check(director.best_lap.pose_at(1.5).rig.origin.distance_to(Vector3(0.0, 0.0, 15.0)) < 0.01, "poses interpolate between samples")
 
+	# Results pause the game the moment the lap completes, and leaving them for
+	# another course emits record_changed before this director runs again.
+	# The new best must already be saved at the finish gate.
+	_start_lap(course, director)
+	var time := 0.0
+	while time < 2.5:
+		player.global_position = Vector3.LEFT * 10.0 * time
+		course.elapsed_seconds = time
+		director._physics_process(1.0 / 60.0)
+		time += 1.0 / 60.0
+	player.global_position = Vector3.LEFT * 25.0
+	course.best_seconds = 2.5
+	root.get_node("GameEvents").lap_completed.emit(course.lap_number, 2.5, 2.5, true)
+	course.record_changed.emit(course.course_id)
+	var saved_through_pause := GhostLapScript.load_file(_save_path)
+	_check(saved_through_pause != null and is_equal_approx(saved_through_pause.lap_seconds, 2.5), "a best lap is saved at the finish, before results or a course change")
+	_check(saved_through_pause != null and saved_through_pause.pose_at(2.5).rig.origin.distance_to(Vector3.LEFT * 25.0) < 0.01, "its last pose is at the finish gate, not where the rider is reset to")
+	course.lap_active = false
+	course.lap_number += 1
+
 	# Clearing the profile's best makes a saved ghost stale.
 	course.best_seconds = 0.0
 	_check(director.playable_lap() == null, "a ghost without a matching course best is not played")
@@ -153,10 +174,15 @@ func _start_lap(course: FakeCourse, director: Node) -> void:
 	director._physics_process(0.0)
 
 
-func _finish_lap(course: FakeCourse, director: Node, _seconds: float, best: float) -> void:
+## Finishes a lap as CourseDirector does: it records the best, emits
+## lap_completed while the lap is still active, then resets its clock.
+func _finish_lap(course: FakeCourse, director: Node, seconds: float, best: float) -> void:
+	var personal_best := PersonalRecordsScript.is_better(seconds, course.best_seconds)
+	course.best_seconds = best
+	course.elapsed_seconds = seconds
+	root.get_node("GameEvents").lap_completed.emit(course.lap_number, seconds, best, personal_best)
 	course.lap_active = false
 	course.elapsed_seconds = 0.0
-	course.best_seconds = best
 	course.lap_number += 1
 	director._physics_process(0.0)
 
