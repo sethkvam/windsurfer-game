@@ -112,7 +112,9 @@ func set_weather(snapshot: Dictionary) -> void:
 	var clock_time := maxf(simulation_time_seconds, _latest_sample_time if _has_sample_time else 0.0)
 	waves.set_wind_direction(Vector3(target.direction), clock_time)
 	_transition_gust_cycles = _gust_cycles_at(clock_time)
-	_transition_from = _parameters_at(clock_time)
+	# The regime alone: _parameters_at adds the shift on every sample, so
+	# capturing the shifted direction here would add it again on each update.
+	_transition_from = _regime_parameters_at(clock_time)
 	_weather_target = target
 	_transition_start_time = clock_time
 
@@ -230,10 +232,20 @@ func apply_host_state(state: Dictionary, lead_seconds := 0.0) -> bool:
 	return true
 
 
+## Offline again: local weather and sea choices apply, carrying on from the
+## host's clock and wind.
+func stop_following_host() -> void:
+	follows_host = false
+
+
 func _follow_host_clock(host_time: float) -> void:
 	var clock_error := host_time - simulation_time_seconds
 	if not follows_host or absf(clock_error) > CLOCK_SNAP_SECONDS:
 		simulation_time_seconds = host_time
+		# Samples from the clock before the snap no longer say where time is;
+		# kept, they would start later weather transitions in the future.
+		_latest_sample_time = host_time
+		_has_sample_time = false
 	else:
 		simulation_time_seconds += clampf(clock_error, -CLOCK_SLEW_SECONDS, CLOCK_SLEW_SECONDS)
 	follows_host = true
