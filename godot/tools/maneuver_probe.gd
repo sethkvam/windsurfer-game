@@ -26,6 +26,8 @@ const WINDS := [8.0, 11.0, 14.0, 17.0, 20.0]
 ## [kind, degrees off the wind before the turn, degrees off after it]
 const TURNS := [["tack", 50.0, 60.0], ["tack", 60.0, 75.0], ["gybe", 135.0, 80.0], ["gybe", 145.0, 120.0]]
 const STEER_LIMITS := [0.7, 1.0]
+## Wind clock each turn case starts from: long after any sea build-up.
+const PROBE_START_SECONDS := 1200.0
 
 var _args := {}
 
@@ -91,7 +93,11 @@ func _run_turns() -> void:
 	for failure in failures:
 		print("  FAIL " + failure)
 
+## Each case starts the field's clock afresh and advances it every tick, so it
+## sails the same moving sea whatever ran before it, and no earlier rider's
+## wind shadow is still fresh.
 func _sail_turn(field: WindField, turn: Array, realism: int, side: float, limit: float) -> Dictionary:
+	field.simulation_time_seconds = PROBE_START_SECONDS
 	var sim := RiderSimScript.new()
 	sim.wind_field = field
 	sim.kit = Kit.new(BoardTypes.DEFAULT_BOARD, Kit.DEFAULT_SAIL_SIZE, realism)
@@ -118,14 +124,17 @@ func _sail_turn(field: WindField, turn: Array, realism: int, side: float, limit:
 			# A rider overpowered on the entry reach (A32) never turns; that case
 			# measures the reach, not the turn.
 			if not reasons.is_empty() or sim.is_wiped_out:
+				field.clear_shadow(sim.get_instance_id())
 				return {"ok": false, "skipped": true, "why": "wiped out before the turn: %s" % ", ".join(reasons), "settle_s": -1.0}
 			reasons.clear()
 		sim.step(DT, intent)
+		field.simulation_time_seconds += DT
 		if tick >= turn_tick:
 			left_route = left_route or sim.rig_contact.stage != 0
 			var gripping: bool = sim.stance.hand_gripping.get("Left", false) and sim.stance.hand_gripping.get("Right", false)
 			if settle_s < 0.0 and left_route and sim.rig_contact.stage == 0 and gripping and not sim.is_wiped_out:
 				settle_s = (tick - turn_tick) * DT
+	field.clear_shadow(sim.get_instance_id())
 	var forward: float = (sim.body.velocity as Vector3).dot(-sim.body.global_transform.basis.z)
 	var why := ""
 	if not reasons.is_empty():
@@ -143,13 +152,13 @@ func _steady_field(speed_mps: float, sea: int) -> WindField:
 	root.add_child(field)
 	field.set_physics_process(false)
 	field._weather_target = {}
-	field.simulation_time_seconds = 1200.0
+	field.simulation_time_seconds = PROBE_START_SECONDS
 	field.base_speed_mps = speed_mps
 	field.prevailing_direction = Vector3.RIGHT
 	field.gust_delta_mps = 0.0
 	field.turbulence_limit_mps = 0.0
-	field.waves.set_sea_state(sea, 1200.0, true)
-	field.waves.set_wind_direction(Vector3.RIGHT, 1200.0, true)
+	field.waves.set_sea_state(sea, PROBE_START_SECONDS, true)
+	field.waves.set_wind_direction(Vector3.RIGHT, PROBE_START_SECONDS, true)
 	return field
 
 func _run_bots() -> void:
