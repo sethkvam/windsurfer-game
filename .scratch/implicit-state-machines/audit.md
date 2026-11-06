@@ -252,6 +252,19 @@ Two agents found this (network, UI).
 
 These came out of implicit state but don't need a design discussion.
 
+**Fixed on `fix/implicit-state-top6` (2026-11-06):**
+- B1 and B2: 9728219
+- B3: a2d3927
+- B5: 1ee93d6
+- B4: 5752da4
+- B14: b384c73
+
+Each has a regression test that fails on the old code, except B14, which is a tool. For B14 the fixed probe changed the turn matrix. On Rolling Swell it went from 204/224 to 216/222, and every stall and unfinished walk disappeared. See the correction in ADR 0001.
+
+Deliberately left for later:
+- B3's mouse-wheel binding
+- B6's profile load (separate from B5's bindings file)
+
 | # | Bug | Evidence | Fix | Files |
 |---|---|---|---|---|
 | B1 | **Wind shift compounds with every weather republish.** The transition "from" captures the *shifted* direction, which then gets shifted again. On the oscillating pattern: reported shift 11.8°, actual offset 149.8° at t=20 s. Affects Windward Circuit, Downwind Slalom, every Daily Circuit and Gale Run hosts. | **Probe**; I re-read `:115` | Capture `_regime_parameters_at(clock_time)` instead of `_parameters_at`. Add a test that republishes weather during a shift. | `physics/wind_field.gd:115` |
