@@ -43,12 +43,9 @@ func _test_thresholds_and_ordered_progression() -> void:
 func _test_early_achievement_caching_and_recovery_order() -> void:
 	var tutorial := TutorialControllerScript.new()
 	tutorial.observe_maneuver_completed("tack")
-	tutorial.observe_recovery_phase("riding")
 	tutorial.observe_gate_cleared()
 	tutorial.observe_trick_landed()
-	tutorial.observe_wipeout_started()
-	tutorial.observe_recovery_phase("treading")
-	tutorial.observe_recovery_phase("riding")
+	tutorial.observe_recovery_completed()
 	_check(tutorial.snapshot().step_id == "accelerate", "early achievements are cached without bypassing order")
 	tutorial.observe_telemetry({"speed_mps": 2.5, "sail_trim": 0.0, "heading_degrees": 350.0})
 	tutorial.observe_telemetry({"speed_mps": 2.5, "sail_trim": 0.12, "heading_degrees": 350.0})
@@ -58,13 +55,9 @@ func _test_early_achievement_caching_and_recovery_order() -> void:
 
 	var recovery := TutorialControllerScript.new()
 	_complete_through_tack(recovery)
-	recovery.observe_recovery_phase("riding")
-	_check(recovery.snapshot().step_id == "recover", "riding without a wipeout cannot satisfy recovery")
-	recovery.observe_wipeout_started()
-	recovery.observe_recovery_phase("climbing")
-	_check(recovery.snapshot().step_id == "recover", "intermediate recovery phases do not satisfy recovery")
-	recovery.observe_recovery_phase("riding")
-	_check(recovery.snapshot().step_id == "gate", "a wipeout followed by riding advances recovery")
+	_check(recovery.snapshot().step_id == "recover", "the lesson waits for a Recovery")
+	recovery.observe_recovery_completed()
+	_check(recovery.snapshot().step_id == "gate", "a completed Recovery advances the lesson")
 
 
 func _test_presentation_configuration_and_detached_snapshots() -> void:
@@ -107,8 +100,7 @@ func _test_reset_skip_completion_and_changed_signal() -> void:
 	tutorial.reset()
 	_check(tutorial.snapshot().visible and tutorial.snapshot().step_id == "accelerate" and not tutorial.snapshot().complete, "reset restores a visible fresh tutorial")
 	_complete_through_tack(tutorial)
-	tutorial.observe_wipeout_started()
-	tutorial.observe_recovery_phase("riding")
+	tutorial.observe_recovery_completed()
 	tutorial.observe_gate_cleared()
 	tutorial.observe_trick_landed()
 	_check(tutorial.snapshot().complete and tutorial.snapshot().visible, "completion stays visible until the UI dismisses it")

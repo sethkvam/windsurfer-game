@@ -177,9 +177,12 @@ func _test_upwind_limit(field: WindField) -> void:
 func _test_wipeout_recovery(field: WindField) -> void:
 	var sim := _make_sim(field, 0.0)
 	var phases: Array[String] = []
+	var completed := [0]
 	sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
 		if event_name == &"recovery_phase_changed":
 			phases.append(String(arguments[0]))
+		elif event_name == &"recovery_completed":
+			completed[0] += 1
 	)
 	_ride(sim, field, 180, func(_tick: int, _intent: RiderIntentScript): pass)
 	var before: Vector3 = sim.body.global_transform.origin
@@ -194,7 +197,11 @@ func _test_wipeout_recovery(field: WindField) -> void:
 	_ride(sim, field, int(ceil(recovery_seconds * 60.0)) + 2, func(_tick: int, _intent: RiderIntentScript): pass)
 	_expect(not sim.is_wiped_out, "recovery must finish automatically")
 	_expect(phases == ["catapult", "treading", "climbing", "riding"], "recovery must pass every phase in order: %s" % [phases])
+	_expect(completed[0] == 1, "a finished Recovery is announced as completed once")
 	_expect(sim.body.global_transform.origin.distance_to(sim.spawn_transform.origin) > 1.0 and sim.body.global_transform.origin.distance_to(before) < 30.0, "recovery must happen where the board drifted, not at spawn")
+	sim.begin_wipeout(Vector3(10.0, 0.0, 0.0), 420.0)
+	sim.reset_to_spawn()
+	_expect(completed[0] == 1 and not sim.is_wiped_out, "a reset during a wipeout aborts the Recovery rather than completing it")
 
 func _test_reset(field: WindField) -> void:
 	var sim := _make_sim(field, 0.0)

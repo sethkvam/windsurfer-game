@@ -24,7 +24,6 @@ var _has_trim_sample := false
 var _last_trim := 0.0
 var _has_heading_sample := false
 var _last_heading_degrees := 0.0
-var _wipeout_observed := false
 var _last_emitted_snapshot: Dictionary = {}
 
 
@@ -121,17 +120,9 @@ func observe_maneuver_completed(kind: String) -> void:
 		_emit_if_changed()
 
 
-func observe_wipeout_started() -> void:
-	if _wipeout_observed:
-		return
-	_wipeout_observed = true
-	_emit_if_changed()
-
-
-func observe_recovery_phase(phase: String) -> void:
-	var changed_facts := false
-	if _wipeout_observed and phase.strip_edges().to_lower() == "riding":
-		changed_facts = _record_fact("recover")
+## The automatic Recovery finished. A reset during a wipeout does not count.
+func observe_recovery_completed() -> void:
+	var changed_facts := _record_fact("recover")
 	if _advance_from_cached_facts() or changed_facts:
 		_emit_if_changed()
 
@@ -178,7 +169,6 @@ func _clear_progress() -> void:
 	_last_trim = 0.0
 	_has_heading_sample = false
 	_last_heading_degrees = 0.0
-	_wipeout_observed = false
 
 
 func _record_fact(step_id: String) -> bool:

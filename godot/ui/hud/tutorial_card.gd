@@ -61,8 +61,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	_listen(&"maneuver_completed", _on_maneuver_completed)
-	_listen(&"wipeout_started", _on_wipeout_started)
-	_listen(&"recovery_phase_changed", _tutorial.observe_recovery_phase)
+	_listen(&"recovery_completed", _tutorial.observe_recovery_completed)
 	_listen(&"gate_cleared", _on_gate_cleared)
 	_listen(&"trick_landed", _on_trick_landed)
 
@@ -109,9 +108,6 @@ func set_activity_context(activity_id: String, phase: String, _tutorial_course_a
 
 func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 	_tutorial.observe_maneuver_completed(kind)
-
-func _on_wipeout_started(_reason: String, _sail_force_n: float) -> void:
-	_tutorial.observe_wipeout_started()
 
 func _on_gate_cleared(_gate_index: int, _gate_count: int, _split_seconds: float) -> void:
 	_tutorial.observe_gate_cleared()
