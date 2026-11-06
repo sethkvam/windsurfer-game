@@ -14,6 +14,7 @@ extends Node
 signal active_changed(active: bool)
 
 const InputBindingsScript := preload("res://core/input_bindings.gd")
+const PauseScript := preload("res://core/pause.gd")
 
 const PIVOT_HEIGHT_M := 1.2
 const MIN_DISTANCE_M := 1.5
@@ -74,6 +75,10 @@ func configure(target: Node3D, is_online: Callable = Callable()) -> void:
 func can_enter() -> bool:
 	if active or get_tree().paused or not is_instance_valid(_target):
 		return false
+	# Not over Settings, Controls or progress, which can be open unpaused online.
+	var pause := PauseScript.of(self)
+	if pause != null and pause.has_modal():
+		return false
 	if _is_online.is_valid() and bool(_is_online.call()):
 		return false
 	return get_viewport().get_camera_3d() != null
@@ -102,7 +107,7 @@ func enter() -> bool:
 		_prompt("photo_mode", "keyboard_mouse", "H"), _prompt("photo_mode", "controller", "DPAD →"),
 	]
 	_toast.visible = false
-	get_tree().paused = true
+	PauseScript.hold_for(self, PauseScript.PHOTO)
 	active = true
 	_refresh_overlay()
 	active_changed.emit(true)
@@ -123,7 +128,7 @@ func exit() -> void:
 	_hidden_layers.clear()
 	_toast.visible = false
 	_refresh_overlay()
-	get_tree().paused = false
+	PauseScript.release_for(self, PauseScript.PHOTO)
 	active_changed.emit(false)
 
 

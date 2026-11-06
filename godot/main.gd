@@ -212,8 +212,13 @@ func _ready() -> void:
 	photo_mode = PhotoModeScript.new()
 	photo_mode.name = "PhotoMode"
 	add_child(photo_mode)
-	photo_mode.configure(player, func() -> bool:
-		return network_bridge.session != null and network_bridge.session.is_online())
+	var session_is_online := func() -> bool:
+		return network_bridge.session != null and network_bridge.session.is_online()
+	photo_mode.configure(player, session_is_online)
+	# Online the host owns the clock: Settings opens over the live game.
+	var pause := get_node_or_null("/root/Pause")
+	if pause != null:
+		pause.configure(session_is_online)
 
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):

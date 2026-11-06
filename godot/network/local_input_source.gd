@@ -9,6 +9,7 @@ extends Node
 signal command_ready(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
+const PauseScript := preload("res://core/pause.gd")
 ## Round trips longer than this are dropped as stale rather than averaged in.
 const MAX_ROUND_TRIP_SECONDS := 1.0
 const ROUND_TRIP_SMOOTHING := 0.1
@@ -20,6 +21,9 @@ const EDGE_ACTIONS: Array[StringName] = [
 
 var _player: Node3D
 var _active := false
+## An overlay owns the keys (Settings over an online game): send neutral input
+## so the host's rider sails on rather than reacting to menu presses.
+var _blocked := false
 var _sequence := 0
 var _fire_sequence := 0
 var _accumulator := 0.0
@@ -81,9 +85,11 @@ func _measure_round_trip(player: Dictionary, server_time_ms: int, now_ms: int) -
 func _physics_process(delta: float) -> void:
 	if not _active or _player == null or not is_instance_valid(_player):
 		return
-	for action in EDGE_ACTIONS:
-		if Input.is_action_just_pressed(action):
-			_held_presses[action] = true
+	_blocked = PauseScript.input_blocked_for(self)
+	if not _blocked:
+		for action in EDGE_ACTIONS:
+			if Input.is_action_just_pressed(action):
+				_held_presses[action] = true
 	_accumulator += maxf(delta, 0.0)
 	var period := 1.0 / float(Contract.AUTHORITY_TICK_HZ)
 	if _accumulator < period:
@@ -99,17 +105,25 @@ func _pressed_since_send(action: StringName) -> bool:
 	return bool(_held_presses.get(action, false))
 
 
+func _axis(negative: StringName, positive: StringName) -> float:
+	return 0.0 if _blocked else Input.get_axis(negative, positive)
+
+
+func _held(action: StringName) -> bool:
+	return not _blocked and Input.is_action_pressed(action)
+
+
 func _emit_movement(delta: float) -> void:
-	var steer := Input.get_axis("steer_left", "steer_right")
+	var steer := _axis("steer_left", "steer_right")
 	var aim_yaw := _player.global_rotation.y
 	if _duel_active:
-		var forward := Input.get_axis("sail_out", "sail_in")
+		var forward := _axis("sail_out", "sail_in")
 		var duel_command := {
 			"type": "warboard-duel-input",
 			"sequence": _sequence,
 			"delta": delta,
 			"move": Vector2(steer, forward).limit_length(1.0),
-			"fire": Input.is_action_pressed("combat_fire"),
+			"fire": _held("combat_fire"),
 			"aim_yaw": aim_yaw,
 		}
 		_sequence += 1
@@ -121,16 +135,16 @@ func _emit_movement(delta: float) -> void:
 		"delta": delta,
 		"steer": steer,
 		# Same sign as RiderIntent.sail: +1 pushes the sail away.
-		"sail": Input.get_axis("sail_in", "sail_out"),
+		"sail": _axis("sail_in", "sail_out"),
 		"aim_yaw": aim_yaw,
 		"aim_pitch": 0.0,
 		"jump": _pressed_since_send(&"jump"),
-		"boost": Input.is_action_pressed("boost"),
+		"boost": _held("boost"),
 		"interact": _pressed_since_send(&"interact"),
-		"grab_left": Input.is_action_pressed("trick_grab_left"),
-		"grab_right": Input.is_action_pressed("trick_grab_right"),
+		"grab_left": _held("trick_grab_left"),
+		"grab_right": _held("trick_grab_right"),
 		"signature": _pressed_since_send(&"trick_signature"),
-		"pump": Input.is_action_pressed("pump"),
+		"pump": _held("pump"),
 		# The host simulates this rider with the same kit, including a board a
 		# Skill trial lends.
 		"kit": _kit().to_dict(),

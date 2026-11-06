@@ -9,6 +9,7 @@ extends Node
 const PlaytestPlan := preload("res://tools/playtest_studio/playtest_plan.gd")
 const GameView := preload("res://tools/playtest_studio/game_view.gd")
 const MainScene := preload("res://main.tscn")
+const PauseScript := preload("res://core/pause.gd")
 const PANEL_WIDTH := 420
 const INK := Color("e2eaf1")
 const MUTED := Color("95a9ba")
@@ -42,7 +43,6 @@ var _save_comment: Button
 var _navigation: HBoxContainer
 var _status: Label
 var _scores := {}
-var _paused_by_note := false
 
 
 func _ready() -> void:
@@ -258,13 +258,10 @@ func _on_note_focus(entered: bool) -> void:
 	_game_view.blocks_keys = entered
 	if entered:
 		# Gameplay reads held keys directly, so typing would steer the rider.
-		_paused_by_note = not get_tree().paused
-		get_tree().paused = true
+		PauseScript.hold_for(self, PauseScript.PLAYTEST_NOTE)
 	else:
 		_store_note()
-		if _paused_by_note:
-			get_tree().paused = false
-		_paused_by_note = false
+		PauseScript.release_for(self, PauseScript.PLAYTEST_NOTE)
 
 
 func _build_ui() -> void:

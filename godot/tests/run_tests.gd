@@ -109,6 +109,7 @@ func _run_all() -> void:
 		for child in root.get_children():
 			if child not in autoloads:
 				child.queue_free()
+		root.get_node("Pause").reset()
 		paused = false
 		Engine.time_scale = engine_defaults[0]
 		Engine.physics_ticks_per_second = engine_defaults[1]

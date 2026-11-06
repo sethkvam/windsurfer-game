@@ -23,6 +23,12 @@ const EventToast := preload("res://ui/hud/event_toast.gd")
 const TutorialCard := preload("res://ui/hud/tutorial_card.gd")
 const SettingsPanel := preload("res://ui/hud/settings_panel.gd")
 const RiderLabPanel := preload("res://ui/hud/rider_lab_panel.gd")
+const PauseScript := preload("res://core/pause.gd")
+## The HUD's layer, under the activity screens (30) and progress (40).
+const HUD_LAYER := 20
+## While Settings or the Rider Lab is open: above the activity selector and
+## progress, below Controls (45), which Settings opens on top of itself.
+const OVERLAY_LAYER := 42
 
 var _player: Node
 var _world: Node
@@ -36,10 +42,9 @@ var _style_chip: Label
 var _interface_theme: Theme
 var _device := "keyboard_mouse"
 var _instrumented_hud := false
-var _settings_owns_pause := false
 
 func _ready() -> void:
-	layer = 20
+	layer = HUD_LAYER
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
 	var events := _events()
@@ -71,13 +76,21 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_settings"):
-		if _rider_lab.visible:
+		var pause := PauseScript.of(self)
+		if pause != null and pause.has_modal():
+			# Esc closes only the top overlay (Controls over Settings, say).
+			pause.close_top()
+		elif _rider_lab.visible:
 			_set_customization_visible(false)
 		else:
 			_set_settings_visible(not _settings_panel.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_customization"):
-		_set_customization_visible(not _rider_lab.visible)
+		# Controls or Progress on top owns the keys; the Rider Lab would open
+		# underneath it.
+		var pause := PauseScript.of(self)
+		if pause == null or pause.top_modal() in [&"", PauseScript.SETTINGS, PauseScript.RIDER_LAB]:
+			_set_customization_visible(not _rider_lab.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("cycle_art_style"):
 		_settings_panel.cycle_art()
@@ -197,23 +210,39 @@ func _toggle_instrumented_hud() -> void:
 	instrumented_hud_changed.emit(next)
 
 func _set_settings_visible(enabled: bool) -> void:
-	if enabled:
-		_rider_lab.visible = false
+	if enabled and _rider_lab.visible:
+		_set_customization_visible(false)
 	_settings_panel.set_open(enabled)
-	_settings_owns_pause = enabled
-	get_tree().paused = enabled
+	_set_overlay(PauseScript.SETTINGS, enabled, _set_settings_visible.bind(false))
 
 func _set_customization_visible(enabled: bool) -> void:
-	if enabled:
-		_settings_panel.visible = false
+	if enabled and _settings_panel.visible:
+		_set_settings_visible(false)
 	_rider_lab.set_open(enabled)
-	_settings_owns_pause = enabled
-	get_tree().paused = enabled
+	_set_overlay(PauseScript.RIDER_LAB, enabled, _set_customization_visible.bind(false))
+
+## Settings and the Rider Lab are overlays: they pause the game where the room
+## can pause (solo), open over the live game online, and sit above the
+## activity selector and progress screens so they are never hidden under them.
+func _set_overlay(reason: StringName, open: bool, close: Callable) -> void:
+	var pause := PauseScript.of(self)
+	if pause == null:
+		get_tree().paused = open
+	elif open:
+		pause.open_modal(reason, close)
+		if pause.can_pause_room():
+			pause.hold(reason)
+	else:
+		pause.release(reason)
+		pause.close_modal(reason)
+	layer = OVERLAY_LAYER if (_settings_panel.visible or _rider_lab.visible) else HUD_LAYER
 
 func _exit_tree() -> void:
-	if _settings_owns_pause and get_tree() != null:
-		get_tree().paused = false
-		_settings_owns_pause = false
+	var pause := PauseScript.of(self)
+	if pause != null:
+		for reason in [PauseScript.SETTINGS, PauseScript.RIDER_LAB]:
+			pause.release(reason)
+			pause.close_modal(reason)
 
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")

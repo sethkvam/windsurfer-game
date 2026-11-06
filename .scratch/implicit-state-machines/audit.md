@@ -41,6 +41,10 @@ Line numbers are as of 6083510.
 These are the state machines whose fix is a modelling decision, not a patch. Several agents found each one independently. That is the strongest signal that the state is genuinely smeared.
 
 ### 1. Pause and modal ownership
+
+**Done (2026-11-06):** made explicit as the `Pause` autoload ([ADR 0002](../../docs/adr/0002-one-pause-owner.md)), on `refactor/pause-and-modals`. Decisions:
+- Settings pauses solo play, including a solo authority match, and opens as an overlay online.
+- Esc during a countdown holds the countdown.
 Four agents found this independently (UI, gameplay, network, tools).
 
 **What it is.** `get_tree().paused` is one bool with five writers, and none of them knows about the others:

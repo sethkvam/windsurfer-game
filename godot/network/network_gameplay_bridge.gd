@@ -12,6 +12,7 @@ const InputSourceScript := preload("res://network/local_input_source.gd")
 const RemoteRiderScript := preload("res://network/remote_rider.gd")
 const NativeGameServerScript := preload("res://gameplay/native_game_server.gd")
 const SEA_NAMES: Array = preload("res://core/game_settings.gd").SEA_NAMES
+const PauseScript := preload("res://core/pause.gd")
 
 const SNAPSHOT_PERIOD := 1.0 / float(Contract.SNAPSHOT_HZ)
 
@@ -39,6 +40,11 @@ var _pending_activity := "freeride"
 var _local_activity_player_id := ""
 ## The host's sea condition last shown in a client's status, or -1.
 var _host_sea := -1
+## Milliseconds the player has held a solo room (Settings, photo mode), taken
+## off the wall clock so the bot, the match timer and respawns all wait.
+var _room_held_ms := 0
+## When the current hold began, or -1 while the room runs.
+var _room_held_since_ms := -1
 
 
 func configure(
@@ -67,7 +73,9 @@ func _physics_process(delta: float) -> void:
 				(rider as RemoteRider).cast_wind_shadow(_player.wind_field)
 	if _server == null or (not _solo_activity and (session == null or not session.is_authority())):
 		return
-	var now_ms := Time.get_ticks_msec()
+	if _solo_room_held():
+		return
+	var now_ms := _room_now_ms()
 	var local_id := _local_activity_player_id if _solo_activity else str(session.get_local_peer_id())
 	if not local_id.is_empty() and _player != null and is_instance_valid(_player) and _server.players.has(local_id):
 		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
@@ -87,6 +95,29 @@ func _physics_process(delta: float) -> void:
 			_apply_snapshot(snapshot)
 		else:
 			session.broadcast_snapshot(snapshot)
+
+
+## The room's clock: the wall clock, less any time the player held a solo room.
+## Online, nothing local holds the host's clock.
+func _room_now_ms() -> int:
+	var now := Time.get_ticks_msec()
+	var held := _room_held_ms
+	if _room_held_since_ms >= 0:
+		held += now - _room_held_since_ms
+	return now - held
+
+
+## True while the player holds a solo room; tracks how long, so the room
+## resumes exactly where it stopped.
+func _solo_room_held() -> bool:
+	var held := _solo_activity and PauseScript.held_by_player_for(self)
+	var now := Time.get_ticks_msec()
+	if held and _room_held_since_ms < 0:
+		_room_held_since_ms = now
+	elif not held and _room_held_since_ms >= 0:
+		_room_held_ms += now - _room_held_since_ms
+		_room_held_since_ms = -1
+	return held
 
 
 ## Pickups and the Storm Crown ring ride the sea every frame, so on Big Wave
@@ -151,16 +182,16 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 		"color": str(options.get("color", Contract.COLORS[0])),
 		"room_id": str(options.get("room_id", Contract.DEFAULT_ROOM_ID)),
 	}
-	var joined := _server.join_peer(1, hello, Time.get_ticks_msec())
+	var joined := _server.join_peer(1, hello, _room_now_ms())
 	if not bool(joined.get("ok", false)):
 		go_offline()
 		return false
-	_server.reconcile_solo_bot(Time.get_ticks_msec())
+	_server.reconcile_solo_bot(_room_now_ms())
 	_hud.set_network_status("local", "Solo with Squall bot")
 	_hud.set_local_player_id(_local_activity_player_id)
 	input_source.set_active(true)
 	_start_pending_mode(1)
-	_apply_snapshot(_server.snapshot(Time.get_ticks_msec()))
+	_apply_snapshot(_server.snapshot(_room_now_ms()))
 	activity_status_changed.emit("local", "Solo activity running")
 	return true
 
@@ -258,7 +289,7 @@ func _make_host_rider_body() -> CharacterBody3D:
 func _start_pending_mode(peer_id: int) -> void:
 	if _server == null or not bool(ActivityCatalogScript.find(_pending_activity).get("authority_backed", false)):
 		return
-	var result := _server.handle_command(peer_id, {"type": "join-mode", "mode": _pending_activity}, Time.get_ticks_msec())
+	var result := _server.handle_command(peer_id, {"type": "join-mode", "mode": _pending_activity}, _room_now_ms())
 	if result.has("error"):
 		var error := result.error as Dictionary
 		_hud.show_protocol_error(str(error.get("code", "mode-start-failed")), str(error.get("message", "The activity could not start.")))
@@ -308,17 +339,17 @@ func _on_status_changed(status: String, detail: String) -> void:
 func _on_hello_received(peer_id: int, hello: Dictionary) -> void:
 	if not session.is_authority() or _server == null:
 		return
-	var result := _server.join_peer(peer_id, hello, Time.get_ticks_msec())
+	var result := _server.join_peer(peer_id, hello, _room_now_ms())
 	if not bool(result.get("ok", false)):
 		var error := result.get("error", {}) as Dictionary
 		session.send_protocol_error(peer_id, str(error.get("code", "join-failed")), str(error.get("message", "The room rejected this rider.")))
 		return
 	if peer_id == session.get_local_peer_id():
 		_hud.set_local_player_id(str(peer_id))
-	_server.reconcile_solo_bot(Time.get_ticks_msec())
+	_server.reconcile_solo_bot(_room_now_ms())
 	if peer_id == session.get_local_peer_id():
 		_start_pending_mode(peer_id)
-	session.broadcast_snapshot(_server.snapshot(Time.get_ticks_msec()))
+	session.broadcast_snapshot(_server.snapshot(_room_now_ms()))
 
 
 func _on_peer_joined(peer_id: int) -> void:
@@ -330,7 +361,7 @@ func _on_peer_joined(peer_id: int) -> void:
 func _on_peer_left(peer_id: int) -> void:
 	if session.is_authority() and _server != null:
 		_server.disconnect_peer(peer_id)
-		_server.reconcile_solo_bot(Time.get_ticks_msec())
+		_server.reconcile_solo_bot(_room_now_ms())
 		return
 	if peer_id == session.get_local_peer_id():
 		input_source.set_active(false)
@@ -340,7 +371,7 @@ func _on_peer_left(peer_id: int) -> void:
 func _on_command_received(peer_id: int, command: Dictionary) -> void:
 	if not session.is_authority() or _server == null:
 		return
-	var result := _server.handle_command(peer_id, command, Time.get_ticks_msec())
+	var result := _server.handle_command(peer_id, command, _room_now_ms())
 	if result.has("error"):
 		var error := result.error as Dictionary
 		session.send_protocol_error(peer_id, str(error.get("code", "command-rejected")), str(error.get("message", "Command was rejected.")))
@@ -352,7 +383,7 @@ func _on_command_received(peer_id: int, command: Dictionary) -> void:
 
 func _on_local_command(command: Dictionary) -> void:
 	if _solo_activity and _server != null:
-		var result := _server.handle_command(1, command, Time.get_ticks_msec())
+		var result := _server.handle_command(1, command, _room_now_ms())
 		if result.has("error"):
 			var error := result.error as Dictionary
 			_hud.show_protocol_error(str(error.get("code", "command-rejected")), str(error.get("message", "Command was rejected.")))
@@ -360,7 +391,7 @@ func _on_local_command(command: Dictionary) -> void:
 			var event := event_value as Dictionary
 			if not event.is_empty():
 				_on_event_received(event)
-		_apply_snapshot(_server.snapshot(Time.get_ticks_msec()))
+		_apply_snapshot(_server.snapshot(_room_now_ms()))
 	elif session != null and session.is_online():
 		session.submit_command(command)
 
