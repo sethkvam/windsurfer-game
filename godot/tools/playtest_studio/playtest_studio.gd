@@ -39,6 +39,7 @@ var _typing_hint: Label
 var _approve: Button
 var _deny: Button
 var _save_comment: Button
+var _navigation: HBoxContainer
 var _status: Label
 var _scores := {}
 var _paused_by_note := false
@@ -91,6 +92,8 @@ func select_plan(plan_index: int) -> void:
 
 
 func show_step(index: int) -> void:
+	if plan == null:
+		return
 	step_index = clampi(index, 0, plan.steps.size() - 1)
 	var step: Dictionary = plan.steps[step_index]
 	var answer: Dictionary = plan.response(step.key)
@@ -164,7 +167,10 @@ func _input(event: InputEvent) -> void:
 					respond(PlaytestPlan.DENY)
 			KEY_F4:
 				_set_panel_visible(true)
-				_note.grab_focus()
+				# With no open issue the note is hidden; focusing it would pause
+				# the game behind an editor nobody can see.
+				if _note.visible:
+					_note.grab_focus()
 			KEY_ESCAPE:
 				if not _note.has_focus():
 					return
@@ -188,7 +194,7 @@ func _set_panel_visible(value: bool) -> void:
 
 
 func _set_task_visible(value: bool) -> void:
-	for control in [_step_list, _section_label, _context_label, _step_label, _scores_box, _note, _approve, _deny, _save_comment]:
+	for control in [_step_list, _section_label, _context_label, _step_label, _scores_box, _note, _approve, _deny, _save_comment, _navigation]:
 		control.visible = value
 
 
@@ -352,6 +358,8 @@ func _build_ui() -> void:
 	_tint(_deny, DENIED)
 	_save_comment = _button(actions, "Save comment", func(): _store_note())
 	var navigation := HBoxContainer.new()
+	navigation.name = "StepNavigation"
+	_navigation = navigation
 	column.add_child(navigation)
 	_button(navigation, "‹ Previous", func():
 		_store_note()
