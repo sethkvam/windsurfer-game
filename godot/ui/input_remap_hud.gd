@@ -13,6 +13,8 @@ signal close_requested()
 ## snapshot). The input owner stops listening for that action.
 signal capture_cancelled(action_id: String)
 
+const PauseScript := preload("res://core/pause.gd")
+const MODAL_ID := &"controls"
 const ACTION_GROUPS := [
 	{
 		"title": "SAILING",
@@ -93,6 +95,9 @@ func show_bindings(snapshot: Dictionary) -> void:
 	cancel_capture()
 	_disarm_reset()
 	_has_snapshot = true
+	var pause := PauseScript.of(self)
+	if pause != null:
+		pause.open_modal(MODAL_ID, _on_close_pressed)
 	visible = true
 	if is_inside_tree():
 		_close_button.call_deferred("grab_focus")
@@ -556,6 +561,9 @@ func _on_close_pressed() -> void:
 	cancel_capture()
 	_disarm_reset()
 	visible = false
+	var pause := PauseScript.of(self)
+	if pause != null:
+		pause.close_modal(MODAL_ID)
 	close_requested.emit()
 
 

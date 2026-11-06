@@ -8,6 +8,8 @@ signal close_requested()
 signal reset_requested()
 
 const PersonalRecordsScript := preload("res://core/personal_records.gd")
+const PauseScript := preload("res://core/pause.gd")
+const MODAL_ID := &"progress"
 
 var _root: Control
 var _course_personal_best: Label
@@ -38,6 +40,9 @@ func show_progress(snapshot: Dictionary) -> void:
 	_render_progress(detached)
 	_disarm_reset()
 	_has_progress = true
+	var pause := PauseScript.of(self)
+	if pause != null:
+		pause.open_modal(MODAL_ID, _on_close_pressed)
 	visible = true
 	if is_inside_tree():
 		_close_button.call_deferred("grab_focus")
@@ -345,6 +350,9 @@ func _render_cosmetics(cosmetics: Array) -> void:
 func _on_close_pressed() -> void:
 	_disarm_reset()
 	visible = false
+	var pause := PauseScript.of(self)
+	if pause != null:
+		pause.close_modal(MODAL_ID)
 	close_requested.emit()
 
 

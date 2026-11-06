@@ -10,6 +10,7 @@ const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
+const PauseScript := preload("res://core/pause.gd")
 
 var controller: RefCounted
 var skill_trials: SkillTrialDirectorScript
@@ -69,10 +70,14 @@ func configure(
 func _process(_delta: float) -> void:
 	if controller == null:
 		return
-	controller.tick(Time.get_ticks_msec())
-	var phase := str(controller.snapshot().get("phase", "selection"))
-	if phase in ["selection", "countdown", "results"] and not get_tree().paused:
-		get_tree().paused = true
+	var now_ms := Time.get_ticks_msec()
+	# Settings, the Rider Lab or photo mode opened mid-countdown hold it, so
+	# the attempt does not start behind the menu.
+	if PauseScript.held_by_player_for(self):
+		controller.hold_countdown(now_ms)
+	else:
+		controller.resume_countdown(now_ms)
+	controller.tick(now_ms)
 
 
 func snapshot() -> Dictionary:
@@ -238,7 +243,10 @@ func _apply_snapshot(next: Dictionary) -> void:
 		if bool(activity.get("skill_trial", false)):
 			skill_trials.start(activity_id, _trial_best_label(activity_id))
 		_reset_player()
-	get_tree().paused = phase != "play"
+	if phase == "play":
+		PauseScript.release_for(self, PauseScript.ACTIVITY)
+	else:
+		PauseScript.hold_for(self, PauseScript.ACTIVITY)
 	_previous_activity_id = activity_id
 	_previous_phase = phase
 

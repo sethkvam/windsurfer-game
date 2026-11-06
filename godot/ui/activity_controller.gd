@@ -20,6 +20,8 @@ var _play_mode := ""
 var _phase := PHASE_SELECTION
 var _countdown_ends_at_ms := -1
 var _countdown_observed_at_ms := -1
+## When the player paused a local countdown (Settings, photo mode); -1 when not.
+var _countdown_held_at_ms := -1
 var _result: Dictionary = {}
 var _match: Dictionary = {}
 var _authority_pending := false
@@ -68,6 +70,7 @@ func start_selected(play_mode: String, now_ms: int) -> bool:
 	_phase = PHASE_COUNTDOWN
 	_countdown_ends_at_ms = now_ms + COUNTDOWN_MS
 	_countdown_observed_at_ms = now_ms
+	_countdown_held_at_ms = -1
 	_result.clear()
 	_match.clear()
 	_authority_pending = bool(activity.get("authority_backed", false))
@@ -76,8 +79,25 @@ func start_selected(play_mode: String, now_ms: int) -> bool:
 	return true
 
 
+## Freezes a local countdown where it is; resume_countdown carries on from
+## the same remaining time. A host's countdown cannot be held.
+func hold_countdown(now_ms: int) -> void:
+	if _phase == PHASE_COUNTDOWN and _is_local_selected() and _countdown_held_at_ms < 0:
+		_countdown_held_at_ms = now_ms
+
+
+func resume_countdown(now_ms: int) -> void:
+	if _countdown_held_at_ms < 0:
+		return
+	if _phase == PHASE_COUNTDOWN and _countdown_ends_at_ms >= 0:
+		var held := maxi(now_ms - _countdown_held_at_ms, 0)
+		_countdown_ends_at_ms += held
+		_countdown_observed_at_ms += held
+	_countdown_held_at_ms = -1
+
+
 func tick(now_ms: int) -> void:
-	if _phase != PHASE_COUNTDOWN or not _is_local_selected():
+	if _phase != PHASE_COUNTDOWN or not _is_local_selected() or _countdown_held_at_ms >= 0:
 		return
 	_countdown_observed_at_ms = maxi(_countdown_observed_at_ms, now_ms)
 	if now_ms >= _countdown_ends_at_ms:
@@ -181,6 +201,7 @@ func rematch(now_ms: int) -> bool:
 		_phase = PHASE_COUNTDOWN
 		_countdown_ends_at_ms = now_ms + COUNTDOWN_MS
 		_countdown_observed_at_ms = now_ms
+		_countdown_held_at_ms = -1
 		_result.clear()
 		_match.clear()
 		_rematch_requested = false

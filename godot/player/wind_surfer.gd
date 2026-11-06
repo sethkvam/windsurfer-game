@@ -7,6 +7,7 @@ const RiderIntentScript := preload("res://player/rider_intent.gd")
 const RiderSimScript := preload("res://player/rider_sim.gd")
 const BoardContactScript := preload("res://physics/board_contact.gd")
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
+const PauseScript := preload("res://core/pause.gd")
 
 ## Scene-tree adapter for one rider. `RiderSim` owns the rider state machine and
 ## advances this body from one `RiderIntent` per physics tick; this node
@@ -128,7 +129,12 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if reads_local_input:
-		intent.sample_local_input()
+		# Online, Settings can be open over a live game: menu keys (Space,
+		# arrows) must not steer, sheet or pop the rider underneath.
+		if PauseScript.input_blocked_for(self):
+			intent.clear()
+		else:
+			intent.sample_local_input()
 	_wear_kit()
 	sim.step(delta, intent)
 	intent.clear_edges()
