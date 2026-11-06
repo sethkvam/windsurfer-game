@@ -125,6 +125,10 @@ func _test_recovery_defaults() -> void:
 	store.observe_trick_score(99)
 	_expect(not store.load(), "future schema is rejected safely")
 	_expect(int(store.snapshot().records.freestyle_high_score) == 0, "future schema recovers to defaults")
+	# A newer build's profile survives this build's next save.
+	var future_text := FileAccess.get_file_as_string(_save_path)
+	_expect(store.save(), "the session can still save after a rejected load")
+	_expect(FileAccess.get_file_as_string(store.rejected_path()) == future_text, "a rejected profile is kept aside before it is overwritten")
 
 	# A backup left between the two atomic rename steps remains loadable.
 	var backup_source = PlayerProfileScript.new(_save_path, false)
@@ -243,7 +247,7 @@ func _write_at(path: String, contents: String) -> void:
 
 
 func _cleanup() -> void:
-	for path in [_save_path, _save_path + ".tmp", _save_path + ".bak"]:
+	for path in [_save_path, _save_path + ".tmp", _save_path + ".bak", _save_path + ".rejected"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 

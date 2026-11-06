@@ -137,6 +137,15 @@ func load(path: String = DEFAULT_SAVE_PATH) -> bool:
 	reset()
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return false
+	if _load_existing(path):
+		return true
+	# The file exists but is unreadable (corrupt, newer schema): keep a copy
+	# before the next autosave writes pristine equipment over it.
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".rejected"))
+	return false
+
+
+func _load_existing(path: String) -> bool:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return false

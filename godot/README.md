@@ -20,7 +20,7 @@ In **Windward Circuit**, follow the cyan beacon through all seven gates in order
 
 The first ride now opens with an interactive tutorial driven by actual gameplay observations rather than a countdown. It guides acceleration, sail trim, carving, a completed tack, automatic wipeout recovery, a course gate, and a clean basic trick. The card adapts its controls to keyboard/mouse or controller input and its tack guidance to the active sailing-realism setting. Technique detail is optional; the tutorial can be skipped, restarted, or replayed from Settings at any time.
 
-**Progress and challenges** on the activity selector shows the saved Windward Circuit best, highest freestyle score, and three explicit challenges. Completing three laps, earning 1,500 freestyle points, and recovering three times unlocks selected existing Rider Lab cosmetics. The schema-v1 profile stays in `user://player_profile.json`, uses atomic replacement plus backup recovery, contains no account or cloud data, and can be deliberately reset from the progress screen.
+**Progress and challenges** on the activity selector shows the saved Windward Circuit best, highest freestyle score, and three explicit challenges. Completing three laps, earning 1,500 freestyle points, and recovering three times unlocks selected existing Rider Lab cosmetics. The schema-v1 profile stays in `user://player_profile.json`, uses atomic replacement plus backup recovery (an unreadable or newer profile is first copied to `player_profile.json.rejected`), contains no account or cloud data, and can be deliberately reset from the progress screen.
 
 **Record a first-session playtest locally** starts the tutorial and an anonymous
 milestone recorder. It captures first-success times for acceleration, a tack,
