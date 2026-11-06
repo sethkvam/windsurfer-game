@@ -477,6 +477,7 @@ func begin_wipeout(
 	wipeout_elapsed = 0.0
 	_reset_rider_balance()
 	sequence.interrupt()
+	rig_contact.release_load()
 	is_wiped_out = true
 	recovery_phase = RecoveryPhase.CATAPULT
 	_announce_recovery_phase()
