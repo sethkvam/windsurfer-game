@@ -2,7 +2,10 @@ extends "res://ui/hud/hud_panel.gd"
 
 ## First-ride tutorial card. Feeds observed gameplay to the pure
 ## TutorialController and renders its snapshots with the active device's
-## control prompts. Shown only while playing Freeride.
+## control prompts. Shown only during a first ride.
+
+## The player skipped or dismissed the tutorial.
+signal dismissed()
 
 const InputBindingsScript := preload("res://core/input_bindings.gd")
 const TutorialControllerScript := preload("res://ui/tutorial_controller.gd")
@@ -10,6 +13,9 @@ const TutorialControllerScript := preload("res://ui/tutorial_controller.gd")
 var _tutorial: TutorialController
 var _activity_id := "freeride"
 var _activity_phase := "play"
+## A first ride is running. True until the activity director says otherwise,
+## so a HUD shown without one (tests, captures) keeps the card.
+var _first_ride := true
 var _title: Label
 var _progress: ProgressBar
 var _instruction: Label
@@ -71,8 +77,10 @@ func snapshot() -> Dictionary:
 func reset() -> void:
 	_tutorial.reset()
 
+## Skip or Dismiss: the first ride is over, so its owner ends gate practice too.
 func skip() -> void:
 	_tutorial.skip()
+	dismissed.emit()
 
 func show_telemetry(data: Dictionary) -> void:
 	_tutorial.observe_telemetry(data)
@@ -101,9 +109,13 @@ func refresh_prompts(device: String) -> void:
 	})
 	_tutorial.set_device(device)
 
-func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
+## The card shows only during a first ride, which the activity director owns
+## together with its gate practice course: plain Freeride shows no lesson it
+## cannot finish.
+func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
 	_activity_id = activity_id
 	_activity_phase = phase
+	_first_ride = tutorial_course_active
 	_render(_tutorial.snapshot())
 
 func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
@@ -119,7 +131,7 @@ func _toggle_advanced() -> void:
 	_tutorial.set_advanced(not bool(_tutorial.snapshot().get("advanced", false)))
 
 func _render(snapshot: Dictionary) -> void:
-	visible = bool(snapshot.get("visible", true)) and _activity_id == "freeride" and _activity_phase == "play"
+	visible = bool(snapshot.get("visible", true)) and _first_ride and _activity_id == "freeride" and _activity_phase == "play"
 	if not visible:
 		return
 	var complete := bool(snapshot.get("complete", false))
