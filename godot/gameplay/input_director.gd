@@ -77,6 +77,8 @@ func _connect_runtime() -> void:
 		_hud.reset_requested.connect(_on_reset_requested)
 	if not _hud.close_requested.is_connected(_on_close_requested):
 		_hud.close_requested.connect(_on_close_requested)
+	if not _hud.capture_cancelled.is_connected(_on_capture_cancelled):
+		_hud.capture_cancelled.connect(_on_capture_cancelled)
 
 
 func _on_rebind_requested(action_id: String) -> void:
@@ -108,6 +110,13 @@ func _on_reset_requested() -> void:
 func _on_close_requested() -> void:
 	_capturing_action = ""
 	_hud.cancel_capture()
+
+
+## The HUD ended the capture itself (its Cancel button, arming Reset, or a
+## re-render), so the next press must not become a binding.
+func _on_capture_cancelled(action_id: String) -> void:
+	if _capturing_action == action_id:
+		_capturing_action = ""
 
 
 func _save() -> void:
