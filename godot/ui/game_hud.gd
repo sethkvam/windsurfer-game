@@ -86,7 +86,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_settings_visible(not _settings_panel.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_customization"):
-		_set_customization_visible(not _rider_lab.visible)
+		# Controls or Progress on top owns the keys; the Rider Lab would open
+		# underneath it.
+		var pause := PauseScript.of(self)
+		if pause == null or pause.top_modal() in [&"", PauseScript.SETTINGS, PauseScript.RIDER_LAB]:
+			_set_customization_visible(not _rider_lab.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("cycle_art_style"):
 		_settings_panel.cycle_art()
