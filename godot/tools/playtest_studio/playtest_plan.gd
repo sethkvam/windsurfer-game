@@ -53,11 +53,13 @@ func parse(text: String) -> void:
 	var section := ""
 	var context := PackedStringArray()
 	var section_steps: Array[Dictionary] = []
+	var has_block := false
 	var i := 0
 	while i < _lines.size():
 		var line := _lines[i]
 		if line.begins_with(BLOCK_START):
 			responses = _decode_block(line)
+			has_block = true
 		if title.is_empty() and line.begins_with("# "):
 			title = line.substr(2).strip_edges()
 			var number := RegEx.create_from_string("^[0-9]+: ")
@@ -98,10 +100,14 @@ func parse(text: String) -> void:
 				i = end
 		i += 1
 	_close_section(section, context, section_steps)
-	# A box ticked by hand before the studio saw it counts as approved.
-	for step in steps:
-		if step.kind == "check" and step.ticked and not responses.has(step.key):
-			responses[step.key] = {"verdict": APPROVE, "note": "", "scores": {}}
+	# A box ticked by hand before the studio first saved counts as approved.
+	# Once the studio has written its block, the verdicts decide every box:
+	# the box was ticked by a studio save, and clearing the approval must
+	# untick it rather than approve it again on the next read.
+	if not has_block:
+		for step in steps:
+			if step.kind == "check" and step.ticked and not responses.has(step.key):
+				responses[step.key] = {"verdict": APPROVE, "note": "", "scores": {}}
 
 
 func _close_section(section: String, context: PackedStringArray, section_steps: Array[Dictionary]) -> void:
@@ -185,10 +191,7 @@ func render(today: String) -> String:
 				continue
 		if by_line.has(i):
 			var verdict: String = response(by_line[i].key).verdict
-			if verdict == APPROVE:
-				line = "- [x] " + line.substr(6)
-			elif verdict == DENY or (verdict.is_empty() and not by_line[i].ticked):
-				line = "- [ ] " + line.substr(6)
+			line = ("- [x] " if verdict == APPROVE else "- [ ] ") + line.substr(6)
 		out.append(line)
 	# Drop blank lines left where the old block was, keeping one file ending.
 	while out.size() > 0 and out[out.size() - 1].strip_edges().is_empty():
