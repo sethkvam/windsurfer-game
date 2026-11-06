@@ -9,6 +9,9 @@ signal steering_deadzone_changed(value: float)
 signal sail_deadzone_changed(value: float)
 signal reset_requested()
 signal close_requested()
+## The shown capture ended without a binding (Cancel, Reset, Close or a new
+## snapshot). The input owner stops listening for that action.
+signal capture_cancelled(action_id: String)
 
 const ACTION_GROUPS := [
 	{
@@ -102,15 +105,20 @@ func set_capture_state(action_id: String = "") -> void:
 		cancel_capture()
 		return
 	_ensure_interface()
+	if _capturing_action_id != action_id:
+		_restore_rebind_button(_capturing_action_id)
 	_capturing_action_id = action_id
-	_capture_label.text = "press a key, button, stick, or trigger · %s" % _action_title(action_id)
+	_capture_label.text = "press a key, button, stick, or trigger · %s · Esc / B cancels" % _action_title(action_id)
 	_capture_panel.visible = true
 	var button := _rebind_buttons.get(action_id) as Button
 	if button != null:
 		button.text = "Listening…"
 		button.disabled = true
-	if is_inside_tree():
-		_cancel_capture_button.call_deferred("grab_focus")
+	# Nothing keeps focus while listening: the next key or button press is the
+	# binding, so a focused Cancel would be bound rather than pressed.
+	var focused := _capture_panel.get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focused != null and is_ancestor_of(focused):
+		focused.release_focus()
 
 
 func show_capture(action_id: String) -> void:
@@ -123,15 +131,29 @@ func show_capture_error(action_id: String, message: String) -> void:
 
 
 func cancel_capture() -> void:
-	if not _interface_built:
-		_capturing_action_id = ""
-		return
-	var button := _rebind_buttons.get(_capturing_action_id) as Button
+	var cancelled := _capturing_action_id
+	_capturing_action_id = ""
+	if _interface_built:
+		_restore_rebind_button(cancelled)
+		_capture_panel.visible = false
+		# Keyboard and pad users carry on from the row they were changing.
+		var button := _rebind_buttons.get(cancelled) as Button
+		if button != null and is_inside_tree():
+			_focus_if_shown.call_deferred(button)
+	if not cancelled.is_empty():
+		capture_cancelled.emit(cancelled)
+
+
+func _focus_if_shown(control: Control) -> void:
+	if is_instance_valid(control) and control.is_visible_in_tree() and control.get_viewport().gui_get_focus_owner() == null:
+		control.grab_focus()
+
+
+func _restore_rebind_button(action_id: String) -> void:
+	var button := _rebind_buttons.get(action_id) as Button
 	if button != null:
 		button.text = "Change"
 		button.disabled = false
-	_capturing_action_id = ""
-	_capture_panel.visible = false
 
 
 func _ensure_interface() -> void:

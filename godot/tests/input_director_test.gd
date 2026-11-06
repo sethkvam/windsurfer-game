@@ -72,6 +72,29 @@ func _run() -> void:
 	director.call("_input", cancel)
 	_expect(not (remap_hud.find_child("CaptureState", true, false) as Control).visible and _has_joy_button("jump", JOY_BUTTON_A), "controller cancel exits capture without mutating input")
 
+	# Cancelling with the on-screen button must stop the director listening too,
+	# or the next key press is bound and saved.
+	remap_hud.rebind_requested.emit("jump")
+	(remap_hud.find_child("CancelCapture", true, false) as Button).emit_signal("pressed")
+	var stray := InputEventKey.new()
+	stray.physical_keycode = KEY_SEMICOLON
+	stray.keycode = KEY_SEMICOLON
+	stray.pressed = true
+	director.call("_input", stray)
+	_expect(not _has_physical_key("jump", KEY_SEMICOLON), "a key pressed after the Cancel button is not bound")
+	# Arming Reset also ends the capture.
+	remap_hud.rebind_requested.emit("jump")
+	remap_hud.call("_arm_reset")
+	director.call("_input", stray)
+	_expect(not _has_physical_key("jump", KEY_SEMICOLON), "a key pressed after arming Reset is not bound")
+	remap_hud.call("_disarm_reset")
+	# Changing a second action restores the first one's button.
+	remap_hud.rebind_requested.emit("jump")
+	remap_hud.rebind_requested.emit("boost")
+	var jump_button := remap_hud.find_child("Rebind_jump", true, false) as Button
+	_expect(not jump_button.disabled and jump_button.text == "Change", "switching capture restores the first action's button")
+	director.call("_input", cancel)
+
 	remap_hud.reset_requested.emit()
 	_expect((game_hud.find_child("WindControl_steer_left_Key", true, false) as Label).text == "LEFT STICK ←", "reset refreshes controller prompts before device switching")
 	key.pressed = true

@@ -88,6 +88,23 @@ Swell): that is A32's overpowered reach, not the turn. The bot race is 4 bots
 Rolling Swell still has 2 "bailed landing" wipeouts on both builds, where the
 board leaves a swell mid-turn. This decision does not address them.
 
+**Probe correction, 2026-11-06.** The turn matrix above ran every case on one
+wind field whose clock never moved. The sea stood still, and each rider's wind
+shadow stayed fresh for every later case, so later riders sailed into up to 11
+earlier wakes. Most of the stalls, and the unfinished walk, came from that. With
+each case starting the clock afresh, advancing it every tick and clearing its
+own shadow, the same build (6083510) measures:
+
+| | leaky probe | fixed probe |
+| --- | --- | --- |
+| Gentle Chop: turns that sail away | 218 / 224 | 224 / 224 |
+| Gentle Chop: stalls / catapults | 5 / 1 | 0 / 0 |
+| Rolling Swell: turns that sail away | 204 / 224 | 216 / 222 |
+| Rolling Swell: stalls / catapults / walk unfinished / bailed landing | 17 / 2 / 1 / 0 | 0 / 0 / 0 / 6 |
+
+All 6 remaining Rolling Swell failures are bailed landings off a swell mid-tack,
+which a moving sea now exposes. Compare branches only with the fixed probe.
+
 - **Handling changes in strong wind.** A tack loses more speed through the
   carry, then builds it back as the rider sheets in. In the traced 20 m/s
   Balanced tack the board coasts at about 4 m/s through the carry instead of

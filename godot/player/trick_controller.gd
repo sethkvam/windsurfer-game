@@ -143,6 +143,10 @@ func update_airborne(
 		signature_active = true
 		signature_complete = false
 		_signature_elapsed = 0.0
+		# The orbit replaces the free rotation and ends on a whole turn, so a
+		# spin or flip begun before it must not be judged at landing.
+		spin_degrees = 0.0
+		flip_degrees = 0.0
 		flow = 0.0
 		current_label = "Storm Orbit"
 		last_result = "signature"
@@ -245,6 +249,7 @@ func bail(reason: String) -> Dictionary:
 	combo_count = 0
 	flow = maxf(0.0, flow - 0.28)
 	current_label = ""
+	entry_note = ""
 	last_result = "bailed: " + reason
 	if had_trick or grinding:
 		bailed.emit(reason, lost)
@@ -429,6 +434,7 @@ func _clear_active_state() -> void:
 	grind_balance = 0.0
 	pending_score = 0
 	current_label = ""
+	entry_note = ""
 	_clear_rail_data()
 
 func _finish_grind(clean: bool, reason: String) -> Dictionary:

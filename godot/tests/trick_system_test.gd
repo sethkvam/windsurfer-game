@@ -166,6 +166,24 @@ func _test_signature_gate_and_reward() -> void:
 	unfinished.update_airborne(0.25, 0.0, 0.0, false, false, true)
 	var unfinished_result: Dictionary = unfinished.resolve_landing()
 	_expect(bool(unfinished_result.get("bailed", false)) and "Unfinished Storm Orbit" == String(unfinished_result.get("reason", "")), "landing before signature commitment completes must bail")
+	# A quarter spin and a part flip begun before the signature are replaced
+	# by the orbit, so they cannot fail its landing.
+	var prespun = TrickControllerScript.new()
+	prespun.flow = 1.0
+	prespun.begin_airborne()
+	prespun.update_airborne(0.25, 1.0, 1.0, false, false, false)
+	_expect(absf(prespun.spin_degrees) >= 45.0 and absf(prespun.flip_degrees) >= 70.0, "the setup spins and flips before the signature")
+	prespun.update_airborne(0.01, 0.0, 0.0, false, false, true)
+	prespun.update_airborne(0.90, 1.0, 1.0, false, false, false)
+	var prespun_result: Dictionary = prespun.resolve_landing()
+	_expect(bool(prespun_result.get("landed", false)) and String(prespun_result.get("label", "")) == "Storm Orbit", "a completed signature lands whatever was spun before it (%s)" % prespun_result.get("reason", ""))
+	# A reset or a recovery clears the named-move note the trick card shows.
+	prespun.entry_note = "Forward Loop needs a crest"
+	prespun.reset()
+	_expect(prespun.entry_note.is_empty(), "a reset clears the last named-move note")
+	prespun.entry_note = "Forward Loop needs a crest"
+	prespun.clear_active_state()
+	_expect(prespun.entry_note.is_empty(), "a recovery clears the last named-move note")
 
 func _test_rail_acquisition_and_resolution() -> void:
 	var rail := _make_rail("Harbor Spine", Vector3.ZERO, Vector3(20.0, 0.0, 0.0), 1.25, 1.5)

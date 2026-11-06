@@ -18,7 +18,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_shifts_swing_the_wind_smoothly()
+	_test_weather_updates_keep_the_shift_bounded()
 	_test_host_shares_the_shifts()
+	_test_leaving_a_host_keeps_the_wind_moving()
 	_test_compass_reads_lifts_and_headers()
 	_test_daily_picks_a_pattern()
 	if _failures.is_empty():
@@ -63,6 +65,62 @@ func _test_shifts_swing_the_wind_smoothly() -> void:
 	var full := rad_to_deg(angle_difference(deg_to_rad(steady), deg_to_rad(_from_bearing(backed))))
 	_expect(absf(full - (-18.0 + backed.shift_degrees)) < 0.05, "a backing pattern shifts the mean 18° left and swings about it (%.1f°)" % full)
 	field.free()
+
+
+## The weather director republishes every 0.25 s and the simulated weather's
+## wind speed always drifts, so each update starts a new transition. The
+## shift must still be the wind's whole offset, not added again per update.
+func _test_weather_updates_keep_the_shift_bounded() -> void:
+	var field := _field()
+	var point := Vector3(10.0, 1.0, -4.0)
+	var steady := _from_bearing(field.sample_at(point, T0))
+	field.set_shift_pattern(WindField.SHIFT_OSCILLATING, T0)
+	var worst := 0.0
+	var time := T0
+	var update := 0
+	while time < T0 + 120.0:
+		time += 0.25
+		update += 1
+		field.simulation_time_seconds = time
+		field.set_weather(WeatherContractScript.sanitize_weather({
+			"wind_mps": 12.0 + 0.01 * float(update % 7),
+			"wind_from_degrees": 300.0,
+			"gust_delta_mps": 0.0,
+			"turbulence_mps": 0.0,
+			"direction_variation_degrees": 0.0,
+		}))
+		var sample := field.sample_at(point, time)
+		var offset := rad_to_deg(angle_difference(deg_to_rad(steady), deg_to_rad(_from_bearing(sample))))
+		worst = maxf(worst, absf(offset - sample.shift_degrees))
+	_expect(worst < 0.05, "weather updates leave the shift as the whole offset (worst gap %.2f°)" % worst)
+	field.free()
+
+
+## A client that sailed alone for a long time joins a host whose clock is
+## behind its own. Back offline, its own weather must take over from the
+## host's clock, not from its old, later one.
+func _test_leaving_a_host_keeps_the_wind_moving() -> void:
+	var client := _field()
+	var point := Vector3(0.0, 1.0, 0.0)
+	client.sample_at(point, 1800.0)
+	var host := WindField.new()
+	host.simulation_time_seconds = 300.0
+	host.set_weather(WeatherContractScript.sanitize_weather({"wind_mps": 20.0, "wind_from_degrees": 0.0}))
+	_expect(client.apply_host_state(host.host_state()), "the client adopts the host's state")
+	client.simulation_time_seconds = 900.0
+	client.sample_at(point, 900.0)
+	client.stop_following_host()
+	client.set_weather(WeatherContractScript.sanitize_weather({
+		"wind_mps": 8.0,
+		"wind_from_degrees": 270.0,
+		"gust_delta_mps": 0.0,
+		"turbulence_mps": 0.0,
+		"direction_variation_degrees": 0.0,
+	}))
+	var speed := client.sample_at(point, 930.0).base_velocity.length()
+	_expect(absf(speed - 8.0) < 0.5, "back offline the client's own wind takes over within seconds (%.2f m/s)" % speed)
+	host.free()
+	client.free()
 
 
 func _test_host_shares_the_shifts() -> void:

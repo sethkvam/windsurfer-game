@@ -410,7 +410,7 @@ func _follow_host_world(world: Dictionary) -> void:
 func _stop_following_host() -> void:
 	_host_sea = -1
 	if _player != null and _player.wind_field != null:
-		_player.wind_field.follows_host = false
+		_player.wind_field.stop_following_host()
 	var director := _weather_director()
 	if director != null:
 		director.follow_host_weather({})

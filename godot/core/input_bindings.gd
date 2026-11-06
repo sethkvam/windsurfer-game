@@ -246,50 +246,67 @@ func load_bindings() -> bool:
 		return false
 	var parser := JSON.new()
 	if parser.parse(FileAccess.get_file_as_string(save_path)) != OK:
-		reset_to_defaults()
+		_reject_bindings_file()
 		return false
 	var parsed = parser.data
 	if not parsed is Dictionary or int(parsed.get("schema_version", -1)) != SCHEMA_VERSION:
-		reset_to_defaults()
+		_reject_bindings_file()
 		return false
 	var steering = parsed.get("steering_deadzone", null)
 	var sail = parsed.get("sail_deadzone", null)
 	var bindings = parsed.get("bindings", null)
 	if not _is_deadzone_value(steering) or not _is_deadzone_value(sail) or not bindings is Dictionary:
-		reset_to_defaults()
+		_reject_bindings_file()
 		return false
 
 	var plan := {}
+	var missing: Array[StringName] = []
+	var stored_signatures := {}
 	for item in ACTION_CATALOG:
 		var action: StringName = item.action
 		var action_key := String(action)
+		# A file saved before an action joined the catalog keeps every remap it
+		# has; the new action starts from its project defaults below.
+		if not bindings.has(action_key):
+			missing.append(action)
+			continue
 		var encoded_events = bindings.get(action_key, null)
-		# Profiles written before the camera action keep all existing remaps.
-		if action == &"toggle_camera" and not bindings.has(action_key):
-			encoded_events = []
-			for event in _project_action_record(action).get("events", []):
-				encoded_events.append(_event_to_dictionary(event))
 		if not encoded_events is Array or encoded_events.is_empty():
-			reset_to_defaults()
+			_reject_bindings_file()
 			return false
 		var decoded: Array[InputEvent] = []
 		var action_signatures := {}
 		for encoded in encoded_events:
 			if not encoded is Dictionary:
-				reset_to_defaults()
+				_reject_bindings_file()
 				return false
 			var event := _event_from_dictionary(encoded)
 			if event == null:
-				reset_to_defaults()
+				_reject_bindings_file()
 				return false
 			var signature := _event_signature(event)
 			if not signature.is_empty():
 				if action_signatures.has(signature):
-					reset_to_defaults()
+					_reject_bindings_file()
 					return false
 				action_signatures[signature] = true
+				stored_signatures[signature] = true
 			decoded.append(event)
 		plan[action_key] = decoded
+	for action in missing:
+		# A default the player has since given to another action stays theirs,
+		# unless that would leave this action unbound: a file saved with an
+		# empty action is rejected on the next load.
+		var defaults: Array[InputEvent] = []
+		var all_defaults: Array[InputEvent] = []
+		for event in _project_action_record(action).get("events", []):
+			var detached := _event_from_dictionary(_event_to_dictionary(event))
+			if detached == null:
+				continue
+			all_defaults.append(detached)
+			if not stored_signatures.has(_event_signature(detached)):
+				defaults.append(detached)
+		plan[String(action)] = defaults if not defaults.is_empty() else all_defaults
 
 	for item in ACTION_CATALOG:
 		var action: StringName = item.action
@@ -302,6 +319,17 @@ func load_bindings() -> bool:
 	_set_paired_deadzone(SAIL_ACTIONS, float(sail), false)
 	changed.emit(snapshot())
 	return true
+
+
+## Path a rejected bindings file is copied to before defaults apply, so the
+## next save cannot destroy remaps this build could not read.
+func rejected_path() -> String:
+	return save_path + ".rejected"
+
+
+func _reject_bindings_file() -> void:
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path(rejected_path()))
+	reset_to_defaults()
 
 
 func _set_paired_deadzone(actions: Array, value: float, publish: bool = true) -> bool:

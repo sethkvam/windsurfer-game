@@ -95,9 +95,37 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	_expect(_has_joy_axis(InputMap.action_get_events("steer_left"), JOY_AXIS_LEFT_X, -1.0), "project analog bindings round-trip as event dictionaries")
 	_expect(is_equal_approx(bindings.get_steering_deadzone(), 0.31) and is_equal_approx(bindings.get_sail_deadzone(), 0.42), "paired deadzones round-trip")
 
+	# A file saved before Pump and Photo mode joined the catalog keeps every
+	# remap; the new actions take their defaults, minus keys the player has
+	# since given to another action.
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_save_path))
+	saved.bindings.erase("pump")
+	saved.bindings.erase("photo_mode")
+	var pump_default: InputEvent = null
+	for event in InputMap.action_get_events("pump"):
+		if event is InputEventKey:
+			pump_default = event
+	(saved.bindings.boost as Array).append({"type": "key", "physical_keycode": (pump_default as InputEventKey).physical_keycode})
+	_write(JSON.stringify(saved))
+	bindings.reset_to_defaults()
+	_expect(bindings.load_bindings(), "a file from before newer actions still loads")
+	_expect(_has_key(InputMap.action_get_events("jump"), KEY_K), "older files keep their remaps")
+	_expect(not InputMap.action_get_events("photo_mode").is_empty(), "an action missing from an older file takes its defaults")
+	_expect(not _has_key(InputMap.action_get_events("pump"), (pump_default as InputEventKey).physical_keycode) and not InputMap.action_get_events("pump").is_empty(), "a default the player gave another action stays theirs")
+	# With every default taken, the new action still gets bindings, so the next
+	# save stays loadable.
+	for event in InputMap.action_get_events("pump"):
+		if event is InputEventJoypadButton:
+			(saved.bindings.jump as Array).append({"type": "joypad_button", "button_index": (event as InputEventJoypadButton).button_index})
+	_write(JSON.stringify(saved))
+	bindings.reset_to_defaults()
+	_expect(bindings.load_bindings() and not InputMap.action_get_events("pump").is_empty(), "an action whose defaults are all taken is not left unbound")
+	_expect(bindings.save_bindings() and bindings.load_bindings(), "a file saved after that migration loads again")
+
 	_write("{ definitely not json")
 	_expect(not bindings.load_bindings(), "corrupt JSON is rejected safely")
 	_expect(bindings.snapshot().actions == project_defaults.actions, "corrupt JSON restores curated project defaults")
+	_expect(FileAccess.get_file_as_string(bindings.rejected_path()) == "{ definitely not json", "a rejected file is kept aside before defaults can overwrite it")
 	_write(JSON.stringify({"schema_version": InputBindingsScript.SCHEMA_VERSION + 1, "bindings": {}}))
 	_expect(not bindings.load_bindings(), "future schema is rejected safely")
 	_expect(bindings.snapshot().actions == project_defaults.actions, "future schema keeps curated project defaults")
@@ -171,8 +199,9 @@ func _write(contents: String) -> void:
 
 
 func _cleanup() -> void:
-	if FileAccess.file_exists(_save_path):
-		DirAccess.remove_absolute(_save_path)
+	for path in [_save_path, _save_path + ".rejected"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
 
 
 func _expect(condition: bool, message: String) -> void:
