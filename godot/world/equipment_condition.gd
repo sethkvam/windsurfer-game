@@ -16,6 +16,8 @@ const SUN_FADE_BASE_PER_SECOND := 0.000004
 const ABRASION_BASE_PER_SECOND := 0.000004
 
 var _condition := WeatherContractScript.new_condition()
+## The save on disk could not be read or copied aside; do not overwrite it.
+var _saves_blocked := false
 
 
 func get_snapshot() -> Dictionary:
@@ -89,7 +91,7 @@ func update(weather: Dictionary, activity: float, delta_seconds: float) -> Dicti
 
 
 func save(path: String = DEFAULT_SAVE_PATH) -> bool:
-	if path.is_empty():
+	if path.is_empty() or _saves_blocked:
 		return false
 	var absolute_path := ProjectSettings.globalize_path(path)
 	var absolute_temp := ProjectSettings.globalize_path(path + TEMP_SUFFIX)
@@ -135,13 +137,16 @@ func save(path: String = DEFAULT_SAVE_PATH) -> bool:
 
 func load(path: String = DEFAULT_SAVE_PATH) -> bool:
 	reset()
+	_saves_blocked = false
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return false
 	if _load_existing(path):
 		return true
 	# The file exists but is unreadable (corrupt, newer schema): keep a copy
-	# before the next autosave writes pristine equipment over it.
-	DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".rejected"))
+	# before the next autosave writes pristine equipment over it, and if even
+	# that fails, leave the original alone for this session.
+	var copied := DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".rejected"))
+	_saves_blocked = copied != OK
 	return false
 
 
