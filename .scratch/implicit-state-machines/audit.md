@@ -144,6 +144,13 @@ Three agents found this (rider sim, stance, sailing).
 ---
 
 ### 4. Activity session lifecycle
+
+**Done (2026-11-06)** on `refactor/activity-session`:
+- Each phase has declared entry actions (a table in `ActivityDirector._apply_snapshot`).
+- Every attempt starts through one path, `_start_attempt`. A countdown or rematch runs it, and so does R in a local activity.
+- The director owns the first ride: its card and its gate practice.
+- Ghosts save at the finish gate.
+- A declared `recovery_completed` event replaces the phase-string latches. As decided, a reset aborts a Recovery.
 Three agents found this (gameplay, UI, network).
 
 **What it is.** `ActivityController` has explicit phase strings: selection, countdown, play, results. Everything else is inferred:
