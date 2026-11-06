@@ -112,6 +112,15 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	_expect(_has_key(InputMap.action_get_events("jump"), KEY_K), "older files keep their remaps")
 	_expect(not InputMap.action_get_events("photo_mode").is_empty(), "an action missing from an older file takes its defaults")
 	_expect(not _has_key(InputMap.action_get_events("pump"), (pump_default as InputEventKey).physical_keycode) and not InputMap.action_get_events("pump").is_empty(), "a default the player gave another action stays theirs")
+	# With every default taken, the new action still gets bindings, so the next
+	# save stays loadable.
+	for event in InputMap.action_get_events("pump"):
+		if event is InputEventJoypadButton:
+			(saved.bindings.jump as Array).append({"type": "joypad_button", "button_index": (event as InputEventJoypadButton).button_index})
+	_write(JSON.stringify(saved))
+	bindings.reset_to_defaults()
+	_expect(bindings.load_bindings() and not InputMap.action_get_events("pump").is_empty(), "an action whose defaults are all taken is not left unbound")
+	_expect(bindings.save_bindings() and bindings.load_bindings(), "a file saved after that migration loads again")
 
 	_write("{ definitely not json")
 	_expect(not bindings.load_bindings(), "corrupt JSON is rejected safely")

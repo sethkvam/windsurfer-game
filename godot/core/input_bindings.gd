@@ -294,13 +294,19 @@ func load_bindings() -> bool:
 			decoded.append(event)
 		plan[action_key] = decoded
 	for action in missing:
-		# A default the player has since given to another action stays theirs.
+		# A default the player has since given to another action stays theirs,
+		# unless that would leave this action unbound: a file saved with an
+		# empty action is rejected on the next load.
 		var defaults: Array[InputEvent] = []
+		var all_defaults: Array[InputEvent] = []
 		for event in _project_action_record(action).get("events", []):
 			var detached := _event_from_dictionary(_event_to_dictionary(event))
-			if detached != null and not stored_signatures.has(_event_signature(detached)):
+			if detached == null:
+				continue
+			all_defaults.append(detached)
+			if not stored_signatures.has(_event_signature(detached)):
 				defaults.append(detached)
-		plan[String(action)] = defaults
+		plan[String(action)] = defaults if not defaults.is_empty() else all_defaults
 
 	for item in ACTION_CATALOG:
 		var action: StringName = item.action
