@@ -52,10 +52,15 @@ func _run() -> void:
 	# a rematch does: the wind clock and the shift pattern start again.
 	_play(director, "daily-circuit")
 	var field: WindField = player.wind_field
+	# Today's Daily may sail flat water; pin a rough sea so placing the rider
+	# on the old clock's wave would show.
+	(director.get("_session").conditions as Dictionary).sea_condition = 2
 	field.simulation_time_seconds = 75.0
 	player.reset_to_spawn()
 	_expect(field.simulation_time_seconds < 1.0, "R restarts the Daily's pinned wind and sea (clock %.1f s)" % field.simulation_time_seconds)
 	_expect(is_equal_approx(field.shift_start_time, field.simulation_time_seconds), "R restarts the Daily's shift pattern from its start")
+	var water: float = field.waves.sample_at(player.global_position, field.simulation_time_seconds).height
+	_expect(absf(player.global_position.y - (water + WindSurfer.WATER_RIDE_HEIGHT)) < 0.01, "R places the rider on the restarted sea, not the old one (%.2f m off)" % (player.global_position.y - water - WindSurfer.WATER_RIDE_HEIGHT))
 	director.call("_on_exit_requested")
 
 	# A course without fixed conditions restarts only its shift pattern.

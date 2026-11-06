@@ -345,6 +345,10 @@ func _on_run_reset() -> void:
 	if bool(ActivityCatalogScript.find(str(state.get("selected_activity_id", ""))).get("authority_backed", false)):
 		return
 	_start_attempt()
+	# The reset placed the rider on the old clock's sea; place them again on
+	# the restarted one, as the countdown does. The lap and Skill trial simply
+	# restart once more on this reset's run_reset.
+	_reset_player()
 
 
 ## The session's course is timed and shown from its own start; the menu shows
