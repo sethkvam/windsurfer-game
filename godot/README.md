@@ -81,8 +81,10 @@ curated keyboard, mouse, gamepad-button, stick, or trigger binding, tune paired
 steering and sail-stick dead zones, or restore the checked-in defaults. A
 remap replaces only that device's slot, so keyboard/mouse remains available
 when controller input changes and vice versa. Overrides are stored locally in
-schema-v1 `user://input_bindings.json`; invalid or newer files recover to
-project defaults.
+schema-v1 `user://input_bindings.json`. A file from before an action existed
+keeps its remaps and gives the new action its defaults. Invalid or newer files
+recover to project defaults and are first copied to
+`input_bindings.json.rejected`.
 
 There is no separate maneuver button. To tack, build a little speed on a close-hauled course, hold A or D to pivot into the wind, press W to push the sail away as the bow crosses the wind, then press S to pull it back toward you on the new tack. Wipeouts come from the rider's balance. The rider hangs back against the sail's pull and can ride heavily sloped; steady overpowering only deepens the lean. Losing pull suddenly while hanging deep (a lull, or snapping the sail away) or letting the board fall off onto the new tack with the sail still held on the old side drops the rider backward past 80 degrees, and a big gust hitting an upright rider pulls them over the boom. A rig swung hard into a rider who has no foot planted, or held against them, also knocks them off. Recovery continues automatically: the rider falls, treads water, climbs back aboard, and returns sailing-ready at the same spot. Press R only when you want the optional immediate reset to the launch point. Accessible sailing gives the rider more strength to recover their balance than Simulation. To gybe, start on a broad reach and keep pivoting through dead downwind while pushing the sail away for the boom hand-over. The HUD reports port/starboard tack and shows `tacking`, `gybing`, or the current recovery phase during the transfer.
 
