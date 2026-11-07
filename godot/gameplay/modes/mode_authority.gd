@@ -283,7 +283,8 @@ func _seat_waiting_human(players: Dictionary) -> bool:
 	for player: Dictionary in players.values():
 		var identity: Dictionary = player.get("identity", {})
 		var player_id := str(identity.get("id", ""))
-		if player_id.is_empty() or bool(identity.get("is_bot", false)) or bool((player.get("health", {}) as Dictionary).get("eliminated", false)):
+		# An eliminated human still takes the seat, as in _warboard_seats.
+		if player_id.is_empty() or bool(identity.get("is_bot", false)):
 			continue
 		if _warboard.team_for_player(player_id).is_empty():
 			_warboard.seat("storm", player_id, false, identity)

@@ -144,6 +144,11 @@ func step_respawns(players: Dictionary, now_ms: int) -> void:
 				_respawn(str(player_id), player)
 
 
+## Drops every shot in flight, as a round starts.
+func clear_projectiles() -> void:
+	_projectiles.clear()
+
+
 ## Brings an eliminated rider back at once, as a round starts.
 func revive(player_id: String, player: Dictionary, _now_ms: int) -> void:
 	if _fire_authority.has(player_id) and _player_has_combat_shape(player) and bool(player.health.eliminated):

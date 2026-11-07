@@ -191,7 +191,7 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 	if kind in ["fire", "reload", "select-weapon"]:
 		var match_state := _modes.match_snapshot()
 		if kind == "fire" and not bool(Contract.phase_policy(str(match_state.get("mode", "")), str(match_state.get("phase", "idle"))).combat):
-			return _error("match-countdown", "Wait for the activity countdown to finish.")
+			return _error("combat-held", "Weapons are held in this part of the activity.")
 		return _combat.handle_command(player_id, command, players, now_ms)
 	if kind in ["join-mode", "rematch"] and peer_id != Contract.HOST_PEER_ID:
 		return _error("host-only", "Only the host can change or restart the room's activity.")
@@ -199,10 +199,11 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		if str(command.mode) == "open-world":
 			_modes = ModeAuthorityScript.new(_mode_options)
 			return {"events": [{"type": "mode", "match": _modes.match_snapshot()}]}
-		_revive_eliminated(now_ms)
+		_begin_round(now_ms)
 		return _modes.start(str(command.mode), players, now_ms)
-	if kind == "rematch":
-		_revive_eliminated(now_ms)
+	# A rematch only restarts a finished round; it revives nobody mid-round.
+	if kind == "rematch" and str(_modes.match_snapshot().get("phase", "")) == "results":
+		_begin_round(now_ms)
 	if kind in ["rematch", "warboard-move", "warboard-duel-input"]:
 		return _modes.handle_command(player_id, command, players, now_ms)
 	return _error("unsupported-command", "The authoritative room does not handle that command.")
@@ -222,7 +223,7 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 	var match_state := _modes.match_snapshot()
 	# Results end on their own: the next round starts after the hold.
 	if str(match_state.get("phase", "")) == "results" and _modes.results_due(now_ms):
-		_revive_eliminated(now_ms)
+		_begin_round(now_ms)
 		var next_round := _modes.rematch(players, now_ms)
 		if bool(next_round.get("ok", false)):
 			events.append_array(next_round.get("events", []) as Array)
@@ -518,9 +519,11 @@ func _remove_player(player_id: String) -> void:
 	_modes.remove_player(player_id, _last_step_ms)
 
 
-## A round starting takes everyone in the room, even riders eliminated in the
-## open water before it: they rejoin at their spawn, ready to race.
-func _revive_eliminated(now_ms: int) -> void:
+## A round starts clean: everyone in the room takes part, even riders
+## eliminated in the open water before it (they rejoin at their spawn), and no
+## shot from before it is still in the air.
+func _begin_round(now_ms: int) -> void:
+	_combat.clear_projectiles()
 	for player_id_value in players.keys():
 		var player := players[player_id_value] as Dictionary
 		if bool((player.get("health", {}) as Dictionary).get("eliminated", false)):

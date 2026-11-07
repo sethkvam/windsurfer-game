@@ -43,6 +43,14 @@ func _test_only_the_host_changes_the_activity() -> void:
 	_expect(str((restart.get("error", {}) as Dictionary).get("code", "")) == "host-only", "a client cannot restart a running activity")
 	var rematch := server.handle_command(2, {"type": "rematch"}, 100)
 	_expect(str((rematch.get("error", {}) as Dictionary).get("code", "")) == "host-only", "a client cannot request a rematch")
+	# A host rematch mid-round restarts nothing, so it revives nobody either.
+	var downed := server.players["2"] as Dictionary
+	server.step(200, 0.1)
+	downed.health.current = 0
+	downed.health.eliminated = true
+	downed.health.respawn_at_ms = 5000
+	server.handle_command(1, {"type": "rematch"}, 300)
+	_expect(bool(downed.health.eliminated), "a rematch press mid-round does not revive anyone")
 
 
 func _test_results_advance_on_their_own() -> void:
