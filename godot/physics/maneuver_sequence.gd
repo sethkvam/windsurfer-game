@@ -59,6 +59,11 @@ const ROUTE_COMMIT_RAD := 0.30
 const SHEET_IN_SECONDS := 0.6
 ## Share of the rider's strength the boom pull may take while they sheet in.
 const SHEET_IN_HOLD_LIMIT := 0.85
+## Sheeting in is done once the sheet has gained less than SHEET_IN_SETTLE_GAIN
+## over SHEET_IN_SETTLE_SECONDS with a hand on the boom: the rider holds
+## steady at what they can hold.
+const SHEET_IN_SETTLE_SECONDS := 0.5
+const SHEET_IN_SETTLE_GAIN := 0.05
 
 ## [Sheet, Hands] per kind and walking phase; SAILING draws through the hands.
 ## In a tack or gybe the board carries its speed through the turn, so the rig
@@ -94,6 +99,8 @@ var sheeting := 1.0
 ## 0..1: how much of the boom load the rider's hands carry.
 var boom_hold := 1.0
 var _last_maneuver: StringName = &"none"
+var _settle_seconds := 0.0
+var _settle_sheeting := 0.0
 
 func reset() -> void:
 	kind = Kind.NONE
@@ -101,6 +108,15 @@ func reset() -> void:
 	sheeting = 1.0
 	boom_hold = 1.0
 	_last_maneuver = &"none"
+	_settle_seconds = 0.0
+
+## The board's tack or gybe was cancelled (it never reached, or fell back
+## from, the new tack). A walk already under way finishes as a walk round the
+## mast, with that kind's schedule: outside a turn the rig fills on its new
+## side as it swings across, rather than flagging as a tack's does.
+func turn_cancelled() -> void:
+	if phase != Phase.SAILING and kind in [Kind.TACK, Kind.GYBE]:
+		kind = Kind.WALK
 
 ## A wipeout ends the sequence; the stance walks back from wherever recovery
 ## leaves the rider.
@@ -108,6 +124,7 @@ func interrupt() -> void:
 	kind = Kind.NONE
 	phase = Phase.SAILING
 	_last_maneuver = &"none"
+	_settle_seconds = 0.0
 
 ## Decides this tick whether the rider starts, keeps or turns back a walk round
 ## the mast, and to which side; `route` (a RigBodyContact) then walks it.
@@ -148,7 +165,9 @@ func step(delta: float, route_stage: int, backed: bool, crossed: bool, gripping:
 		phase = Phase.CARRY
 	elif route_stage in [5, 6]:
 		phase = Phase.SHEET_IN
-	elif phase != Phase.SAILING and sheeting < 1.0:
+		_settle_seconds = 0.0
+		_settle_sheeting = sheeting
+	elif phase != Phase.SAILING and sheeting < 1.0 and _settle_seconds < SHEET_IN_SETTLE_SECONDS:
 		phase = Phase.SHEET_IN
 	else:
 		phase = Phase.SAILING
@@ -171,6 +190,19 @@ func step(delta: float, route_stage: int, backed: bool, crossed: bool, gripping:
 				sheeting = move_toward(sheeting, 1.0, rate)
 		_:
 			sheeting = move_toward(sheeting, 1.0, rate)
+	# Back aft on the new side, sheeting in ends once the rider holds what they
+	# can: a hand on the boom and the sheet no longer gaining. In a strong wind
+	# the hold limit can keep the sheet hunting short of full for as long as
+	# the rider sails, which would leave them depowered indefinitely.
+	if route_stage == 0 and phase == Phase.SHEET_IN:
+		if not gripping:
+			_settle_seconds = 0.0
+			_settle_sheeting = sheeting
+		elif sheeting > _settle_sheeting + SHEET_IN_SETTLE_GAIN:
+			_settle_seconds = 0.0
+			_settle_sheeting = sheeting
+		else:
+			_settle_seconds += delta
 	# The load moves into or out of the hands over the sheet-in time: a sudden
 	# full pull would throw an upright rider over the boom, and a grip the
 	# stance drops for a moment while a hand settles should not drop a hanging

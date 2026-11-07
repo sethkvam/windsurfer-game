@@ -65,6 +65,32 @@ sail and the rider's hands carry in each phase:
 SailingDynamics keeps its inputs and physics. It gains one diagnostic
 output, `rider_pull_load`.
 
+**The board's turn, and how sheet-in ends (added 2026-11-06).** RiderSim's
+tack or gybe has two phases:
+- APPROACH: still on the starting side.
+- CROSSED: the wind is on the new side now. This is live, not latched.
+
+How each phase ends:
+
+| Phase | Ends when | Outcome |
+| --- | --- | --- |
+| CROSSED | past the exit angle (44° for a tack, 150° for a gybe), at least 0.2 s into the turn | completes |
+| CROSSED | `CROSSED_TURN_SECONDS` (4 s) on the new side, making headway | completes: pinching high after a tack, or running deep after a gybe, is still the new tack |
+| CROSSED | `CROSSED_TURN_SECONDS` on the new side, with no headway (in irons) | cancelled |
+| APPROACH | bears away past the exit angle after having crossed | cancelled: the turn fell back |
+| APPROACH | `APPROACH_TURN_SECONDS` (3.5 s) without crossing | cancelled |
+
+A cancelled turn emits `maneuver_cancelled`. If its walk round the mast has
+begun, the walk finishes as a plain walk round, on WALK's schedule.
+
+Sheet-in ends at a full sheet, or once the rider holds steady: a hand on the
+boom, and the sheet gaining less than 5% over 0.5 s. Without that second rule,
+in strong wind the hold limit can keep the sheet hunting short of full
+indefinitely.
+
+The owner chose a cancel for a turn that falls back, and a load bound rather
+than a time bound for sheet-in.
+
 ## Consequences
 
 Measured with `tools/maneuver_probe.gd`. The turn matrix is 240 cases:

@@ -117,6 +117,17 @@ This is ADR-sized. It touches `physics/` and RiderSim, so it falls under the `si
 ---
 
 ### 3. The board turn sits beside ManeuverSequence: ADR 0001 is only half applied
+
+**Done (2026-11-06)** on `refactor/board-turn`. The board turn now has a live CROSSED phase with declared exits, and ADR 0001 records them.
+- A turn that falls back is cancelled.
+- A turn that crosses but stalls completes after 4 s.
+- Sheet-in ends once the rider holds steady.
+- A cancelled turn's walk becomes a plain walk round.
+
+Not addressed here, still open:
+- Kind vs stage as the source of the phase
+- the stage-3 rails-gate deadbands
+- the leftover pre-ADR turn pose
 Three agents found this (rider sim, stance, sailing).
 
 **What it is.** ADR 0001 made `ManeuverSequence` own the *change of sides*. The board turn itself is still implicit:

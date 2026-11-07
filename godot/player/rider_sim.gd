@@ -67,6 +67,12 @@ const TACK_EXIT_RAD := deg_to_rad(44.0)
 const GYBE_ENTRY_RAD := deg_to_rad(132.0)
 const GYBE_EXIT_RAD := deg_to_rad(150.0)
 const MIN_MANEUVER_SPEED_MPS := 1.4
+## A turn that has not crossed the wind within this many seconds is cancelled.
+const APPROACH_TURN_SECONDS := 3.5
+## A crossed turn completes after this many seconds on the new side, even if
+## the board is still short of the exit angle, provided it is making headway;
+## stuck in irons, it is cancelled.
+const CROSSED_TURN_SECONDS := 4.0
 const CATAPULT_DURATION_SECONDS := 1.15
 const TREADING_DURATION_SECONDS := 1.65
 const CLIMB_DURATION_SECONDS := 1.35
@@ -235,7 +241,14 @@ var _pump_held := false
 var _last_rig_angle := NAN
 var maneuver: int = Maneuver.NONE
 var maneuver_progress := 0.0
+## The board's turn has the wind on its new side right now. A tack that
+## crosses and falls back is no longer crossed.
 var maneuver_crossed := false
+## This turn has crossed the wind at least once, so falling back onto the
+## starting side and bearing away again cancels it rather than starting over.
+var _turn_crossed := false
+## Seconds the turn has stayed on its new side without reaching the exit angle.
+var _crossed_seconds := 0.0
 var maneuver_start_wind_side := 1.0
 var stable_wind_side := 1.0
 var recovery_phase: int = RecoveryPhase.NONE
@@ -341,7 +354,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.steering = physical_steering
 	sailing_input.air_balance = board_pivot_input
 	sailing_input.tack_in_progress = maneuver == Maneuver.TACK
-	sailing_input.maneuver_crossed = maneuver_crossed
 	sailing_input.rider_lean_rad = rider_lean_rad
 	sailing_input.rider_lean_rate_rps = rider_lean_rate_rps
 	sailing_input.rider_side = rider_side
@@ -501,9 +513,7 @@ func begin_wipeout(
 	is_wiped_out = true
 	recovery_phase = RecoveryPhase.CATAPULT
 	_announce_recovery_phase()
-	maneuver = Maneuver.NONE
-	maneuver_progress = 0.0
-	maneuver_crossed = false
+	_end_turn()
 	if not physics_preapplied:
 		var shove_mps := clampf(wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
 		body.velocity += push_world * shove_mps
@@ -583,10 +593,7 @@ func _finish_recovery() -> void:
 	intentional_air = false
 	_dry_time = 0.0
 	landing_air_time = 0.0
-	maneuver = Maneuver.NONE
-	maneuver_progress = 0.0
-	_maneuver_elapsed = 0.0
-	maneuver_crossed = false
+	_end_turn()
 	_reset_rider_balance()
 	wipeout_elapsed = 0.0
 	wipeout_sail_force_n = 0.0
@@ -639,46 +646,64 @@ func _update_maneuver_state(
 	var span := maxf(sin(entry_angle), 0.1)
 	var travel := clampf(wind_side_component * maneuver_start_wind_side, -span, span)
 	maneuver_progress = clampf(inverse_lerp(span, -span, travel), 0.0, 1.0)
-	if (
-		absf(wind_side_component) > 0.035
-		and current_wind_side != maneuver_start_wind_side
-	):
-		maneuver_crossed = true
-	if not maneuver_crossed and _maneuver_elapsed > 3.5:
-		_cancel_maneuver()
-		return
+	# The turn's phases: APPROACH (still on the starting side) and CROSSED (the
+	# wind on the new side now). Only a crossed turn completes; one that falls
+	# back onto the starting side is cancelled, so the rider walks back.
+	maneuver_crossed = absf(wind_side_component) > 0.035 and current_wind_side != maneuver_start_wind_side
+	_turn_crossed = _turn_crossed or maneuver_crossed
+	_crossed_seconds = _crossed_seconds + delta if maneuver_crossed else 0.0
 	var exited := (
 		wind_angle >= TACK_EXIT_RAD
 		if maneuver == Maneuver.TACK
 		else wind_angle <= GYBE_EXIT_RAD
 	)
-	if maneuver_crossed and exited and _maneuver_elapsed >= 0.20:
-		_complete_maneuver(current_wind_side)
+	if maneuver_crossed:
+		if exited and _maneuver_elapsed >= 0.20:
+			_complete_maneuver(current_wind_side)
+		elif _crossed_seconds >= CROSSED_TURN_SECONDS:
+			# Sailing on high after a tack, or deep after a gybe, is still the
+			# new tack. A board stuck in irons, making no headway, did not tack.
+			var headway: float = (body.velocity as Vector3).dot(flat_forward)
+			if headway >= MIN_MANEUVER_SPEED_MPS:
+				_complete_maneuver(current_wind_side)
+			else:
+				_cancel_maneuver()
+		return
+	if (_turn_crossed and exited) or _maneuver_elapsed > APPROACH_TURN_SECONDS:
+		_cancel_maneuver()
 
 func _begin_maneuver(kind: int, wind_side: float) -> void:
 	if is_zero_approx(wind_side):
 		wind_side = stable_wind_side
+	_end_turn()
 	maneuver = kind
-	maneuver_progress = 0.0
-	_maneuver_elapsed = 0.0
-	maneuver_crossed = false
 	maneuver_start_wind_side = wind_side
 	_emit_event("maneuver_started", [_maneuver_kind_name(kind), tack_name(wind_side)])
 
 func _complete_maneuver(wind_side: float) -> void:
 	var completed_kind := maneuver
 	stable_wind_side = wind_side if not is_zero_approx(wind_side) else -maneuver_start_wind_side
-	maneuver = Maneuver.NONE
+	_end_turn()
 	maneuver_progress = 1.0
-	_maneuver_elapsed = 0.0
-	maneuver_crossed = false
 	_emit_event("maneuver_completed", [_maneuver_kind_name(completed_kind), tack_name(stable_wind_side)])
 
+## The board never reached the new tack. A walk round the mast it started
+## turns back as a plain walk round, not a tack's.
 func _cancel_maneuver() -> void:
+	var cancelled_kind := maneuver
+	_end_turn()
+	sequence.turn_cancelled()
+	_emit_event("maneuver_cancelled", [_maneuver_kind_name(cancelled_kind), tack_name(maneuver_start_wind_side)])
+
+## Clears the board's turn. Every way a turn ends goes through here: done,
+## cancelled, a wipeout, a recovery or a reset.
+func _end_turn() -> void:
 	maneuver = Maneuver.NONE
 	maneuver_progress = 0.0
 	_maneuver_elapsed = 0.0
 	maneuver_crossed = false
+	_turn_crossed = false
+	_crossed_seconds = 0.0
 
 func _update_sail_rotation(apparent: Vector3, board_right: Vector3, delta: float) -> void:
 	var desired := _signed_sheet_angle(apparent, board_right)
@@ -979,10 +1004,7 @@ func reset_to_spawn() -> void:
 	is_wiped_out = false
 	recovery_phase = RecoveryPhase.NONE
 	landing_air_time = 0.0
-	maneuver = Maneuver.NONE
-	maneuver_progress = 0.0
-	_maneuver_elapsed = 0.0
-	maneuver_crossed = false
+	_end_turn()
 	_reset_rider_balance()
 	wipeout_elapsed = 0.0
 	wipeout_sail_force_n = 0.0
