@@ -23,6 +23,8 @@ func _run() -> void:
 	_test_deterministic(field)
 	_test_upwind_limit(field)
 	_test_wipeout_recovery(field)
+	_test_touchdown_resolves_before_a_pop(field)
+	_test_rail_is_off_the_water(field)
 	_test_reset(field)
 	_test_pumping()
 	_test_overpowered_pumping()
@@ -48,6 +50,54 @@ func _make_field() -> WindField:
 	return field
 
 ## Wind blows toward +X. Heading 0 faces -Z, so a beam reach crosses the wind.
+## Records what the sim tells its presentation each tick.
+class StepRecorder:
+	extends RefCounted
+	var off_water: Array[bool] = []
+	func present_rider(_frame: Variant, _delta: float) -> void: pass
+	func clear_trick_pose(_heel: float, _preserve: bool) -> void: pass
+	func smooth_snap(_offset: Vector3, _yaw: float) -> void: pass
+	func reset_presentation() -> void: pass
+	func publish_rider_step(_delta: float, _wind: WindSample, _apparent: Vector3, _planing: float, _boost: bool, is_off_water: bool) -> void:
+		off_water.append(is_off_water)
+
+
+## Touchdown resolves the air first: holding jump into the water cannot pop
+## again over an under-rotated spin's bail.
+func _test_touchdown_resolves_before_a_pop(field: WindField) -> void:
+	var sim := _make_sim(field, 90.0)
+	_ride(sim, field, 120, func(_tick: int, _intent: RiderIntentScript): pass)
+	var wipeouts: Array[String] = []
+	sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
+		if event_name == &"wipeout_started":
+			wipeouts.append(String(arguments[0])))
+	_ride(sim, field, 240, func(_tick: int, intent: RiderIntentScript):
+		intent.jump = true
+		if sim.trick_controller.opportunity_active:
+			sim.trick_controller.spin_degrees = 90.0)
+	_expect(not wipeouts.is_empty() and wipeouts[0] == "Bailed landing", "a jump held into the water cannot skip an under-rotated landing's bail (%s)" % [wipeouts])
+
+
+## On a rail the board is off the water, so nothing presents it as planing on
+## the sea below.
+func _test_rail_is_off_the_water(field: WindField) -> void:
+	var sim := _make_sim(field, 90.0)
+	var recorder := StepRecorder.new()
+	sim.presenter = recorder
+	var rail := Node3D.new()
+	rail.set_meta("rail_start", Vector3(-20.0, 0.0, 0.0))
+	rail.set_meta("rail_end", Vector3(80.0, 0.0, 0.0))
+	rail.set_meta("rail_label", "Probe Rail")
+	root.add_child(rail)
+	rail.global_position = sim.body.global_transform.origin + Vector3(0.0, 1.5, 0.0)
+	var acquired: Dictionary = sim.trick_controller.try_begin_grind(rail.global_position + Vector3(0.0, 0.5, 0.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	_expect(bool(acquired.get("acquired", false)), "the probe rider locks onto the rail")
+	recorder.off_water.clear()
+	_ride(sim, field, 10, func(_tick: int, _intent: RiderIntentScript): pass)
+	_expect(sim.contact_phase == RiderSimScript.Contact.RAIL and not recorder.off_water.is_empty() and not recorder.off_water.has(false), "a grinding board is presented off the water")
+	rail.queue_free()
+
+
 func _make_sim(field: WindField, heading_degrees: float) -> RiderSimScript:
 	field.simulation_time_seconds = 1200.0
 	var sim := RiderSimScript.new()

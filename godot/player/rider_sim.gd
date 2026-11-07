@@ -29,7 +29,8 @@ const ManeuverSequenceScript := preload("res://physics/maneuver_sequence.gd")
 ## - `smooth_snap(local_offset, yaw_offset)`;
 ## - `reset_presentation()`;
 ## - `publish_rider_step(delta, wind_sample, apparent_wind, planing_factor,
-##   boost_active, airborne)` for VFX, wind cues and telemetry.
+##   boost_active, off_water)` for VFX, wind cues and telemetry. `off_water`
+##   is true in the air and on a rail (contact_phase is not WATER).
 ##
 ## `rail_source` optionally returns the grind rails eligible this tick.
 ## Gameplay events are emitted through `event_emitted`.
@@ -47,6 +48,15 @@ enum RecoveryPhase {
 	CATAPULT,
 	TREADING,
 	CLIMBING,
+}
+
+## Where the board is. A rail is part of the air for tricks (TrickController
+## carries the air's score through it), but it is not water: no planing, no
+## spray or wake, no water landing.
+enum Contact {
+	WATER,
+	AIR,
+	RAIL,
 }
 
 const WATER_RIDE_HEIGHT := 0.045
@@ -202,6 +212,13 @@ var heel_angle := 0.0
 var roll_rate_rps := 0.0
 var yaw_rate_rps := 0.0
 var is_airborne := false
+## The board's contact (Contact), derived from one place: on a rail while the
+## trick controller grinds, in the air while airborne, otherwise on the water.
+var contact_phase: int:
+	get:
+		if trick_controller != null and trick_controller.grinding:
+			return Contact.RAIL
+		return Contact.AIR if is_airborne else Contact.WATER
 var is_wiped_out := false
 var intentional_air := false
 var landing_air_time := 0.0
@@ -392,9 +409,12 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	_apply_rig_contact(apparent, board_right)
 	if not is_wiped_out:
 		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
-	_integrate_vertical(delta, on_water, intent.jump)
+	# A wipeout this tick ends the ride: the board still falls and moves, but
+	# the rider cannot pop, steer a trick or catch a rail on the way down.
+	var riding := not is_wiped_out
+	_integrate_vertical(delta, on_water, intent.jump and riding)
 	_rotate_body_yaw(sailing_output.yaw_delta_rad)
-	if freestyle_enabled and is_airborne and trick_controller != null:
+	if riding and freestyle_enabled and is_airborne and trick_controller != null:
 		trick_controller.update_airborne(
 			delta,
 			board_pivot_input,
@@ -404,10 +424,10 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 			intent.signature
 		)
 	_move_body(delta)
-	if freestyle_enabled and is_airborne:
+	if riding and freestyle_enabled and is_airborne:
 		_try_attach_to_grind_rail(intent.jump)
 	if presenter != null:
-		presenter.publish_rider_step(delta, wind_sample, apparent, sailing_output.planing_factor, sailing_output.boost_active, is_airborne)
+		presenter.publish_rider_step(delta, wind_sample, apparent, sailing_output.planing_factor, sailing_output.boost_active, contact_phase != Contact.WATER)
 
 func _apply_rig_contact(apparent: Vector3, board_right: Vector3) -> void:
 	if rig_contact.fall_requested and not is_wiped_out:
@@ -727,53 +747,28 @@ func maneuver_status() -> String:
 
 func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> void:
 	var velocity: Vector3 = body.velocity
-	if jump_pressed and on_water:
-		intentional_air = true
-		velocity.y = GameConfig.JUMP_IMPULSE_MPS * float(board.pop) * (0.82 + 0.18 * sailing_output.planing_factor)
-		body.velocity = velocity
-		is_airborne = true
-		landing_air_time = 0.0
-		if freestyle_enabled and trick_controller != null:
-			trick_controller.begin_airborne(false, _takeoff_facts("pop"))
-		_emit_event("jump_started")
-	elif on_water:
-		if is_airborne and landing_air_time > 0.16:
-			water_impact_load = clampf(contact.closing_speed / 7.0, 0.0, 1.0)
-			_emit_event("water_impact", [contact.closing_speed])
-		if is_airborne and intentional_air and landing_air_time > 0.16:
-			var score := int(round(landing_air_time * 180.0 + velocity.length() * 7.0))
-			var trick_bailed := false
-			if freestyle_enabled and trick_controller != null:
-				var trick_result := trick_controller.resolve_landing()
-				if bool(trick_result.get("bailed", false)):
-					trick_bailed = true
-					SailingDynamicsScript.apply_external_wipeout(
-						sailing_input,
-						sailing_output,
-						Vector3(velocity.x, 0.0, velocity.z),
-						320.0
-					)
-					velocity.x = sailing_output.horizontal_velocity.x
-					velocity.z = sailing_output.horizontal_velocity.z
-					body.velocity = velocity
-					heel_angle = sailing_output.heel_angle_rad
-					begin_wipeout(
-						sailing_output.apparent_wind,
-						sailing_output.wipeout_sail_force_n,
-						true,
-						sailing_output.wipeout_push_world,
-						sailing_output.wipeout_reason
-					)
-					velocity = body.velocity
-			if not trick_bailed:
-				_emit_event("landing_scored", ["Clean landing", score])
-			_clear_trick_pose(false)
+	if on_water:
+		# Touchdown resolves the air before anything else, however short it
+		# was, so a pop on the same tick cannot skip a bail, and a trick never
+		# stays open on the water.
+		if is_airborne:
+			_land(velocity)
+			velocity = body.velocity
 		is_airborne = false
 		intentional_air = false
 		_dry_time = 0.0
 		landing_air_time = 0.0
-		velocity.y += contact.acceleration * delta
-		body.velocity = velocity
+		if jump_pressed and not is_wiped_out:
+			intentional_air = true
+			velocity.y = GameConfig.JUMP_IMPULSE_MPS * float(board.pop) * (0.82 + 0.18 * sailing_output.planing_factor)
+			body.velocity = velocity
+			is_airborne = true
+			if freestyle_enabled and trick_controller != null:
+				trick_controller.begin_airborne(false, _takeoff_facts("pop"))
+			_emit_event("jump_started")
+		else:
+			velocity.y += contact.acceleration * delta
+			body.velocity = velocity
 	else:
 		_dry_time += delta
 		landing_air_time += delta
@@ -787,6 +782,44 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		velocity.y -= GameConfig.GRAVITY * delta
 		body.velocity = velocity
 	contact.advance(delta)
+
+## The board met the water from the air. A brief hop (0.16 s or less) makes
+## no splash and scores no clean landing, but its trick is still resolved.
+func _land(velocity: Vector3) -> void:
+	var real_air := landing_air_time > 0.16
+	if real_air:
+		water_impact_load = clampf(contact.closing_speed / 7.0, 0.0, 1.0)
+		_emit_event("water_impact", [contact.closing_speed])
+	# A wipeout earlier this tick (a host hazard, say) already ended the air.
+	if not intentional_air or is_wiped_out:
+		return
+	var trick_bailed := false
+	if freestyle_enabled and trick_controller != null:
+		var trick_result := trick_controller.resolve_landing()
+		if bool(trick_result.get("bailed", false)):
+			trick_bailed = true
+			SailingDynamicsScript.apply_external_wipeout(
+				sailing_input,
+				sailing_output,
+				Vector3(velocity.x, 0.0, velocity.z),
+				320.0
+			)
+			velocity.x = sailing_output.horizontal_velocity.x
+			velocity.z = sailing_output.horizontal_velocity.z
+			body.velocity = velocity
+			heel_angle = sailing_output.heel_angle_rad
+			begin_wipeout(
+				sailing_output.apparent_wind,
+				sailing_output.wipeout_sail_force_n,
+				true,
+				sailing_output.wipeout_push_world,
+				sailing_output.wipeout_reason
+			)
+	if real_air and not trick_bailed:
+		var score := int(round(landing_air_time * 180.0 + velocity.length() * 7.0))
+		_emit_event("landing_scored", ["Clean landing", score])
+	if not trick_bailed:
+		_clear_trick_pose(false)
 
 ## How an air began, for named freestyle moves (TrickController.begin_airborne):
 ## "pop" off the jump button, "launch" off a ramp or crest without it, or
@@ -854,16 +887,21 @@ func _update_grinding_state(
 	elif bool(result.get("ended", false)):
 		_place_on_grind(result)
 		is_airborne = true
-		intentional_air = true
+		# A clean exit carries the air (and the trick chain) on; losing the
+		# rail is a fall, so its splash is no "clean landing".
+		var clean := bool(result.get("clean", false))
+		intentional_air = clean
 		_grind_reacquire_cooldown = 0.18
 		landing_air_time = 0.0
 		_clear_trick_pose(false)
-		if bool(result.get("clean", false)):
+		if clean:
 			trick_controller.begin_airborne(true, _takeoff_facts("rail"))
 		_move_body(delta)
 	_advance_stance(delta, apparent, wind_sample.velocity, wind_sample.gust_factor)
 	if presenter != null:
-		presenter.publish_rider_step(delta, wind_sample, apparent, 0.0, false, is_airborne)
+		# On the rail or just off it, the board is not on the water: the
+		# planing latch holds, and no spray or wake is thrown onto the sea below.
+		presenter.publish_rider_step(delta, wind_sample, apparent, 0.0, false, contact_phase != Contact.WATER)
 
 ## Applies a grind result's position, velocity and rail-aligned heading.
 func _place_on_grind(result: Dictionary) -> void:

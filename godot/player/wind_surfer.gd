@@ -167,12 +167,12 @@ func publish_rider_step(
 	apparent: Vector3,
 	planing_factor: float,
 	boost_active: bool,
-	airborne: bool
+	off_water: bool
 ) -> void:
 	if _board_vfx != null:
-		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, airborne, delta, sim.foil.is_flying())
+		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, off_water, delta, sim.foil.is_flying())
 	_emit_wind_events(wind_sample)
-	_update_planing(planing_factor, airborne)
+	_update_planing(planing_factor, off_water)
 	_ticks_since_telemetry += 1
 	var recovery_phase_name := sim.recovery_phase_name()
 	if _ticks_since_telemetry >= TELEMETRY_STRIDE_TICKS or recovery_phase_name != _published_recovery_phase:
@@ -187,11 +187,11 @@ func _emit_wind_events(sample: WindSample) -> void:
 		_emit_event("gust_arrived", [sample.gust_factor, sample.direction()])
 	_last_gust_factor = sample.gust_factor
 
-func _update_planing(planing_factor: float, airborne: bool) -> void:
+func _update_planing(planing_factor: float, off_water: bool) -> void:
 	var next := is_planing
 	if sim.is_wiped_out:
 		next = false
-	elif not airborne:
+	elif not off_water:
 		if planing_factor >= PLANING_ENTER_FACTOR:
 			next = true
 		elif planing_factor <= PLANING_EXIT_FACTOR:

@@ -74,6 +74,15 @@ On top of the pause bool, overlays are independent `visible` flags on CanvasLaye
 ---
 
 ### 2. Rider contact phase: water, air, rail
+
+**Done (2026-11-06)** on `refactor/contact-phase`:
+- `RiderSim.contact_phase` is WATER, AIR or RAIL.
+- Touchdown resolves the air before any new pop.
+- A wipeout ends that tick's ride.
+
+Decisions:
+- A rail is part of the air: the trick chain banks on the next clean water landing.
+- Landing on a rail saves a bad rotation instead of bailing.
 Three agents found this (rider sim, tricks/VFX, presentation).
 
 **What it is.** Whether the board is on the water, in the air or on a rail is spread across several places:

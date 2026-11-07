@@ -103,8 +103,10 @@ func _on_grind_started(label: String) -> void:
 	show_message("RAIL LOCK   •   %s" % label.to_upper(), 1.0, Color("#b8f7ff"))
 
 func _on_grind_ended(label: String, score: int) -> void:
+	# The grind banks with the next clean water landing (a rail is part of
+	# the air), so the toast says what is at stake, not what was earned.
 	if score > 0:
-		show_message("%s CLEARED   •   +%d" % [label.to_upper(), score], 1.4, Color("#ffe985"))
+		show_message("%s   •   +%d   •   LAND IT" % [label.to_upper(), score], 1.4, Color("#ffe985"))
 
 func _on_signature_trick_started(label: String) -> void:
 	show_message("FULL FLOW   •   %s" % label.to_upper(), 2.2, Color("#ff8df2"))
