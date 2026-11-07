@@ -74,8 +74,9 @@ How each phase ends:
 
 | Phase | Ends when | Outcome |
 | --- | --- | --- |
-| CROSSED | past the exit angle (44° for a tack, 150° for a gybe) | completes |
-| CROSSED | `CROSSED_TURN_SECONDS` (4 s) on the new side | completes: pinching high after a tack, or running deep after a gybe, is still the new tack |
+| CROSSED | past the exit angle (44° for a tack, 150° for a gybe), at least 0.2 s into the turn | completes |
+| CROSSED | `CROSSED_TURN_SECONDS` (4 s) on the new side, making headway | completes: pinching high after a tack, or running deep after a gybe, is still the new tack |
+| CROSSED | `CROSSED_TURN_SECONDS` on the new side, with no headway (in irons) | cancelled |
 | APPROACH | bears away past the exit angle after having crossed | cancelled: the turn fell back |
 | APPROACH | `APPROACH_TURN_SECONDS` (3.5 s) without crossing | cancelled |
 

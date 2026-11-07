@@ -70,7 +70,8 @@ const MIN_MANEUVER_SPEED_MPS := 1.4
 ## A turn that has not crossed the wind within this many seconds is cancelled.
 const APPROACH_TURN_SECONDS := 3.5
 ## A crossed turn completes after this many seconds on the new side, even if
-## the board is still short of the exit angle.
+## the board is still short of the exit angle, provided it is making headway;
+## stuck in irons, it is cancelled.
 const CROSSED_TURN_SECONDS := 4.0
 const CATAPULT_DURATION_SECONDS := 1.15
 const TREADING_DURATION_SECONDS := 1.65
@@ -657,10 +658,16 @@ func _update_maneuver_state(
 		else wind_angle <= GYBE_EXIT_RAD
 	)
 	if maneuver_crossed:
-		# Sailing on high after a tack, or deep after a gybe, is still the new
-		# tack: the turn completes after a while even short of the exit angle.
-		if (exited and _maneuver_elapsed >= 0.20) or _crossed_seconds >= CROSSED_TURN_SECONDS:
+		if exited and _maneuver_elapsed >= 0.20:
 			_complete_maneuver(current_wind_side)
+		elif _crossed_seconds >= CROSSED_TURN_SECONDS:
+			# Sailing on high after a tack, or deep after a gybe, is still the
+			# new tack. A board stuck in irons, making no headway, did not tack.
+			var headway: float = (body.velocity as Vector3).dot(flat_forward)
+			if headway >= MIN_MANEUVER_SPEED_MPS:
+				_complete_maneuver(current_wind_side)
+			else:
+				_cancel_maneuver()
 		return
 	if (_turn_crossed and exited) or _maneuver_elapsed > APPROACH_TURN_SECONDS:
 		_cancel_maneuver()

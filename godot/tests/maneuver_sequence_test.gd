@@ -92,10 +92,17 @@ func _test_board_turn_outcomes() -> void:
 	_expect(events == ["maneuver_started tack", "maneuver_cancelled tack"], "a tack that falls back is cancelled, not completed (%s)" % [events])
 	_expect(sim.maneuver == RiderSimScript.Maneuver.NONE, "and the board is no longer turning")
 	events.clear()
-	# Crossed and pinching on the new tack, short of the exit angle.
+	# Crossed and pinching on the new tack, short of the exit angle, sailing.
+	sim.body.velocity = Vector3.FORWARD * 4.0
 	_turn_ticks(sim, 1.0, 50.0, 1, 1.0)
 	_turn_ticks(sim, -1.0, 20.0, int(RiderSimScript.CROSSED_TURN_SECONDS * 60.0) + 5, 0.0)
 	_expect(events == ["maneuver_started tack", "maneuver_completed tack"], "a tack sailed on high on the new tack completes (%s)" % [events])
+	events.clear()
+	# The same, stuck in irons and drifting back: no tack.
+	sim.body.velocity = Vector3.BACK * 1.0
+	_turn_ticks(sim, 1.0, 50.0, 1, 1.0)
+	_turn_ticks(sim, -1.0, 3.0, int(RiderSimScript.CROSSED_TURN_SECONDS * 60.0) + 5, 0.0)
+	_expect(events == ["maneuver_started tack", "maneuver_cancelled tack"], "a tack stuck in irons is cancelled, not credited (%s)" % [events])
 
 
 ## Feeds the board's turn `ticks` ticks of true wind `degrees` off the bow on
