@@ -261,8 +261,27 @@ func _test_rail_is_part_of_the_air(rail: Node3D) -> void:
 	var at_stake: int = tricks.get_state().pending_score
 	_expect(at_stake > int(exit.get("score", 0)) and int(tricks.get_state().chain_count) == 2, "the HUD shows the whole chain at stake")
 	tricks.begin_airborne(true, {"source": "rail"})
+	# The balance key still held off the rail does not spin the board.
+	tricks.update_airborne(0.3, 1.0, 0.0, false, false, false)
+	_expect(is_zero_approx(tricks.spin_degrees), "a balance key held off the rail does not spin the board")
+	tricks.update_airborne(0.02, 0.0, 0.0, false, false, false)
+	tricks.update_airborne(0.1, 1.0, 0.0, false, false, false)
+	_expect(tricks.spin_degrees > 0.0, "once released, the key spins again")
+	tricks.spin_degrees = 0.0
 	var result: Dictionary = tricks.resolve_landing()
-	_expect(bool(result.get("landed", false)) and landed.size() == 2 and tricks.total_score > 0 and tricks.combo_count == 2, "a clean water landing banks the spin and the grind")
+	_expect(bool(result.get("landed", false)) and tricks.total_score > 0 and tricks.combo_count == 2, "a clean water landing banks the spin and the grind")
+	_expect(landed.size() == 1 and landed[0].contains("+"), "the chain lands as one announcement, not one per element (%s)" % [landed])
+
+	# A grind alone is announced at the rail; banking it is no landed trick,
+	# and a grind that earned nothing adds nothing.
+	var bare = TrickControllerScript.new()
+	var bare_landed := [0]
+	bare.landed.connect(func(_label: String, _score: int, _combo: int, _total: int) -> void: bare_landed[0] += 1)
+	bare.try_begin_grind(Vector3(0.2, 0.55, 0.0), Vector3(8.0, 0.0, 0.0), [rail], true)
+	bare.update_grind(0.0, 0.0, true)
+	bare.begin_airborne(true, {"source": "rail"})
+	bare.resolve_landing()
+	_expect(bare_landed[0] == 0, "a grind with no air trick is not announced as a landed trick")
 
 	# Landing on the rail saves an under-rotated spin: no bail, no score.
 	var saved = TrickControllerScript.new()

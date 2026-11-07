@@ -83,6 +83,8 @@ var _landed_counts: Dictionary = {}
 ## clean grind ({kind "rail", label, base_score}). A clean water landing banks
 ## them; a bail loses them.
 var _chain: Array[Dictionary] = []
+## Just off a rail with the balance keys still held (see update_airborne).
+var _rail_controls_held := false
 var _last_state: Dictionary = {}
 var _rail: Node3D
 var _rail_label := ""
@@ -109,6 +111,7 @@ func begin_airborne(preserve_last_result: bool = false, takeoff_facts: Dictionar
 		return
 	takeoff = takeoff_facts.duplicate()
 	entry_note = ""
+	_rail_controls_held = str(takeoff.get("source", "")) == "rail"
 	opportunity_active = true
 	spin_degrees = 0.0
 	flip_degrees = 0.0
@@ -137,6 +140,14 @@ func update_airborne(
 		return
 	var step := maxf(delta, 0.0)
 	air_time += step
+	# Off a rail, A/D (and W/S) were balancing it: they spin and flip only once
+	# released, so a held correction does not turn into an under-rotation.
+	if _rail_controls_held:
+		if absf(spin_input) < 0.2 and absf(flip_input) < 0.2:
+			_rail_controls_held = false
+		else:
+			spin_input = 0.0
+			flip_input = 0.0
 	var signature_started_now := false
 	if (
 		signature_pressed
@@ -206,16 +217,22 @@ func resolve_landing() -> Dictionary:
 	var boost_total := 0.0
 	var variety_multiplier := 1.0
 	var labels := PackedStringArray()
+	var has_air := false
 	for element in elements:
 		var banked := _bank(element)
 		banked_total += banked.score
 		boost_total += banked.boost_reward
 		if element.kind == "air":
 			variety_multiplier = banked.variety_multiplier
+			has_air = true
 		labels.append(element.label)
 	pending_score = 0
 	current_label = " + ".join(labels)
 	last_result = "landed"
+	# One announcement for the whole chain. A grind alone was already
+	# announced by grind_ended at the rail; it is not a landed trick.
+	if has_air:
+		landed.emit(current_label, banked_total, combo_count, total_score)
 	_publish_state(true)
 	return {
 		"landed": true,
@@ -251,7 +268,6 @@ func _bank(element: Dictionary) -> Dictionary:
 		total_score += banked
 		flow = clampf(flow + 0.14 + minf(float(banked) / 4200.0, 0.34), 0.0, 1.0)
 		boost_reward = 0.30 if bool(element.get("signature", false)) else minf(0.16, 0.045 + float(banked) / 12000.0)
-	landed.emit(label, banked, combo_count, total_score)
 	if boost_reward > 0.0:
 		boost_reward_requested.emit(boost_reward)
 	return {"score": banked, "boost_reward": boost_reward, "variety_multiplier": variety_multiplier}

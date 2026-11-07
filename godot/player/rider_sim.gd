@@ -790,7 +790,8 @@ func _land(velocity: Vector3) -> void:
 	if real_air:
 		water_impact_load = clampf(contact.closing_speed / 7.0, 0.0, 1.0)
 		_emit_event("water_impact", [contact.closing_speed])
-	if not intentional_air:
+	# A wipeout earlier this tick (a host hazard, say) already ended the air.
+	if not intentional_air or is_wiped_out:
 		return
 	var trick_bailed := false
 	if freestyle_enabled and trick_controller != null:
