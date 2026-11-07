@@ -21,6 +21,9 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_phase_order()
 	_test_strong_wind_tack_exit()
+	_test_sheet_in_ends_when_holding_steady()
+	_test_cancelled_turn_walks_round()
+	_test_board_turn_outcomes()
 	for field in _fields:
 		field.queue_free()
 	if failures.is_empty():
@@ -30,6 +33,79 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 		quit(1)
+
+## Back aft on the new side, a sheet the hold limit keeps hunting short of
+## full still ends the sheet-in once the rider holds steady (owner's choice:
+## a load bound, not a time bound).
+func _test_sheet_in_ends_when_holding_steady() -> void:
+	var sequence = ManeuverSequenceScript.new()
+	sequence.kind = ManeuverSequenceScript.Kind.TACK
+	sequence.step(DT, 5, false, false, true, 0.5)
+	sequence.sheeting = 0.6
+	var ticks := 0
+	while sequence.phase != ManeuverSequenceScript.Phase.SAILING and ticks < 600:
+		# Overpowered: the pull swings either side of the hold limit, so the
+		# sheet eases and gains by turns and never reaches full.
+		sequence.step(DT, 0, false, false, true, 0.95 if ticks % 20 < 10 else 0.7)
+		ticks += 1
+	_expect(sequence.phase == ManeuverSequenceScript.Phase.SAILING and sequence.sheeting < 1.0, "a hunting sheet-in ends once the rider holds steady (%d ticks, sheet %.2f)" % [ticks, sequence.sheeting])
+	_expect(ticks < 90, "it ends within about a second of steady holding, not never (%d ticks)" % ticks)
+	# A normal sheet-in reaches full and ends there.
+	var normal = ManeuverSequenceScript.new()
+	normal.kind = ManeuverSequenceScript.Kind.TACK
+	normal.step(DT, 5, false, false, true, 0.5)
+	normal.sheeting = 0.2
+	for _tick in 120:
+		normal.step(DT, 0, false, false, true, 0.4)
+	_expect(normal.phase == ManeuverSequenceScript.Phase.SAILING and is_equal_approx(normal.sheeting, 1.0), "a sheet-in in moderate wind still sheets fully in")
+
+
+## A cancelled tack's walk finishes as a walk round the mast: its carry draws
+## rather than flags (ADR 0001's WALK schedule).
+func _test_cancelled_turn_walks_round() -> void:
+	var sequence = ManeuverSequenceScript.new()
+	sequence.kind = ManeuverSequenceScript.Kind.TACK
+	sequence.step(DT, 3, false, false, false, 0.0)
+	sequence.turn_cancelled()
+	_expect(sequence.kind == ManeuverSequenceScript.Kind.WALK, "a cancelled tack's walk becomes a walk round")
+	sequence.sheeting = 0.0
+	sequence.step(DT, 3, false, false, false, 0.0)
+	_expect(sequence.sheeting > 0.0, "so the rig fills on its new side in the carry, as a walk round's does")
+
+
+## The board's turn: only a tack that ends on the new tack completes. One that
+## crosses the wind and falls back is cancelled (owner's choice), and one that
+## crosses but stays short of the exit angle completes after a while.
+func _test_board_turn_outcomes() -> void:
+	var field := _steady_field(10.0)
+	var sim: RiderSim = RiderSimScript.new()
+	sim.wind_field = field
+	sim.reset_to_spawn()
+	var events: Array[String] = []
+	sim.event_emitted.connect(func(event_name: StringName, arguments: Array):
+		if event_name in [&"maneuver_started", &"maneuver_completed", &"maneuver_cancelled"]:
+			events.append("%s %s" % [event_name, arguments[0]]))
+	# Fell back: heads up past head to wind, then bears away on the old tack.
+	_turn_ticks(sim, 1.0, 50.0, 1, 1.0)
+	_turn_ticks(sim, -1.0, 5.0, 20, 1.0)
+	_turn_ticks(sim, 1.0, 50.0, 20, -1.0)
+	_expect(events == ["maneuver_started tack", "maneuver_cancelled tack"], "a tack that falls back is cancelled, not completed (%s)" % [events])
+	_expect(sim.maneuver == RiderSimScript.Maneuver.NONE, "and the board is no longer turning")
+	events.clear()
+	# Crossed and pinching on the new tack, short of the exit angle.
+	_turn_ticks(sim, 1.0, 50.0, 1, 1.0)
+	_turn_ticks(sim, -1.0, 20.0, int(RiderSimScript.CROSSED_TURN_SECONDS * 60.0) + 5, 0.0)
+	_expect(events == ["maneuver_started tack", "maneuver_completed tack"], "a tack sailed on high on the new tack completes (%s)" % [events])
+
+
+## Feeds the board's turn `ticks` ticks of true wind `degrees` off the bow on
+## `side` (+1 right), with `steering`.
+func _turn_ticks(sim: RiderSim, side: float, degrees: float, ticks: int, steering: float) -> void:
+	var forward := Vector3.FORWARD
+	var incoming := forward.rotated(Vector3.UP, -side * deg_to_rad(degrees))
+	for _tick in ticks:
+		sim._update_maneuver_state(steering, -incoming * 10.0, forward, Vector3.RIGHT, 6.0, true, DT)
+
 
 func _test_phase_order() -> void:
 	# [kind, degrees off the wind before, after]

@@ -81,6 +81,9 @@ signal harness_hooked(hooked: bool)
 signal foil_breached()
 signal maneuver_started(kind: String, from_tack: String)
 signal maneuver_completed(kind: String, to_tack: String)
+## A tack or gybe ended without the board reaching the new tack: it never
+## crossed the wind in time, or crossed and fell back.
+signal maneuver_cancelled(kind: String, from_tack: String)
 signal wipeout_started(reason: String, sail_force_n: float)
 signal recovery_phase_changed(phase: String)
 ## The automatic Recovery finished: the rider climbed back aboard and sails

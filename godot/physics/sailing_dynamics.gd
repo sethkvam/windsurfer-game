@@ -91,7 +91,6 @@ class StepInput:
 	var steering := 0.0
 	var air_balance := 0.0
 	var tack_in_progress := false
-	var maneuver_crossed := false
 	var rider_lean_rad := 0.0
 	var rider_lean_rate_rps := 0.0
 	# Board side the rider stands on, in board_right units; 0 lets the sail decide.

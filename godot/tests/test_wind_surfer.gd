@@ -349,7 +349,6 @@ func _simulate_failed_tack_risk(
 	input.on_water = true
 	input.steering = 1.0
 	input.tack_in_progress = true
-	input.maneuver_crossed = true
 	input.effective_true_wind = true_wind
 	# The rider enters the tack upright on the sail's far side and must hold
 	# their balance for three seconds stalled in the turn.
