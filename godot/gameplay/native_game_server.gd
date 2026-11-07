@@ -189,14 +189,20 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		_inputs[player_id] = {"command": buffered, "received_at_ms": now_ms}
 		return {"events": []}
 	if kind in ["fire", "reload", "select-weapon"]:
-		if kind == "fire" and str(_modes.match_snapshot().get("phase", "idle")) == "countdown":
+		var match_state := _modes.match_snapshot()
+		if kind == "fire" and not bool(Contract.phase_policy(str(match_state.get("mode", "")), str(match_state.get("phase", "idle"))).combat):
 			return _error("match-countdown", "Wait for the activity countdown to finish.")
 		return _combat.handle_command(player_id, command, players, now_ms)
+	if kind in ["join-mode", "rematch"] and peer_id != Contract.HOST_PEER_ID:
+		return _error("host-only", "Only the host can change or restart the room's activity.")
 	if kind == "join-mode":
 		if str(command.mode) == "open-world":
 			_modes = ModeAuthorityScript.new(_mode_options)
 			return {"events": [{"type": "mode", "match": _modes.match_snapshot()}]}
+		_revive_eliminated(now_ms)
 		return _modes.start(str(command.mode), players, now_ms)
+	if kind == "rematch":
+		_revive_eliminated(now_ms)
 	if kind in ["rematch", "warboard-move", "warboard-duel-input"]:
 		return _modes.handle_command(player_id, command, players, now_ms)
 	return _error("unsupported-command", "The authoritative room does not handle that command.")
@@ -214,23 +220,34 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 		_wind_field.simulation_time_seconds += delta
 	var events: Array = []
 	var match_state := _modes.match_snapshot()
-	var phase := str(match_state.get("phase", "idle"))
-	var match_countdown := phase == "countdown"
-	# Riders hold still exactly when a client freezes its own predicted rider.
-	var riders_frozen := phase in ["countdown", "results"] or (str(match_state.get("mode", "")) == "warboard" and phase == "active")
+	# Results end on their own: the next round starts after the hold.
+	if str(match_state.get("phase", "")) == "results" and _modes.results_due(now_ms):
+		_revive_eliminated(now_ms)
+		var next_round := _modes.rematch(players, now_ms)
+		if bool(next_round.get("ok", false)):
+			events.append_array(next_round.get("events", []) as Array)
+			match_state = _modes.match_snapshot()
+	# One declared table says what each phase allows, on the host and on every
+	# client (Contract.phase_policy).
+	var policy := Contract.phase_policy(str(match_state.get("mode", "")), str(match_state.get("phase", "idle")))
+	var riders_frozen := bool(policy.rider_locked)
 
 	for player_id_value in players.keys():
 		var player_id := str(player_id_value)
 		if not _externally_driven.has(player_id):
 			_simulate_player(player_id, now_ms, delta, riders_frozen)
 		var player := players.get(player_id, {}) as Dictionary
-		if not match_countdown and not player.is_empty() and bool((player.identity as Dictionary).get("is_bot", false)):
+		if bool(policy.bot_fire) and not player.is_empty() and bool((player.identity as Dictionary).get("is_bot", false)):
 			events.append_array(_maybe_bot_fire(player_id, player, now_ms))
-		if not match_countdown:
+		if bool(policy.combat):
 			_collect_nearby_pickup(player_id, now_ms, events)
 
-	if not match_countdown:
+	if bool(policy.combat):
 		events.append_array(_combat.step(players, now_ms, delta))
+	else:
+		# Respawns still come round while riders are held, so nobody sits out
+		# the next round eliminated.
+		_combat.step_respawns(players, now_ms)
 	var mode_update := _modes.step(players, now_ms)
 	if bool(mode_update.get("ok", true)):
 		events.append_array(mode_update.get("events", []) as Array)
@@ -498,7 +515,16 @@ func _remove_player(player_id: String) -> void:
 	_bot_pilots.erase(player_id)
 	_bot_fire_sequence.erase(player_id)
 	_combat.unregister_player(player_id)
-	_modes.remove_player(player_id)
+	_modes.remove_player(player_id, _last_step_ms)
+
+
+## A round starting takes everyone in the room, even riders eliminated in the
+## open water before it: they rejoin at their spawn, ready to race.
+func _revive_eliminated(now_ms: int) -> void:
+	for player_id_value in players.keys():
+		var player := players[player_id_value] as Dictionary
+		if bool((player.get("health", {}) as Dictionary).get("eliminated", false)):
+			_combat.revive(str(player_id_value), player, now_ms)
 
 
 ## Frees a factory-made body when its rider leaves the room.

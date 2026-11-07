@@ -471,10 +471,10 @@ func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
 	var health := local_state.health as Dictionary
 	var eliminated := bool(health.get("eliminated", false))
 	var match_state := snapshot.match as Dictionary
-	var phase := str(match_state.get("phase", "idle"))
-	var board_locked := str(match_state.get("mode", "")) == "warboard" and phase in ["countdown", "active"]
-	var lifecycle_locked := phase in ["countdown", "results"]
-	_player.set_physics_process(not eliminated and not board_locked and not lifecycle_locked)
+	# The same table the host's room uses, so prediction freezes exactly when
+	# the host holds this rider.
+	var policy := Contract.phase_policy(str(match_state.get("mode", "")), str(match_state.get("phase", "idle")))
+	_player.set_physics_process(not eliminated and not bool(policy.rider_locked))
 	if int((local_state.inventory as Dictionary).get("tailwind_until_ms", -1)) > int(snapshot.server_time_ms):
 		# A tailwind pickup keeps boost full, as the host does for remote riders.
 		_player.boost_charge = 1.0

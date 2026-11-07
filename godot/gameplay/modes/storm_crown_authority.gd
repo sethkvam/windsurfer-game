@@ -42,9 +42,9 @@ func start(players: Dictionary, now_ms: int) -> Dictionary:
 	_participants.clear()
 	_applied_hazards.clear()
 	var scores := {}
+	# Everyone in the room takes part, eliminated riders too: they score once
+	# they respawn. Late joiners wait for the next round.
 	for player: Dictionary in players.values():
-		if _is_eliminated(player):
-			continue
 		var player_id := _player_id(player)
 		_participants[player_id] = true
 		scores[player_id] = 0.0
