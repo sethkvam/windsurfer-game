@@ -276,6 +276,20 @@ Modes/server agent, with the network agent concurring.
 ---
 
 ### 7. Connection lifecycle and bridge play mode
+
+**Done (2026-11-09)** on `refactor/connection-lifecycle`:
+- A refused hello ends the handshake: the client goes offline with the reason, and the host disconnects the peer.
+- The room admits a rider before the session accepts it.
+- The accept goes out before any snapshot.
+- `go_offline(reason)` keeps the reason on the status.
+- Host and Join replace a session without a transient "offline".
+- One `_leave_session()` teardown runs however a session ends.
+- A dropped multiplayer activity returns to the selector.
+- A client follows its host's activity (owner's choice).
+- The lobby closes when offline.
+- In-session refusals show on the combat HUD.
+
+Still open: the bridge's play mode is not yet a stored enum. It is still worked out from `_server`, `_solo_activity` and the session role.
 Two agents found this (network, UI).
 
 **What it is.** `MultiplayerSession` has a `Role` enum plus a `_status` string. The bridge adds "local" and "setup", giving a seven-value vocabulary with no single definition. The bridge's own mode (offline / setup / solo / hosting / client) is never stored. It is re-derived from `_server`, `_solo_activity`, `_pending_activity` and the role at about 8 sites.

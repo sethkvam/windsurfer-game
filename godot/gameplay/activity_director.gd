@@ -217,10 +217,15 @@ func _on_activity_status_changed(status: String, detail: String) -> void:
 	if status in ["local", "hosting", "connected"]:
 		_connection_setup = false
 		_activity_hud.visible = true
-	elif status == "offline" and _connection_setup:
+	elif status == "offline" and (_connection_setup or str(controller.snapshot().get("play_mode", "")) == "multiplayer"):
+		# The connection failed, was refused, or the host left: back to the
+		# selector with the reason, rather than a host-driven phase with no
+		# host (a paused countdown would wait forever).
 		_connection_setup = false
 		controller.exit_to_selection()
 		_activity_hud.visible = true
+		if not selected_id.is_empty() and not detail.is_empty() and detail != "Offline":
+			_activity_hud.set_connection_message(selected_id, detail)
 
 
 func _on_activity_changed(next: Dictionary) -> void:

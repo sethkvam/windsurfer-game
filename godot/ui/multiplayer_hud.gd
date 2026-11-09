@@ -27,6 +27,7 @@ var _health_label: Label
 var _weapon_label: Label
 var _mode_label: Label
 var _score_label: Label
+var _notice_label: Label
 var _warboard_panel: PanelContainer
 var _warboard_grid: GridContainer
 var _warboard_status: Label
@@ -67,9 +68,14 @@ func set_network_status(status: String, message: String = "") -> void:
 	_combat_panel.visible = status in ["local", "hosting", "connected"]
 	if _crosshair != null:
 		_crosshair.visible = _combat_panel.visible
+	if _notice_label != null:
+		_notice_label.visible = false
 	if status in ["local", "hosting", "connected"]:
 		_lobby_panel.visible = false
 	elif status == "offline":
+		# The activity selector takes over offline (with any reason on it), so
+		# the lobby closes instead of overlapping it.
+		_lobby_panel.visible = false
 		_local_player_id = ""
 		_latest_snapshot.clear()
 		_selected_piece_id = ""
@@ -91,6 +97,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 
 
 func show_protocol_error(code: String, message: String) -> void:
+	if _lobby_panel != null and not _lobby_panel.visible and _notice_label != null:
+		_notice_label.text = message
+		_notice_label.visible = true
+		return
 	set_network_status(_network_status, "%s: %s" % [code, message])
 
 
@@ -182,6 +192,13 @@ func _build_interface() -> void:
 	_score_label = Label.new()
 	for label in [_health_label, _weapon_label, _mode_label, _score_label]:
 		combat.add_child(label)
+	# In a session the lobby (and its status line) is hidden, so the room's
+	# refusals (a rejected command, a Warboard move) show here instead.
+	_notice_label = Label.new()
+	_notice_label.name = "SessionNotice"
+	_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice_label.visible = false
+	combat.add_child(_notice_label)
 
 	_crosshair = Label.new()
 	_crosshair.name = "CombatCrosshair"

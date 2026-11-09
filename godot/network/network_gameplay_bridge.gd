@@ -161,9 +161,20 @@ func _process(_delta: float) -> void:
 
 
 func go_offline() -> void:
-	_stop_following_host()
+	_leave_session()
 	if session != null:
 		session.go_offline()
+	if _hud != null:
+		_hud.set_network_status("offline", "Choose an activity to play")
+	activity_status_changed.emit("offline", "Offline")
+
+
+## Everything a session leaves behind is cleared, however it ended: the
+## player choosing to leave, Host or Join replacing it, or the session
+## dropping (the host leaving, a refused join). Remote riders, shots and
+## pickups go, the local rider moves again, and nothing follows the host.
+func _leave_session() -> void:
+	_stop_following_host()
 	_server = null
 	_solo_activity = false
 	_local_activity_player_id = ""
@@ -174,9 +185,6 @@ func go_offline() -> void:
 	if _player != null and is_instance_valid(_player):
 		_player.set_physics_process(true)
 	_clear_network_presentation()
-	if _hud != null:
-		_hud.set_network_status("offline", "Choose an activity to play")
-	activity_status_changed.emit("offline", "Offline")
 
 
 func prepare_multiplayer_activity(activity_id: String) -> bool:
@@ -259,6 +267,7 @@ func _connect_hud() -> void:
 
 
 func _connect_session() -> void:
+	session.admit = _admit_peer
 	if not session.status_changed.is_connected(_on_status_changed):
 		session.status_changed.connect(_on_status_changed)
 	if not session.hello_received.is_connected(_on_hello_received):
@@ -321,7 +330,7 @@ func _activity_title(activity_id: String) -> String:
 
 
 func _on_host_requested(options: Dictionary) -> void:
-	_solo_activity = false
+	_leave_session()
 	_server = _make_server(options)
 	var error := session.host(
 		int(options.get("port", 8910)),
@@ -334,8 +343,7 @@ func _on_host_requested(options: Dictionary) -> void:
 
 
 func _on_join_requested(options: Dictionary) -> void:
-	_solo_activity = false
-	_server = null
+	_leave_session()
 	var error := session.join(
 		str(options.get("address", "127.0.0.1")),
 		int(options.get("port", 8910)),
@@ -351,20 +359,34 @@ func _on_status_changed(status: String, detail: String) -> void:
 	_hud.set_network_status(status, detail)
 	activity_status_changed.emit(status, detail)
 	if status == session.STATUS_OFFLINE:
-		_stop_following_host()
-		input_source.set_active(false)
+		# However the session ended, nothing of it stays on screen or in control.
+		_leave_session()
 	elif status in [session.STATUS_HOSTING, session.STATUS_CONNECTED]:
 		input_source.set_active(true)
+
+
+## The session asks before accepting a remote rider's hello: the rider joins
+## the room here, or the session refuses and disconnects it.
+func _admit_peer(peer_id: int, hello: Dictionary) -> Dictionary:
+	if _server == null:
+		return {"ok": false, "code": "no-room", "message": "The host has no room open."}
+	var result := _server.join_peer(peer_id, hello, _room_now_ms())
+	if bool(result.get("ok", false)):
+		return {"ok": true}
+	var error := result.get("error", {}) as Dictionary
+	return {"ok": false, "code": str(error.get("code", "join-failed")), "message": str(error.get("message", "The room rejected this rider."))}
 
 
 func _on_hello_received(peer_id: int, hello: Dictionary) -> void:
 	if not session.is_authority() or _server == null:
 		return
-	var result := _server.join_peer(peer_id, hello, _room_now_ms())
-	if not bool(result.get("ok", false)):
-		var error := result.get("error", {}) as Dictionary
-		session.send_protocol_error(peer_id, str(error.get("code", "join-failed")), str(error.get("message", "The room rejected this rider.")))
-		return
+	# Remote riders already joined through _admit_peer; the host's own does here.
+	if not _server.has_peer(peer_id):
+		var result := _server.join_peer(peer_id, hello, _room_now_ms())
+		if not bool(result.get("ok", false)):
+			var error := result.get("error", {}) as Dictionary
+			session.send_protocol_error(peer_id, str(error.get("code", "join-failed")), str(error.get("message", "The room rejected this rider.")))
+			return
 	if peer_id == session.get_local_peer_id():
 		_hud.set_local_player_id(str(peer_id))
 	_server.reconcile_solo_bot(_room_now_ms())

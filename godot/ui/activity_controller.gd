@@ -123,8 +123,18 @@ func observe_match(match: Dictionary, server_time_ms: int) -> void:
 	if not _is_authority_selected() or _play_mode.is_empty():
 		return
 	var activity := _activity(_selected_activity_id)
-	if str(match.get("mode", "")) != str(activity.get("match_mode", "")):
-		return
+	var host_mode := str(match.get("mode", ""))
+	if host_mode != str(activity.get("match_mode", "")):
+		# A client in a host's room plays what the host runs (owner's rule).
+		# The room's owner ignores a stale snapshot from another activity.
+		if _owns_room or _play_mode != "multiplayer":
+			return
+		var adopted := _multiplayer_activity_for_mode(host_mode)
+		if adopted.is_empty():
+			return
+		_selected_activity_id = str(adopted.id)
+		activity = adopted
+		_result.clear()
 	var match_phase := str(match.get("phase", ""))
 	# The open world has no match of its own: its idle room is play.
 	var open_world := not bool(activity.get("authority_backed", false))
@@ -282,6 +292,15 @@ func _is_local_selected() -> bool:
 func _is_authority_selected() -> bool:
 	var activity := _activity(_selected_activity_id)
 	return bool(activity.get("authority_backed", false)) or (activity.has("match_mode") and _play_mode == "multiplayer")
+
+
+## The multiplayer activity that follows a host match mode ("open-world" is
+## Freeride), or {} when none does.
+func _multiplayer_activity_for_mode(mode: String) -> Dictionary:
+	for entry: Dictionary in _catalog():
+		if str(entry.get("match_mode", "")) == mode and bool(entry.get("multiplayer_supported", false)):
+			return entry
+	return {}
 
 
 func _activity(activity_id: String) -> Dictionary:
