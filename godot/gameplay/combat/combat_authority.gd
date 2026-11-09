@@ -119,6 +119,13 @@ func handle_command(
 ## health/velocity on server-selected collision targets. Returned events are
 ## newly allocated and detached from internal state.
 func step(players: Dictionary, now_ms: int, delta_seconds: float) -> Array:
+	step_respawns(players, now_ms)
+	return _step_projectiles(players, now_ms, clampf(delta_seconds, 0.0, 0.1))
+
+
+## Reloads finish and due respawns happen. Runs on its own while a match
+## phase holds combat (a countdown, results), so riders are back for the round.
+func step_respawns(players: Dictionary, now_ms: int) -> void:
 	var player_ids: Array = players.keys()
 	player_ids.sort()
 	for player_id in player_ids:
@@ -135,7 +142,17 @@ func step(players: Dictionary, now_ms: int, delta_seconds: float) -> Array:
 				and now_ms >= int(player.health.respawn_at_ms)
 			):
 				_respawn(str(player_id), player)
-	return _step_projectiles(players, now_ms, clampf(delta_seconds, 0.0, 0.1))
+
+
+## Drops every shot in flight, as a round starts.
+func clear_projectiles() -> void:
+	_projectiles.clear()
+
+
+## Brings an eliminated rider back at once, as a round starts.
+func revive(player_id: String, player: Dictionary, _now_ms: int) -> void:
+	if _fire_authority.has(player_id) and _player_has_combat_shape(player) and bool(player.health.eliminated):
+		_respawn(player_id, player)
 
 
 ## Returns a deep copy suitable for an outward network snapshot.

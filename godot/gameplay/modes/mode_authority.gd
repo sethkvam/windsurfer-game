@@ -7,6 +7,7 @@ extends RefCounted
 const GaleRun := preload("res://gameplay/modes/gale_run_authority.gd")
 const StormCrown := preload("res://gameplay/modes/storm_crown_authority.gd")
 const Warboard := preload("res://gameplay/modes/warboard_authority.gd")
+const Contract := preload("res://network/network_contract.gd")
 const WARBOARD_COUNTDOWN_MS := 3000
 
 var _options: Dictionary = {}
@@ -15,6 +16,9 @@ var _storm_crown: StormCrownAuthority
 var _warboard: WarboardAuthority
 var _active_mode := ""
 var _warboard_started_at_ms := -1
+var _warboard_ended_at_ms := -1
+## When the room's results began, or -1 outside results.
+var _results_since_ms := -1
 var _match := {
 	"mode": "open-world",
 	"phase": "idle",
@@ -113,7 +117,23 @@ func handle_command(player_id: String, command: Dictionary, players: Dictionary,
 	return _failure("invalid-mode-command", "The active gameplay mode does not accept this command.")
 
 
+## Results have been up for Contract.RESULTS_HOLD_MS: the room starts the
+## next round (NativeGameServer.step calls rematch).
+func results_due(now_ms: int) -> bool:
+	return str(_match.get("phase", "")) == "results" and _results_since_ms >= 0 and now_ms - _results_since_ms >= Contract.RESULTS_HOLD_MS
+
+
 func step(players: Dictionary, now_ms: int) -> Dictionary:
+	var result := _step_mode(players, now_ms)
+	if str(_match.get("phase", "")) == "results":
+		if _results_since_ms < 0:
+			_results_since_ms = now_ms
+	else:
+		_results_since_ms = -1
+	return result
+
+
+func _step_mode(players: Dictionary, now_ms: int) -> Dictionary:
 	match _active_mode:
 		"gale-run":
 			return _activity_result(_gale_run.step(players, now_ms))
@@ -131,12 +151,15 @@ func step(players: Dictionary, now_ms: int) -> Dictionary:
 	return _success(false, [], [])
 
 
-func remove_player(player_id: String) -> void:
+## `now_ms` is the room's time. A Warboard's phase is worked out from it, so
+## a stale time (its end time, -1 mid-match) read as a countdown and flipped
+## clients back into one.
+func remove_player(player_id: String, now_ms: int) -> void:
 	_gale_run.remove_player(player_id)
 	_storm_crown.remove_player(player_id)
 	if _warboard != null:
 		_warboard.replace_disconnected_player(player_id)
-		_sync_warboard_match(int(_match.get("ends_at_ms", _warboard_started_at_ms)))
+		_sync_warboard_match(now_ms)
 	elif (_match.get("scores", {}) as Dictionary).has(player_id):
 		(_match.scores as Dictionary).erase(player_id)
 
@@ -203,11 +226,17 @@ func _sync_warboard_match(now_ms: int) -> void:
 				alive_count += 1
 		scores[str(participant.player_id)] = alive_count * 100
 	var winner_id := _warboard.winner_player_id()
+	var won := not str(state.winner).is_empty()
+	# The end time is when the crown fell, kept rather than rewritten each tick.
+	if won and _warboard_ended_at_ms < 0:
+		_warboard_ended_at_ms = now_ms
+	elif not won:
+		_warboard_ended_at_ms = -1
 	_match = {
 		"mode": "warboard",
-		"phase": "results" if not str(state.winner).is_empty() else ("countdown" if now_ms < _warboard_started_at_ms else "active"),
+		"phase": "results" if won else ("countdown" if now_ms < _warboard_started_at_ms else "active"),
 		"started_at_ms": _warboard_started_at_ms if _warboard_started_at_ms >= 0 else now_ms,
-		"ends_at_ms": now_ms if not str(state.winner).is_empty() else -1,
+		"ends_at_ms": _warboard_ended_at_ms,
 		"scores": scores,
 		"winner_id": winner_id,
 	}
@@ -233,9 +262,8 @@ func _failure(code: String, message: String) -> Dictionary:
 
 static func _warboard_seats(players: Dictionary) -> Dictionary:
 	var humans: Array = []
+	# An eliminated human still takes a seat: they play the board, not the water.
 	for player: Dictionary in players.values():
-		if bool((player.get("health", {}) as Dictionary).get("eliminated", false)):
-			continue
 		if not bool((player.get("identity", {}) as Dictionary).get("is_bot", false)):
 			humans.append(player)
 	var sun := _seat_from_player(humans[0], "sun") if humans.size() >= 1 else {"player_id": "warboard-bot-sun", "is_bot": true}
@@ -255,7 +283,8 @@ func _seat_waiting_human(players: Dictionary) -> bool:
 	for player: Dictionary in players.values():
 		var identity: Dictionary = player.get("identity", {})
 		var player_id := str(identity.get("id", ""))
-		if player_id.is_empty() or bool(identity.get("is_bot", false)) or bool((player.get("health", {}) as Dictionary).get("eliminated", false)):
+		# An eliminated human still takes the seat, as in _warboard_seats.
+		if player_id.is_empty() or bool(identity.get("is_bot", false)):
 			continue
 		if _warboard.team_for_player(player_id).is_empty():
 			_warboard.seat("storm", player_id, false, identity)

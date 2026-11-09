@@ -209,6 +209,8 @@ func _on_match_updated(match: Dictionary, snapshot: Dictionary) -> void:
 
 
 func _on_activity_status_changed(status: String, detail: String) -> void:
+	# Only the host changes or restarts a room's activity.
+	controller.set_owns_room(status != "connected")
 	var selected_id := str(controller.snapshot().get("selected_activity_id", ""))
 	if not selected_id.is_empty():
 		_activity_hud.set_connection_message(selected_id, detail)

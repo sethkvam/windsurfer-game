@@ -214,12 +214,10 @@ static func _fresh_progress() -> Dictionary:
 	return {"next_checkpoint": 0, "penalty_ms": 0, "finish_ms": -1, "inside": {}, "penalized_entries": {}}
 
 
+## Everyone in the room races, eliminated riders too: they are back in the
+## race once they respawn (owner's rule). Late joiners wait for the next round.
 static func _eligible_players(players: Dictionary) -> Array:
-	var result: Array = []
-	for player: Dictionary in players.values():
-		if not _is_eliminated(player):
-			result.append(player)
-	return result
+	return players.values()
 
 
 static func _player_id(player: Dictionary) -> String:

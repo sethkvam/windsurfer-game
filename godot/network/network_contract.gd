@@ -38,7 +38,27 @@ const WORLD_KEYFRAME_MS := 1000
 const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
 
 const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
-const MATCH_PHASES: Array[String] = ["idle", "lobby", "countdown", "active", "results"]
+const MATCH_PHASES: Array[String] = ["idle", "countdown", "active", "results"]
+## The host's peer: only its commands change or restart the room's mode.
+const HOST_PEER_ID := 1
+## How long results stay up before the room starts the next round.
+const RESULTS_HOLD_MS := 12000
+
+
+## What a match phase allows, read by the host's room and by every client
+## (which freezes its own predicted rider exactly when the host does):
+## - rider_locked: riders hold still (the countdown, results, and a Warboard
+##   being played on its board);
+## - combat: weapons fire and hit, pickups are collected;
+## - bot_fire: bots shoot. Never at riders who cannot move.
+static func phase_policy(mode: String, phase: String) -> Dictionary:
+	var on_board := mode == "warboard" and phase == "active"
+	var locked := phase in ["countdown", "results"] or on_board
+	return {
+		"rider_locked": locked,
+		"combat": not locked,
+		"bot_fire": not locked,
+	}
 const WEAPONS: Array[String] = ["zephyr-rifle", "coral-scatter", "gale-orb"]
 const COLORS: Array[String] = ["coral", "ocean", "violet", "gold", "ink", "ivory"]
 
@@ -47,7 +67,7 @@ static func default_match(mode: String = "open-world") -> Dictionary:
 	var safe_mode := mode if mode in MODES else "open-world"
 	return {
 		"mode": safe_mode,
-		"phase": "idle" if safe_mode == "open-world" else "lobby",
+		"phase": "idle",
 		"started_at_ms": -1,
 		"ends_at_ms": -1,
 		"scores": {},

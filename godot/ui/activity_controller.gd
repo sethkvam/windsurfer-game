@@ -22,6 +22,15 @@ var _countdown_ends_at_ms := -1
 var _countdown_observed_at_ms := -1
 ## When the player paused a local countdown (Settings, photo mode); -1 when not.
 var _countdown_held_at_ms := -1
+## This player runs the room (solo, or hosting). False on a joined client.
+var _owns_room := true
+
+
+func set_owns_room(owns: bool) -> void:
+	if _owns_room == owns:
+		return
+	_owns_room = owns
+	_emit_if_changed()
 var _result: Dictionary = {}
 var _match: Dictionary = {}
 var _authority_pending := false
@@ -207,7 +216,7 @@ func rematch(now_ms: int) -> bool:
 		_rematch_requested = false
 		_emit_if_changed()
 		return true
-	if _is_authority_selected() and not _rematch_requested:
+	if _is_authority_selected() and _owns_room and not _rematch_requested:
 		_rematch_requested = true
 		_authority_pending = true
 		_emit_if_changed()
@@ -248,7 +257,9 @@ func snapshot() -> Dictionary:
 		"match": _match.duplicate(true),
 		"authority_pending": _authority_pending,
 		"rematch_requested": _rematch_requested,
-		"can_rematch": _phase == PHASE_RESULTS and not _selected_activity_id.is_empty() and not _rematch_requested,
+		# A joined client's room belongs to its host, who alone restarts it;
+		# results move on to the next round by themselves.
+		"can_rematch": _phase == PHASE_RESULTS and not _selected_activity_id.is_empty() and not _rematch_requested and (_is_local_selected() or _owns_room),
 		"can_exit": not _selected_activity_id.is_empty(),
 	}
 

@@ -204,6 +204,19 @@ Three agents found this (gameplay, UI, network).
 ---
 
 ### 5. Match lifecycle and per-phase policy (authority)
+
+**Done (2026-11-06)** on `refactor/match-phases`:
+- One `Contract.phase_policy` table, shared by the room and the bridge.
+- Only the host changes or restarts the activity.
+- Results start the next round after `RESULTS_HOLD_MS`.
+- Riders eliminated before a round are revived into it.
+- A Warboard keeps its phase when a player leaves.
+- The unused "lobby" phase is removed.
+
+Still open:
+- A results countdown in the HUD
+- Gale Run's winner/scores mismatch (F7)
+- the Warboard sun seat staying a bot after its human leaves
 Two agents found this (modes/server, network).
 
 **What it is.** There are three countdown implementations:
