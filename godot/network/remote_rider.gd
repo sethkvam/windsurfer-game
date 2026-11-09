@@ -3,6 +3,9 @@ extends Node3D
 
 const Contract := preload("res://network/network_contract.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
+## Farther than this from its new sample, a remote rider is placed there at once
+## (as the local rider is in NetworkGameplayBridge._reconcile_local).
+const SNAP_DISTANCE_M := 15.0
 
 ## Presentation-only network proxy. It never reads Input, creates a camera or
 ## audio player, or participates in physics. Authoritative snapshots supply its
@@ -94,6 +97,7 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 	var safe_health := health as Dictionary
 	var health_max := maxi(int(safe_health.get("max", 100)), 1)
 	var health_current := clampi(int(safe_health.get("current", health_max)), 0, health_max)
+	var was_eliminated := not _metadata.is_empty() and bool(_metadata.health.eliminated)
 	_metadata = {
 		"identity": {
 			"id": player_id,
@@ -116,7 +120,10 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and _finite_vector(velocity_value as Vector3) else Vector3.ZERO
 	_target_position = position_value as Vector3
 	_target_yaw = wrapf(yaw, -PI, PI)
-	if not _has_target:
+	# A respawn or any other teleport (a new round) places the rider at once
+	# rather than gliding it across the water from where it was.
+	var respawned := was_eliminated and not bool(_metadata.health.eliminated)
+	if not _has_target or respawned or global_position.distance_to(_target_position) > SNAP_DISTANCE_M:
 		_has_target = true
 		global_position = _target_position
 		var initial_rotation := global_rotation

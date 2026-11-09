@@ -25,6 +25,8 @@ const PICKUP_RESPAWN_MS := 15_000
 const INPUT_TIMEOUT_MS := 250
 const WORLD_LIMIT := 340.0
 const MAX_AUTHORITY_SPEED := 66.0
+## Smallest move or push of a driven rider worth handing back (m, m/s).
+const HANDBACK_EPSILON := 0.01
 ## Outside an activity, bots reach back and forth across the wind through the
 ## spawn, within about this radius of it.
 const BOT_ROAM_RADIUS := 88.0
@@ -48,6 +50,9 @@ var _modes: ModeAuthority
 var _mode_options: Dictionary = {}
 var _inputs: Dictionary = {}
 var _externally_driven: Dictionary = {}
+## player id -> the pose last written by set_authority_transform (or taken by
+## take_handback), so the room's own moves and pushes can be handed back.
+var _driven_poses: Dictionary = {}
 var _bot_fire_sequence: Dictionary = {}
 var _pickups: Array[Dictionary] = []
 var _tick := 0
@@ -106,6 +111,7 @@ func reset(now_ms: int = 0) -> void:
 	players.clear()
 	_inputs.clear()
 	_externally_driven.clear()
+	_driven_poses.clear()
 	for rider in _riders.values():
 		_release_body(rider)
 	_riders.clear()
@@ -281,13 +287,45 @@ func set_authority_transform(player_id: String, position: Vector3, yaw: float, v
 	transform_state.yaw = wrapf(yaw, -PI, PI)
 	transform_state.velocity = velocity.limit_length(MAX_AUTHORITY_SPEED)
 	_externally_driven[player_id] = true
+	_driven_poses[player_id] = _pose_of(transform_state)
+	_release_body(_riders.get(player_id, null))
 	_riders.erase(player_id)
 	_written_poses.erase(player_id)
 	return true
 
 
+## What the room did to an externally driven rider since the composition root
+## last wrote its pose: {"teleport": {position, yaw}} when the room moved it
+## (a respawn, a round's revive), else {"impulse": Vector3} when it pushed it
+## (a hit's knockback, a Storm Crown gust or wave), else {}. The host's own
+## rider is simulated locally, so these must be handed back to it, or the next
+## written pose erases them. Call it before set_authority_transform.
+func take_handback(player_id: String) -> Dictionary:
+	var player := players.get(player_id, {}) as Dictionary
+	var written := _driven_poses.get(player_id, {}) as Dictionary
+	if player.is_empty() or written.is_empty():
+		return {}
+	var now := _pose_of(player.transform as Dictionary)
+	_driven_poses[player_id] = now
+	if (now.position as Vector3).distance_to(written.position as Vector3) > HANDBACK_EPSILON:
+		return {"teleport": {"position": now.position, "yaw": now.yaw}}
+	var impulse := (now.velocity as Vector3) - (written.velocity as Vector3)
+	if impulse.length() > HANDBACK_EPSILON:
+		return {"impulse": impulse}
+	return {}
+
+
+static func _pose_of(transform_state: Dictionary) -> Dictionary:
+	return {
+		"position": transform_state.get("position", Vector3.ZERO) as Vector3,
+		"yaw": float(transform_state.get("yaw", 0.0)),
+		"velocity": transform_state.get("velocity", Vector3.ZERO) as Vector3,
+	}
+
+
 func clear_authority_transform(player_id: String) -> void:
 	_externally_driven.erase(player_id)
+	_driven_poses.erase(player_id)
 
 
 func reconcile_solo_bot(now_ms: int) -> void:
@@ -510,6 +548,7 @@ func _remove_player(player_id: String) -> void:
 	players.erase(player_id)
 	_inputs.erase(player_id)
 	_externally_driven.erase(player_id)
+	_driven_poses.erase(player_id)
 	_release_body(_riders.get(player_id, null))
 	_riders.erase(player_id)
 	_written_poses.erase(player_id)
