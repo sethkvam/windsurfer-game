@@ -108,11 +108,11 @@ func _apply_handback(handback: Dictionary) -> void:
 		return
 	if handback.has("teleport"):
 		var teleport := handback.teleport as Dictionary
+		# reset_to_spawn sheets the sail for the spawn heading, so the rider
+		# keeps that heading: only its position comes from the room, and the
+		# next written pose tells the room which way it faces.
 		_player.reset_to_spawn()
 		_player.global_position = teleport.position as Vector3
-		var rotation := _player.global_rotation
-		rotation.y = float(teleport.yaw)
-		_player.global_rotation = rotation
 		_player.velocity = Vector3.ZERO
 	elif handback.has("impulse"):
 		_player.velocity = (_player.velocity as Vector3) + (handback.impulse as Vector3)
@@ -509,7 +509,11 @@ func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, 0.18)
 		_player.global_rotation = rotation
 		_player.velocity = (_player.velocity as Vector3).lerp(transform_state.velocity as Vector3, 0.16)
-	if _last_local_eliminated and not eliminated:
+	# A client's respawn arrives in the snapshot. The host's or a solo
+	# player's arrives through the room's hand-back (_apply_handback), which
+	# alone resets that rider, so it is reset once with one heading.
+	var drives_room := _solo_activity or (session != null and session.is_authority())
+	if _last_local_eliminated and not eliminated and not drives_room:
 		_player.reset_to_spawn()
 		_player.global_position = target_position
 	_last_local_eliminated = eliminated

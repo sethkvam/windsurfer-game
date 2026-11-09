@@ -91,12 +91,17 @@ func _test_solo_rider_respawns_at_its_spawn() -> void:
 	player.global_position = spawn + Vector3(80.0, 0.0, 80.0)
 	await physics_frame
 	var host := server.players[local_id] as Dictionary
+	var resets := [0]
+	root.get_node("GameEvents").run_reset.connect(func() -> void: resets[0] += 1)
+	var spawn_yaw: float = player.sim.spawn_transform.basis.get_euler().y
 	host.health.current = 0
 	host.health.eliminated = true
 	host.health.respawn_at_ms = 0
 	for _frame in 20:
 		await physics_frame
 	_expect(not bool(host.health.eliminated), "the room respawns the solo player")
+	_expect(resets[0] == 1, "the respawn resets the rider once, not twice (%d)" % resets[0])
+	_expect(absf(angle_difference(player.global_rotation.y, spawn_yaw)) < 0.05, "facing its spawn heading, which its sail is sheeted for")
 	_expect(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(spawn.x, spawn.z)) < 20.0, "the local rider is back near its spawn, not 113 m away where it fell (%.1f m)" % Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(spawn.x, spawn.z)))
 	bridge.go_offline()
 	game.queue_free()
