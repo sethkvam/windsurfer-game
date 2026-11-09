@@ -78,6 +78,9 @@ func _physics_process(delta: float) -> void:
 	var now_ms := _room_now_ms()
 	var local_id := _local_activity_player_id if _solo_activity else str(session.get_local_peer_id())
 	if not local_id.is_empty() and _player != null and is_instance_valid(_player) and _server.players.has(local_id):
+		# The local rider is simulated here, so first take back what the room
+		# did to it (a respawn, a knockback), then write its pose.
+		_apply_handback(_server.take_handback(local_id))
 		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
 	var events := _server.step(now_ms, delta)
 	for event_value in events:
@@ -95,6 +98,24 @@ func _physics_process(delta: float) -> void:
 			_apply_snapshot(snapshot)
 		else:
 			session.broadcast_snapshot(snapshot)
+
+
+## Applies the room's move or push to the locally simulated host (or solo)
+## rider: a teleport places it (and resets it to riding, as a respawn should),
+## an impulse adds to its velocity.
+func _apply_handback(handback: Dictionary) -> void:
+	if handback.is_empty():
+		return
+	if handback.has("teleport"):
+		var teleport := handback.teleport as Dictionary
+		_player.reset_to_spawn()
+		_player.global_position = teleport.position as Vector3
+		var rotation := _player.global_rotation
+		rotation.y = float(teleport.yaw)
+		_player.global_rotation = rotation
+		_player.velocity = Vector3.ZERO
+	elif handback.has("impulse"):
+		_player.velocity = (_player.velocity as Vector3) + (handback.impulse as Vector3)
 
 
 ## The room's clock: the wall clock, less any time the player held a solo room.

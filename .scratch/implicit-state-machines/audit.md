@@ -248,6 +248,12 @@ What each phase allows (movement, combat, bot fire, pickups) is a set of `match_
 ---
 
 ### 6. Who drives the host rider's transform (respawn and knockback)
+
+**Done (2026-11-08)** on `refactor/host-rider-handback`, using the hand-back path the owner chose:
+- `NativeGameServer.take_handback` returns what the room did to the locally simulated rider since its pose was written: a teleport (respawn, revive) or an impulse (knockback).
+- The bridge applies it before writing the next pose.
+- Remote riders snap on respawn.
+- Replaced riders' bodies are released.
 Modes/server agent, with the network agent concurring.
 
 **What it is.** For the host's and the solo player's rider, `NativeGameServer` has two undeclared modes:
