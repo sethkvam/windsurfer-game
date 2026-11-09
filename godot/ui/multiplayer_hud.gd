@@ -60,6 +60,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_network_status(status: String, message: String = "") -> void:
+	# A notice stays until the session itself changes, not on a detail refresh
+	# (the host's sea changing).
+	if _notice_label != null and status != _network_status:
+		_notice_label.visible = false
 	_network_status = status
 	if _status_label == null:
 		return
@@ -68,8 +72,6 @@ func set_network_status(status: String, message: String = "") -> void:
 	_combat_panel.visible = status in ["local", "hosting", "connected"]
 	if _crosshair != null:
 		_crosshair.visible = _combat_panel.visible
-	if _notice_label != null:
-		_notice_label.visible = false
 	if status in ["local", "hosting", "connected"]:
 		_lobby_panel.visible = false
 	elif status == "offline":
@@ -101,7 +103,10 @@ func show_protocol_error(code: String, message: String) -> void:
 		_notice_label.text = message
 		_notice_label.visible = true
 		return
-	set_network_status(_network_status, "%s: %s" % [code, message])
+	# In the lobby (a name or address it refused before connecting), the error
+	# goes on its status line; re-sending the status would close the lobby.
+	if _status_label != null:
+		_status_label.text = "%s · %s: %s" % [_network_status.capitalize(), code, message]
 
 
 func _build_interface() -> void:

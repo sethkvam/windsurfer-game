@@ -37,6 +37,8 @@ var _profile_director: Node
 var _session_trial_bests: Dictionary = {}
 ## This director is resetting the rider itself, so its run_reset is not R.
 var _resetting := false
+## The activity card carrying the last connection message.
+var _message_activity_id := ""
 
 
 func configure(
@@ -213,6 +215,11 @@ func _on_activity_status_changed(status: String, detail: String) -> void:
 	controller.set_owns_room(status != "connected")
 	var selected_id := str(controller.snapshot().get("selected_activity_id", ""))
 	if not selected_id.is_empty():
+		# A client switched to the host's activity leaves its first choice's
+		# card behind; its message goes with it.
+		if not _message_activity_id.is_empty() and _message_activity_id != selected_id:
+			_activity_hud.set_connection_message(_message_activity_id, "")
+		_message_activity_id = selected_id
 		_activity_hud.set_connection_message(selected_id, detail)
 	if status in ["local", "hosting", "connected"]:
 		_connection_setup = false
@@ -295,8 +302,9 @@ func _enter_countdown(activity_id: String) -> void:
 
 
 func _enter_play(activity_id: String, activity: Dictionary) -> void:
-	# A host can move an activity straight to play without a local countdown.
-	if _session.is_empty():
+	# A host can move an activity straight to play without a local countdown,
+	# and a client can be switched to the host's activity mid-play.
+	if _session.is_empty() or activity_id != _previous_activity_id:
 		_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
 		_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
 	# Reset first: a Skill trial's start sets the rider's starting speed.

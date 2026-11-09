@@ -503,6 +503,10 @@ func _on_event_received(event: Dictionary) -> void:
 
 func _on_protocol_error(peer_id: int, code: String, message: String) -> void:
 	set_meta("last_protocol_error_peer", peer_id)
+	# The host refusing another peer (a stranger in the wrong room) is that
+	# peer's news, not the host player's.
+	if session != null and session.is_authority() and peer_id > Contract.HOST_PEER_ID:
+		return
 	_hud.show_protocol_error(code, message)
 
 

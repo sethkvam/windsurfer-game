@@ -20,6 +20,7 @@ func _run() -> void:
 	await _test_refused_hello_ends_the_handshake()
 	await _test_room_admits_before_accepting()
 	_test_client_follows_the_host_activity()
+	await _test_lobby_keeps_its_errors()
 	await _test_dropped_session_returns_to_the_selector()
 	if _failures.is_empty():
 		print("PASS connection_lifecycle_test: refused hellos end, the room admits first, a client follows its host's activity, a dropped session tears down")
@@ -75,6 +76,22 @@ func _test_client_follows_the_host_activity() -> void:
 	host.start_selected("multiplayer", 0)
 	host.observe_match({"mode": "storm-crown", "phase": "active", "started_at_ms": 0, "ends_at_ms": -1, "scores": {}, "winner_id": ""}, 100)
 	_expect(str(host.snapshot().selected_activity_id) == "gale-run", "the host keeps its own activity")
+
+
+## A name or address the lobby refuses before connecting shows in the lobby,
+## which stays open, instead of closing it with the player stuck behind it.
+func _test_lobby_keeps_its_errors() -> void:
+	var hud := MultiplayerHUD.new()
+	root.add_child(hud)
+	await process_frame
+	hud.set_network_status("offline", "")
+	hud.open_connection_setup("gale-run")
+	hud.show_protocol_error("invalid-name", "A rider name is required.")
+	var lobby := hud.find_child("MultiplayerLobby", true, false) as Control
+	_expect(lobby.visible, "the lobby stays open after it refuses a name")
+	var status := hud.find_child("NetworkStatus", true, false) as Label
+	_expect(status != null and status.text.contains("rider name is required"), "and shows why")
+	hud.queue_free()
 
 
 func _test_dropped_session_returns_to_the_selector() -> void:
