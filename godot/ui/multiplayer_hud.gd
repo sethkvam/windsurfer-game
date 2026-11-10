@@ -27,6 +27,7 @@ var _health_label: Label
 var _weapon_label: Label
 var _mode_label: Label
 var _score_label: Label
+var _notice_label: Label
 var _warboard_panel: PanelContainer
 var _warboard_grid: GridContainer
 var _warboard_status: Label
@@ -59,6 +60,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_network_status(status: String, message: String = "") -> void:
+	# A notice stays until the session itself changes, not on a detail refresh
+	# (the host's sea changing).
+	if _notice_label != null and status != _network_status:
+		_notice_label.visible = false
 	_network_status = status
 	if _status_label == null:
 		return
@@ -70,6 +75,9 @@ func set_network_status(status: String, message: String = "") -> void:
 	if status in ["local", "hosting", "connected"]:
 		_lobby_panel.visible = false
 	elif status == "offline":
+		# The activity selector takes over offline (with any reason on it), so
+		# the lobby closes instead of overlapping it.
+		_lobby_panel.visible = false
 		_local_player_id = ""
 		_latest_snapshot.clear()
 		_selected_piece_id = ""
@@ -91,7 +99,14 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 
 
 func show_protocol_error(code: String, message: String) -> void:
-	set_network_status(_network_status, "%s: %s" % [code, message])
+	if _lobby_panel != null and not _lobby_panel.visible and _notice_label != null:
+		_notice_label.text = message
+		_notice_label.visible = true
+		return
+	# In the lobby (a name or address it refused before connecting), the error
+	# goes on its status line; re-sending the status would close the lobby.
+	if _status_label != null:
+		_status_label.text = "%s · %s: %s" % [_network_status.capitalize(), code, message]
 
 
 func _build_interface() -> void:
@@ -182,6 +197,13 @@ func _build_interface() -> void:
 	_score_label = Label.new()
 	for label in [_health_label, _weapon_label, _mode_label, _score_label]:
 		combat.add_child(label)
+	# In a session the lobby (and its status line) is hidden, so the room's
+	# refusals (a rejected command, a Warboard move) show here instead.
+	_notice_label = Label.new()
+	_notice_label.name = "SessionNotice"
+	_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice_label.visible = false
+	combat.add_child(_notice_label)
 
 	_crosshair = Label.new()
 	_crosshair.name = "CombatCrosshair"

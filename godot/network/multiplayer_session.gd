@@ -25,6 +25,8 @@ const STATUS_HOSTING := "hosting"
 const STATUS_CONNECTING := "connecting"
 const STATUS_HANDSHAKING := "handshaking"
 const STATUS_CONNECTED := "connected"
+## Seconds a refused peer keeps its connection, so the reason reaches it first.
+const REJECT_DISCONNECT_SECONDS := 0.5
 
 enum Role {
 	OFFLINE,
@@ -40,6 +42,10 @@ var _local_hello: Dictionary = {}
 var _accepted_hellos: Dictionary = {}
 var _transport_peers: Dictionary = {}
 var _hello_sent := false
+## Optional host-side admission: `func(peer_id, hello) -> {ok, code, message}`.
+## The game's room uses it to add the rider, or refuse it, before the session
+## accepts the hello.
+var admit := Callable()
 
 
 func _ready() -> void:
@@ -68,11 +74,12 @@ func host(port: int, display_name: String, color: String, room_id: String) -> Er
 		_report_contract_error(AUTHORITY_PEER_ID, sanitized)
 		return ERR_INVALID_PARAMETER
 
-	go_offline()
+	_teardown()
 	var peer := WebSocketMultiplayerPeer.new()
 	var error := peer.create_server(port)
 	if error != OK:
 		_report_local_error("host-failed", "Could not open the host listener: %s" % error_string(error))
+		go_offline("Could not host: %s" % error_string(error))
 		return error
 
 	_role = Role.HOST
@@ -104,12 +111,13 @@ func join(address_or_url: String, port: int, display_name: String, color: String
 		_report_contract_error(0, sanitized)
 		return ERR_INVALID_PARAMETER
 
-	go_offline()
+	_teardown()
 	var url := target if target.begins_with("ws://") or target.begins_with("wss://") else "ws://%s:%d" % [target, port]
 	var peer := WebSocketMultiplayerPeer.new()
 	var error := peer.create_client(url)
 	if error != OK:
 		_report_local_error("join-failed", "Could not start the client connection: %s" % error_string(error))
+		go_offline("Could not join: %s" % error_string(error))
 		return error
 
 	_role = Role.CLIENT
@@ -122,18 +130,23 @@ func join(address_or_url: String, port: int, display_name: String, color: String
 
 
 ## Returns to the startup-safe state and closes any owned listener/connection.
-func go_offline() -> void:
-	var previous_peer_id := get_local_peer_id()
-	var had_session := _role != Role.OFFLINE
+## `reason` says why when the session ended on its own (a failed or rejected
+## connection, the host leaving); it stays on the offline status, so the
+## player sees it rather than a bare "Offline".
+func go_offline(reason: String = "") -> void:
+	_teardown()
+	_set_status(STATUS_OFFLINE, reason)
+
+
+## Closes the session without announcing offline: host() and join() replace it
+## with their own status, so a switch never passes through "offline".
+func _teardown() -> void:
 	_role = Role.OFFLINE
 	_close_transport()
 	_local_hello.clear()
 	_accepted_hellos.clear()
 	_transport_peers.clear()
 	_hello_sent = false
-	if had_session and previous_peer_id > 0:
-		peer_left.emit(previous_peer_id)
-	_set_status(STATUS_OFFLINE, "")
 
 
 func get_status() -> String:
@@ -293,21 +306,44 @@ func _handle_hello_from(sender_id: int, payload: Variant, receiver_is_authority:
 		return false
 	var sanitized := Contract.sanitize_hello(payload)
 	if not bool(sanitized.ok):
-		_report_contract_error(sender_id, sanitized, true)
+		var error: Dictionary = sanitized.get("error", {})
+		_reject_hello(sender_id, str(error.get("code", "invalid-message")), str(error.get("message", "Payload was rejected.")))
 		return false
 	var hello := (sanitized.value as Dictionary).duplicate(true)
 	if not _local_hello.is_empty() and str(hello.room_id) != str(_local_hello.room_id):
-		_reject_incoming(sender_id, "room-mismatch", "Client and host selected different rooms.")
+		_reject_hello(sender_id, "room-mismatch", "Client and host selected different rooms.")
 		return false
 	if _accepted_hellos.size() >= Contract.MAX_PLAYERS:
-		_reject_incoming(sender_id, "room-full", "The wind circle already has eight riders.")
+		_reject_hello(sender_id, "room-full", "The wind circle already has eight riders.")
 		return false
+	# The game's room decides too (it may be full, or refuse the rider); a peer
+	# it refuses is never accepted, so it can never be "connected" without a
+	# rider in the room.
+	if admit.is_valid() and sender_id != AUTHORITY_PEER_ID:
+		var admission: Dictionary = admit.call(sender_id, hello.duplicate(true))
+		if not bool(admission.get("ok", false)):
+			_reject_hello(sender_id, str(admission.get("code", "join-failed")), str(admission.get("message", "The room refused this rider.")))
+			return false
 	_accepted_hellos[sender_id] = hello.duplicate(true)
-	peer_joined.emit(sender_id)
-	hello_received.emit(sender_id, hello.duplicate(true))
+	# Accept first: anything announced to the game (a snapshot to the new
+	# rider) must reach the client after it knows it is connected.
 	if is_authority() and sender_id != AUTHORITY_PEER_ID:
 		_rpc_accept_hello.rpc_id(sender_id, hello)
+	peer_joined.emit(sender_id)
+	hello_received.emit(sender_id, hello.duplicate(true))
 	return true
+
+
+## Refuses a peer's hello: it hears why, and is then disconnected rather than
+## left connected and waiting forever in its handshake.
+func _reject_hello(peer_id: int, code: String, message: String) -> void:
+	_reject_incoming(peer_id, code, message)
+	if is_authority() and peer_id > AUTHORITY_PEER_ID and _transport != null and is_inside_tree():
+		var transport := _transport
+		# A moment's grace lets the reliable error reach the client first.
+		get_tree().create_timer(REJECT_DISCONNECT_SECONDS).timeout.connect(func() -> void:
+			if _transport == transport and _transport_peers.has(peer_id):
+				transport.disconnect_peer(peer_id))
 
 
 func _handle_command_from(sender_id: int, payload: Variant, receiver_is_authority: bool) -> bool:
@@ -362,6 +398,10 @@ func _handle_protocol_error_from(
 		_reject_incoming(sender_id, "invalid-error", "Protocol error payload is malformed.")
 		return false
 	protocol_error.emit(get_local_peer_id(), safe_code, safe_message)
+	# Refused during the handshake: the host will not accept this hello, so
+	# stop waiting for it, and say why.
+	if _status == STATUS_HANDSHAKING:
+		go_offline("The host refused to join: %s" % safe_message)
 	return true
 
 
@@ -400,14 +440,14 @@ func _on_connection_failed() -> void:
 	if _role != Role.CLIENT:
 		return
 	_report_local_error("connection-failed", "The host connection failed.")
-	go_offline()
+	go_offline("Could not reach the host.")
 
 
 func _on_server_disconnected() -> void:
 	if _role != Role.CLIENT:
 		return
 	_report_local_error("server-disconnected", "The host closed the session.")
-	go_offline()
+	go_offline("The host left the session.")
 
 
 func _close_transport() -> void:
