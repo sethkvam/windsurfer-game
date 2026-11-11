@@ -73,6 +73,9 @@ static func apply_texture_pack_to_root(
 			if not node is MeshInstance3D:
 				continue
 			var mesh_instance := node as MeshInstance3D
+			# The ghost rider shares the rider's mesh names but keeps its own tint.
+			if mesh_instance.has_meta("presentation_effect"):
+				continue
 			var role := classify_rider_mesh(mesh_instance)
 			if role.is_empty():
 				continue

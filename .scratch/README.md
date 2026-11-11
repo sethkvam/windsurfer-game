@@ -4,8 +4,8 @@ Issues and specs live in the workstream folders below. Each issue file holds its
 
 | Workstream | Issues |
 | --- | --- |
-| Architecture review | [A1–A46, migration history and October architecture candidates](architecture-review/README.md) |
-| Animation Lab | [Four follow-ups from the animation handoff](animation-lab/README.md) |
+| Architecture review | [A1–A49, migration history and October architecture candidates](architecture-review/README.md) |
+| Animation Lab | [Seven follow-ups from the animation handoff](animation-lab/README.md) |
 | Courses | [New gate courses and the Daily rotation](courses/README.md) |
 | Game feel | [Planing feedback, pumping and skill challenges](game-feel/README.md) |
 | Gear and tactics | [Wind shifts and shadow, board quiver, harness lines, hydrofoil, named moves](gear-and-tactics/README.md) |

@@ -145,12 +145,6 @@ evidence boundary.
 
 ## Engineering backlog
 
-The [Local Markdown tracker](.scratch/README.md) holds the architecture review's
-A1–A26 and the [Animation Lab follow-ups](.scratch/animation-lab/README.md) as
-individual issues. Findings and historical
+The [Local Markdown tracker](.scratch/README.md) holds every workstream's
+issues. List the open ones with `tools/tracker.sh open`. Findings and historical
 resolution evidence remain in [the review](docs/ARCHITECTURE_REVIEW.md).
-
-The first-session milestone and networking actions A8–A10 are complete. Continue
-with [A11: synchronize weather and simulation time](.scratch/architecture-review/issues/11-multiplayer-weather-clock.md),
-then [A24: recovery rig-contact deadlock](.scratch/architecture-review/issues/24-recovery-rig-deadlock.md),
-following the review's suggested priority order.

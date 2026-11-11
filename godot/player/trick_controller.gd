@@ -86,7 +86,6 @@ var _chain: Array[Dictionary] = []
 ## Just off a rail with the balance keys still held (see update_airborne).
 var _rail_controls_held := false
 var _last_state: Dictionary = {}
-var _rail: Node3D
 var _rail_label := ""
 var _rail_start := Vector3.ZERO
 var _rail_end := Vector3.ZERO
@@ -328,7 +327,7 @@ func bail(reason: String) -> Dictionary:
 	current_label = ""
 	entry_note = ""
 	last_result = "bailed: " + reason
-	if had_trick or grinding:
+	if had_trick:
 		bailed.emit(reason, lost)
 	elif was_grinding:
 		bailed.emit(reason, lost)
@@ -415,7 +414,6 @@ func try_begin_grind(
 		return {"acquired": false}
 	if opportunity_active:
 		_carry_air_onto_rail()
-	_rail = best.rail
 	_rail_start = best.start
 	_rail_end = best.end
 	_rail_direction = best.direction
@@ -553,7 +551,6 @@ func _finish_grind(clean: bool, reason: String) -> Dictionary:
 	}
 
 func _clear_rail_data() -> void:
-	_rail = null
 	_rail_label = ""
 	_rail_start = Vector3.ZERO
 	_rail_end = Vector3.ZERO

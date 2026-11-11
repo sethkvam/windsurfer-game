@@ -166,7 +166,6 @@ func _test_wipeout_ordering_suppresses_boost_and_preserves_caps() -> void:
 	var input := _step_input()
 	input.horizontal_velocity = Vector3.FORWARD * 31.0
 	input.sail_chord = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(19.0))
-	input.sail_sheet_angle_rad = deg_to_rad(12.0)
 	input.sail_rotation_angle_rad = deg_to_rad(31.0)
 	input.effective_true_wind = Vector3.RIGHT * 35.0
 	# Already hanging past the fall angle on the rider's side of the sail.

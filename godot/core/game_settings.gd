@@ -61,8 +61,6 @@ func snapshot() -> Dictionary:
 		"art_style_name": ART_STYLE_NAMES[art_style],
 		"graphics_quality": graphics_quality,
 		"graphics_quality_name": GRAPHICS_NAMES[graphics_quality],
-		"model_texture_tier": "high" if graphics_quality == GraphicsQuality.HIGH else "standard",
-		"model_texture_tier_name": "High resolution" if graphics_quality == GraphicsQuality.HIGH else "Standard resolution",
 		"reduced_motion": reduced_motion,
 		"camera_shake": camera_shake,
 		"controller_rumble": controller_rumble,

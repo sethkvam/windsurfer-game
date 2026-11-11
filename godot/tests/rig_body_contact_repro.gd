@@ -57,7 +57,6 @@ func _exercise(loaded: bool, wind_side: float, maneuver: StringName, turn_ticks:
 	frame.maneuver = maneuver
 	for tick in range(turn_ticks + 1):
 		if loaded:
-			frame.rider_lean_ratio = sin(tick * DT * 2.0) * 0.8
 			frame.heel_angle = sin(tick * DT) * 0.16
 			frame.water_pitch = cos(tick * DT * 1.2) * 0.06
 		frame.maneuver_progress = float(tick) / turn_ticks

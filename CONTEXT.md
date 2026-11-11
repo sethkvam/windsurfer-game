@@ -31,9 +31,9 @@ depower, carry and sheet in. Each phase declares what the sail and the
 rider's hands carry ([ADR 0001](docs/adr/0001-maneuver-phases.md)).
 
 **Daily Circuit**:
-The Windward Circuit sailed in the day's wind and sea, chosen from the UTC
-date so every rider gets the same conditions that day, with its own best time
-and ghost per day.
+One of the gate courses, taking turns by UTC day, sailed in the day's wind
+and sea. The UTC date chooses all three, so every rider gets the same course
+and conditions that day, with its own best time and ghost per day.
 
 **Skill trial**:
 A short objective, such as a carve gybe on the plane, sailed in fixed wind and

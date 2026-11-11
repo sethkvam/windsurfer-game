@@ -107,26 +107,6 @@ func _notification(what: int) -> void:
 		_wind_field.free()
 
 
-func reset(now_ms: int = 0) -> void:
-	players.clear()
-	_inputs.clear()
-	_externally_driven.clear()
-	_driven_poses.clear()
-	for rider in _riders.values():
-		_release_body(rider)
-	_riders.clear()
-	_written_poses.clear()
-	_bot_pilots.clear()
-	_bot_fire_sequence.clear()
-	_tick = 0
-	_last_step_ms = now_ms
-	_next_bot_id = 1
-	_bot_phase = 0.0
-	_combat.reset()
-	_modes = ModeAuthorityScript.new(_mode_options)
-	_pickups = _create_pickups()
-
-
 func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	var hello_result := Contract.sanitize_hello(hello_payload)
 	if not bool(hello_result.ok):
@@ -161,10 +141,6 @@ func disconnect_peer(peer_id: int) -> void:
 
 func has_peer(peer_id: int) -> bool:
 	return players.has(str(peer_id))
-
-
-func player_count() -> int:
-	return players.size()
 
 
 func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
@@ -323,11 +299,6 @@ static func _pose_of(transform_state: Dictionary) -> Dictionary:
 	}
 
 
-func clear_authority_transform(player_id: String) -> void:
-	_externally_driven.erase(player_id)
-	_driven_poses.erase(player_id)
-
-
 func reconcile_solo_bot(now_ms: int) -> void:
 	var humans := _human_count()
 	var bot_ids: Array[String] = []
@@ -377,9 +348,12 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 	if player.is_empty():
 		return
 	var rider := _rider_for(player_id, player)
-	if bool((player.health as Dictionary).get("eliminated", false)):
-		return
 	var is_bot := bool((player.identity as Dictionary).get("is_bot", false))
+	if bool((player.health as Dictionary).get("eliminated", false)):
+		# A press made while eliminated is spent, not carried to the respawn.
+		if not is_bot:
+			_buffered_input(player_id, now_ms)
+		return
 	# Read input even while frozen so a press made during a countdown is spent.
 	var input := _bot_input(player_id, rider, now_ms) if is_bot else _buffered_input(player_id, now_ms)
 	if frozen or delta <= 0.0:

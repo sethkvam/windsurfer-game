@@ -9,7 +9,6 @@ extends RefCounted
 ## - get_texture(style, atlas, map, graphics_quality) returns a cached Texture2D
 ##   or null. High falls back map-by-map to Standard when an optional asset is
 ##   absent, so an incomplete add-on can never break model presentation.
-## - is_available(...) allows a caller to select an authored fallback cheaply.
 ## - clear_cache() is intended for editor/test asset refreshes.
 ## Missing files and missing headless imports are normal fallback states.
 
@@ -118,11 +117,6 @@ static func get_pack(style: int, atlas_name: String, graphics_quality := 1) -> D
 		"high_resolution": ModelTextureContractScript.high_resolution(atlas_name),
 		"loaded_resolution": loaded_resolution,
 	}
-
-static func is_available(style: int, atlas_name: String, map_name := "", graphics_quality := 1) -> bool:
-	if map_name.is_empty():
-		return get_pack(style, atlas_name, graphics_quality).availability != "none"
-	return get_texture(style, atlas_name, map_name, graphics_quality) != null
 
 static func clear_cache() -> void:
 	_texture_cache.clear()

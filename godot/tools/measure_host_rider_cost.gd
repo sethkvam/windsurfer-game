@@ -41,7 +41,7 @@ func _run() -> void:
 			bodies.add_child(body)
 			return body,
 	})
-	_server.join_peer(1, {"protocol": Contract.PROTOCOL_VERSION, "name": "Host", "team": "coral"}, 0)
+	_server.join_peer(1, {"protocol": Contract.PROTOCOL_VERSION, "name": "Host", "color": "coral"}, 0)
 	while _server.players.size() < Contract.MAX_PLAYERS:
 		_server._add_bot(0)
 	physics_frame.connect(_tick)

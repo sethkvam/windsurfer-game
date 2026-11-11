@@ -6,7 +6,7 @@ Physics, collisions, water, wind cues, interface, and audio remain authored in c
 
 ## Run it
 
-The project was validated with Godot 4.7.1. From the repository root:
+The project was validated with Godot 4.7.2. From the repository root:
 
 ```bash
 /Applications/Godot_mono.app/Contents/MacOS/Godot --path godot
@@ -38,7 +38,7 @@ Controls:
 | F | Perform the original full-flow signature move when the Flow meter is ready |
 | Space | Jump; press again while grinding to pop off the rail |
 | Shift | Boost while charge remains |
-| P | Pump the sail; tap in a steady rhythm to get onto the plane in light wind |
+| P | Pump the sail: hold to reach the rig out, release to pull. Repeat to get onto the plane in light wind |
 | C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
 | V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
@@ -54,7 +54,7 @@ Controls:
 
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
-A to jump/pop, LT to boost, LB/RB for grabs, X for a signature trick or reload
+A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for a signature trick or reload
 in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
 cancel, right-stick click for Chase / First Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
@@ -96,7 +96,7 @@ The project starts completely offline. Choose an activity first. For an activity
 2. On another running Godot copy, enter the host address, the same port and room, then choose **Join**. Use `127.0.0.1` for a second copy on the same Mac or the host's LAN/VPN address from another device.
 3. Use **Go offline** to close the owned listener/connection and return to activity selection.
 
-The host is peer 1 and owns the room at 30 simulation ticks per second. Clients send bounded input and actions; the host owns remote transforms, weapon validation, ammunition, cooldowns, projectiles, damage, pickups, elimination, three-second respawns, scores, race progress, Storm Crown hazards, and every Warboard move and duel. Schema-v1 snapshots replicate at 20 Hz. Remote riders interpolate authored presentation without creating cameras, audio players, or authoritative collision. A Squall bot keeps a one-human host playable and yields its room slot when another human joins; Warboard also seats a deterministic bot when only one human is available.
+The host is peer 1 and steps the room on every 60 Hz physics tick. Clients send bounded input at 30 Hz, plus actions; the host owns remote transforms, weapon validation, ammunition, cooldowns, projectiles, damage, pickups, elimination, three-second respawns, scores, race progress, Storm Crown hazards, and every Warboard move and duel. Schema-v1 snapshots replicate at 20 Hz. Remote riders interpolate authored presentation without creating cameras, audio players, or authoritative collision. A Squall bot keeps a one-human host playable and yields its room slot when another human joins; Warboard also seats a deterministic bot when only one human is available.
 
 Combat is quiet inside the 52-meter sanctuary. Sail outside it before using the Zephyr Rifle; weapon pickups in the world unlock Coral Scatter and Gale Orb ammunition. Health, ammunition, selected weapon, mode phase, and the authoritative score appear in the multiplayer HUD.
 
@@ -134,7 +134,7 @@ rotate underneath it. World streak length, travel, brightness, and pulse follow
 the locally sampled wind; calm samples show no arrows or streaks rather than
 inventing a fallback direction. A seven-gate loop, two launch ramps, reef
 boundary, four islands, and a detailed windward beacon make the 350-meter arena
-easy to read. Paired wake ribbons and GPU spray scale with speed, planing,
+easy to read. A world-space foam trail and GPU spray scale with speed, planing,
 boost, and airborne state. The sail canopy visualizes live apparent-wind
 pressure, gust strength, and sheet tension without feeding back into physics.
 Wipeouts add dedicated water-entry, treading, and reboard effects plus
@@ -171,11 +171,11 @@ Races sail **wind shifts**: `WindField.set_shift_pattern` swings the direction s
 
 Every sail casts a **wind shadow**. Each rider publishes its sail through `WindField.cast_shadow` every tick it is up, and `sample_at(position, time, exclude_caster)` slows the air in other sails' wakes: about 29 % right behind a 6.2 m² sail, 19 % two board lengths back, fading out over 34 m along the caster's apparent wind, with some sideways flutter. The ocean shows each wake as a pale, smoother slick, and the wind line turns amber with "DIRTY AIR −N%". Bots tack on headers and out of dirty air; one in three ignores both. Online, the host's `world` carries the shift pattern and each snapshot rider whether its sail is up, so clients feel the same shifts and wakes (protocol 9).
 
-`SailingDynamics.resolve_true_wind(sample)` resolves each sampled wind before `WindSurfer` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
+`SailingDynamics.resolve_true_wind(sample)` resolves each sampled wind before `RiderSim` fills reusable typed `SailingDynamics.StepInput` and `SailingDynamics.StepOutput` instances and calls `SailingDynamics.step(input, output)` once per physics tick. The in-process module follows one deterministic order: apparent wind and sail/board forces, rider and board moments, boost gating and charge, capped horizontal velocity, then water or airborne heel/roll/yaw integration. Its implementation hides the force equations and handling thresholds while returning the complete next horizontal and attitude state plus diagnostics.
 
-`WindSurfer` retains Godot `Input`, sail trim, maneuver and recovery policy, vertical motion, collision and `move_and_slide()`, presentation coordination, and telemetry publication. It applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick, keeping engine and gameplay lifecycle knowledge outside the sailing module's seam.
+`RiderSim` is the headless rider: it owns sail trim, maneuver and recovery policy, vertical motion, jumps and grinding, and applies the returned horizontal velocity, boost state, heel, rates, and yaw delta during the physics tick. `WindSurfer` is its scene-tree adapter: it reads Godot `Input` into a `RiderIntent`, is the `CharacterBody3D` the sim moves, coordinates presentation, and publishes telemetry. Engine and gameplay lifecycle knowledge stay outside the sailing module's seam.
 
-`WindSurfer` owns `RigBodyContact`, which resolves the supported rider and rig before sail forces are evaluated. The accepted rig angle drives both the force model and the visible sail. Contact loads enter `SailingDynamics` roll; excessive loads request the existing fall/recovery lifecycle. `RiderPresentation` adapts the authored joints into reachable foot/hand targets and applies that contact solution once per physics tick, alongside sail, windsock and recovery effects. See [rig/body contact](../docs/rig-body-contact.md) for the collision model and evidence.
+`RiderStance` (owned by `RiderSim`) holds `RigBodyContact`, which resolves the supported rider and rig before sail forces are evaluated. The accepted rig angle drives both the force model and the visible sail. Contact loads enter `SailingDynamics` roll; excessive loads request the existing fall/recovery lifecycle. `RiderStance` solves reachable foot and hand contacts once per physics tick; `RiderPresentation` draws that solution on the authored joints, alongside sail, windsock and recovery effects. See [rig/body contact](../docs/rig-body-contact.md) for the collision model and evidence.
 
 The 60 Hz sailing loop uses:
 

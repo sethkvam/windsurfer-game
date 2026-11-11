@@ -15,7 +15,7 @@ const OVERLOAD_HOLD_ONE_FOOT_S := 0.15
 const SAIL_MIN := Vector3(-0.14, 0.20, 0.0)
 const SAIL_MAX := Vector3(0.10, 4.25, 2.22)
 
-# WindSurfer owns this state; the rig adapter supplies authored joint reach.
+# RiderStance owns this state; the rig adapter supplies authored joint reach.
 # All transforms are board-local, so camera, material and world position do not
 # change contact. Standalone presentation tests use their own isolated instance.
 var stage := 0

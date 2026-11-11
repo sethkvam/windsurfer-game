@@ -99,7 +99,8 @@ func _ready() -> void:
 
 	weather_director = WeatherDirectorScript.new()
 	weather_director.name = "WeatherDirector"
-	weather_director.configure()
+	# Headless runs (tests, the smoke run) leave the player's equipment save alone.
+	weather_director.configure(WeatherDirectorScript.DEFAULT_SEED, WeatherDirectorScript.DEFAULT_SAVE_PATH, DisplayServer.get_name() != "headless")
 	add_child(weather_director)
 
 	weather_presentation = WeatherPresentationScript.new()

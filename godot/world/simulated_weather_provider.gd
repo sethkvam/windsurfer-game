@@ -49,10 +49,6 @@ func get_snapshot() -> Dictionary:
 	return _snapshot.duplicate(true)
 
 
-func get_seed() -> int:
-	return _seed
-
-
 func _rebuild_snapshot() -> void:
 	var phase_index := _phase_index(fposmod(simulation_time_seconds, CYCLE_SECONDS))
 	var phase_name := PHASE_NAMES[phase_index]

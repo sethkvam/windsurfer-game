@@ -291,9 +291,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	var sail_distance_input := intent.sail
 	var transform: Transform3D = body.global_transform
 	var velocity: Vector3 = body.velocity
-	# A flying foil holds the board its ride height above the surface.
-	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor + foil.height, yaw_rate_rps, 0.18 + foil.height)
-	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -transform.basis.z.normalized()
 	var board_right := transform.basis.x.normalized()
@@ -307,6 +304,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 		wind_field.clear_shadow(get_instance_id())
 		_update_wipeout(delta, wind_sample, apparent)
 		return
+	# A flying foil holds the board its ride height above the surface.
+	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor + foil.height, yaw_rate_rps, 0.18 + foil.height)
+	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	if trick_controller != null and trick_controller.grinding:
 		_last_rig_angle = NAN
 		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
@@ -343,7 +343,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.surface_acceleration = contact.slope_acceleration
 	sailing_input.board_forward = board_forward
 	sailing_input.sail_chord = board_forward.rotated(Vector3.UP, sail_rotation_angle)
-	sailing_input.sail_sheet_angle_rad = sail_sheet_angle
 	sailing_input.sail_rotation_angle_rad = sail_rotation_angle
 	sailing_input.heel_angle_rad = heel_angle
 	sailing_input.roll_rate_rps = roll_rate_rps
@@ -1157,7 +1156,6 @@ func _clear_trick_pose(preserve_rider_pose: bool) -> void:
 func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_factor: float) -> void:
 	var frame := _frame
 	frame.apparent_wind = apparent
-	frame.true_wind = true_wind
 	frame.gust_factor = gust_factor
 	frame.sail_force_n = sailing_output.sail_force_n
 	# A spilling sail's leech twists off and flutters.
@@ -1169,7 +1167,6 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.water_pitch_rate = contact.pitch_rate
 	frame.water_acceleration = contact.acceleration if contact.touching and not is_airborne else 0.0
 	frame.landing_compression = water_impact_load
-	frame.rider_lean_ratio = sailing_output.rider_lean_ratio
 	frame.rider_hang_rad = rider_lean_rad * rider_side
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor

@@ -9,7 +9,7 @@ extends RefCounted
 ## 4: input carries the one-shot `pump` sail stroke.
 ## 5: snapshots carry the host's `world` (WindField.host_state): clock, weather
 ##    and sea state. Clients sail the host's wind and sea, not Flat Water.
-## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
+## 6: input carries the rider's `sail_size` (index into Kit.SAIL_SIZES_M2).
 ## 7: snapshot players carry that `sail_size`, so clients draw each rider's sail.
 ## 8: `pump` is held (reach the rig out) rather than a one-shot stroke.
 ## 9: snapshot players carry `sail_up`, and the host's `world` its wind-shift

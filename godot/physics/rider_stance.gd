@@ -16,7 +16,6 @@ var animation_tuning: AnimationTuning = preload("res://player/rider_animation_de
 ## Facts one tick hands to the stance and, unchanged, to the presentation.
 class Frame extends RefCounted:
 	var apparent_wind := Vector3.ZERO
-	var true_wind := Vector3.ZERO
 	var gust_factor := 0.0
 	var sail_force_n := 0.0
 	var sheet_tension := 0.0
@@ -30,7 +29,6 @@ class Frame extends RefCounted:
 	var water_pitch_rate := 0.0
 	var water_acceleration := 0.0
 	var heel_angle := 0.0
-	var rider_lean_ratio := 0.0
 	# Physical lean from vertical about the feet, signed toward rig +X (board right).
 	var rider_hang_rad := 0.0
 	var steering := 0.0
@@ -161,7 +159,6 @@ var posed_hands: Dictionary = {}
 ## Last posed grip state and board-rig hand/foot positions (the old metadata).
 var posed_gripping: Dictionary = {}
 var hand_positions: Dictionary = {}
-var foot_positions: Dictionary = {}
 var last_recovery_phase: StringName = &"riding"
 var recovery_contact_blend := false
 
@@ -217,7 +214,6 @@ func reset(sail_rotation_angle: float) -> void:
 	hand_gripping.clear()
 	foot_support.clear()
 	hand_positions.clear()
-	foot_positions.clear()
 	posed_gripping.clear()
 	hand_holds.clear()
 	_hand_before.clear()
@@ -676,7 +672,6 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		posed_hands[side] = hand_target
 		_posed_joints[side + "Hand"] = hand_target
 		posed_gripping[side] = hand_gripping.get(side, false)
-		foot_positions[side] = rider * planted
 		hand_positions[side] = rider * hand_target
 	limbs_rotated = false
 

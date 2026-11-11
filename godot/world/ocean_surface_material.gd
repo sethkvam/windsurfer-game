@@ -77,7 +77,6 @@ uniform float caustic_speed : hint_range(0.0, 2.0) = 1.0;
 uniform float glitter_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float glitter_speed : hint_range(0.0, 2.0) = 1.0;
 
-varying float wave_crest;
 varying vec3 wave_world_position;
 
 float noise(vec2 p) {
@@ -177,7 +176,6 @@ void vertex() {
     vec3 sample = surface(p);
     VERTEX.y += sample.x;
     NORMAL = normalize(vec3(-sample.y, 1.0, -sample.z));
-    wave_crest = sample.x;
     wave_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

@@ -100,7 +100,6 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 	var f := Presentation.Frame.new()
 	var side: float = clip.get("side", 1.0)
 	f.sail_rotation_angle = 0.66 * side
-	f.true_wind = Vector3.RIGHT * 11.0
 	f.apparent_wind = Vector3.RIGHT * 9.0
 	f.sail_force_n = 500.0
 	f.sail_force_world = Vector3(-side * 500.0, 0.0, -100.0)

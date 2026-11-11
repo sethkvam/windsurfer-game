@@ -152,7 +152,7 @@ func reset_pose(heel_angle: float, sail_rotation_angle: float) -> void:
 	_joint_offsets.clear()
 	_joint_points.clear()
 	for side in ["left", "right"]:
-		for suffix in ["_hand_world", "_foot_world", "_hand_gripping", "_foot_support", "_hand_hold"]:
+		for suffix in ["_hand_gripping", "_hand_hold"]:
 			if has_meta(side + suffix):
 				remove_meta(side + suffix)
 	_visual_snap_yaw_offset = 0.0
@@ -288,11 +288,6 @@ func advance(frame: Frame, delta: float) -> void:
 		_restore_rider_part_transforms()
 		if not frame.trick_active:
 			_pose_sailing_limbs(frame)
-	# The last resolved hands stay attached to the board while limbs are not
-	# posed (tricks), exactly as the stance keeps them.
-	for side in ["Left", "Right"]:
-		if stance.hand_positions.has(side):
-			set_meta(side.to_lower() + "_hand_world", to_global(stance.hand_positions[side]))
 	_sync_skeleton()
 	if _sail_surface_material != null:
 		var force_pressure := frame.sail_force_n / 1150.0
@@ -403,7 +398,6 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		_pose_segment(side + "Thigh", knee, hip, bent_knee, hip)
 		_pose_segment(side + "Shin", foot, knee, planted, bent_knee)
 		_pose_endpoint(side + "Foot", foot, planted)
-		set_meta(side.to_lower() + "_foot_support", stance.foot_support.get(side, false))
 		var shoulder: Vector3 = _sailing_joints[side + "Shoulder"]
 		var elbow: Vector3 = _sailing_joints[side + "Elbow"]
 		var hand: Vector3 = _sailing_joints[side + "Hand"]
@@ -416,9 +410,6 @@ func _pose_sailing_limbs(frame: Frame) -> void:
 		set_meta(side.to_lower() + "_hand_gripping", stance.posed_gripping.get(side, false))
 		if stance.hand_holds.has(side):
 			set_meta(side.to_lower() + "_hand_hold", stance.hand_holds[side])
-		# Expose contact positions for geometry-based playtest assertions.
-		set_meta(side.to_lower() + "_foot_world", _rider_rig.to_global(planted))
-		set_meta(side.to_lower() + "_hand_world", _rider_rig.to_global(hand_target))
 
 ## A free hand follows its target on a spring, so a released hand swings
 ## through and settles. The spring lets go as the hand nears its next grip,

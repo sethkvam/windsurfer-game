@@ -8,7 +8,6 @@ const STYLE_SLUGS := ["coastal_ink", "natural_realism", "stormglass"]
 const ATLAS_NAMES := ["hero_board", "hero_sail", "hero_rider", "course_trim", "reef"]
 const MAP_NAMES := ["basecolor", "normal", "orm", "customization", "condition"]
 const TEXTURE_ROOT := "res://assets/textures/models"
-const MANIFEST_PATH := TEXTURE_ROOT + "/model_texture_manifest.json"
 const STANDARD_TIER := "standard"
 const HIGH_TIER := "high"
 const TIER_NAMES := [STANDARD_TIER, HIGH_TIER]
@@ -60,18 +59,3 @@ static func standard_resolution(atlas_name: String) -> int:
 
 static func high_resolution(atlas_name: String) -> int:
 	return resolution(atlas_name, HIGH_TIER)
-
-static func atlas_for(role: String, hint := "") -> String:
-	var normalized_role := role.to_lower()
-	var normalized_hint := hint.to_lower()
-	if normalized_role == "board":
-		return "hero_board"
-	if normalized_role == "sail":
-		return "hero_sail"
-	if normalized_role == "rider":
-		return "hero_rider"
-	if normalized_role == "land":
-		return "reef" if "rock" in normalized_hint or "reef" in normalized_hint else "course_trim"
-	if normalized_role == "landmark":
-		return "course_trim"
-	return ""

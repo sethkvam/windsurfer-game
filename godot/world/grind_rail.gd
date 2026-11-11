@@ -69,7 +69,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _reduced_motion:
 		return
-	_pulse_time = fmod(_pulse_time + maxf(delta, 0.0), 20.0)
+	# 25 s holds 17 whole pulses, so the wrap lands where the cycle began.
+	_pulse_time = fmod(_pulse_time + maxf(delta, 0.0), 25.0)
 	var pulse_scale := 1.0 + sin(_pulse_time * TAU * 0.68) * 0.045
 	for marker in _marker_roots:
 		if is_instance_valid(marker) and marker.visible:

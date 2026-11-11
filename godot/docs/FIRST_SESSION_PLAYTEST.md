@@ -12,7 +12,8 @@ controls, menu locations, sailing technique, or the intended route during the
 session; the shipped interface and tutorial must carry that load.
 
 Do not record a participant name, email, account, voice, or screen. The game
-stores only first-success times and which milestone remained incomplete.
+stores only first-success times, which milestone remained incomplete, and
+wipeout counts by reason.
 
 ## Run a session
 

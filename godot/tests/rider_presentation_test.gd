@@ -49,7 +49,6 @@ func _exercise_rig(authored: bool) -> void:
 	var arm_rest := arm.transform
 	var arm_chain := rider.to_local(forearm.global_position) - rider.to_local(arm.global_position) if forearm != null else Vector3.ZERO
 	var frame := Presentation.Frame.new()
-	frame.true_wind = Vector3.RIGHT * 18.0
 	frame.apparent_wind = Vector3.RIGHT * 12.0
 	frame.gust_factor = 0.85
 	frame.sheet_tension = 0.7

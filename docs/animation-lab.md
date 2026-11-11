@@ -20,11 +20,11 @@ On a fresh checkout, import the project first:
 
 ## Inspect a motion
 
-The library includes 23 scenarios:
+The library includes 24 scenarios:
 
 | Group | Motions |
 | --- | --- |
-| Sailing | Easy reach, powered planing, chop absorption |
+| Sailing | Easy reach, powered planing, chop absorption, pumping |
 | Transfers | Both tacks, both gybes, cancelled tack |
 | Air and tricks | Jump/landing, 180/360/720 spins, forward/backward loops, Sail Grab, Fin Reach, Rig Transfer, Storm Orbit |
 | Rails | Centered carve, nose balance, tail balance |

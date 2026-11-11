@@ -69,12 +69,6 @@ func register_presentation_root(presentation_root: Node) -> void:
 		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
 		RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 
-func get_current_profile() -> Dictionary:
-	var settings := _settings()
-	if settings == null:
-		return VisualProfileData.get_profile(0)
-	return _profile_for(settings.snapshot())
-
 ## The art style and Rider Lab profile, lit for the session's time of day.
 func _profile_for(snapshot: Dictionary) -> Dictionary:
 	var profile := RiderCustomizationScript.customize_profile(

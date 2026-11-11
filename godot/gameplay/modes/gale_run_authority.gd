@@ -133,17 +133,6 @@ func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
 
-func progress_snapshot(player_id: String) -> Dictionary:
-	var rider: Dictionary = _progress.get(player_id, {})
-	if rider.is_empty():
-		return {}
-	return {
-		"next_checkpoint": int(rider.next_checkpoint),
-		"penalty_ms": int(rider.penalty_ms),
-		"finish_ms": int(rider.finish_ms),
-	}
-
-
 ## The checkpoint `player_id` enters next while a run counts down or is under
 ## way; empty once they finish or outside a run.
 func next_checkpoint(player_id: String) -> Dictionary:
@@ -151,22 +140,6 @@ func next_checkpoint(player_id: String) -> Dictionary:
 	if not str(_match.phase) in ["countdown", "active"] or rider.is_empty() or int(rider.finish_ms) >= 0:
 		return {}
 	return (_route[int(rider.next_checkpoint)] as Dictionary).duplicate(true)
-
-
-func leaderboard_snapshot() -> Array:
-	var entries: Array = []
-	for player_id: String in _session_best_ms.keys():
-		entries.append({"player_id": player_id, "score": int(_session_best_ms[player_id])})
-	entries.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
-		return int(left.score) < int(right.score) or (int(left.score) == int(right.score) and str(left.player_id) < str(right.player_id))
-	)
-	for index in entries.size():
-		entries[index].rank = index + 1
-	return entries.duplicate(true)
-
-
-func route_snapshot() -> Array:
-	return _route.duplicate(true)
 
 
 func _finish(now_ms: int) -> void:

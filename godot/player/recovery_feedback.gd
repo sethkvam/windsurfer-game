@@ -18,7 +18,6 @@ var _treading_foam: GPUParticles3D
 var _water_ring: MeshInstance3D
 var _reduced_motion := false
 var _spray_budget := 96
-var _ring_budget := 34
 var _ring_age := 0.0
 var _ring_duration := 1.05
 var _ring_loops := false
@@ -288,26 +287,23 @@ func _connect_settings() -> void:
 func _refresh_settings() -> void:
 	var settings := _settings()
 	if settings == null:
-		apply_visual_settings({"reduced_motion": false}, {"spray_particles": 96, "wave_rings": 34})
+		apply_visual_settings({"reduced_motion": false}, {"spray_particles": 96})
 		return
 	apply_visual_settings(settings.snapshot(), settings.get_graphics_budget())
 
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
 	_spray_budget = maxi(8, int(budget.get("spray_particles", 96)))
-	_ring_budget = maxi(1, int(budget.get("wave_rings", 34)))
 	for effect in [_impact_spray, _entry_splash, _climb_spray, _treading_foam]:
 		if not is_instance_valid(effect):
 			continue
 		var fraction := float(effect.get_meta("budget_fraction", 0.25))
 		effect.amount = maxi(4, int(round(float(_spray_budget) * fraction * (0.34 if _reduced_motion else 1.0))))
 		effect.speed_scale = 0.58 if _reduced_motion else 1.0
-	if is_instance_valid(_water_ring):
-		_water_ring.set_meta("ring_budget", _ring_budget)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	var settings := _settings()
-	var budget: Dictionary = settings.get_graphics_budget() if settings != null else {"spray_particles": 96, "wave_rings": 34}
+	var budget: Dictionary = settings.get_graphics_budget() if settings != null else {"spray_particles": 96}
 	apply_visual_settings(snapshot, budget)
 
 func _settings() -> Node:
