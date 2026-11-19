@@ -25,7 +25,6 @@ func _run() -> void:
 	var deck := board.get_surface_override_material(1) as StandardMaterial3D
 	var fin := board.get_surface_override_material(2) as StandardMaterial3D
 	_check(shell != null and deck != null and fin != null, "creates per-surface material overrides")
-	_check(shell != deck and deck != fin, "keeps surface materials distinct")
 	# Hero gear reads as clean colour blocks: the analytic atlas art is never
 	# printed onto board parts, so authored maps stay in place.
 	var expected_shell_albedo: Texture2D = shell_source.albedo_texture

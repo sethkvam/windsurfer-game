@@ -126,10 +126,6 @@ func set_capture_state(action_id: String = "") -> void:
 		focused.release_focus()
 
 
-func show_capture(action_id: String) -> void:
-	set_capture_state(action_id)
-
-
 func show_capture_error(action_id: String, message: String) -> void:
 	set_capture_state(action_id)
 	_capture_label.text = "%s · %s" % [message, _action_title(action_id)]

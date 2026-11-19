@@ -61,7 +61,6 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 	_sock_material.set_shader_parameter("gust_strength", display_gust)
 	set_meta("wind_direction_world", display_direction)
 	set_meta("wind_strength", display_strength)
-	set_meta("extension", extension)
 
 
 func set_reduced_motion(enabled: bool) -> void:

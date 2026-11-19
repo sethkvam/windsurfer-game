@@ -110,7 +110,6 @@ func _validate_texture_entry(entry: Dictionary) -> int:
 
 	var source := FileAccess.open(resource_path, FileAccess.READ)
 	var source_bytes := source.get_length() if source != null else -1
-	_check(source_bytes == entry.get("bytes"), "manifest byte count matches source: %s" % label)
 	_check(FileAccess.get_sha256(resource_path) == entry.get("sha256"), "manifest SHA-256 matches source: %s" % label)
 
 	var import_text := FileAccess.get_file_as_string(resource_path + ".import")

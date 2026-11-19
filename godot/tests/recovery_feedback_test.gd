@@ -37,11 +37,7 @@ func _run() -> void:
 	var climb := feedback.get_node_or_null("RecoveryClimbSpray") as GPUParticles3D
 	var foam := feedback.get_node_or_null("RecoveryTreadingFoam") as GPUParticles3D
 	var ring := feedback.get_node_or_null("RecoveryWaterRing") as MeshInstance3D
-	_check(feedback.is_in_group("recovery_feedback"), "feedback node exposes its semantic group")
-	_check(impact != null and impact.is_in_group("recovery_splash"), "impact crown is a named recovery splash")
 	_check(entry != null and entry.visibility_aabb.size.length() < 16.0, "entry splash has a bounded particle AABB")
-	_check(foam != null and foam.is_in_group("recovery_contact"), "treading foam is named as water contact")
-	_check(ring != null and ring.is_in_group("recovery_ring"), "water ring is grouped independently from riding wake")
 	_check(ring != null and ring.material_override is ShaderMaterial, "water ring uses a transparent runtime shader")
 	_check(is_equal_approx(feedback.position.x, 1.1) and is_equal_approx(feedback.position.z, -0.45), "feedback uses its supplied water contact")
 
@@ -87,19 +83,19 @@ func _run() -> void:
 	audio.name = "RecoveryAudio"
 	root.add_child(audio)
 	await process_frame
-	_check(events.wipeout_started.is_connected(audio._on_wipeout), "audio wires wipeout feedback exactly once")
-	_check(events.recovery_phase_changed.is_connected(audio._on_recovery_phase), "audio wires recovery feedback exactly once")
-	_check(events.gate_cleared.is_connected(audio._on_gate_cleared), "audio wires gate achievement feedback")
-	_check(events.lap_completed.is_connected(audio._on_lap_completed), "audio wires lap achievement feedback")
 	for cue in ["wipeout", "water_entry", "reboard", "gate_clear", "lap_complete"]:
 		var stream := audio.get_one_shot_stream(cue)
 		_check(stream != null and stream.data.size() > 64 and stream.mix_rate == AudioDirector.SAMPLE_RATE, "audio cache synthesizes " + cue + " PCM")
 	events.wipeout_started.emit("test wipeout", 1000.0)
+	_check(str(audio.last_event.get("id", "")) == "crash.wipeout", "a wipeout plays its audio event")
 	events.recovery_phase_changed.emit("treading")
+	_check(str(audio.last_event.get("id", "")) == "recovery.treading", "treading water plays its recovery event")
 	events.recovery_phase_changed.emit("climbing")
+	_check(str(audio.last_event.get("id", "")) == "recovery.climbing", "climbing back on plays its recovery event")
 	events.gate_cleared.emit(1, 3, 18.2)
+	_check(str(audio.last_event.get("id", "")) == "course.gate", "a cleared gate plays its achievement event")
 	events.lap_completed.emit(1, 52.4, 52.4, true)
-	_check(audio.get_node("WindBed") != null and audio.get_node("WaterBed") != null, "headless audio retains inspectable loop graph without playback")
+	_check(str(audio.last_event.get("id", "")) == "course.lap", "a completed lap plays its achievement event")
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))

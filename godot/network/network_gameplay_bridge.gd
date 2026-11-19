@@ -233,10 +233,6 @@ func is_solo_activity() -> bool:
 	return _solo_activity
 
 
-func get_server_for_testing() -> Variant:
-	return _server
-
-
 func _ensure_children() -> void:
 	if session == null:
 		session = SessionScript.new()

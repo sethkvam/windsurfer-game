@@ -52,11 +52,13 @@ func _test_room_admits_before_accepting() -> void:
 		order.append("admit %d" % peer_id)
 		return {"ok": peer_id != 9, "code": "room-full", "message": "No room."}
 	host.hello_received.connect(func(peer_id: int, _hello: Dictionary) -> void: order.append("hello %d" % peer_id))
+	var joined: Array[int] = []
+	host.peer_joined.connect(func(peer_id: int) -> void: joined.append(peer_id))
 	var hello := {"protocol": Contract.PROTOCOL_VERSION, "name": "Mira", "color": "violet", "room_id": "shared"}
 	_expect(host._handle_hello_from(7, hello, true), "an admitted rider's hello is accepted")
 	_expect(order == ["admit 7", "hello 7"], "the room is asked before the rider is announced (%s)" % [order])
 	_expect(not host._handle_hello_from(9, hello, true), "a rider the room refuses is not accepted")
-	_expect(not (host.get("_accepted_hellos") as Dictionary).has(9), "so it is never connected without a rider in the room")
+	_expect(joined == [7], "so it is never connected without a rider in the room (%s)" % [joined])
 	host.queue_free()
 
 

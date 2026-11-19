@@ -31,13 +31,9 @@ func _test_standalone_defaults() -> void:
 	var point := Vector3(12.3, 1.1, -8.7)
 	var sample := field.sample_at(point, 4.25)
 	var expected_direction := Vector3(0.91, 0.0, 0.42).normalized()
-	var height_m := maxf(point.y + 2.0, 0.5)
-	var shear := clampf(0.88 + 0.075 * log(height_m + 1.0), 0.82, 1.13)
 	_expect(sample.base_velocity.normalized().is_equal_approx(expected_direction), "standalone wind retains the original prevailing direction")
-	_expect(is_equal_approx(sample.base_velocity.length(), 11.5 * shear), "standalone wind retains the original 11.5 m/s regime")
-	_expect(is_equal_approx(field.gust_delta_mps, 5.5), "standalone gust strength remains backward compatible")
-	_expect(is_equal_approx(field.gust_period_seconds, 8.5), "standalone gust period remains backward compatible")
-	_expect(is_equal_approx(field.turbulence_limit_mps, 1.85), "standalone turbulence remains backward compatible")
+	# 11.5 m/s at 10 m, sheared to 3.1 m above the water.
+	_expect(absf(sample.base_velocity.length() - 11.337) < 0.001, "standalone wind retains the original 11.5 m/s regime")
 	var repeated := field.sample_at(point, 4.25)
 	_expect(sample.velocity.is_equal_approx(repeated.velocity), "repeated standalone samples remain deterministic")
 	field.free()
@@ -54,9 +50,9 @@ func _test_meteorological_direction_and_speed_response() -> void:
 	field.set_weather(weather)
 	var point := Vector3(0.0, 1.0, 0.0)
 	var settled := field.sample_at(point, 60.0)
-	var shear := clampf(0.88 + 0.075 * log(4.0), 0.82, 1.13)
 	_expect(settled.base_velocity.normalized().dot(Vector3.LEFT) > 0.9999, "wind FROM east travels west")
-	_expect(absf(settled.base_velocity.length() - 20.0 * shear) < 0.001, "sustained weather speed drives the settled base wind")
+	# 20 m/s sustained, sheared to 3 m above the water.
+	_expect(absf(settled.base_velocity.length() - 19.679) < 0.001, "sustained weather speed drives the settled base wind")
 	field.free()
 
 

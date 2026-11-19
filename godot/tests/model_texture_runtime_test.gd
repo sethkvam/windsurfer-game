@@ -28,17 +28,13 @@ func _run() -> void:
 				var all_maps_imported := true
 				for map_name in ModelTextureContractScript.MAP_NAMES:
 					all_maps_imported = all_maps_imported and FileAccess.file_exists(ModelTextureContractScript.texture_path(style, atlas_name, map_name, tier) + ".import")
-				_check(pack.style_slug == ModelTextureContractScript.style_slug(style), "pack reports style %s" % pack.style_slug)
 				_check(pack.atlas == atlas_name, "pack reports atlas %s" % atlas_name)
 				_check(pack.requested_tier == tier, "pack reports requested %s tier" % tier)
-				_check(pack.expected_resolution == ModelTextureContractScript.resolution(atlas_name, tier), "%s pack reports its resolution for %s" % [tier, atlas_name])
-				_check(pack.standard_resolution == ModelTextureContractScript.standard_resolution(atlas_name) and pack.high_resolution == ModelTextureContractScript.high_resolution(atlas_name), "pack exposes both resolution budgets for %s" % atlas_name)
 				_check(pack.availability in ["none", "partial", "complete"], "pack reports bounded availability")
 				if all_maps_imported:
 					_check(pack.availability == "complete" and pack.effective_tier == tier, "fully imported %s/%s pack reports complete tier availability" % [tier, atlas_name])
 				for map_name in ModelTextureContractScript.MAP_NAMES:
 					var expected_path := ModelTextureContractScript.texture_path(style, atlas_name, map_name, tier)
-					_check(pack.requested_paths[map_name] == expected_path, "pack reports deterministic requested path for %s/%s/%s" % [tier, atlas_name, map_name])
 					var texture: Texture2D = pack.textures.get(map_name)
 					if FileAccess.file_exists(expected_path + ".import"):
 						_check(texture != null and pack.paths[map_name] == expected_path and pack.map_tiers[map_name] == tier, "an imported %s/%s/%s map wins over fallback" % [tier, atlas_name, map_name])

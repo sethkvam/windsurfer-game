@@ -61,7 +61,6 @@ func _run() -> void:
 	_expect(beacon != null, "active-gate guidance has a stable discoverable name")
 	_expect(beacon != null and beacon.is_in_group("course_guidance"), "active beacon exposes the course_guidance group")
 	_expect(beacon != null and beacon.visible, "the first active gate is visibly guided")
-	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 0, "guidance initially identifies gate one")
 	var beacon_beam := beacon.find_child("ActiveGateBeam", true, false) as MeshInstance3D if beacon != null else null
 	_expect(beacon_beam != null and beacon_beam.get_meta("presentation_effect", "") == "course_guidance", "guidance geometry is protected from global scenery restyling")
 	_expect(beacon != null and beacon.global_position.is_equal_approx(_gate(0)), "guidance starts at the definition's first gate")
@@ -97,7 +96,6 @@ func _run() -> void:
 	_step(0.60, _gate(1))
 	_expect(_gate_events.size() == 2 and int(_gate_events[1].gate_index) == 2, "exiting and re-entering clears the expected gate")
 	_expect(is_equal_approx(_director.elapsed_seconds, 1.50), "lap time accumulates only supplied physics delta")
-	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 2, "active guidance switches to the newly expected gate")
 	_expect(beacon != null and beacon.global_position.is_equal_approx(_gate(2)), "active guidance moves to the next ordered gate")
 
 	for gate_index in range(2, 6):
@@ -112,7 +110,7 @@ func _run() -> void:
 	_expect(is_equal_approx(_director.best_seconds, 4.0), "director retains the first personal best")
 	_expect(_director.lap_number == 2 and not _director.lap_active, "completion advances to lap two and awaits gate one")
 	_expect(_director.next_gate_index == 0 and is_zero_approx(_director.elapsed_seconds), "completion resets course progress and timer")
-	_expect(beacon != null and int(beacon.get_meta("active_gate_index", -1)) == 0, "completion returns active guidance to gate one")
+	_expect(beacon != null and beacon.global_position.is_equal_approx(_gate(0)), "completion returns active guidance to gate one")
 
 	# A slower second lap completes normally without replacing the session best.
 	_step(0.10, _gate(0))

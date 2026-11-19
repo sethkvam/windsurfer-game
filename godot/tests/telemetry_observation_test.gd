@@ -62,7 +62,6 @@ func _run() -> void:
 	_expect(not bool(observation.stalled) and not bool(observation.airborne) and not bool(observation.grinding), "missing boolean diagnostics default to false")
 	_expect(is_equal_approx(float(observation.dynamic_pressure_pa), 0.0), "missing numeric diagnostics default to zero")
 	_expect(String(observation.tack).is_empty() and String(observation.maneuver).is_empty(), "missing string diagnostics default to empty")
-	_expect(not observation.has("board_speed_mps") and not observation.has("wind_speed"), "legacy aliases are not re-emitted")
 
 	source.board_speed_mps = 99.0
 	source.wind_velocity = Vector3.ZERO

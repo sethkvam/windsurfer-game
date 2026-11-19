@@ -56,7 +56,6 @@ func _run() -> void:
 	for action_value in CURATED_ACTIONS:
 		var action_id := str(action_value)
 		var key := action_id.replace("-", "_").replace(" ", "_")
-		_expect(hud.find_child("Binding_%s_Row" % key, true, false) is PanelContainer, "%s has a binding row" % action_id)
 		var change := hud.find_child("Rebind_%s" % key, true, false) as Button
 		_expect(change != null and change.focus_mode == Control.FOCUS_ALL, "%s rebind is focusable" % action_id)
 
@@ -89,8 +88,8 @@ func _run() -> void:
 	_expect((hud.find_child("Rebind_trick_signature", true, false) as Button).disabled, "capturing action cannot be requested twice")
 	capture_cancel.emit_signal("pressed")
 	_expect(not capture.visible and not (hud.find_child("Rebind_trick_signature", true, false) as Button).disabled, "capture can be cancelled without changing a binding")
-	hud.show_capture("combat_fire")
-	_expect(capture.visible and capture_prompt.text.contains("Fire"), "show_capture alias enters capture state")
+	hud.set_capture_state("combat_fire")
+	_expect(capture.visible and capture_prompt.text.contains("Fire"), "capture prompt names the action being rebound")
 	hud.set_capture_state()
 	_expect(not capture.visible, "empty capture state exits capture mode")
 
