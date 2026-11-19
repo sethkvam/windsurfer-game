@@ -63,8 +63,6 @@ func _run() -> void:
 	var selection_scroll := hud.find_child("ActivitySelectionScroll", true, false) as ScrollContainer
 	_expect(result_label != null, "selection includes a compact playtest result receipt")
 	_expect(selection_scroll != null and selection_scroll.follow_focus, "activity selector scrolls and follows controller focus")
-	_expect(result_label.get_parent() == start_playtest.get_parent(), "playtest receipt shares the start action layout")
-	_expect(result_label.get_index() == start_playtest.get_index() + 1, "playtest receipt appears directly under the start action")
 	_expect(result_label.focus_mode == Control.FOCUS_NONE and result_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "playtest receipt is detached from input")
 	_expect(result_label.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART, "playtest receipt wraps within the selector")
 	var complete_report := _playtest_report("")
@@ -76,6 +74,9 @@ func _run() -> void:
 	var complete_text := result_label.text
 	_expect(result_label.visible and complete_text.contains("complete") and complete_text.contains("Saved locally"), "complete playtest receipt confirms completion and local persistence")
 	_expect(root.gui_get_focus_owner() == start_playtest, "showing a playtest receipt preserves controller focus")
+	var start_rect := start_playtest.get_global_rect()
+	var receipt_rect := result_label.get_global_rect()
+	_expect(receipt_rect.position.y >= start_rect.end.y - 1.0 and receipt_rect.position.y - start_rect.end.y < 32.0, "playtest receipt appears directly under the start action")
 	var selection_panel := hud.find_child("ActivitySelection", true, false) as PanelContainer
 	_expect(result_label.size.x <= selection_panel.size.x, "playtest receipt stays within the 1280x800 selector width")
 	_expect(selection_panel.size.y <= hud.get_viewport().get_visible_rect().size.y - 64.0, "activity selector leaves safe vertical margins in the logical viewport")

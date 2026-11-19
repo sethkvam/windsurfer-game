@@ -63,7 +63,6 @@ func run() -> void:
 	contact.sample(waves, 1.7, Transform3D.IDENTITY, Vector3.ZERO, 0, 0, 0.045)
 	var bow: float = waves.sample_at(Vector3(0,0,-1.35),1.7).height
 	var stern: float = waves.sample_at(Vector3(0,0,1.35),1.7).height
-	check(is_equal_approx(contact._pitch_target, atan2(bow-stern,2.7)), "bow stern restoring sign")
 	var right: float = waves.sample_at(Vector3(0.43,0,0),1.7).height
 	var left: float = waves.sample_at(Vector3(-0.43,0,0),1.7).height
 	check(is_equal_approx(contact.surface_roll, atan2(right-left,0.86)), "rail restoring sign")

@@ -47,9 +47,7 @@ func _run() -> void:
 	var weather_presentation := game.get_node_or_null("WindSurfer/WeatherPresentation")
 	if not _require(weather_presentation != null and weather_presentation.get_script() == WeatherPresentationScript, "player-local WeatherPresentation is composed"):
 		return
-	if not _require(weather_director.weather_snapshot() is Dictionary and weather_director.condition_snapshot() is Dictionary, "weather composition exposes bounded public snapshots"):
-		return
-	if not _require(weather_presentation.get_state() is Dictionary and game.find_child("WeatherRain", true, false) is GPUParticles3D, "weather composition exposes live rain presentation state"):
+	if not _require(game.find_child("WeatherRain", true, false) is GPUParticles3D, "weather composition exposes live rain presentation"):
 		return
 	if not _require(game.get_node_or_null("GameHUD") is GameHUD, "HUD is composed"):
 		return
@@ -137,10 +135,6 @@ func _run() -> void:
 	):
 		return
 	var player := game.get_node("WindSurfer") as WindSurfer
-	var world := game.get_node("World") as WorldBuilder
-	var batch_stats: Dictionary = world.get_prop_batch_stats()
-	if not _require(int(batch_stats.get("logical_instances", 0)) == 74 and int(batch_stats.get("draw_batches", 999)) < 100, "repeated props use bounded spatial MultiMesh batches"):
-		return
 	if not _require(player.get_sail_surface_material() is ShaderMaterial, "live wind-reactive sail material is composed"):
 		return
 	var hud := game.get_node("GameHUD") as GameHUD

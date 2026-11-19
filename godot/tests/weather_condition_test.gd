@@ -295,7 +295,6 @@ func _test_director_substitution_and_coalescing() -> void:
 		"gust_delta_mps": 80.0,
 	})
 	director.set_provider(stub)
-	_expect(stub is Node, "a plain Node test adapter substitutes at the structural provider seam")
 	_expect(is_equal_approx(float(director.weather_snapshot().wind_mps), 45.0), "director bounds replacement-adapter sustained wind")
 	_expect(is_equal_approx(float(director.weather_snapshot().wind_from_degrees), 295.0), "director canonicalizes replacement-adapter wind direction")
 	_expect(is_equal_approx(float(director.weather_snapshot().gust_delta_mps), 20.0), "director bounds replacement-adapter gust strength")

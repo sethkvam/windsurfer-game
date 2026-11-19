@@ -369,7 +369,6 @@ func _sync_active_guidance() -> void:
 		return
 	var has_gate := _has_next_gate()
 	_active_beacon.visible = activity_enabled and has_gate
-	_active_beacon.set_meta("active_gate_index", next_gate_index if has_gate else -1)
 	_active_beacon.set_meta("active_gate_number", next_gate_index + 1 if has_gate else 0)
 	if not has_gate:
 		return

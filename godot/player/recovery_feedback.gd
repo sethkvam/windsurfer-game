@@ -24,7 +24,6 @@ var _ring_duration := 1.05
 var _ring_loops := false
 
 func _ready() -> void:
-	add_to_group("recovery_feedback")
 	_build_effects()
 	_connect_events()
 	var events := get_node_or_null("/root/GameEvents")
@@ -89,8 +88,6 @@ func _make_spray(
 	spray.randomness = 0.32
 	spray.visibility_aabb = AABB(Vector3(-3.8, -1.0, -3.8), Vector3(7.6, 5.0, 7.6))
 	spray.emitting = false
-	spray.add_to_group("recovery_splash")
-	spray.add_to_group("recovery_contact")
 	spray.set_meta("presentation_effect", "recovery_splash")
 	spray.set_meta("budget_fraction", budget_fraction)
 
@@ -153,8 +150,6 @@ func _make_water_ring() -> MeshInstance3D:
 	ring.mesh = PlaneMesh.new()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
-	ring.add_to_group("recovery_ring")
-	ring.add_to_group("recovery_contact")
 	ring.set_meta("presentation_effect", "recovery_ring")
 	var shader := Shader.new()
 	shader.code = """

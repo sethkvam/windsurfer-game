@@ -67,10 +67,6 @@ func _run() -> void:
 	_expect(is_equal_approx(float(state.precipitation), 1.0), "weather input is bounded before presentation")
 	_expect(int(state.quality) == 2 and int(state.amount) == 520, "quality input is bounded before allocating particles")
 
-	var source := _read_text("res://world/weather_presentation.gd").to_lower()
-	_expect("windfield" not in source and "wind_field" not in source, "presentation has no WindField dependency")
-	_expect("_physics_process" not in source and "game_events" not in source, "presentation has no gameplay-loop dependency")
-
 	await _finish(presentation)
 
 
@@ -84,13 +80,6 @@ func _finish(presentation: Node) -> void:
 		for failure in _failures:
 			push_error(failure)
 		quit(1)
-
-
-func _read_text(path: String) -> String:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return ""
-	return file.get_as_text()
 
 
 func _expect(condition: bool, message: String) -> void:

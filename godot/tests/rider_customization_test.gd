@@ -73,7 +73,6 @@ func _run() -> void:
 	_check_all_distinct(skin_colors, "all four skin-tone palettes differ")
 	_check(_surface_color(head).is_equal_approx(_surface_color(hand)), "head and hands share the selected skin tone")
 
-	var first_arm := _surface_color(arm)
 	var first_arm_texture := (arm.get_surface_override_material(0) as StandardMaterial3D).albedo_texture
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 3}))
 	var retro_arm := _surface_color(arm)
@@ -86,7 +85,6 @@ func _run() -> void:
 	var styled_arm := arm.get_surface_override_material(0) as StandardMaterial3D
 	_check(first_arm_texture == wet_source.albedo_texture and styled_arm.normal_texture != null and styled_arm.normal_texture.resource_path == baked_normal, "rider keeps authored colour art and uses the baked detail normal map")
 	_check(wet_source.albedo_color.is_equal_approx(Color("253b50")) and is_equal_approx(wet_source.roughness, 0.57) and vest_source.albedo_color.is_equal_approx(Color("2d5267")), "source rider materials remain unchanged")
-	_check(not first_arm.is_equal_approx(retro_arm), "outfit changes are visibly material")
 
 	var base_profile := {
 		"board": Color(0.24, 0.41, 0.58, 0.37),

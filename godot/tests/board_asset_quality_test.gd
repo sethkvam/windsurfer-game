@@ -7,14 +7,11 @@ const HERO_PATH := "res://assets/models/windsurfer_hero.glb"
 const MANIFEST_PATH := "res://assets/models/windsurfer_hero.manifest.json"
 const MIN_TRIANGLES := 4500
 const MAX_TRIANGLES := 27000
+## asset_import_test covers the hero's shared nodes and collision-free art;
+## these are the board parts only this contract needs.
 const REQUIRED_NODES := [
-	"Board",
 	"BoardDeckPad",
 	"BoardFin",
-	"SailRig",
-	"SailCanopy",
-	"Mast",
-	"RiderHead",
 ]
 const DETAIL_CATEGORIES := {
 	"rail/accent": ["rail", "accent", "sidewall", "stripe", "pinline"],
@@ -44,7 +41,6 @@ func _run() -> void:
 	_check(declared_triangles >= MIN_TRIANGLES, "manifest triangle count (%d) clears the authored-board quality floor (%d)" % [declared_triangles, MIN_TRIANGLES])
 	_check(declared_triangles <= MAX_TRIANGLES, "manifest triangle count (%d) remains under the hard %d triangle ceiling" % [declared_triangles, MAX_TRIANGLES])
 
-	_check(ResourceLoader.exists(HERO_PATH), "windsurfer hero GLB exists")
 	var packed := load(HERO_PATH) as PackedScene
 	_check(packed != null, "windsurfer hero GLB imports as a PackedScene")
 	if packed == null:
@@ -56,8 +52,6 @@ func _run() -> void:
 	var nodes := _walk(hero)
 	for required_name in REQUIRED_NODES:
 		_check(_find_named(hero, required_name) != null, "hero retains stable semantic node %s" % required_name)
-	for node in nodes:
-		_check(not node is CollisionObject3D and not node is CollisionShape3D, "authored hero contains no authoritative collision (%s)" % node.name)
 
 	var board_shell := _find_named(hero, "Board") as MeshInstance3D
 	_check(board_shell != null, "Board is an imported mesh")

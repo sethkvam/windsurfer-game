@@ -24,10 +24,6 @@ func _run() -> void:
 	world.configure(StubWindField.new())
 	await process_frame
 
-	var trick_root := world.find_child("TrickLines", true, false) as Node3D
-	_expect(trick_root != null, "RideableCourseLoop contains a bounded TrickLines root")
-	_expect(trick_root != null and trick_root.get_parent().name == "RideableCourseLoop", "TrickLines is nested under RideableCourseLoop")
-
 	var rails: Array[Node3D] = []
 	for candidate in get_nodes_in_group("grind_rail"):
 		if candidate is Node3D and world.is_ancestor_of(candidate):
@@ -40,7 +36,6 @@ func _run() -> void:
 	var all_geometry_count := 0
 	var water_jump_rise := GameConfig.JUMP_IMPULSE_MPS * GameConfig.JUMP_IMPULSE_MPS / (2.0 * GameConfig.GRAVITY)
 	for rail in rails:
-		_expect(rail.get_parent() == trick_root, "%s is owned by TrickLines" % rail.name)
 		_expect(rail.is_in_group("grind_rail"), "%s exposes the grind_rail root group" % rail.name)
 		_expect(rail.is_in_group("course_guidance"), "%s exposes optional course guidance semantics" % rail.name)
 

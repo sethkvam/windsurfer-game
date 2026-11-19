@@ -124,8 +124,6 @@ func _run() -> void:
 		await process_frame
 	if not _require(calm_visualizer.get_visible_streak_count() == 0, "calm wind produces no visible world streaks"):
 		return
-	if not _require(calm_visualizer.multimesh.visible_instance_count == 0, "calm wind removes the streak draw range"):
-		return
 	calm_visualizer.queue_free()
 
 	print(

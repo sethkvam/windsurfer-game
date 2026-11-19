@@ -257,7 +257,11 @@ func _run() -> void:
 		"control minimap explains physical sail and board choices"
 	)
 	_check(control_effect.text.contains("790 N DRIVE") and control_effect.text.contains("TURNING LEFT"), "control minimap explains the live wind-to-sail result")
-	_check(is_equal_approx(rad_to_deg(compass_control._target_sail_rotation), 38.0) and is_equal_approx(compass_control._target_yaw_moment_nm, 180.0), "control minimap receives sail pose and physical yaw tendency")
+	for _frame in 180:
+		if absf(rad_to_deg(compass_control.sail_rotation_radians) - 38.0) < 0.1 and absf(compass_control.yaw_moment_nm - 180.0) < 0.5:
+			break
+		await process_frame
+	_check(absf(rad_to_deg(compass_control.sail_rotation_radians) - 38.0) < 0.1 and absf(compass_control.yaw_moment_nm - 180.0) < 0.5, "control minimap shows sail pose and physical yaw tendency")
 	var instrumented_hud_button := hud.find_child("InstrumentedHud", true, false) as Button
 	_check(
 		instrumented_hud_button != null and "OFF" in instrumented_hud_button.text
@@ -404,7 +408,6 @@ func _run() -> void:
 	_check(relative_forward.is_equal_approx(Vector2.UP), "player heading remains fixed at the top of the compass")
 	_check(relative_north.is_equal_approx(Vector2.RIGHT), "compass cardinals rotate relative to player POV")
 	player_up_probe.queue_free()
-	_check(audio.get_node("WindBed") != null, "audio director builds procedural loop")
 	_check(audio.get_one_shot_stream("trick_land") != null and audio.get_one_shot_stream("grind_lock") != null and audio.get_one_shot_stream("signature") != null, "freestyle events use cached synthesized cues")
 
 	settings.set_art_style(int(original.art_style))

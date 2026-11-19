@@ -63,7 +63,7 @@ func _run() -> void:
 	var direction_pivot := windsock.find_child("WindsockDirectionPivot", true, false) as Node3D
 	_expect((-direction_pivot.global_transform.basis.z).normalized().dot(windsock.display_direction) > 0.95, "windsock geometry must preserve the world wind direction under the rotating sail rig")
 	windsock.update_from_wind(Vector3.ZERO, 0.0, 2.0)
-	_expect(windsock.display_direction.dot(Vector3.DOWN) > 0.95 and float(windsock.get_meta("extension", 1.0)) < light_extension, "calm air must leave the windsock hanging rather than inventing a direction")
+	_expect(windsock.display_direction.dot(Vector3.DOWN) > 0.95 and windsock_body.scale.z < light_extension, "calm air must leave the windsock hanging rather than inventing a direction")
 	var sail_material := surfer.get_sail_surface_material()
 	_expect(sail_material is ShaderMaterial, "wind-reactive sail material is missing")
 	_expect(float(sail_material.get_shader_parameter("wind_pressure")) > 0.0, "live apparent wind drives visual sail pressure")

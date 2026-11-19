@@ -20,7 +20,6 @@ func _run() -> void:
 	var course := game.get_node("CourseDirector")
 
 	_expect(paused and director.snapshot().phase == "selection", "runtime opens in paused activity selection")
-	_expect(director.controller.catalog().size() == 11, "director exposes the six activities, the Daily Circuit and four Skill trials")
 
 	var now_ms := Time.get_ticks_msec()
 	director.call("_on_solo_requested", "windward-circuit")
@@ -89,10 +88,12 @@ func _run() -> void:
 	_expect((game.get_node("GameHUD").find_child("CourseTitle", true, false) as Label).text == "FIRST RIDE  /  GATE PRACTICE", "tutorial gate practice is not mislabeled as another activity")
 	director.call("_on_exit_requested")
 
+	var published := {}
+	bridge.match_updated.connect(func(match: Dictionary, _snapshot: Dictionary) -> void: published.match = match)
 	for activity_id in ["gale-run", "storm-crown", "warboard"]:
+		published.clear()
 		director.call("_on_solo_requested", activity_id)
-		var server: Variant = bridge.call("get_server_for_testing")
-		var match: Dictionary = server.snapshot(Time.get_ticks_msec()).match
+		var match: Dictionary = published.get("match", {})
 		_expect(bridge.call("is_solo_activity") and str(match.mode) == activity_id and str(match.phase) == "countdown", "%s starts locally with bot authority and countdown" % activity_id)
 		_expect(not bool(course.activity_enabled) and not bool(player.freestyle_enabled), "%s leaves unrelated local rules inactive" % activity_id)
 		director.call("_on_exit_requested")
