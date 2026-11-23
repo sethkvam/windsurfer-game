@@ -257,6 +257,10 @@ var wipeout_push_local := Vector3.RIGHT
 var wipeout_sail_force_n := 0.0
 
 var _dry_time := 0.0
+## The board is dropping from a rail it lost its balance on. Until it touches
+## the water this is a fall: it opens no trick, takes no rail and scores no
+## landing.
+var _falling_from_rail := false
 var _maneuver_elapsed := 0.0
 # Rider balance carried between sailing steps (see SailingDynamics).
 var rider_lean_rad := 0.0
@@ -590,6 +594,7 @@ func _finish_recovery() -> void:
 	yaw_rate_rps = 0.0
 	is_airborne = false
 	intentional_air = false
+	_falling_from_rail = false
 	_dry_time = 0.0
 	landing_air_time = 0.0
 	_end_turn()
@@ -780,6 +785,7 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 			velocity = body.velocity
 		is_airborne = false
 		intentional_air = false
+		_falling_from_rail = false
 		_dry_time = 0.0
 		landing_air_time = 0.0
 		if jump_pressed and not is_wiped_out:
@@ -799,7 +805,9 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		# Brief crest separation is chop, not a trick opportunity.
 		if _dry_time > 0.12:
 			is_airborne = true
-		if not intentional_air and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
+		# Leaving a crest or ramp without the jump button is a launch; dropping
+		# from a lost rail is not.
+		if not intentional_air and not _falling_from_rail and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
 			intentional_air = true
 			if freestyle_enabled and trick_controller != null:
 				trick_controller.begin_airborne(false, _takeoff_facts("launch"))
@@ -872,7 +880,7 @@ func _takeoff_facts(source: String) -> Dictionary:
 	}
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
-	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
+	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _falling_from_rail or _grind_reacquire_cooldown > 0.0:
 		return false
 	var velocity: Vector3 = body.velocity
 	var eligible := is_airborne and (velocity.y <= 1.0 or jump_pressed)
@@ -915,6 +923,7 @@ func _update_grinding_state(
 		# rail is a fall, so its splash is no "clean landing".
 		var clean := bool(result.get("clean", false))
 		intentional_air = clean
+		_falling_from_rail = not clean
 		_grind_reacquire_cooldown = 0.18
 		landing_air_time = 0.0
 		_clear_trick_pose(false)
@@ -979,6 +988,7 @@ func reset_to_spawn() -> void:
 	contact.reset()
 	water_impact_load = 0.0
 	intentional_air = false
+	_falling_from_rail = false
 	_dry_time = 0.0
 	body.velocity = Vector3.ZERO
 	sail_sheet_angle = 0.66

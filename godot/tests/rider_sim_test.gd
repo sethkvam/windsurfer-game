@@ -25,6 +25,7 @@ func _run() -> void:
 	_test_wipeout_recovery(field)
 	_test_touchdown_resolves_before_a_pop(field)
 	_test_rail_is_off_the_water(field)
+	_test_rail_exits(field)
 	_test_reset(field)
 	_test_pumping()
 	_test_overpowered_pumping()
@@ -96,6 +97,68 @@ func _test_rail_is_off_the_water(field: WindField) -> void:
 	_ride(sim, field, 10, func(_tick: int, _intent: RiderIntentScript): pass)
 	_expect(sim.contact_phase == RiderSimScript.Contact.RAIL and not recorder.off_water.is_empty() and not recorder.off_water.has(false), "a grinding board is presented off the water")
 	rail.queue_free()
+
+
+## Losing balance on a rail is a fall: no trick opens and no rail takes the
+## board back before the water, and the splash scores no clean landing. A
+## clean pop off the same rail carries the air and banks the grind.
+func _test_rail_exits(field: WindField) -> void:
+	var fall := _rail_exit(field, false)
+	_expect(fall.left_rail and fall.touched_water, "a rider who loses balance leaves the rail and reaches the water (%s)" % [fall])
+	_expect(fall.airs_opened == 0 and is_zero_approx(fall.spin), "a rail fall opens no air or trick before the water (%d opened, spin %.0f deg)" % [fall.airs_opened, fall.spin])
+	_expect(fall.grinds == 1, "a falling rider is not taken back by the rail (%d grinds)" % fall.grinds)
+	_expect(fall.clean_landings == 0 and fall.score == 0, "a rail fall's splash scores nothing (%d clean landings, score %d)" % [fall.clean_landings, fall.score])
+	var pop := _rail_exit(field, true)
+	_expect(pop.left_rail and pop.touched_water, "a rider who pops off the rail reaches the water (%s)" % [pop])
+	_expect(pop.airs_opened == 1 and pop.takeoff == "rail", "a clean pop carries the air on (%d opened, takeoff %s)" % [pop.airs_opened, pop.takeoff])
+	_expect(pop.clean_landings == 1 and pop.score > 0, "a clean pop lands clean and banks the grind (%d clean landings, score %d)" % [pop.clean_landings, pop.score])
+
+## Rides a rail 1.4 m above the water, then leaves it by a pop near its end
+## or by holding the balance key until the rail is lost (and through the fall).
+func _rail_exit(field: WindField, pop: bool) -> Dictionary:
+	var sim := _make_sim(field, 90.0)
+	var rail := Node3D.new()
+	rail.set_meta("rail_start", Vector3(-20.0, 0.0, 0.0))
+	rail.set_meta("rail_end", Vector3(20.0, 0.0, 0.0))
+	rail.set_meta("rail_label", "Probe Rail")
+	root.add_child(rail)
+	rail.global_position = sim.body.global_transform.origin + Vector3(0.0, 0.84, 0.0)
+	var rail_end_x := rail.global_position.x + 20.0
+	sim.rail_source = func() -> Array: return [rail]
+	var seen := {"left_rail": false, "touched_water": false, "airs_opened": 0, "spin": 0.0, "takeoff": "", "grinds": 0, "clean_landings": 0, "score": 0}
+	sim.event_emitted.connect(func(event_name: StringName, _arguments: Array):
+		if event_name == &"grind_started":
+			seen.grinds += 1
+		elif event_name == &"landing_scored":
+			seen.clean_landings += 1)
+	# A hop onto the rail, as in play: the air before it has run its dry time.
+	_ride(sim, field, 30, func(_tick: int, _intent: RiderIntentScript): pass)
+	sim.body.velocity = Vector3(8.0, 0.0, 0.0)
+	_ride(sim, field, 60, func(tick: int, intent: RiderIntentScript): intent.jump = tick == 0)
+	_expect(sim.contact_phase == RiderSimScript.Contact.RAIL, "the probe rider hops onto the rail")
+	var tricks = sim.trick_controller
+	var was_open := [false]
+	# Each call sees the state the previous tick left.
+	_ride(sim, field, 300, func(_tick: int, intent: RiderIntentScript):
+		if pop:
+			# Near the end, so the air clears the rail instead of landing back on it.
+			intent.jump = not seen.left_rail and sim.body.global_transform.origin.x > rail_end_x - 3.0
+		else:
+			intent.steer = 1.0
+		if seen.touched_water or sim.contact_phase == RiderSimScript.Contact.RAIL and not seen.left_rail:
+			return
+		seen.left_rail = true
+		if sim.contact_phase == RiderSimScript.Contact.WATER:
+			seen.touched_water = true
+			return
+		if tricks.opportunity_active and not was_open[0]:
+			seen.airs_opened += 1
+			seen.takeoff = String(tricks.takeoff.get("source", ""))
+		was_open[0] = tricks.opportunity_active
+		seen.spin = maxf(seen.spin, absf(tricks.spin_degrees)))
+	seen.score = tricks.total_score
+	rail.queue_free()
+	return seen
 
 
 func _make_sim(field: WindField, heading_degrees: float) -> RiderSimScript:
