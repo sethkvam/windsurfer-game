@@ -149,22 +149,42 @@ static func _apply_role_materials(
 	mesh_instance.material_override = null
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
-		# Multi-material garments (shorts over leggings, vest side panels) keep
-		# a distinct colour role per surface.
-		var surface_role := role
+		var surface_role := _surface_role(role, baseline)
 		var surface_color := color
-		var garment := _garment_role(baseline)
-		if not garment.is_empty() and garment != role and role != "helmet":
-			surface_role = garment
-			surface_color = _skin_garment_color(garment, skin_color) if garment in ["skin", "lips"] else outfit.get(garment, _fixed_garment_color(garment))
+		if surface_role != role:
+			surface_color = _skin_garment_color(surface_role, skin_color) if surface_role in ["skin", "lips"] else outfit.get(surface_role, _fixed_garment_color(surface_role))
 		var response := _make_role_material(baseline, surface_role, surface_color, helmet_index)
-		# Weathering represents equipment wear; selected skin tones remain skin
-		# tones.
-		var role_condition := {} if surface_role in ["skin", "lips"] else condition
+		var role_condition := condition if _wears(surface_role) else {}
 		var styled := ModelSurfaceMaterialScript.create(response, detail_pack, surface_color, role_condition, 0.0)
 		# Baked crease occlusion should also read in direct sun, not only ambient.
 		styled.ao_light_affect = 0.45
 		mesh_instance.set_surface_override_material(surface_index, styled)
+
+## Updates the wear on styled rider gear in place, as apply_to_root would set
+## it; skin keeps its tone.
+static func update_condition(root: Node, condition: Dictionary) -> void:
+	for node in _walk(root):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null or mesh_instance.has_meta("presentation_effect"):
+			continue
+		var role := classify_rider_mesh(mesh_instance)
+		if role.is_empty():
+			continue
+		var surface_count := mesh_instance.mesh.get_surface_count()
+		var baselines := _baseline_materials(mesh_instance, surface_count)
+		for surface_index in surface_count:
+			if _wears(_surface_role(role, baselines[surface_index])):
+				ModelSurfaceMaterialScript.update_condition(mesh_instance.get_surface_override_material(surface_index) as StandardMaterial3D, condition)
+
+## Multi-material garments (shorts over leggings, vest side panels) keep a
+## distinct colour role per surface; a helmet is one role throughout.
+static func _surface_role(role: String, baseline: Material) -> String:
+	var garment := _garment_role(baseline)
+	return garment if not garment.is_empty() and role != "helmet" else role
+
+## Weathering represents equipment wear; selected skin tones remain skin tones.
+static func _wears(surface_role: String) -> bool:
+	return surface_role not in ["skin", "lips"]
 
 ## Clothing reads as clean colour blocks: colour stays material-driven, and
 ## surface detail comes from the rider's baked, UV-mapped normal and occlusion

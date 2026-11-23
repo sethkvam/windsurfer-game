@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
+const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
 
 var _failures := 0
 
@@ -54,14 +55,19 @@ func _run() -> void:
 	_check(not storm_shell.detail_enabled, "board parts carry no analytic customization mask")
 	var pristine_color := storm_shell.albedo_color
 	var pristine_roughness := storm_shell.roughness
-	_check(BoardSurfaceMaterialScript.apply_style(board, storm, {"wetness": 1.0}), "board condition can be updated through the public seam")
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {"wetness": 1.0})
 	var wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(wet_shell == storm_shell, "condition updates the existing board materials in place")
 	_check(wet_shell.albedo_color.get_luminance() < pristine_color.get_luminance() and wet_shell.roughness < pristine_roughness, "wet board condition is visibly monotonic")
 	var first_wet_color := wet_shell.albedo_color
 	var first_wet_roughness := wet_shell.roughness
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {"wetness": 1.0})
+	_check(wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {})
+	_check(wet_shell.albedo_color.is_equal_approx(pristine_color) and is_equal_approx(wet_shell.roughness, pristine_roughness), "drying returns the board to its styled colour")
 	BoardSurfaceMaterialScript.apply_style(board, storm, {"wetness": 1.0})
-	var repeated_wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
-	_check(repeated_wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(repeated_wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
+	var restyled_wet := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(restyled_wet.albedo_color.is_equal_approx(first_wet_color), "a restyle carries the current condition")
 	_check(shell_source.albedo_color.is_equal_approx(Color("d9d2bf")), "condition updates leave authored board resources unchanged")
 
 	_check_baked_shell(shell_source)

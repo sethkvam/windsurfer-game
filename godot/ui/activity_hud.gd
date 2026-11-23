@@ -34,6 +34,8 @@ var _start_playtest_button: Button
 var _playtest_result: Label
 var _playtest_strip: PanelContainer
 var _playtest_status: Label
+## The catalog the selector rows show.
+var _catalog: Array = []
 var _activity_rows: Dictionary = {}
 var _connection_labels: Dictionary = {}
 var _connection_messages: Dictionary = {}
@@ -59,7 +61,11 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		phase = "selection"
 	var catalog_value: Variant = detached.get("catalog", [])
 	var catalog: Array = catalog_value if catalog_value is Array else []
-	_rebuild_catalog(catalog)
+	# Every snapshot carries the catalog, including each countdown frame; the
+	# rows are rebuilt only when it differs from the one they show.
+	if catalog != _catalog:
+		_catalog = catalog
+		_rebuild_catalog(catalog)
 	var selected_value: Variant = detached.get("selected_activity", detached.get("selected", {}))
 	var selected: Dictionary = selected_value if selected_value is Dictionary else {}
 	_apply_countdown(selected, int(detached.get("countdown_remaining_ms", 0)), float(detached.get("countdown_ratio", 0.0)))

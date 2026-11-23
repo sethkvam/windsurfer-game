@@ -128,20 +128,31 @@ func _run() -> void:
 	_check(settings.kit.sailing_realism == Kit.Realism.SIMULATION, "visual changes leave sailing realism untouched")
 	var coastal_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
+	settings.set_master_volume(0.37)
+	settings.set_camera_view(1)
+	settings.set_camera_view(0)
+	_check(board_shell.get_surface_override_material(0) == coastal_shell and sail.material_overlay != null, "volume and camera changes leave the styled scene as it is")
 	var water_material_before_weather := water.material_override
 	var board_material_before_weather := board_shell.get_surface_override_material(0)
+	var dry_shell_color := coastal_shell.albedo_color
+	var dry_sail_hardware_color := (sail.material_override as StandardMaterial3D).albedo_color
+	var dry_rider := rider_torso.get_surface_override_material(0) as StandardMaterial3D
+	var dry_rider_color := dry_rider.albedo_color
 	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
 	_check(
 		water.material_override == water_material_before_weather
-		and board_shell.get_surface_override_material(0) == board_material_before_weather,
-		"sub-threshold weather ticks reuse existing materials for integrated-GPU stability"
+		and board_shell.get_surface_override_material(0) == board_material_before_weather
+		and coastal_shell.albedo_color.is_equal_approx(dry_shell_color),
+		"sub-threshold weather ticks leave materials untouched for integrated-GPU stability"
 	)
 	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
-	var visibly_wet_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
 	_check(
-		visibly_wet_board != board_material_before_weather
-		and visibly_wet_board.albedo_color.get_luminance() < coastal_shell.albedo_color.get_luminance(),
-		"material weathering updates only after a visible condition step"
+		board_shell.get_surface_override_material(0) == board_material_before_weather
+		and coastal_shell.albedo_color.get_luminance() < dry_shell_color.get_luminance()
+		and (sail.material_override as StandardMaterial3D).albedo_color.get_luminance() < dry_sail_hardware_color.get_luminance()
+		and rider_torso.get_surface_override_material(0) == dry_rider
+		and dry_rider.albedo_color.get_luminance() < dry_rider_color.get_luminance(),
+		"a visible condition step weathers the existing board, sail hardware and rider materials in place"
 	)
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.NATURAL_REALISM)
@@ -149,7 +160,7 @@ func _run() -> void:
 	var natural_board_color: Color = (board_shell.get_surface_override_material(0) as StandardMaterial3D).albedo_color
 	var reactive_natural: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	_check(sail.material_overlay == null, "Natural Realism removes ink outline")
-	_check(board_shell.material_overlay == null and not natural_board_color.is_equal_approx(coastal_shell.albedo_color), "Natural Realism retints the authored board without an outline")
+	_check(board_shell.material_overlay == null and not natural_board_color.is_equal_approx(dry_shell_color), "Natural Realism retints the authored board without an outline")
 	_check(not coastal_color.is_equal_approx(natural_color), "Natural Realism differs from Coastal Ink")
 	_check(not reactive_coastal.is_equal_approx(reactive_natural), "reactive sail follows the Natural Realism palette")
 

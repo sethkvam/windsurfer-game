@@ -36,6 +36,14 @@ var _time_of_day_override := -1
 var _water_materials: Array[ShaderMaterial] = []
 
 const CONDITION_VISUAL_STEP := 0.01
+## The settings a restyle reads. Any other change (volume, camera view, HUD
+## options) leaves the styled scene as it is.
+const STYLE_SETTINGS := [
+	"art_style", "graphics_quality", "reduced_motion", "time_of_day",
+	"outfit_style", "helmet_style", "skin_tone", "board_livery", "sail_livery",
+]
+## STYLE_SETTINGS as the scene was last styled.
+var _styled_settings: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("style_director")
@@ -97,8 +105,14 @@ func set_time_of_day_override(index: int) -> void:
 		_apply_snapshot(settings.snapshot())
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
-	if is_instance_valid(_world_root):
+	if is_instance_valid(_world_root) and _style_settings(snapshot) != _styled_settings:
 		_apply_snapshot(snapshot)
+
+func _style_settings(snapshot: Dictionary) -> Dictionary:
+	var values := {}
+	for key in STYLE_SETTINGS:
+		values[key] = snapshot.get(key)
+	return values
 
 func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 	_weather_snapshot = weather.duplicate(true)
@@ -108,6 +122,7 @@ func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 		_apply_weather_update(settings.snapshot())
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
+	_styled_settings = _style_settings(snapshot)
 	var profile := _profile_for(snapshot)
 	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
 	_apply_environment(profile, _weather_snapshot)
@@ -140,10 +155,10 @@ func _apply_weather_update(snapshot: Dictionary) -> void:
 	_apply_water_weather()
 	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
 		return
-	_apply_equipment_condition(_world_root, profile, snapshot)
+	_apply_equipment_condition(_world_root)
 	for presentation_root in _additional_roots:
 		if is_instance_valid(presentation_root):
-			_apply_equipment_condition(presentation_root, profile, snapshot)
+			_apply_equipment_condition(presentation_root)
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 
 func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> void:
@@ -170,21 +185,19 @@ func _apply_water_weather() -> void:
 		material.set_shader_parameter("caustic_strength", direct_sun)
 		material.set_shader_parameter("glitter_strength", glitter)
 
-func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
-	var reduced_motion := bool(snapshot.get("reduced_motion", false))
-	var art_style := int(snapshot.get("art_style", 0))
-	var graphics_quality := int(snapshot.get("graphics_quality", 1))
+## Wear and wetness change only colour and roughness, so a condition step
+## updates the board, sail and rider materials already in place.
+func _apply_equipment_condition(root: Node) -> void:
 	for node in _walk(root):
 		if not node is MeshInstance3D:
 			continue
 		var mesh_instance := node as MeshInstance3D
 		var role := _presentation_role(mesh_instance)
-		if role == "board":
-			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, _condition_snapshot)
-		elif role == "sail":
-			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, graphics_quality, _condition_snapshot):
-				_apply_textured_geometry(mesh_instance, role, profile, art_style, graphics_quality, _condition_snapshot)
-	RiderCustomizationScript.apply_to_root(root, snapshot, _condition_snapshot)
+		if role == "sail" and mesh_instance.has_meta("wind_deformed_sail"):
+			SailSurfaceMaterialScript.apply_equipment_condition(mesh_instance.material_override as ShaderMaterial, _condition_snapshot)
+		elif role == "board" or role == "sail":
+			ModelSurfaceMaterialScript.update_mesh_condition(mesh_instance, _condition_snapshot)
+	RiderCustomizationScript.update_condition(root, _condition_snapshot)
 
 func _condition_distance(left: Dictionary, right: Dictionary) -> float:
 	var distance := 0.0

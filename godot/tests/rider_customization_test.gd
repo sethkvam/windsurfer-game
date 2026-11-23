@@ -115,12 +115,18 @@ func _run() -> void:
 	_check_garment_surfaces()
 	var dry_arm_color := dry_arm.albedo_color
 	var dry_arm_roughness := dry_arm.roughness
-	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 1}), {"wetness": 1.0})
+	var dry_skin := head.get_surface_override_material(0) as StandardMaterial3D
+	var dry_skin_color := dry_skin.albedo_color
+	RiderCustomizationScript.update_condition(root, {"wetness": 1.0})
 	var wet_arm := arm.get_surface_override_material(0) as StandardMaterial3D
+	_check(wet_arm == dry_arm and head.get_surface_override_material(0) == dry_skin, "condition updates the existing rider materials in place")
 	_check(wet_arm.albedo_color.get_luminance() < dry_arm_color.get_luminance() and wet_arm.roughness < dry_arm_roughness, "rider equipment wetness is visibly monotonic")
+	_check(dry_skin.albedo_color.is_equal_approx(dry_skin_color), "wet gear leaves the selected skin tone alone")
 	var first_wet := wet_arm.albedo_color
+	RiderCustomizationScript.update_condition(root, {"wetness": 1.0})
+	_check(wet_arm.albedo_color.is_equal_approx(first_wet), "rider condition updates do not accumulate tint drift")
 	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 1}), {"wetness": 1.0})
-	_check((arm.get_surface_override_material(0) as StandardMaterial3D).albedo_color.is_equal_approx(first_wet), "rider condition updates do not accumulate tint drift")
+	_check((arm.get_surface_override_material(0) as StandardMaterial3D).albedo_color.is_equal_approx(first_wet), "a restyle carries the current condition")
 	_check(board.get_surface_override_material(0) == null and sail.get_surface_override_material(0) == null, "weathered rider pass still leaves board and sail ownership untouched")
 
 	_check(root.transform.is_equal_approx(root_transform) and collision.transform.is_equal_approx(collision_transform), "cosmetics leave gameplay transforms untouched")

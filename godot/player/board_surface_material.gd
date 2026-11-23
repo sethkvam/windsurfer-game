@@ -55,14 +55,6 @@ static func apply_style(
 		)
 	return true
 
-## Named condition update seam for callers that do not otherwise reapply style.
-static func update_condition(
-	mesh_instance: MeshInstance3D,
-	profile: Dictionary,
-	condition: Dictionary
-) -> bool:
-	return apply_style(mesh_instance, profile, condition)
-
 static func _shell_graphics_pack() -> Dictionary:
 	var textures := {}
 	for role in SHELL_GRAPHICS_MAPS:

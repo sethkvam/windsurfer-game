@@ -6,9 +6,10 @@ extends RefCounted
 ## authored source is shallow-copied and its Texture resources remain shared.
 ##
 ## create(source, pack, tint, condition, tint_strength) is the main API.
-## update_condition(material, condition) can update a runtime material in place
-## without accumulating colour or roughness drift. Neither function touches the
-## scene tree, weather providers, imported resources, transforms, or collisions.
+## update_condition(material, condition) and update_mesh_condition(mesh,
+## condition) update runtime materials in place without accumulating colour or
+## roughness drift. None of them touches the scene tree, weather providers,
+## imported resources, transforms, or collisions.
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
@@ -105,8 +106,10 @@ static func create(
 	update_condition(material, condition)
 	return material
 
+## Updates a material made by create() in place; any other material, such as
+## an authored one on a mesh no style pass has reached yet, is left alone.
 static func update_condition(material: StandardMaterial3D, condition: Dictionary) -> void:
-	if material == null:
+	if material == null or not material.has_meta(PRISTINE_COLOR_META):
 		return
 	var pristine_color: Color = material.get_meta(PRISTINE_COLOR_META, material.albedo_color)
 	var pristine_roughness := float(material.get_meta(PRISTINE_ROUGHNESS_META, material.roughness))
@@ -134,6 +137,13 @@ static func update_condition(material: StandardMaterial3D, condition: Dictionary
 	)
 	material.roughness = clampf(roughness, 0.08, 0.96)
 	material.set_meta("equipment_condition", state)
+
+## Updates every material create() made for a mesh, whether it is the mesh's
+## override or one per surface.
+static func update_mesh_condition(mesh_instance: MeshInstance3D, condition: Dictionary) -> void:
+	update_condition(mesh_instance.material_override as StandardMaterial3D, condition)
+	for surface_index in mesh_instance.get_surface_override_material_count():
+		update_condition(mesh_instance.get_surface_override_material(surface_index) as StandardMaterial3D, condition)
 
 static func _fallback_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
