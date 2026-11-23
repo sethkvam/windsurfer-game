@@ -160,7 +160,7 @@ uniform float ring_alpha : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	float radius = length(UV - vec2(0.5)) * 2.0;
-	float line = smoothstep(0.87, 0.72, radius) * smoothstep(1.02, 0.86, radius);
+	float line = smoothstep(0.72, 0.87, radius) * (1.0 - smoothstep(0.86, 1.02, radius));
 	ALBEDO = ring_color.rgb;
 	EMISSION = ring_color.rgb * 0.12;
 	ALPHA = line * ring_alpha * ring_color.a;
