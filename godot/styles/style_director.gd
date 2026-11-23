@@ -22,7 +22,6 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 const TimeOfDayScript := preload("res://world/time_of_day.gd")
 
 var _world_root: Node
-var _additional_roots: Array[Node] = []
 var _outline_shader: Shader
 var _weather_presentation: Node
 var _weather_snapshot: Dictionary = WeatherContractScript.default_weather()
@@ -63,19 +62,6 @@ func apply_current_style(world_root: Node) -> void:
 
 func configure_weather(weather_presentation: Node = null) -> void:
 	_weather_presentation = weather_presentation
-
-func register_presentation_root(presentation_root: Node) -> void:
-	if not is_instance_valid(presentation_root) or _additional_roots.has(presentation_root):
-		return
-	if is_instance_valid(_world_root) and _world_root.is_ancestor_of(presentation_root):
-		return
-	_additional_roots.append(presentation_root)
-	var settings := _settings()
-	if settings != null:
-		var snapshot: Dictionary = settings.snapshot()
-		var profile := _profile_for(snapshot)
-		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
-		RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 
 ## The art style and Rider Lab profile, lit for the session's time of day.
 func _profile_for(snapshot: Dictionary) -> Dictionary:
@@ -129,18 +115,11 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
 	RiderCustomizationScript.apply_to_root(_world_root, snapshot, _condition_snapshot)
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
-			RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
 	if settings != null:
 		graphics_budget = settings.get_graphics_budget()
 	_apply_graphics_budget(_world_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_graphics_budget(presentation_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 	_apply_weather_presentation(profile, snapshot)
 	var events := _events()
@@ -156,9 +135,6 @@ func _apply_weather_update(snapshot: Dictionary) -> void:
 	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
 		return
 	_apply_equipment_condition(_world_root)
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_equipment_condition(presentation_root)
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 
 func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> void:

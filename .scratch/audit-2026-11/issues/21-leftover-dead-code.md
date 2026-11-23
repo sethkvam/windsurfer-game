@@ -16,3 +16,5 @@ Left from the audit: `Pause.changed`, `is_paused` and `reasons`; `InputBindings.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — `StyleDirector.register_presentation_root` removed, with `_additional_roots`, its three loops (restyle, graphics budget, condition step) and its only caller in `GameHUD.configure`. A repo-wide grep found no other reader. The game registered only the player, which is a descendant of the styled root, so the method always returned early. `GameHUD.configure` keeps its signature for `main.gd`, but its `style_director` argument is now unused, and `_player` and `_world` are stored and never read. The method could go too, together with its call in `main.gd`. presentation, integration_smoke, recovery_feedback, hud_layout and activity_director tests pass.
