@@ -249,7 +249,7 @@ func load_bindings() -> bool:
 		_reject_bindings_file()
 		return false
 	var parsed = parser.data
-	if not parsed is Dictionary or int(parsed.get("schema_version", -1)) != SCHEMA_VERSION:
+	if not parsed is Dictionary or not _is_number(parsed.get("schema_version")) or int(parsed.schema_version) != SCHEMA_VERSION:
 		_reject_bindings_file()
 		return false
 	var steering = parsed.get("steering_deadzone", null)
@@ -351,8 +351,14 @@ static func _paired_deadzone(actions: Array) -> float:
 	return 0.2
 
 
+## Whether a value read from the bindings file is a number (JSON numbers parse
+## as floats), so converting it cannot raise a script error.
+static func _is_number(value: Variant) -> bool:
+	return value is int or value is float
+
+
 func _is_deadzone_value(value: Variant) -> bool:
-	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+	if not _is_number(value):
 		return false
 	var number := float(value)
 	return is_finite(number) and number >= MIN_DEADZONE and number <= MAX_DEADZONE
@@ -427,7 +433,10 @@ static func _event_to_dictionary(event: InputEvent) -> Dictionary:
 
 
 func _event_from_dictionary(encoded: Dictionary) -> InputEvent:
-	match String(encoded.get("type", "")):
+	for field in ["physical_keycode", "keycode", "location", "button_index", "axis", "axis_value"]:
+		if encoded.has(field) and not _is_number(encoded[field]):
+			return null
+	match str(encoded.get("type", "")):
 		"key":
 			var physical := int(encoded.get("physical_keycode", 0))
 			var logical := int(encoded.get("keycode", 0))

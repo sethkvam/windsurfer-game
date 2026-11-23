@@ -91,6 +91,7 @@ func _initialize() -> void:
 	var with_world := snapshot.duplicate(true)
 	with_world.world = "flat"
 	_expect(not Contract.snapshot_is_valid(with_world), "a snapshot whose world is not a dictionary is rejected")
+	_test_wrong_types_are_denied(input.value as Dictionary, fire.value as Dictionary, snapshot)
 
 	if _failures.is_empty():
 		print("PASS network_contract_test: bounded commands and detached snapshots")
@@ -99,6 +100,45 @@ func _initialize() -> void:
 		for failure in _failures:
 			push_error(failure)
 		quit(1)
+
+
+## Every typed field, sent as an array, dictionary, string or null, is a clean
+## denial: the suite fails a test on any script error, so a sanitizer that
+## converts the value with int(), float() or bool() fails here.
+func _test_wrong_types_are_denied(input: Dictionary, fire: Dictionary, snapshot: Dictionary) -> void:
+	var wrong_types := [[1], {"value": 1}, "1", null]
+	var duel := {"type": "warboard-duel-input", "sequence": 3, "delta": 1.0 / 30.0, "move": Vector2(0.5, 0.0), "fire": true, "aim_yaw": 0.0}
+	var hello := {"protocol": Contract.PROTOCOL_VERSION, "name": "Mira", "color": "violet"}
+	var cases := [
+		[input, ["sequence", "delta", "steer", "sail", "aim_yaw", "aim_pitch", "jump", "boost", "interact", "grab_left", "grab_right", "signature", "pump"]],
+		[fire, ["sequence", "client_time_ms"]],
+		[duel, ["sequence", "delta", "fire", "aim_yaw"]],
+	]
+	_expect(bool(Contract.sanitize_command(duel).ok) and bool(Contract.sanitize_hello(hello).ok), "the duel input and hello the cases start from are valid")
+	for case: Array in cases:
+		var valid: Dictionary = case[0]
+		for field: String in case[1]:
+			for wrong: Variant in wrong_types:
+				var command := valid.duplicate(true)
+				command[field] = wrong
+				_expect(not bool(Contract.sanitize_command(command).ok), "%s %s sent as %s is denied" % [valid.type, field, type_string(typeof(wrong))])
+	for wrong: Variant in wrong_types:
+		var label := type_string(typeof(wrong))
+		for choice in ["board_type", "sail_size", "sailing_realism"]:
+			var command := input.duplicate(true)
+			command.kit = {choice: wrong}
+			_expect(not bool(Contract.sanitize_command(command).ok), "a kit %s sent as %s is denied" % [choice, label])
+		if not wrong is Dictionary:
+			var command := input.duplicate(true)
+			command.kit = wrong
+			_expect(not bool(Contract.sanitize_command(command).ok), "a kit sent as %s is denied" % label)
+		var bad_hello := hello.duplicate(true)
+		bad_hello.protocol = wrong
+		_expect(not bool(Contract.sanitize_hello(bad_hello).ok), "a hello protocol sent as %s is denied" % label)
+		for field in ["schema_version", "tick", "server_time_ms"]:
+			var bad_snapshot := snapshot.duplicate(true)
+			bad_snapshot[field] = wrong
+			_expect(not Contract.snapshot_is_valid(bad_snapshot), "a snapshot %s sent as %s is invalid" % [field, label])
 
 
 func _expect(condition: bool, message: String) -> void:

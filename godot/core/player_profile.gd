@@ -85,6 +85,8 @@ var _profile: Dictionary
 ## The profile on disk could not be read and could not be copied aside, so
 ## this session must not overwrite it.
 var _saves_blocked := false
+## Set by _typed when a value being sanitized had the wrong type and fell back.
+var _fell_back := false
 
 
 func _init(path: String = DEFAULT_PATH, autosave := true) -> void:
@@ -113,19 +115,23 @@ func load() -> bool:
 		_keep_unreadable_profile()
 		changed.emit(snapshot())
 		return false
+	_fell_back = false
 	_profile = _sanitize_profile(loaded)
+	if _fell_back:
+		_keep_unreadable_profile()
 	changed.emit(snapshot())
 	return true
 
 
-## Path an unreadable profile (corrupt, newer schema) is copied to before this
-## session's defaults can be saved over it.
+## Path an unreadable profile (corrupt, newer schema, or holding wrong-typed
+## values) is copied to before this session's data can be saved over it.
 func rejected_path() -> String:
 	return _path + REJECTED_SUFFIX
 
 
-## A profile that exists but could not be read is not a fresh start: keep a
-## copy, and if even that fails, leave the original alone for this session.
+## A profile that exists but could not be read, or not all of it, is not a
+## fresh start: keep a copy, and if even that fails, leave the original alone
+## for this session.
 func _keep_unreadable_profile() -> void:
 	if _path.is_empty() or not FileAccess.file_exists(_path):
 		return
@@ -318,12 +324,12 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 	var clean := _default_profile()
 	var records: Variant = candidate.get("records")
 	if records is Dictionary:
-		clean.records.freestyle_high_score = maxi(int(records.get("freestyle_high_score", 0)), 0)
+		clean.records.freestyle_high_score = maxi(int(_typed(records.get("freestyle_high_score", 0), 0)), 0)
 		var bests: Variant = records.get("course_best_seconds")
 		if bests is Dictionary:
 			for raw_course_id in bests:
 				var course_id := str(raw_course_id).strip_edges()
-				var seconds := float(bests[raw_course_id])
+				var seconds := float(_typed(bests[raw_course_id], 0.0))
 				if not course_id.is_empty() and PersonalRecordsScript.is_valid_result(seconds):
 					clean.records.course_best_seconds[course_id] = seconds
 		# Profiles saved before Skill trials simply have no trial bests yet.
@@ -331,7 +337,7 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 		if trial_bests is Dictionary:
 			for raw_trial_id in trial_bests:
 				var trial_id := str(raw_trial_id).strip_edges()
-				var score := float(trial_bests[raw_trial_id])
+				var score := float(_typed(trial_bests[raw_trial_id], 0.0))
 				if not trial_id.is_empty() and PersonalRecordsScript.is_valid_result(score):
 					clean.records.skill_trial_bests[trial_id] = score
 
@@ -345,7 +351,7 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 			var saved: Variant = challenges.get(challenge_id)
 			if saved is Dictionary:
 				var challenge: Dictionary = clean.challenges[challenge_id]
-				challenge.progress = clampi(int(saved.get("progress", 0)), 0, int(challenge.target))
+				challenge.progress = clampi(int(_typed(saved.get("progress", 0), 0)), 0, int(challenge.target))
 				_complete_loaded_challenge(clean, challenge)
 
 	var unlocks: Variant = candidate.get("cosmetic_unlock_ids")
@@ -372,7 +378,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	var clean: Dictionary = fallback.duplicate(true)
 	for key in SETTINGS_DEFAULTS:
 		if candidate.has(key):
-			clean[key] = candidate[key]
+			clean[key] = _typed(candidate[key], clean[key])
 	clean.art_style = clampi(int(clean.art_style), 0, GameSettingsScript.ART_STYLE_NAMES.size() - 1)
 	clean.graphics_quality = clampi(int(clean.graphics_quality), 0, GameSettingsScript.GRAPHICS_NAMES.size() - 1)
 	clean.sea_condition = clampi(int(clean.sea_condition), 0, WaveSurface.SEA_GAINS.size() - 1)
@@ -392,3 +398,13 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.board_livery = clampi(int(clean.board_livery), 0, GameSettingsScript.BOARD_LIVERY_NAMES.size() - 1)
 	clean.sail_livery = clampi(int(clean.sail_livery), 0, GameSettingsScript.SAIL_LIVERY_NAMES.size() - 1)
 	return clean
+
+
+## `value` when it has `fallback`'s type (any number stands in for a number),
+## else `fallback`, noting in _fell_back that a value was replaced.
+func _typed(value: Variant, fallback: Variant) -> Variant:
+	var numbers := [TYPE_INT, TYPE_FLOAT]
+	if typeof(value) == typeof(fallback) or (typeof(value) in numbers and typeof(fallback) in numbers):
+		return value
+	_fell_back = true
+	return fallback

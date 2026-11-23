@@ -129,6 +129,19 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	_write(JSON.stringify({"schema_version": InputBindingsScript.SCHEMA_VERSION + 1, "bindings": {}}))
 	_expect(not bindings.load_bindings(), "future schema is rejected safely")
 	_expect(bindings.snapshot().actions == project_defaults.actions, "future schema keeps curated project defaults")
+	# A wrong-typed value is rejected like any unreadable file, with no script error.
+	var remapped_jump := InputEventKey.new()
+	remapped_jump.physical_keycode = KEY_K
+	for wrong: Variant in [[1], {"value": 1}, "1", null]:
+		var documents := {
+			"schema_version": {"schema_version": wrong, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {}},
+			"event type": {"schema_version": 1, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {"jump": [{"type": wrong, "physical_keycode": KEY_K}]}},
+			"key code": {"schema_version": 1, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {"jump": [{"type": "key", "physical_keycode": wrong}]}},
+		}
+		for field: String in documents:
+			bindings.apply_binding("jump", remapped_jump)
+			_write(JSON.stringify(documents[field]))
+			_expect(not bindings.load_bindings() and bindings.snapshot().actions == project_defaults.actions, "a bindings file with its %s as %s recovers to the defaults" % [field, type_string(typeof(wrong))])
 	_cleanup()
 	var remap := InputEventKey.new()
 	remap.physical_keycode = KEY_K

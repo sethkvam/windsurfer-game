@@ -12,8 +12,20 @@ The host sanitizers (`network/network_contract.gd`, `physics/kit.gd`) and the pr
 
 ## Acceptance criteria
 
-- [ ] A test sends commands whose fields have the wrong type (array, dictionary, string, null) and each is denied with no script error; it failed before the fix.
-- [ ] A test loads a profile whose values have the wrong type; it falls back to defaults and keeps a `.rejected` copy, with no script error.
+- [x] A test sends commands whose fields have the wrong type (array, dictionary, string, null) and each is denied with no script error; it failed before the fix.
+- [x] A test loads a profile whose values have the wrong type; it falls back to defaults and keeps a `.rejected` copy, with no script error.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — Each boundary module now checks a value's type before converting it, with one small helper per module:
+
+- `NetworkContract._well_typed(data, types)` checks every field it is given that is present. `INPUT_TYPES` names the type of each `input` field; hello `protocol`, fire `sequence`/`client_time_ms`, duel `sequence`/`delta`/`fire`/`aim_yaw` and the snapshot's `schema_version`/`tick`/`server_time_ms` are checked inline. A field of the wrong type denies the command (a float field also takes an int). Absent fields keep their defaults. The old "kit must be a dictionary" check is now part of `INPUT_TYPES`.
+- `Kit._choice` reads a choice only when it is a number. `from_dict` falls back to the default and `unknown_choice` reports the key.
+- `PlayerProfile._typed(value, fallback)` keeps a value only when it has its default's type (any number stands in for a number). Otherwise it uses the default and sets `_fell_back`, and `load()` then keeps the file aside as `.rejected` (the same path an unreadable profile takes) before the next save. Decision: only the wrong-typed values fall back. The rest of the profile (records, unlocks, other settings) still loads, so one hand-edited value does not cost a player their progress, and the original file is kept.
+- `WeatherContract.sanitize_condition` uses the module's existing `_bounded_number`.
+- `InputBindings._is_number` guards the bindings file's `schema_version` and each event's numeric fields (`String()` on the event type is now `str()`). A wrong type rejects the file to the defaults and keeps `.rejected`, as for any unreadable file. This file is a save boundary too.
+
+Before the fix the suite runner failed all four tests on script errors: `network_contract.gd:222 Nonexistent 'int' constructor` (`network_contract_test`), `player_profile.gd:321` (`player_profile_test`), `weather_contract.gd:87 Nonexistent 'float' constructor` (`weather_condition_test`), and `input_bindings.gd:252` and `:430 Nonexistent 'String' constructor` (`input_bindings_test`). After it, all four pass, along with `local_input_source_test`, `native_game_server_test`, `multiplayer_session_test`, `combat_authority_test`, `match_phase_test`, `multiplayer_hud_test`, `pause_test`, `test_wind_surfer` and `warboard_authority_test`. String values such as `"1"` used to convert silently (`int("1") == 1`); they are now denied as well.
+
+Still open, outside this workstream: `world/equipment_condition.gd:161` and `:171` call `int()` on the save's `schema_version` before validating it, so an equipment save with `"schema_version": [1]` still raises a script error. Its four condition values are already type-checked by `_is_valid_condition`.
