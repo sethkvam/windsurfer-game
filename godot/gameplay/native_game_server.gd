@@ -619,6 +619,10 @@ func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> vo
 			inventory.tailwind_until_ms = now_ms + 10_000
 		else:
 			var weapon_id := str(pickup.get("weapon", inventory.selected))
+			# An ammo cache feeds a bot's rifle, its long reach, so a bot
+			# holding a short-reach pickup weapon is not left unable to reach.
+			if kind == "ammo" and bool((player.identity as Dictionary).get("is_bot", false)):
+				weapon_id = Contract.WEAPONS[0]
 			var weapons := inventory.weapons as Dictionary
 			var weapon := weapons[weapon_id] as Dictionary
 			var magazine := {"zephyr-rifle": 8, "coral-scatter": 4, "gale-orb": 3}.get(weapon_id, 1) as int

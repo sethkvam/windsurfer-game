@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
 	_test_bot_keeps_firing()
+	_test_bot_ammo_feeds_its_rifle()
 	_test_respawn_and_knockback_reach_the_sim()
 	_test_client_samples_host_world()
 	await _test_remote_rider_meets_islands()
@@ -282,6 +283,32 @@ func _test_bot_keeps_firing() -> void:
 	# Out of the Scatter's reach: no wasted Scatter shots; the rifle reaches.
 	var far := _bot_shots("coral-scatter", 4, 8, 100.0, 240)
 	_expect(int(far.get("coral-scatter", 0)) == 0 and int(far.get("zephyr-rifle", 0)) > 0, "a bot fires only weapons that reach its target (%s)" % far)
+
+
+## An ammo cache keeps a bot's long-reach rifle fed even while it holds a
+## short-reach pickup weapon, so it is not left unable to reach anyone.
+func _test_bot_ammo_feeds_its_rifle() -> void:
+	var server := ServerScript.new({"room_id": "solo"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	var bot_id := ""
+	for player_id in server.players.keys():
+		if str(player_id).begins_with("bot-"):
+			bot_id = str(player_id)
+	var bot := server.players[bot_id] as Dictionary
+	var inventory := bot.inventory as Dictionary
+	inventory.selected = "coral-scatter"
+	var rifle := (inventory.weapons as Dictionary)["zephyr-rifle"] as Dictionary
+	rifle.ammo = 0
+	rifle.reserve = 0
+	var cache_position := Vector3.ZERO
+	for pickup in server.get("_pickups"):
+		if str(pickup.id) == "ammo-east":
+			cache_position = pickup.position
+	(bot.transform as Dictionary).position = cache_position
+	server.set_authority_transform("1", cache_position + Vector3(0.0, 0.0, 300.0), 0.0, Vector3.ZERO)
+	server.step(16, 1.0 / 60.0)
+	_expect(int(rifle.reserve) > 0, "an ammo cache refills a bot's rifle while it holds a Coral Scatter (rifle reserve %d)" % int(rifle.reserve))
 
 
 ## Shots by weapon from a solo room's bot holding `weapon_id` (ammo and
