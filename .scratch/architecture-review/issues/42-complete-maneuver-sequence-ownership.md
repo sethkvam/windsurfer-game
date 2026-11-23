@@ -1,7 +1,7 @@
 # 42: Give ManeuverSequence full ownership of the change of sides
 
 State: open
-Status: needs-triage
+Status: needs-info
 Category: enhancement
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, candidate 4 (Worth exploring)
@@ -55,3 +55,5 @@ committing to this further refactor of the newly changed maneuver behavior.
 2026-10-13 — Confirmed ADR 0001 and playtest 01 section 3 still mark owner
 handling verification pending. Linked the source map and preserved report;
 the prerequisite remains in place.
+
+2026-11-23 — Triage (audit-2026-11/23): needs-info. The prerequisite still holds: playtest 01 section 3 is unanswered, so ADR 0001's handling is not yet owner-verified. Re-triage once the owner answers it in Playtest Studio.

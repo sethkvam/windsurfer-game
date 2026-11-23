@@ -63,3 +63,5 @@ Score 1–5: sail choice matters ___ · harness feel ___ · lines look ___ · bo
       it scored as a plain flip?
 
 Score 1–5: moves feel earned ___ · notes helpful ___
+
+## Comments
