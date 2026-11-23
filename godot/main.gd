@@ -118,7 +118,6 @@ func _ready() -> void:
 	hud = GameHUD.new()
 	hud.name = "GameHUD"
 	add_child(hud)
-	hud.configure(player, world, style_director)
 
 	network_riders = Node3D.new()
 	network_riders.name = "NetworkRiders"

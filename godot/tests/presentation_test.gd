@@ -191,7 +191,6 @@ func _run() -> void:
 	var audio := AudioDirectorScript.new()
 	root.add_child(audio)
 	await process_frame
-	hud.configure(null, world, director)
 	audio.configure(null, world)
 	var tutorial_panel := hud.find_child("TutorialPanel", true, false) as PanelContainer
 	var tutorial_instruction := hud.find_child("TutorialInstruction", true, false) as Label
