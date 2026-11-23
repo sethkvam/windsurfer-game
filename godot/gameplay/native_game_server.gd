@@ -464,8 +464,12 @@ func _bot_pilot(player_id: String) -> BotPilot:
 
 
 func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Array:
-	var rifle := ((player.inventory as Dictionary).weapons as Dictionary)["zephyr-rifle"] as Dictionary
-	if int(rifle.ammo) <= 0:
+	# A weapon cache selects its weapon for a bot as for a human; the bot fires
+	# whatever it holds.
+	var inventory := player.inventory as Dictionary
+	var weapon_id := str(inventory.selected)
+	var weapon := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
+	if int(weapon.ammo) <= 0:
 		# An empty magazine refills from reserve; a reload under way carries on.
 		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
 		return []
@@ -496,7 +500,7 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 	var result := _combat.handle_command(player_id, {
 		"type": "fire",
 		"sequence": sequence,
-		"weapon": "zephyr-rifle",
+		"weapon": weapon_id,
 		"origin": position,
 		"direction": (nearest_position - position).normalized(),
 		"client_time_ms": now_ms,

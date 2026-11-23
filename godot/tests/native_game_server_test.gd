@@ -20,7 +20,8 @@ func _run() -> void:
 	_test_buffered_input_presses_and_sail_sign()
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
-	_test_bot_reloads_its_rifle()
+	_test_bot_keeps_firing("zephyr-rifle")
+	_test_bot_keeps_firing("coral-scatter")
 	_test_respawn_and_knockback_reach_the_sim()
 	_test_client_samples_host_world()
 	await _test_remote_rider_meets_islands()
@@ -267,7 +268,9 @@ func _test_bot_sails_real_physics() -> void:
 
 ## A bot shooting at the host in open water empties its rifle's magazine,
 ## reloads from reserve and shoots again.
-func _test_bot_reloads_its_rifle() -> void:
+## A bot fires whichever weapon it holds, through magazines and reloads; a
+## weapon pickup selects that weapon, as it does for a human.
+func _test_bot_keeps_firing(weapon_id: String) -> void:
 	var server := ServerScript.new({"room_id": "solo"})
 	server.join_peer(1, _hello("Mira", "coral"), 0)
 	server.reconcile_solo_bot(0)
@@ -284,17 +287,24 @@ func _test_bot_reloads_its_rifle() -> void:
 	host.health.current = 10_000
 	var bot_transform := (server.players[bot_id] as Dictionary).transform as Dictionary
 	bot_transform.position = Vector3(-150.0, 0.8, 100.0)
-	var magazine := int(CombatAuthority.WEAPON_TUNING["zephyr-rifle"].magazine)
+	var magazine := int(CombatAuthority.WEAPON_TUNING[weapon_id].magazine)
+	var inventory := (server.players[bot_id] as Dictionary).inventory as Dictionary
+	if weapon_id != inventory.selected:
+		# What a weapon cache does: select the weapon and fill it.
+		inventory.selected = weapon_id
+		var held := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
+		held.ammo = magazine
+		held.reserve = magazine * 2
 	var shots := 0
 	var now_ms := 0
 	for tick in 360:
 		now_ms += 16
 		server.set_authority_transform("1", Vector3(-150.0, 0.8, 130.0), 0.0, Vector3.ZERO)
 		for event in server.step(now_ms, 1.0 / 60.0):
-			if str((event as Dictionary).get("type", "")) == "shot" and str(event.get("player_id", "")) == bot_id:
+			if str((event as Dictionary).get("type", "")) == "shot" and str(event.get("player_id", "")) == bot_id and str(event.get("weapon", "")) == weapon_id:
 				shots += 1
-	var rifle := (((server.players[bot_id] as Dictionary).inventory as Dictionary).weapons as Dictionary)["zephyr-rifle"] as Dictionary
-	_expect(shots > magazine, "the bot fires again after its first magazine (%d shots from a %d-round magazine, reserve %d)" % [shots, magazine, int(rifle.reserve)])
+	var held := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
+	_expect(shots > magazine, "the bot fires its %s again after its first magazine (%d shots from a %d-round magazine, reserve %d)" % [weapon_id, shots, magazine, int(held.reserve)])
 
 
 func _test_respawn_and_knockback_reach_the_sim() -> void:
