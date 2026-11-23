@@ -649,13 +649,10 @@ func _sync_storm_marker(snapshot: Dictionary) -> void:
 	if not active:
 		return
 	var started_at := int(match_state.get("started_at_ms", snapshot.server_time_ms))
-	var elapsed := float(int(snapshot.server_time_ms) - started_at)
-	var phase := elapsed / 13000.0 * TAU
-	_storm_marker.global_position = Vector3(
-		114.0 + sin(phase) * 24.0,
-		0.62,
-		86.0 + sin(phase * 0.7 + 0.8) * 18.0
-	)
+	# Through the countdown the zone waits where the round starts it.
+	var centre := StormCrownAuthority.zone_at(started_at, maxi(int(snapshot.server_time_ms), started_at))
+	# The ring's 0.6 m tube floats just clear of calm water.
+	_storm_marker.global_position = Vector3(centre.x, 0.62, centre.z)
 
 
 func _make_orb(weapon: String) -> MeshInstance3D:

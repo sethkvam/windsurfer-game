@@ -9,9 +9,10 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	_test_gale_run()
 	_test_storm_crown()
+	_test_storm_zone_stays_in_open_water()
 	_test_invalid_command_is_inert()
 	if _failures.is_empty():
-		print("PASS mode_authority_test: Gale order, penalties, session best, Storm scoring, ties, hazards and rematches")
+		print("PASS mode_authority_test: Gale order, penalties, session best, Storm scoring, ties, hazards, rematches and an open-water zone")
 		quit(0)
 	else:
 		for failure in _failures:
@@ -95,6 +96,28 @@ func _test_storm_crown() -> void:
 	_expect(tie_authority.match_snapshot().winner_id == "", "Storm Crown represents a tie without inventing a winner")
 	var rematch: Dictionary = tie_authority.rematch(tied, 9000)
 	_expect(rematch.match.phase == "countdown" and is_zero_approx(float(rematch.match.scores.mira)), "Storm Crown rematch clears scores and result state")
+
+
+## Every rider can contest the whole Storm Crown zone wherever it drifts: all
+## of it stays on open water, inside the farthest point bots aim at (so inside
+## the boundary reef too) and outside the sanctuary, where riders cannot be shot.
+func _test_storm_zone_stays_in_open_water() -> void:
+	var radius := StormCrownScript.DEFAULT_ZONE_RADIUS
+	var nearest := INF
+	var farthest := 0.0
+	var island_gap := INF
+	# Both sways repeat after ten drift periods.
+	for now_ms in range(0, StormCrownScript.ZONE_PERIOD_MS * 10, 50):
+		var centre := StormCrownScript.zone_at(0, now_ms)
+		var flat := Vector2(centre.x, centre.z)
+		nearest = minf(nearest, flat.length() - radius)
+		farthest = maxf(farthest, flat.length() + radius)
+		for island: Array in GameConfig.ISLANDS:
+			var island_centre := island[1] as Vector3
+			island_gap = minf(island_gap, flat.distance_to(Vector2(island_centre.x, island_centre.z)) - float(island[2]) - radius)
+	_expect(farthest <= BotPilot.BOUNDARY_RADIUS_M, "the Storm Crown zone reaches no farther than bots sail (%.1f m out, bots %.1f m, reef %.1f m)" % [farthest, BotPilot.BOUNDARY_RADIUS_M, BotPilot.REEF_INNER_RADIUS_M])
+	_expect(nearest >= CombatAuthority.SANCTUARY_RADIUS, "the Storm Crown zone stays outside the sanctuary (%.1f m from centre, sanctuary %.1f m)" % [nearest, CombatAuthority.SANCTUARY_RADIUS])
+	_expect(island_gap >= 0.0, "the Storm Crown zone never covers an island (%.1f m clear)" % island_gap)
 
 
 func _test_invalid_command_is_inert() -> void:
