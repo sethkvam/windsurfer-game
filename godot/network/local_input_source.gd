@@ -29,6 +29,9 @@ var _fire_sequence := 0
 var _accumulator := 0.0
 var _selected_weapon := Contract.WEAPONS[0]
 var _duel_active := false
+## The room's phase lets this player fight: pad Y and X then count only as
+## Cycle Weapon and Reload, here and on the local rider (RiderIntent.COMBAT_SHARED).
+var _combat_live := false
 var _held_presses: Dictionary = {}
 ## Smoothed time from sending an input to seeing the host's snapshot of it,
 ## less the time the host held it. Zero until the first measurement.
@@ -49,6 +52,8 @@ func set_active(active: bool) -> void:
 	_sent_at_ms.clear()
 	round_trip_seconds = 0.0
 	_measured = false
+	# The next snapshot says whether the new session's combat is live.
+	_set_combat_live(false)
 
 
 func apply_snapshot(snapshot: Dictionary, local_player_id: String, now_ms: int = Time.get_ticks_msec()) -> void:
@@ -63,6 +68,13 @@ func apply_snapshot(snapshot: Dictionary, local_player_id: String, now_ms: int =
 	var warboard := snapshot.get("warboard", {}) as Dictionary
 	var duel_snapshot := warboard.get("duel_snapshot", warboard.get("duel", {})) as Dictionary
 	_duel_active = str(match_state.get("mode", "")) == "warboard" and not duel_snapshot.is_empty() and str(duel_snapshot.get("phase", "active")) == "active"
+	_set_combat_live(_active and bool(Contract.phase_policy(str(match_state.mode), str(match_state.phase)).combat))
+
+
+func _set_combat_live(live: bool) -> void:
+	_combat_live = live
+	if is_instance_valid(_player) and _player is WindSurfer:
+		(_player as WindSurfer).combat_live = live
 
 
 ## One round trip per new input the host has processed: the time since it was
@@ -88,7 +100,7 @@ func _physics_process(delta: float) -> void:
 	_blocked = PauseScript.input_blocked_for(self)
 	if not _blocked:
 		for action in EDGE_ACTIONS:
-			if Input.is_action_just_pressed(action):
+			if RiderIntent.just_pressed(action, _combat_live):
 				_held_presses[action] = true
 	_accumulator += maxf(delta, 0.0)
 	var period := 1.0 / float(Contract.AUTHORITY_TICK_HZ)

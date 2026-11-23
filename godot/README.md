@@ -54,9 +54,14 @@ Controls:
 
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
-A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for a signature trick or reload
-in combat, RT to fire, Y to reset/cycle weapons by context, right-stick click
-for Chase / First Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode. D-pad/left-stick navigation,
+A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for the
+signature trick, Y to reset, RT to fire, right-stick click for Chase / First
+Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode.
+While weapons are live, as in Gale Run, Storm Crown and online free sailing
+(not during a countdown or results), X reloads and Y cycles weapons: a press that also
+fires a combat action counts only as that action, so it neither fires the
+signature nor resets the board. Keyboard F and R, and a remap that gives either
+action its own button, still work there. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
 most recently used device.

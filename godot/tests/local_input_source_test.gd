@@ -35,6 +35,9 @@ func _run() -> void:
 	await _test_press_between_sends(source)
 	_test_sail_matches_rider_intent(source)
 	_test_round_trip(source)
+	await _test_shared_buttons_follow_combat(source)
+	source.configure(player)
+	source.set_active(true)
 
 	var native_player := Contract.make_player("2", "Mira", "coral")
 	var match_state := Contract.default_match("warboard")
@@ -100,6 +103,83 @@ func _test_press_between_sends(source: LocalInputSource) -> void:
 	source._physics_process(1.0 / 30.0)
 	_expect(_commands.size() == 2 and not bool(_commands[1].jump), "a sent jump is not repeated")
 	source.set_physics_process(true)
+
+
+## Pad Y is both Reset Board and Cycle Weapon, pad X both Signature and
+## Reload. While combat is live for the local player, such a press counts only
+## as the combat action; keyboard R still resets, and once combat ends (a
+## countdown, or the session closing) Y resets and X fires the signature again.
+func _test_shared_buttons_follow_combat(source: LocalInputSource) -> void:
+	var field := WindField.new()
+	root.add_child(field)
+	field.set_physics_process(false)
+	var rider := WindSurfer.new()
+	rider.configure(field)
+	root.add_child(rider)
+	rider.set_physics_process(false)
+	source.set_physics_process(false)
+	source.configure(rider)
+	source.set_active(true)
+	var players := {"2": Contract.make_player("2", "Mira", "coral")}
+	var gale_run := Contract.default_match("gale-run")
+	gale_run.phase = "active"
+	source.apply_snapshot(Contract.make_snapshot(1, 1000, "shared", players, [], [], gale_run), "2")
+	var pad_y := InputEventJoypadButton.new()
+	pad_y.button_index = JOY_BUTTON_Y
+	var pad_x := InputEventJoypadButton.new()
+	pad_x.button_index = JOY_BUTTON_X
+	var key_r := InputEventKey.new()
+	key_r.physical_keycode = KEY_R
+
+	var press := await _press(source, rider, pad_y)
+	_expect(not press.reset and "select-weapon" in press.types, "in Gale Run pad Y cycles the weapon without resetting the board (reset %s, sent %s)" % [press.reset, press.types])
+	press = await _press(source, rider, pad_x)
+	_expect(not press.signature and "reload" in press.types, "in Gale Run pad X reloads without the signature (signature %s, sent %s)" % [press.signature, press.types])
+	press = await _press(source, rider, key_r)
+	_expect(press.reset, "in Gale Run keyboard R, which only resets, still resets the board")
+
+	gale_run.phase = "countdown"
+	source.apply_snapshot(Contract.make_snapshot(2, 1100, "shared", players, [], [], gale_run), "2")
+	press = await _press(source, rider, pad_x)
+	_expect(press.signature, "with combat held for the countdown, pad X fires the signature")
+	gale_run.phase = "active"
+	source.apply_snapshot(Contract.make_snapshot(3, 1200, "shared", players, [], [], gale_run), "2")
+	source.set_active(false)
+	press = await _press(source, rider, pad_y)
+	_expect(press.reset, "after the session closes, pad Y resets the board again")
+	source.set_physics_process(true)
+	rider.queue_free()
+	field.queue_free()
+
+
+## Presses `event` on the next physics tick the rider samples and the source
+## sends on, then releases it. Reports whether the rider reset to its spawn,
+## whether the sent input carried the signature, and the command types sent.
+func _press(source: LocalInputSource, rider: WindSurfer, event: InputEvent) -> Dictionary:
+	var spawn := rider.sim.spawn_transform.origin
+	rider.global_position = spawn + Vector3(40.0, 0.0, 0.0)
+	_commands.clear()
+	await _parse(event, true)
+	rider._physics_process(1.0 / 60.0)
+	source._physics_process(1.0 / 30.0)
+	await _parse(event, false)
+	var types: Array[String] = []
+	var signature := false
+	for command in _commands:
+		types.append(str(command.type))
+		if str(command.type) == "input":
+			signature = bool(command.signature)
+	return {"reset": rider.global_position.distance_to(spawn) < 1.0, "signature": signature, "types": types}
+
+
+## Godot applies queued input events between frames, so a press parsed now
+## reaches the first physics tick after this frame ends; resumes in that tick.
+func _parse(event: InputEvent, pressed: bool) -> void:
+	var copy := event.duplicate() as InputEvent
+	copy.pressed = pressed
+	Input.parse_input_event(copy)
+	await process_frame
+	await physics_frame
 
 
 func _test_sail_matches_rider_intent(source: LocalInputSource) -> void:

@@ -29,6 +29,10 @@ var sim: RiderSimScript = RiderSimScript.new()
 ## presses are cleared once the tick consumes them.
 var intent: RiderIntentScript = RiderIntentScript.new()
 var reads_local_input := true
+## Combat is live for this player (LocalInputSource sets it from the room's
+## phase), so a gamepad button shared with a combat action neither resets the
+## board nor fires the signature (see RiderIntent.COMBAT_SHARED).
+var combat_live := false
 var presentation: RiderPresentationScript
 
 var _camera_rig: SpringFollowCamera
@@ -129,7 +133,7 @@ func _physics_process(delta: float) -> void:
 		if PauseScript.input_blocked_for(self):
 			intent.clear()
 		else:
-			intent.sample_local_input()
+			intent.sample_local_input(combat_live)
 	_wear_kit()
 	sim.step(delta, intent)
 	intent.clear_edges()
