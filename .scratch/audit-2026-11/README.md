@@ -33,3 +33,4 @@ rider until the hero is next rebuilt.
 | [22: Retire finished one-off docs](issues/22-retire-finished-docs.md) | enhancement |
 | [23: Tidy the tracker](issues/23-tracker-hygiene.md) | enhancement |
 | [24: Give clients feedback from host combat events](issues/24-client-combat-feedback.md) | enhancement |
+| [25: Style remote riders and the foil as they appear](issues/25-style-remote-riders-and-foil.md) | bug |
