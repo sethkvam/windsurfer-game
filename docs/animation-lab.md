@@ -6,13 +6,12 @@ This native tool uses Windfall's actual authored rider, `RiderStance`, contact
 solver and `RiderPresentation`. It is inspired by the
 [animation editor reference](https://x.com/trq212/status/2105849295580889208).
 
-For continued development, see the [workstream handoff](animation-lab-handoff.md)
-and [next-agent initialization prompt](animation-lab-next-agent-prompt.md).
+For continued development, see the [workstream handoff](animation-lab-handoff.md).
 
-On a fresh checkout, import the project first:
+Launch it from the repository root; `go.sh` imports the project first, so a
+fresh checkout needs no separate step:
 
 ```bash
-./go.sh --headless --editor --import --quit
 ./animation-lab.sh
 ```
 

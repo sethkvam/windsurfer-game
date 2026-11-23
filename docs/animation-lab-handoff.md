@@ -1,7 +1,7 @@
 # Animation Lab workstream handoff
 
-Updated 2026-10-02. Start the next session with the companion
-[initialization prompt](animation-lab-next-agent-prompt.md).
+Updated 2026-10-02; the Sail Grab milestone it describes landed on `main` as
+`6972c4a`.
 
 ## Outcome and next milestone
 
@@ -15,37 +15,19 @@ gameplay and the full regression suite. See [Adopted Sail Grab](#adopted-sail-gr
 The recommendations at the end are prospective work, not completed features.
 
 The [Local Markdown issues](../.scratch/animation-lab/README.md), captured on
-2026-10-03, hold the current state of the four remaining follow-ups. Use them
-when selecting work or recording new verification evidence.
-
-## Resume the correct working tree
-
-| Item | State at this handoff (2026-10-02) |
-| --- | --- |
-| Worktree | `/Users/kvams/.t3/worktrees/windsurfer-game/t3code-cddca1b2` |
-| Branch | `t3code/cddca1b2` |
-| Base HEAD | `d2da8ab` — `main` after merging the lab (PR #14) |
-| Engine verified locally | `4.7.2.stable.mono.official.ed1daf0bf` |
-| Delivery | Sail Grab milestone is working-tree changes only; no commit, push, or PR |
-
-The lab itself is committed on `main`. **The Sail Grab milestone is
-uncommitted:** the runtime profile, repaired lab test, new gameplay trial,
-`validate.sh` entry, these docs, and `docs/playtests/animation-lab/sail-grab/`.
-A fresh worktree also needs `./go.sh --headless --editor --import --quit`
-before scripts resolve global classes.
+2026-10-03, hold the current state of the follow-ups. Use them when selecting
+work or recording new verification evidence.
 
 ## Read first and locate the implementation
 
 Read the current [implementation contract](../godot/docs/IMPLEMENTATION_CONTRACT.md),
-then the [operator guide](animation-lab.md). The older general
-[`HANDOFF.md`](HANDOFF.md) is historical context; its older architecture and
-pending-milestone sections are not the current lab specification.
+then the [operator guide](animation-lab.md).
 
 | File | Responsibility |
 | --- | --- |
 | [`animation-lab.sh`](../animation-lab.sh) | Native scene launcher through `go.sh` |
 | [`animation_lab.gd`](../godot/tools/animation_lab/animation_lab.gd) | Two viewports, editing, cameras, transport, resource persistence, capture |
-| [`catalog.gd`](../godot/tools/animation_lab/catalog.gd) | 23 supplied-state scenarios, phases, and frame sampling |
+| [`catalog.gd`](../godot/tools/animation_lab/catalog.gd) | 24 scenarios, phases, and frame sampling |
 | [`replay.gd`](../godot/tools/animation_lab/replay.gd) | Fixed-step replay and deterministic reset/seek |
 | [`timeline.gd`](../godot/tools/animation_lab/timeline.gd) | Phase timeline and supplied board-height curve |
 | [`studio.gd`](../godot/tools/animation_lab/studio.gd) | Offscreen renderer: captures, filmstrips, variant grids, trails; stage and camera presets |
@@ -77,8 +59,8 @@ pending-milestone sections are not the current lab specification.
 - Save draft writes `user://animation-lab-draft.tres`. Load and Export use `.tres`
   files. Saving/loading is explicit; restarting does not restore a draft.
 - Capture writes a PNG, working `.tres`, reference `-reference.tres`, and JSON
-  containing clip, tick, FPS, rig, style, and camera settings. JSON is metadata;
-  there is no automatic capture-bundle import or camera-restoration command.
+  containing clip, tick, FPS, rig, style, and camera settings. Open capture
+  (`open_capture`) reloads a bundle with its camera.
 
 ## Ownership and evidence boundaries
 
@@ -110,8 +92,8 @@ queued seek on clip change, and keep the playhead stable during tuning edits.
 2. Tune one motion. Inspect entry, held pose, release, and landing at normal
    speed and in close view. Save/export the candidate and capture its comparison.
 3. Optionally A/B the draft in real gameplay before adopting it:
-   `trick_trial.gd -- --profile=<draft.tres>` swaps the stance tuning for
-   that run only (Sail Grab only; other motions need their own scenario).
+   `trick_trial.gd -- --profile=<draft.tres> --trick=<name>` swaps the stance
+   tuning for that run only.
 4. Export the reviewed candidate to
    `godot/player/rider_animation_defaults.tres` and inspect the exact Git diff.
    Parameter changes need no Blender rebuild.
@@ -282,10 +264,9 @@ them for the adopted profile.
 Run from the worktree root:
 
 ```bash
-# Inspect before editing; import if generated Godot state is missing.
+# Inspect before editing. go.sh imports the project on every launch.
 git status --short
 ./go.sh --version
-./go.sh --headless --editor --import --quit
 
 # Native lab and actual game (launch separately).
 ./animation-lab.sh
@@ -311,8 +292,8 @@ Native Godot exited 134 inside the managed sandbox; the approved exact native
 command succeeded with host graphics access. Full validation includes localhost
 network tests. Use the environment's narrow approval mechanism if blocked. In
 the Claude sandbox, Godot runs unsandboxed only when invoked bare (absolute
-binary path, no `cd`, pipes or wrapper scripts). Run through `validate.sh`, it
-stays sandboxed and `animation_lab_test` cannot write the macOS temp directory.
+binary path, no `cd`, pipes or wrapper scripts). Tests write temporary files
+under `$TMPDIR` (`tests/test_temp.gd`), so `validate.sh` also runs sandboxed.
 The focused headless log contains a macOS certificate lookup warning followed
 by PASS/exit 0; distinguish that from script or assertion failures. A native
 file dialog also encountered a user-data permission notice; explicit project or

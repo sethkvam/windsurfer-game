@@ -222,7 +222,7 @@ Options considered:
 | D | Host runs the full presented rider for every rider | No behavior change; about 2.7 ms/tick for 8 riders at 60 Hz; physics stays tied to the animation rig and server needs rider assets |
 
 **Decision (2026-09-29): option A.** Any resulting handling change counts as a
-handling revision under `TASKS.md` task 5 and needs fresh playtest evidence.
+handling revision under the former `TASKS.md` task 5 (in git history) and needs fresh playtest evidence.
 
 **Resolution (A20 done, 2026-09-29).** `godot/physics/rider_stance.gd` now
 holds the rider's body on the board: torso pose, foot steps, boom grips, hand
@@ -289,7 +289,7 @@ much cheaper.
 
 ## Feature ideas
 
-The first-session milestone in `TASKS.md` is complete: the owner confirmed the
+The first-session milestone in the former `TASKS.md` is complete: the owner confirmed the
 qualifying playtests and authorized closing A1 on 2026-10-01. Networking work
 can proceed in dependency order. Feature ideas include:
 
