@@ -215,7 +215,7 @@ func _piece_in(state: Dictionary, piece_id: String) -> Dictionary:
 
 
 func _duel_input(sequence: int, fire: bool) -> Dictionary:
-	return {"type": "warboard-duel-input", "sequence": sequence, "delta": 0.05, "move": Vector2.RIGHT, "fire": fire, "aim_yaw": PI / 2.0}
+	return {"type": "warboard-duel-input", "sequence": sequence, "delta": 0.05, "move": Vector2.RIGHT, "fire": fire}
 
 
 func _rider(player_id: String) -> Dictionary:
