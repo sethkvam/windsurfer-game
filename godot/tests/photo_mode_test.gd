@@ -2,8 +2,8 @@ extends "res://tests/test_case.gd"
 
 ## Photo mode pauses the simulation, hides every visible HUD layer behind a
 ## free camera, saves timestamped photos and restores the previous camera, HUD
-## and running state on exit. It stays off online and while something else
-## holds the pause.
+## and running state on exit. It stays off online, while something else
+## holds the pause, and while a menu control holds focus.
 
 const PhotoModeScript := preload("res://ui/photo_mode.gd")
 const TestTemp := preload("res://tests/test_temp.gd")
@@ -71,11 +71,24 @@ func _run() -> void:
 	_expect(not photo.enter(), "photo mode does not take over a pause another screen owns")
 	paused = false
 
+	# D-pad right is both `photo_mode` and `ui_right`. On a focused control with
+	# nothing to its right the viewport leaves the press unhandled; it is menu
+	# navigation, not a request for photo mode.
+	var menu_button := Button.new()
+	hud.add_child(menu_button)
+	menu_button.grab_focus()
+	root.push_input(_dpad_right())
+	_expect(not photo.active and not paused, "D-pad right on a focused menu control does not open photo mode")
+	menu_button.release_focus()
+	root.push_input(_dpad_right())
+	_expect(photo.active and paused, "D-pad right opens photo mode in play with no menu focused")
+	photo.exit()
+
 	for path in [first, second]:
 		DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(photo.screenshot_dir)
 	if _failures.is_empty():
-		print("PASS photo_mode_test: pause, hidden HUD, orbit camera, timestamped PNG, restore, online and shared-pause guards")
+		print("PASS photo_mode_test: pause, hidden HUD, orbit camera, timestamped PNG, restore, online, shared-pause and menu-focus guards")
 		quit(0)
 	else:
 		for failure in _failures:
@@ -86,6 +99,13 @@ func _run() -> void:
 func _action(action: StringName) -> InputEventAction:
 	var event := InputEventAction.new()
 	event.action = action
+	event.pressed = true
+	return event
+
+
+func _dpad_right() -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_DPAD_RIGHT
 	event.pressed = true
 	return event
 

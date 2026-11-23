@@ -72,8 +72,13 @@ func configure(target: Node3D, is_online: Callable = Callable()) -> void:
 	_is_online = is_online
 
 
+## Only while an activity is in play: its selection, countdown and results
+## screens hold the pause. A focused menu control means the press was menu
+## navigation, since D-pad right is also `ui_right`.
 func can_enter() -> bool:
 	if active or get_tree().paused or not is_instance_valid(_target):
+		return false
+	if get_viewport().gui_get_focus_owner() != null:
 		return false
 	# Not over Settings, Controls or progress, which can be open unpaused online.
 	var pause := PauseScript.of(self)

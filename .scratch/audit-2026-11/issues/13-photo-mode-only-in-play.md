@@ -12,8 +12,10 @@ Source: whole-project audit, decisions agreed with the owner on 2026-11-11
 
 ## Acceptance criteria
 
-- [ ] Photo mode opens only while an activity is in play and no menu holds focus, covered by a test that failed before the fix.
-- [ ] D-pad right still opens photo mode during offline play.
+- [x] Photo mode opens only while an activity is in play and no menu holds focus, covered by a test that failed before the fix.
+- [x] D-pad right still opens photo mode during offline play.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — `PhotoMode.can_enter` now refuses while any control holds GUI focus. A focused control means the press was menu navigation: the viewport leaves `ui_right` unhandled when the control has no neighbour to its right, and the same press is `photo_mode`. The "in play" half was already held by the pause: offline, the activity's selection, countdown and results screens all hold `Pause.ACTIVITY`, and online is refused separately. `photo_mode_test` pushes a real D-pad-right joypad event through the viewport: with a focused button it failed before the fix ("D-pad right on a focused menu control does not open photo mode") and passes after; with no focus the same press opens photo mode. A main-scene probe started Freeride from the selector with pad A: in play the focus owner was `<none>`, and D-pad right opened photo mode and closed it again. Decision: H follows the same rule, so it also does nothing while a menu control holds focus.
