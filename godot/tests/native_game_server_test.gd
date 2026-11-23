@@ -16,6 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_room_movement_combat_and_snapshots()
 	_test_integrated_modes()
+	_test_warboard_seats_a_joining_human()
 	_test_buffered_input_presses_and_sail_sign()
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
@@ -99,6 +100,30 @@ func _test_integrated_modes() -> void:
 	_expect((state.get("pieces", []) as Array).size() == 10, "complete Warboard state replicates ten initial pieces")
 	var open_world := server.handle_command(1, {"type": "join-mode", "mode": "open-world"}, 400)
 	_expect(not open_world.has("error") and str(server.snapshot(400).match.mode) == "open-world", "room can return safely to open world")
+
+
+## A host alone starts the Warboard against the Storm bot. A human who joins
+## mid-match takes the bot's seat and plays Storm's turns; a third human finds
+## no seat free and leaves the match as it was.
+func _test_warboard_seats_a_joining_human() -> void:
+	var server := ServerScript.new({"room_id": "shared"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	server.handle_command(1, {"type": "join-mode", "mode": "warboard"}, 0)
+	var now_ms := ModeAuthority.WARBOARD_COUNTDOWN_MS + 100
+	server.step(now_ms, 0.1)
+	server.join_peer(2, _hello("Ivo", "ocean"), now_ms)
+	server.reconcile_solo_bot(now_ms)
+	server.handle_command(1, {"type": "warboard-move", "piece_id": "sun-reef", "to": Vector2i(0, 3)}, now_ms)
+	var storm_move := server.handle_command(2, {"type": "warboard-move", "piece_id": "storm-reef", "to": Vector2i(4, 1)}, now_ms + 10)
+	_expect(not storm_move.has("error"), "a human who joins a running Warboard plays the Storm seat the bot held (%s)" % [storm_move.get("error", {})])
+	_expect((server.snapshot(now_ms + 10).match.scores as Dictionary).has("2"), "the match lists the joining human as a player")
+	var before := server.snapshot(now_ms + 20)
+	server.join_peer(3, _hello("Noa", "violet"), now_ms + 20)
+	var after := server.snapshot(now_ms + 20)
+	_expect(after.match == before.match and after.warboard == before.warboard, "a third human finds no free seat and the match is unchanged")
+	var third_move := server.handle_command(3, {"type": "warboard-move", "piece_id": "sun-gust-west", "to": Vector2i(2, 2)}, now_ms + 30)
+	_expect(str((third_move.get("error", {}) as Dictionary).get("code", "")) == "not-a-player", "the third human cannot move a piece")
 
 
 func _test_buffered_input_presses_and_sail_sign() -> void:

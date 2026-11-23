@@ -123,6 +123,7 @@ func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	players[player_id] = player
 	_inputs.erase(player_id)
 	_combat.register_player(player_id, position)
+	_modes.add_player(players, now_ms)
 	_last_step_ms = now_ms if _last_step_ms < 0 else _last_step_ms
 	var result := {
 		"ok": true,
