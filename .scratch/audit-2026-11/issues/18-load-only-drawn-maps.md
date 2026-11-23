@@ -26,3 +26,5 @@ Evidence. Probe `godot/.godot/probes/texture_cache_count.gd` (main scene, cache 
 Look: `godot/.godot/probes/hero_look_capture.gd` (windowed, `--fixed-fps 60 --windowed --resolution 1280x800`, close view of rider, board and sail with worn, wet gear so the sail's condition mask shows). Baseline from a copy of the tree with the six runtime files at HEAD, against this change: `image_diff.gd` reports 0 of 5378022 pixels differ (largest 0/255). Two baseline runs were also pixel-identical to each other. Tests: graphics_fx, model_texture_runtime, model_texture_asset, presentation, board_surface_material, rider_customization, integration_smoke pass; sail_window_render_test reports 0 GPU failures.
 
 2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+
+2026-11-23 — Review fix (lead): the README still said High loads 2048 px hero textures. It now says High adds the 2048 px sail condition mask and 1024 px course/reef maps, and that only maps a shader samples are loaded.
