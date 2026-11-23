@@ -10,6 +10,7 @@ var _failures: Array[String] = []
 func _initialize() -> void:
 	_test_initial_rules_and_facade()
 	_test_authoritative_duel()
+	_test_duel_shots_aim_at_the_opponent()
 	_test_crown_result_rematch_and_disconnect()
 	_test_timeout_and_bot_turn()
 	_test_complete_bot_match()
@@ -93,6 +94,43 @@ func _test_authoritative_duel() -> void:
 	var reef := _piece_in(update.warboard, "storm-reef")
 	var rider := _piece_in(update.warboard, "sun-rider")
 	_expect(not bool(reef.alive) and rider.square == Vector2i(2, 2), "the winning attacker captures the contested square")
+
+
+## The host aims every duel shot at the opponent where it stands as the shot
+## leaves, from either seat, for humans (whatever aim they send) and bots alike.
+func _test_duel_shots_aim_at_the_opponent() -> void:
+	for storm_is_bot: bool in [false, true]:
+		var controller := WarboardAuthorityScript.new({
+			"sun": {"player_id": "sun-player", "is_bot": false},
+			"storm": {"player_id": "storm-player", "is_bot": storm_is_bot},
+			"initial_state": _scenario([
+				_piece("sun-crown", "sun", "crown", 0, 4),
+				_piece("sun-rider", "sun", "rider", 2, 1),
+				_piece("storm-crown", "storm", "crown", 4, 0),
+				_piece("storm-reef", "storm", "reef", 2, 2),
+			]),
+			"now_ms": 0,
+		})
+		controller.handle_move("sun-player", {"piece_id": "sun-rider", "to": Vector2i(2, 2)}, 100)
+		# Humans dodge sideways, sending an aim straight down the arena rather
+		# than at each other.
+		var dodge := _duel_input(0, true)
+		dodge.move = Vector2.UP
+		dodge.aim_yaw = 0.0
+		controller.handle_duel_input("sun-player", dodge, 110)
+		if not storm_is_bot:
+			dodge.move = Vector2.DOWN
+			controller.handle_duel_input("storm-player", dodge, 110)
+		var duel: Dictionary = controller.tick(200).warboard.duel_snapshot
+		var projectiles: Array = duel.projectiles
+		_expect(projectiles.size() == 2, "both fighters fire (%d shots)" % projectiles.size())
+		for projectile: Dictionary in projectiles:
+			var team := "sun" if str(projectile.owner_piece_id).begins_with("sun") else "storm"
+			var shooter: Vector3 = duel.participants[team].transform.position
+			var opponent: Vector3 = duel.participants["storm" if team == "sun" else "sun"].transform.position
+			var alignment := (projectile.velocity as Vector3).normalized().dot((opponent - shooter).normalized())
+			var who := "bot" if storm_is_bot and team == "storm" else "human"
+			_expect(alignment > 0.9999, "a %s %s duel shot flies at the opponent's current position (alignment %.4f)" % [who, team, alignment])
 
 
 func _test_crown_result_rematch_and_disconnect() -> void:

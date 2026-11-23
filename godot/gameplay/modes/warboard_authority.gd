@@ -116,23 +116,21 @@ func handle_duel_input(player_id: String, input: Dictionary, now_ms: int) -> Dic
 		fighter = _duel_runtime.defender
 	if fighter.is_empty():
 		return _failure("not-in-duel", "Your team is not part of this duel.")
+	# The host aims every duel shot (_face), so any aim the client sends is ignored.
 	var sequence_value: Variant = input.get("sequence", null)
 	var delta_value: Variant = input.get("delta", null)
 	var move_value: Variant = input.get("move", null)
-	var aim_value: Variant = input.get("aim_yaw", null)
-	if not sequence_value is int or not (delta_value is int or delta_value is float) or not move_value is Vector2 or not (aim_value is int or aim_value is float):
+	if not sequence_value is int or not (delta_value is int or delta_value is float) or not move_value is Vector2:
 		return _failure("invalid-duel-input", "The duel input was outside the authoritative input contract.")
 	var delta := float(delta_value)
 	var move_axis := move_value as Vector2
-	var aim_yaw := float(aim_value)
-	if int(sequence_value) < 0 or not _finite(delta) or delta < 0.0 or delta > 0.1 or not _finite(aim_yaw) or not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
+	if int(sequence_value) < 0 or not _finite(delta) or delta < 0.0 or delta > 0.1 or not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
 		return _failure("invalid-duel-input", "The duel input was outside the authoritative input contract.")
 	if int(sequence_value) <= int(fighter.last_processed_input):
 		return _failure("stale-duel-input", "The duel input was already processed or arrived out of order.")
 	fighter.input = {
 		"move": move_axis.limit_length(1.0),
 		"fire": bool(input.get("fire", false)),
-		"aim_yaw": _normalize_angle(aim_yaw),
 	}
 	fighter.last_input_at_ms = now_ms
 	fighter.last_processed_input = int(sequence_value)
@@ -219,6 +217,8 @@ func _start_duel(attacker: Dictionary, defender: Dictionary, move: Dictionary, n
 		"contested_square": move.to,
 		"last_step_at_ms": now_ms,
 	}
+	_face(_duel_runtime.attacker, _duel_runtime.defender)
+	_face(_duel_runtime.defender, _duel_runtime.attacker)
 	_sync_duel_snapshot(now_ms)
 
 
@@ -231,6 +231,8 @@ func _step_duel(now_ms: int) -> Dictionary:
 	_prepare_bot_input(_duel_runtime.defender, _duel_runtime.attacker, now_ms)
 	_move_fighter(_duel_runtime.attacker, delta_seconds, now_ms)
 	_move_fighter(_duel_runtime.defender, delta_seconds, now_ms)
+	_face(_duel_runtime.attacker, _duel_runtime.defender)
+	_face(_duel_runtime.defender, _duel_runtime.attacker)
 	_step_projectiles(delta_seconds, now_ms)
 	_try_fire(_duel_runtime.attacker, now_ms)
 	if float(_duel_runtime.defender.health) > 0.0:
@@ -251,7 +253,7 @@ func _move_fighter(fighter: Dictionary, delta_seconds: float, now_ms: int) -> vo
 	if piece.is_empty():
 		return
 	if now_ms - int(fighter.last_input_at_ms) > INPUT_TIMEOUT_MS:
-		fighter.input = {"move": Vector2.ZERO, "fire": false, "aim_yaw": float(fighter.input.aim_yaw)}
+		fighter.input = {"move": Vector2.ZERO, "fire": false}
 	var move_axis: Vector2 = fighter.input.move
 	var profile: Dictionary = DUEL_PROFILES[str(piece.kind)]
 	var velocity := move_axis.limit_length(1.0) * float(profile.speed) + (fighter.knockback as Vector2)
@@ -273,7 +275,7 @@ func _try_fire(source: Dictionary, now_ms: int) -> void:
 	source.next_fire_at_ms = now_ms + int(profile.cooldown_ms)
 	source.firing = true
 	source.input.fire = false
-	var direction := Vector2(sin(float(source.input.aim_yaw)), cos(float(source.input.aim_yaw)))
+	var direction := Vector2(sin(float(source.aim_yaw)), cos(float(source.aim_yaw)))
 	var projectile_id := "%s-projectile-%d" % [str(_duel_runtime.id), _projectile_serial]
 	_projectile_serial += 1
 	(_duel_runtime.projectiles as Array).append({
@@ -325,9 +327,15 @@ func _prepare_bot_input(fighter: Dictionary, target: Dictionary, now_ms: int) ->
 	fighter.input = {
 		"move": direction * approach + Vector2(direction.y, -direction.x) * 0.18,
 		"fire": true,
-		"aim_yaw": atan2(offset.x, offset.y),
 	}
 	fighter.last_input_at_ms = now_ms
+
+
+## The host aims each fighter at its opponent where it stands now, for bots
+## and humans alike: the skill in a duel is dodging.
+static func _face(fighter: Dictionary, opponent: Dictionary) -> void:
+	var offset: Vector2 = (opponent.position as Vector2) - (fighter.position as Vector2)
+	fighter.aim_yaw = atan2(offset.x, offset.y)
 
 
 func _finish_duel(winner_piece_id: String, now_ms: int) -> Dictionary:
@@ -412,8 +420,8 @@ func _fighter_snapshot(fighter: Dictionary, now_ms: int) -> Dictionary:
 		"piece_id": str(fighter.piece_id),
 		"team": str(fighter.team),
 		"piece_kind": str(piece.kind),
-		"transform": {"position": Vector3(position.x, 0.9, position.y), "yaw": float(fighter.input.aim_yaw), "velocity": Vector3(velocity.x, 0.0, velocity.y)},
-		"aim": {"yaw": float(fighter.input.aim_yaw), "pitch": 0.0},
+		"transform": {"position": Vector3(position.x, 0.9, position.y), "yaw": float(fighter.aim_yaw), "velocity": Vector3(velocity.x, 0.0, velocity.y)},
+		"aim": {"yaw": float(fighter.aim_yaw), "pitch": 0.0},
 		"health": {"current": maxi(0, roundi(float(fighter.health))), "max": int(profile.health), "eliminated": float(fighter.health) <= 0.0, "respawn_at_ms": -1},
 		"weapon": {"id": str(profile.weapon), "cooldown_ends_at_ms": int(fighter.next_fire_at_ms), "firing": bool(fighter.firing) and int(fighter.next_fire_at_ms) > now_ms},
 		"last_processed_input": int(fighter.last_processed_input),
@@ -536,7 +544,8 @@ static func _create_fighter(piece: Dictionary, x: float, health: int, now_ms: in
 		"last_processed_input": -1,
 		"last_hit_at_ms": -1,
 		"firing": false,
-		"input": {"move": Vector2.ZERO, "fire": false, "aim_yaw": 0.0},
+		"aim_yaw": 0.0,
+		"input": {"move": Vector2.ZERO, "fire": false},
 	}
 
 
@@ -562,10 +571,6 @@ static func _move_error(code: String) -> String:
 		"match-complete": return "The opposing Crown has already fallen."
 		"turn-expired": return "The turn timer has expired."
 	return "That piece cannot travel to the selected square."
-
-
-static func _normalize_angle(value: float) -> float:
-	return fposmod(value + PI, TAU) - PI
 
 
 static func _segment_distance(start: Vector2, finish: Vector2, point: Vector2) -> float:
