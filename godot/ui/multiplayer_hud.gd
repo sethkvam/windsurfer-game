@@ -27,6 +27,8 @@ var _health_label: Label
 var _weapon_label: Label
 var _mode_label: Label
 var _score_label: Label
+## The Storm Crown gust or wave about to hit; hidden while the storm is calm.
+var _storm_label: Label
 var _notice_label: Label
 var _warboard_panel: PanelContainer
 var _warboard_grid: GridContainer
@@ -207,6 +209,11 @@ func _build_interface() -> void:
 	_score_label = Label.new()
 	for label in [_health_label, _weapon_label, _mode_label, _score_label]:
 		combat.add_child(label)
+	_storm_label = Label.new()
+	_storm_label.name = "StormWarning"
+	_storm_label.add_theme_color_override("font_color", Color(1.0, 0.74, 0.28))
+	_storm_label.visible = false
+	combat.add_child(_storm_label)
 	# In a session the lobby (and its status line) is hidden, so the room's
 	# refusals (a rejected command, a Warboard move) show here instead.
 	_notice_label = Label.new()
@@ -291,7 +298,25 @@ func _apply_snapshot_to_hud() -> void:
 	_mode_label.text = "%s · %s" % [_mode_title(str(match_state.get("mode", "open-world"))), str(match_state.get("phase", "idle")).capitalize()]
 	var scores := match_state.get("scores", {}) as Dictionary
 	_score_label.text = "SCORE  %s" % str(scores.get(_local_player_id, local_player.get("score", 0)))
+	_storm_label.text = _storm_warning(match_state, int(_latest_snapshot.get("server_time_ms", 0)))
+	_storm_label.visible = not _storm_label.text.is_empty()
 	_apply_warboard(match_state, _latest_snapshot.get("warboard", {}) as Dictionary)
+
+
+## The Storm Crown gusts and waves inside their warning window, or "". Their
+## timing follows from the round's start alone, so every peer reads them off
+## the snapshot's host clock and no snapshot needs to carry them.
+func _storm_warning(match_state: Dictionary, server_time_ms: int) -> String:
+	if str(match_state.get("mode", "")) != "storm-crown" or str(match_state.get("phase", "")) != "active":
+		return ""
+	var warnings: Array[String] = []
+	for hazard: Dictionary in StormCrownAuthority.hazards_at(int(match_state.started_at_ms), server_time_ms):
+		var kind := str(hazard.kind).to_upper()
+		if str(hazard.phase) == "impact":
+			warnings.append("%s HITS" % kind)
+		elif str(hazard.phase) == "warning":
+			warnings.append("%s IN %.1f s" % [kind, float(int(hazard.impact_at_ms) - server_time_ms) / 1000.0])
+	return "\n".join(warnings)
 
 
 func _apply_warboard(match_state: Dictionary, state: Dictionary) -> void:

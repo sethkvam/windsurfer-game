@@ -127,16 +127,14 @@ func zone_for(player_id: String, now_ms: int) -> Dictionary:
 	return {"position": zone_at(started_at_ms, maxi(now_ms, started_at_ms)), "radius": _zone_radius}
 
 
-func hazards_snapshot(now_ms: int) -> Array:
-	var started_at_ms := int(_match.get("started_at_ms", -1))
-	return [] if started_at_ms < 0 else hazards_at(started_at_ms, now_ms)
-
-
 static func zone_at(started_at_ms: int, now_ms: int) -> Vector3:
 	var phase := (float(now_ms - started_at_ms) / float(ZONE_PERIOD_MS)) * TAU
 	return ZONE_BASE + ZONE_SWAY_ALONG * sin(phase) + ZONE_SWAY_ACROSS * sin(phase * 0.7 + 0.8)
 
 
+## The next gust and wave: each one's phase (calm, warning or impact),
+## impact time and push direction. They follow from the round's start alone,
+## so every peer reads them off a snapshot's `started_at_ms` and host clock.
 static func hazards_at(started_at_ms: int, now_ms: int) -> Array:
 	return [_hazard_state("gust", started_at_ms, now_ms), _hazard_state("wave", started_at_ms, now_ms)]
 

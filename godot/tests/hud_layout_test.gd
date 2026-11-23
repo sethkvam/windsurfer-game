@@ -4,6 +4,8 @@ extends "res://tests/test_case.gd"
 ## the real game into each state where several panels share the screen and
 ## compares the viewport rects of every visible PanelContainer.
 
+const Contract := preload("res://network/network_contract.gd")
+
 var _failures: Array[String] = []
 
 
@@ -39,6 +41,17 @@ func _run() -> void:
 	multiplayer_hud.set_network_status("hosting")
 	await _frames(3)
 	_expect_apart(game, "hosted Freeride")
+	# Storm Crown warnings add lines to the combat panel: 0.5 s before 15 s
+	# into a round, a gust and a wave both warn.
+	var storm := Contract.default_match("storm-crown")
+	storm.phase = "active"
+	storm.started_at_ms = 0
+	multiplayer_hud.apply_snapshot(Contract.make_snapshot(1, 14500, "solo", {}, [], [], storm))
+	await _frames(3)
+	var warning := multiplayer_hud.find_child("StormWarning", true, false) as Label
+	if warning == null or warning.get_line_count() != 2:
+		_failures.append("FAIL hud_layout_test: the Storm Crown state shows no two-line warning")
+	_expect_apart(game, "Storm Crown gust and wave warning")
 	multiplayer_hud.set_network_status("offline")
 	game.get_node("ActivityHUD").playtest_finish_requested.emit()
 
