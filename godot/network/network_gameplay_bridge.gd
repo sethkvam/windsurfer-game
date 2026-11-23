@@ -686,6 +686,9 @@ func _make_pickup(kind: String) -> MeshInstance3D:
 	material.emission = material.albedo_color * 0.55
 	mesh.material = material
 	node.mesh = mesh
+	# Its colour says what it gives; the style pass must not read "tailwind"
+	# as a wind cue and repaint it.
+	node.set_meta("presentation_effect", "pickup")
 	return node
 
 
