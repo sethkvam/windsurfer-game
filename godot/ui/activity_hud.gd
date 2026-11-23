@@ -248,9 +248,10 @@ func _build_interface() -> void:
 	_playtest_strip.anchor_top = 1.0
 	_playtest_strip.anchor_bottom = 1.0
 	_playtest_strip.offset_left = 24.0
-	_playtest_strip.offset_top = -82.0
+	# Above the first-ride tutorial card, which a playtest always shows.
+	_playtest_strip.offset_top = -310.0
 	_playtest_strip.offset_right = 590.0
-	_playtest_strip.offset_bottom = -24.0
+	_playtest_strip.offset_bottom = -252.0
 	_playtest_strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_playtest_strip.visible = false
 	safe_area.add_child(_playtest_strip)

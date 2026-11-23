@@ -185,8 +185,18 @@ func _build_interface() -> void:
 
 	_combat_panel = _make_panel()
 	_combat_panel.name = "CombatHUD"
-	_combat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_combat_panel.position = Vector2(-300.0, 20.0)
+	# Right-hand column, clear of the wind compass above, whose height follows
+	# its content, and of the freestyle card below (top at 710): the bottom
+	# edge stays put and taller content grows upward (tests/hud_layout_test.gd).
+	_combat_panel.anchor_left = 1.0
+	_combat_panel.anchor_right = 1.0
+	_combat_panel.anchor_top = 1.0
+	_combat_panel.anchor_bottom = 1.0
+	_combat_panel.offset_left = -300.0
+	_combat_panel.offset_right = -20.0
+	_combat_panel.offset_top = -330.0
+	_combat_panel.offset_bottom = -202.0
+	_combat_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_combat_panel.custom_minimum_size = Vector2(280.0, 0.0)
 	safe_area.add_child(_combat_panel)
 	var combat := VBoxContainer.new()
