@@ -79,6 +79,11 @@ func _run() -> void:
 	menu_button.grab_focus()
 	root.push_input(_dpad_right())
 	_expect(not photo.active and not paused, "D-pad right on a focused menu control does not open photo mode")
+	# A clicked in-play button (the tutorial card's) keeps focus; H is no
+	# menu navigation, so it still opens photo mode.
+	root.push_input(_key_h())
+	_expect(photo.active and paused, "H opens photo mode while a clicked button holds focus")
+	photo.exit()
 	menu_button.release_focus()
 	root.push_input(_dpad_right())
 	_expect(photo.active and paused, "D-pad right opens photo mode in play with no menu focused")
@@ -99,6 +104,14 @@ func _run() -> void:
 func _action(action: StringName) -> InputEventAction:
 	var event := InputEventAction.new()
 	event.action = action
+	event.pressed = true
+	return event
+
+
+func _key_h() -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = KEY_H
+	event.physical_keycode = KEY_H
 	event.pressed = true
 	return event
 
