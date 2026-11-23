@@ -20,8 +20,7 @@ func _run() -> void:
 	_test_buffered_input_presses_and_sail_sign()
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
-	_test_bot_keeps_firing("zephyr-rifle")
-	_test_bot_keeps_firing("coral-scatter")
+	_test_bot_keeps_firing()
 	_test_respawn_and_knockback_reach_the_sim()
 	_test_client_samples_host_world()
 	await _test_remote_rider_meets_islands()
@@ -270,7 +269,25 @@ func _test_bot_sails_real_physics() -> void:
 ## reloads from reserve and shoots again.
 ## A bot fires whichever weapon it holds, through magazines and reloads; a
 ## weapon pickup selects that weapon, as it does for a human.
-func _test_bot_keeps_firing(weapon_id: String) -> void:
+func _test_bot_keeps_firing() -> void:
+	# The rifle through its first magazine and a reload.
+	var rifle := _bot_shots("zephyr-rifle", 8, 16, 30.0, 360)
+	_expect(int(rifle.get("zephyr-rifle", 0)) > 8, "the bot fires its rifle again after its first magazine (%s)" % rifle)
+	# A picked-up Coral Scatter (34 m reach) in close: fired through magazines.
+	var scatter := _bot_shots("coral-scatter", 4, 8, 20.0, 600)
+	_expect(int(scatter.get("coral-scatter", 0)) > 4, "the bot fires a picked-up Coral Scatter through its reload (%s)" % scatter)
+	# Spent with no reserve: the bot goes back to a weapon that has rounds.
+	var spent := _bot_shots("coral-scatter", 0, 0, 20.0, 240)
+	_expect(int(spent.get("zephyr-rifle", 0)) > 0, "a bot whose weapon is spent fires its rifle again (%s)" % spent)
+	# Out of the Scatter's reach: no wasted Scatter shots; the rifle reaches.
+	var far := _bot_shots("coral-scatter", 4, 8, 100.0, 240)
+	_expect(int(far.get("coral-scatter", 0)) == 0 and int(far.get("zephyr-rifle", 0)) > 0, "a bot fires only weapons that reach its target (%s)" % far)
+
+
+## Shots by weapon from a solo room's bot holding `weapon_id` (ammo and
+## reserve as a weapon cache leaves them) with the host `distance` m away, both
+## outside the sanctuary and clear of every pickup.
+func _bot_shots(weapon_id: String, ammo: int, reserve: int, distance: float, ticks: int) -> Dictionary:
 	var server := ServerScript.new({"room_id": "solo"})
 	server.join_peer(1, _hello("Mira", "coral"), 0)
 	server.reconcile_solo_bot(0)
@@ -280,31 +297,28 @@ func _test_bot_keeps_firing(weapon_id: String) -> void:
 			bot_id = str(player_id)
 	if bot_id.is_empty():
 		_expect(false, "a solo room adds a bot")
-		return
-	# Both well outside the sanctuary and clear of every pickup; the host
-	# soaks every hit so it stays the bot's target.
-	var host := server.players["1"] as Dictionary
-	host.health.current = 10_000
+		return {}
+	# The host soaks every hit so it stays the bot's target.
+	(server.players["1"] as Dictionary).health.current = 100_000
 	var bot_transform := (server.players[bot_id] as Dictionary).transform as Dictionary
 	bot_transform.position = Vector3(-150.0, 0.8, 100.0)
-	var magazine := int(CombatAuthority.WEAPON_TUNING[weapon_id].magazine)
 	var inventory := (server.players[bot_id] as Dictionary).inventory as Dictionary
-	if weapon_id != inventory.selected:
-		# What a weapon cache does: select the weapon and fill it.
-		inventory.selected = weapon_id
-		var held := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
-		held.ammo = magazine
-		held.reserve = magazine * 2
-	var shots := 0
-	var now_ms := 0
-	for tick in 360:
-		now_ms += 16
-		server.set_authority_transform("1", Vector3(-150.0, 0.8, 130.0), 0.0, Vector3.ZERO)
-		for event in server.step(now_ms, 1.0 / 60.0):
-			if str((event as Dictionary).get("type", "")) == "shot" and str(event.get("player_id", "")) == bot_id and str(event.get("weapon", "")) == weapon_id:
-				shots += 1
+	inventory.selected = weapon_id
 	var held := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
-	_expect(shots > magazine, "the bot fires its %s again after its first magazine (%d shots from a %d-round magazine, reserve %d)" % [weapon_id, shots, magazine, int(held.reserve)])
+	held.ammo = ammo
+	held.reserve = reserve
+	var shots := {}
+	var now_ms := 0
+	for tick in ticks:
+		now_ms += 16
+		# Hold both riders in place: the bot's own sailing must not change the range.
+		bot_transform.position = Vector3(-150.0, 0.8, 100.0)
+		server.set_authority_transform("1", Vector3(-150.0, 0.8, 100.0 + distance), 0.0, Vector3.ZERO)
+		for event in server.step(now_ms, 1.0 / 60.0):
+			if str((event as Dictionary).get("type", "")) == "shot" and str(event.get("player_id", "")) == bot_id:
+				var weapon := str(event.get("weapon", ""))
+				shots[weapon] = int(shots.get(weapon, 0)) + 1
+	return shots
 
 
 func _test_respawn_and_knockback_reach_the_sim() -> void:

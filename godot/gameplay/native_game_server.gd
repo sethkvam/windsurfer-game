@@ -464,12 +464,10 @@ func _bot_pilot(player_id: String) -> BotPilot:
 
 
 func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Array:
-	# A weapon cache selects its weapon for a bot as for a human; the bot fires
-	# whatever it holds.
 	var inventory := player.inventory as Dictionary
-	var weapon_id := str(inventory.selected)
-	var weapon := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
-	if int(weapon.ammo) <= 0:
+	var weapons := inventory.weapons as Dictionary
+	var held := weapons[str(inventory.selected)] as Dictionary
+	if int(held.ammo) <= 0 and int(held.reserve) > 0:
 		# An empty magazine refills from reserve; a reload under way carries on.
 		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
 		return []
@@ -496,6 +494,14 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 			nearest_position = target_position
 	if nearest_id.is_empty() or nearest_distance > 140.0:
 		return []
+	var weapon_id := _bot_weapon(weapons, str(inventory.selected), nearest_distance)
+	if weapon_id.is_empty():
+		return []
+	if weapon_id != str(inventory.selected):
+		_combat.handle_command(player_id, {"type": "select-weapon", "weapon": weapon_id}, players, now_ms)
+	if int((weapons[weapon_id] as Dictionary).ammo) <= 0:
+		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
+		return []
 	var sequence := int(_bot_fire_sequence.get(player_id, 0))
 	var result := _combat.handle_command(player_id, {
 		"type": "fire",
@@ -507,6 +513,19 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 	}, players, now_ms)
 	_bot_fire_sequence[player_id] = sequence + 1
 	return (result.get("events", []) as Array).duplicate(true)
+
+
+## The weapon a bot fires at a target `distance` m away: the one it holds
+## while that has rounds and reaches, else the first that does. A weapon cache
+## selects its weapon for a bot as for a human, so this is how a bot leaves a
+## spent pickup or one too short for its target.
+static func _bot_weapon(weapons: Dictionary, selected: String, distance: float) -> String:
+	for weapon_id: String in [selected] + Contract.WEAPONS:
+		var weapon := weapons.get(weapon_id, {}) as Dictionary
+		var reach := float((CombatAuthorityScript.WEAPON_TUNING[weapon_id] as Dictionary).range)
+		if int(weapon.get("ammo", 0)) + int(weapon.get("reserve", 0)) > 0 and distance <= reach:
+			return weapon_id
+	return ""
 
 
 func _add_bot(now_ms: int) -> void:
