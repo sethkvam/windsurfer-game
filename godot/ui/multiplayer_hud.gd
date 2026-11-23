@@ -346,7 +346,7 @@ func _apply_warboard(match_state: Dictionary, state: Dictionary) -> void:
 	if not winner.is_empty():
 		_warboard_status.text = "%s wins the Warboard" % winner.capitalize()
 	elif not duel.is_empty():
-		_warboard_status.text = "Action duel active · steer, aim, and fire"
+		_warboard_status.text = "Action duel active · dodge and fire; shots aim themselves"
 	else:
 		_warboard_status.text = "%s turn%s" % [str(state.get("turn", "sun")).capitalize(), " · selected " + _selected_piece_id if not _selected_piece_id.is_empty() else ""]
 	if not _warboard_was_active and not _warboard_buttons.is_empty():

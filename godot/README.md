@@ -108,8 +108,8 @@ Combat is quiet inside the 52-meter sanctuary. Sail outside it before using the 
 Activities are discovered and started from the activity selector; the connection panel contains only host/join configuration:
 
 - **Gale Run** uses the native seven-gate route with a shared countdown, ordered checkpoint enforcement, missed-gate penalties, session bests, and host-owned finish results.
-- **Storm Crown** scores riders in a moving 34-meter zone for 45 seconds and applies deterministic warned gust/wave impacts from the host.
-- **Warboard** is a complete 5×5 tactical match. Select a piece and destination in the board panel; legal captures enter a replicated action duel using A/D and W/S to move and left mouse to fire. Crown elimination ends the match.
+- **Storm Crown** scores riders in a moving 34-meter zone for 45 seconds and applies deterministic gust and wave impacts from the host, each announced in the combat HUD about a second before it hits.
+- **Warboard** is a complete 5×5 tactical match. Select a piece and destination in the board panel; legal captures enter a replicated action duel using A/D and W/S to dodge and left mouse to fire; the host aims every shot at the opponent. Crown elimination ends the match.
 
 This is direct Godot-to-Godot WebSocket multiplayer. There is no matchmaking, relay, NAT traversal, account service, or automatic TLS certificate provisioning. Internet play therefore requires a deliberately configured reachable host, such as an approved VPN or port-forwarding setup; do not expose an untrusted listener casually.
 
