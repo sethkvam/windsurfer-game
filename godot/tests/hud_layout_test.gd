@@ -53,6 +53,16 @@ func _run() -> void:
 		_failures.append("FAIL hud_layout_test: the Storm Crown state shows no two-line warning")
 	_expect_apart(game, "Storm Crown gust and wave warning")
 	multiplayer_hud.set_network_status("offline")
+	# A playtest stays on through the selector (its event milestone starts
+	# there), so the recording strip shares it with the activity list.
+	director.call("_on_exit_requested")
+	# A toast from play may still be fading out beneath the selector.
+	var toast := game.hud.find_child("EventToast", true, false) as CanvasItem
+	for frame in 600:
+		if toast == null or toast.modulate.a <= 0.01:
+			break
+		await process_frame
+	_expect_apart(game, "selector during a playtest")
 	game.get_node("ActivityHUD").playtest_finish_requested.emit()
 
 	paused = false

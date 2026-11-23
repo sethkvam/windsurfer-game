@@ -74,6 +74,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var result: Dictionary = result_value if result_value is Dictionary else {}
 	_apply_results(selected, result, bool(detached.get("can_rematch", false)), bool(detached.get("can_exit", true)))
 	_selection_panel.visible = phase == "selection"
+	_place_playtest_strip(phase)
 	_countdown_panel.visible = phase == "countdown"
 	_play_strip.visible = phase == "play"
 	_results_panel.visible = phase == "results"
@@ -118,6 +119,16 @@ func set_daily_label(label: String) -> void:
 
 ## Displays only anonymous local collection state. Timing details remain in the
 ## saved report so the play surface stays focused during an observed session.
+## In play the recording strip sits above the first-ride tutorial card, which
+## a playtest always shows; on the other screens it keeps to the left margin,
+## clear of the centred activity list and results (tests/hud_layout_test.gd).
+func _place_playtest_strip(phase: String) -> void:
+	var in_play := phase in ["countdown", "play"]
+	_playtest_strip.offset_right = 590.0 if in_play else 336.0
+	_playtest_strip.offset_bottom = -252.0 if in_play else -24.0
+	_playtest_strip.offset_top = _playtest_strip.offset_bottom - 58.0
+
+
 func set_playtest_status(active: bool, report: Dictionary = {}) -> void:
 	if _playtest_strip == null:
 		return
@@ -254,10 +265,8 @@ func _build_interface() -> void:
 	_playtest_strip.anchor_top = 1.0
 	_playtest_strip.anchor_bottom = 1.0
 	_playtest_strip.offset_left = 24.0
-	# Above the first-ride tutorial card, which a playtest always shows.
-	_playtest_strip.offset_top = -310.0
-	_playtest_strip.offset_right = 590.0
-	_playtest_strip.offset_bottom = -252.0
+	_playtest_strip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_place_playtest_strip("selection")
 	_playtest_strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_playtest_strip.visible = false
 	safe_area.add_child(_playtest_strip)
@@ -268,6 +277,7 @@ func _build_interface() -> void:
 	_playtest_status.name = "PlaytestRecordingStatus"
 	_playtest_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_playtest_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_playtest_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_playtest_status.add_theme_color_override("font_color", Color("#88ecff"))
 	playtest_row.add_child(_playtest_status)
 	var finish_playtest := Button.new()
