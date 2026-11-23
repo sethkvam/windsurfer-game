@@ -149,12 +149,13 @@ func _on_solo_requested(activity_id: String) -> void:
 		return
 	if not controller.start_selected("solo", Time.get_ticks_msec()):
 		return
+	_set_connection_message(activity_id, "")
 	_connection_setup = false
 	_activity_hud.visible = true
 	if bool(ActivityCatalogScript.find(activity_id).get("authority_backed", false)):
 		if not _network_bridge.start_solo_activity(activity_id):
 			controller.exit_to_selection()
-			_activity_hud.set_connection_message(activity_id, "Could not start the local activity.")
+			_set_connection_message(activity_id, "Could not start the local activity.")
 
 
 func _on_multiplayer_requested(activity_id: String) -> void:
@@ -163,6 +164,7 @@ func _on_multiplayer_requested(activity_id: String) -> void:
 		return
 	if not controller.start_selected("multiplayer", Time.get_ticks_msec()):
 		return
+	_set_connection_message(activity_id, "")
 	_connection_setup = true
 	_activity_hud.visible = false
 	if not _network_bridge.prepare_multiplayer_activity(activity_id):
@@ -215,24 +217,29 @@ func _on_activity_status_changed(status: String, detail: String) -> void:
 	controller.set_owns_room(status != "connected")
 	var selected_id := str(controller.snapshot().get("selected_activity_id", ""))
 	if not selected_id.is_empty():
-		# A client switched to the host's activity leaves its first choice's
-		# card behind; its message goes with it.
-		if not _message_activity_id.is_empty() and _message_activity_id != selected_id:
-			_activity_hud.set_connection_message(_message_activity_id, "")
-		_message_activity_id = selected_id
-		_activity_hud.set_connection_message(selected_id, detail)
+		# A bare "Offline" is the session ending (Exit, or a cancelled setup):
+		# nothing to report on the card.
+		_set_connection_message(selected_id, "" if detail == "Offline" else detail)
 	if status in ["local", "hosting", "connected"]:
 		_connection_setup = false
 		_activity_hud.visible = true
 	elif status == "offline" and (_connection_setup or str(controller.snapshot().get("play_mode", "")) == "multiplayer"):
 		# The connection failed, was refused, or the host left: back to the
-		# selector with the reason, rather than a host-driven phase with no
-		# host (a paused countdown would wait forever).
+		# selector, its card keeping the reason, rather than a host-driven
+		# phase with no host (a paused countdown would wait forever).
 		_connection_setup = false
 		controller.exit_to_selection()
 		_activity_hud.visible = true
-		if not selected_id.is_empty() and not detail.is_empty() and detail != "Offline":
-			_activity_hud.set_connection_message(selected_id, detail)
+
+
+## One card carries the last connection message. A message for another card
+## clears it there: a client switched to the host's activity leaves its first
+## choice's card behind, and starting an activity clears the last attempt's.
+func _set_connection_message(activity_id: String, message: String) -> void:
+	if not _message_activity_id.is_empty() and _message_activity_id != activity_id:
+		_activity_hud.set_connection_message(_message_activity_id, "")
+	_message_activity_id = activity_id
+	_activity_hud.set_connection_message(activity_id, message)
 
 
 func _on_activity_changed(next: Dictionary) -> void:

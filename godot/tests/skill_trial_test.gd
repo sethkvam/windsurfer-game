@@ -46,6 +46,12 @@ func _run() -> void:
 	_expect(bool(carve.passed) and str(carve.summary).contains("kn"), "a committed carve gybe passes with its exit speed (%s)" % carve.summary)
 	var lazy_carve := await _attempt("trial-carve-gybe", func(t: float, intent: RiderIntent): intent.steer = 0.35 if t > 1.0 else 0.0)
 	_expect(not bool(lazy_carve.passed) and str(lazy_carve.summary).contains("Dropped off the plane"), "a slow carve drops off the plane and fails (%s)" % lazy_carve.summary)
+	# The next trial's countdown shows none of the carve gybe's best.
+	_director.call("_on_solo_requested", "trial-pump-to-plane")
+	var countdown_best := (_game.hud.find_child("SkillTrialBest", true, false) as Label).text
+	_expect(countdown_best.is_empty(), "a Skill trial's countdown shows no best from another trial (%s)" % countdown_best)
+	_director.call("_on_exit_requested")
+	_player.set_physics_process(false)
 
 	# Pump onto the plane: full pumps (hold 0.45 s, release, every 0.9 s) plane
 	# within the limit; waiting or tapping the button does not. Each pull luffs
