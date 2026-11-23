@@ -2,9 +2,11 @@
 # Summarize and check the Local Markdown issue tracker in .scratch/.
 # See docs/agents/issue-tracker.md for the conventions this enforces.
 #
-#   tools/tracker.sh open    one line per open issue: id, status, criteria ticked/total,
-#                            "merged" when a commit subject on HEAD names the issue, title
-#   tools/tracker.sh check   exit 1 when an issue breaks the lifecycle rules
+#   tools/tracker.sh open [slug]  one line per open issue (in one workstream when a slug is
+#                                 given): id, status, criteria ticked/total, "merged" when a
+#                                 commit subject on HEAD names the issue, title
+#   tools/tracker.sh burndown     closed/total issues and ticked/total criteria per workstream
+#   tools/tracker.sh check        exit 1 when an issue breaks the lifecycle rules
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,12 +42,13 @@ issue_id() {
 }
 
 cmd_open() {
-	local subjects
+	local only="${1:-}" subjects
 	subjects="$(git log --format=%s 2>/dev/null || true)"
 	scan | while IFS=$'\t' read -r path state status type ticked total title; do
 		[ "$state" = closed ] && continue
 		local id merged="" legacy
 		id="$(issue_id "$path")"
+		[ -n "$only" ] && [ "${id%%/*}" != "$only" ] && continue
 		# Architecture-review commits name issues in the legacy "(A41)" form.
 		legacy="(A$((10#${id##*/})))"
 		if grep -qF "($id)" <<<"$subjects" ||
@@ -54,6 +57,21 @@ cmd_open() {
 		fi
 		printf '%-28s %-16s %5s %-6s %s\n' "$id" "$status" "$ticked/$total" "$merged" "$title"
 	done
+}
+
+cmd_burndown() {
+	scan | awk -F'\t' '
+		{
+			slug = $1; sub(/^\.scratch\//, "", slug); sub(/\/.*/, "", slug)
+			issues[slug]++; if ($2 == "closed") closed[slug]++
+			ticked[slug] += $5; total[slug] += $6
+		}
+		END {
+			printf "%-22s %9s %10s\n", "workstream", "closed", "criteria"
+			for (slug in issues)
+				printf "%-22s %4d/%-4d %5d/%-4d\n", slug, closed[slug], issues[slug], ticked[slug], total[slug] | "sort"
+		}
+	'
 }
 
 cmd_check() {
@@ -85,10 +103,11 @@ cmd_check() {
 }
 
 case "${1:-}" in
-open) cmd_open ;;
+open) cmd_open "${2:-}" ;;
+burndown) cmd_burndown ;;
 check) cmd_check ;;
 *)
-	echo "usage: tools/tracker.sh open|check" >&2
+	echo "usage: tools/tracker.sh open [slug]|burndown|check" >&2
 	exit 2
 	;;
 esac
