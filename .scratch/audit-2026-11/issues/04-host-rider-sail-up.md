@@ -12,7 +12,9 @@ Host-simulated riders write `sail_up` in `_write_pose`, but the host's own rider
 
 ## Acceptance criteria
 
-- [ ] The host's own rider's snapshot carries `sail_up = false` while it is wiped out and `true` while sailing, covered by a test that failed before the fix.
+- [x] The host's own rider's snapshot carries `sail_up = false` while it is wiped out and `true` while sailing, covered by a test that failed before the fix.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — `NativeGameServer.set_authority_transform` takes a fifth argument, `sail_up: bool = true`, and writes it to `player.sail_up`, the same field `_write_pose` sets for riders the host simulates. `NetworkGameplayBridge._physics_process` passes `not _player.is_wiped_out`. The default keeps callers that only place the host (tests) unchanged, and the snapshot field and wire format are unchanged. `host_handback_test` `_test_host_rider_reports_its_sail` runs the real game in a solo Storm Crown (the same bridge path an online host takes) and reads the room snapshot of the host's rider while sailing and after `sim.begin_wipeout`. Before the fix both checks failed with `sail_up` `<null>`, which clients read as up. Now `host_handback_test`, `native_game_server_test`, `match_phase_test`, `event_items_on_swell_test`, `activity_director_test`, `connection_lifecycle_test`, `integration_smoke_test` and `pause_test` pass.

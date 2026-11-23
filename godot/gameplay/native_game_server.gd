@@ -252,8 +252,9 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 
 
 ## The composition root may feed the host rider's real native physics into the
-## room. This seam is never remotely callable; remote peers remain input-only.
-func set_authority_transform(player_id: String, position: Vector3, yaw: float, velocity: Vector3) -> bool:
+## room, with whether its sail is up (clients cast its wind shadow only then).
+## This seam is never remotely callable; remote peers remain input-only.
+func set_authority_transform(player_id: String, position: Vector3, yaw: float, velocity: Vector3, sail_up: bool = true) -> bool:
 	var player := players.get(player_id, {}) as Dictionary
 	if player.is_empty() or not _finite_vector(position) or not _finite_vector(velocity) or not _finite(yaw):
 		return false
@@ -263,6 +264,7 @@ func set_authority_transform(player_id: String, position: Vector3, yaw: float, v
 	transform_state.position = position
 	transform_state.yaw = wrapf(yaw, -PI, PI)
 	transform_state.velocity = velocity.limit_length(MAX_AUTHORITY_SPEED)
+	player.sail_up = sail_up
 	_externally_driven[player_id] = true
 	_driven_poses[player_id] = _pose_of(transform_state)
 	_release_body(_riders.get(player_id, null))

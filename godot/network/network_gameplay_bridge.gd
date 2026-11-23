@@ -81,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		# The local rider is simulated here, so first take back what the room
 		# did to it (a respawn, a knockback), then write its pose.
 		_apply_handback(_server.take_handback(local_id))
-		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
+		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity, not _player.is_wiped_out)
 	var events := _server.step(now_ms, delta)
 	for event_value in events:
 		var event := event_value as Dictionary
