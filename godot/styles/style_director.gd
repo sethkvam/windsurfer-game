@@ -60,6 +60,29 @@ func apply_current_style(world_root: Node) -> void:
 	if settings != null:
 		_apply_snapshot(settings.snapshot())
 
+## Styles a subtree added to a styled scene since its last restyle (a remote
+## rider as it joins, a hydrofoil as it is built) to match the scene around it.
+static func style_subtree(root: Node) -> void:
+	if root == null or not root.is_inside_tree():
+		return
+	for director: StyleDirector in root.get_tree().get_nodes_in_group("style_director"):
+		var settings := director._settings()
+		var world := director._world_root
+		if settings != null and is_instance_valid(world) and (world == root or world.is_ancestor_of(root)):
+			director._style_subtree(root, settings.snapshot(), director._applied_condition_snapshot)
+
+## Styles the geometry under root for snapshot. A remote rider takes the art
+## direction without the local player's Rider Lab choices.
+func _style_subtree(root: Node, snapshot: Dictionary, condition: Dictionary) -> void:
+	var node := root
+	while node != null and not node.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+		node = node.get_parent()
+	if node != null:
+		snapshot = snapshot.duplicate()
+		for key in RiderCustomizationScript.RIDER_LAB_SETTINGS:
+			snapshot.erase(key)
+	_apply_meshes(root, _profile_for(snapshot), bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, condition)
+
 func configure_weather(weather_presentation: Node = null) -> void:
 	_weather_presentation = weather_presentation
 
@@ -114,6 +137,10 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_apply_environment(profile, _weather_snapshot)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
+	if _world_root.is_inside_tree():
+		for remote in _world_root.get_tree().get_nodes_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+			if _world_root.is_ancestor_of(remote):
+				_style_subtree(remote, snapshot, _condition_snapshot)
 	RiderCustomizationScript.apply_to_root(_world_root, snapshot, _condition_snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
@@ -292,7 +319,7 @@ func _apply_meshes(
 	snapshot: Dictionary,
 	condition: Dictionary
 ) -> void:
-	for node in _walk(root):
+	for node in _walk(root, true):
 		if not node is GeometryInstance3D:
 			continue
 		var geometry := node as GeometryInstance3D
@@ -570,12 +597,15 @@ func _settings() -> Node:
 func _events() -> Node:
 	return get_node_or_null("/root/GameEvents")
 
-func _walk(root: Node) -> Array[Node]:
+## root and every node below it. skip_remote_riders leaves out remote riders'
+## presentations below root, which _style_subtree styles on their own.
+func _walk(root: Node, skip_remote_riders := false) -> Array[Node]:
 	var result: Array[Node] = [root]
 	var cursor := 0
 	while cursor < result.size():
 		var current := result[cursor]
 		for child in current.get_children():
-			result.append(child)
+			if not (skip_remote_riders and child.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP)):
+				result.append(child)
 		cursor += 1
 	return result

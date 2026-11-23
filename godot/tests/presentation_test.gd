@@ -6,6 +6,8 @@ const AudioDirectorScript := preload("res://audio/audio_director.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
+const Contract := preload("res://network/network_contract.gd")
+const RemoteRiderScript := preload("res://network/remote_rider.gd")
 
 var _failures := 0
 
@@ -420,6 +422,7 @@ func _run() -> void:
 	_check(relative_north.is_equal_approx(Vector2.RIGHT), "compass cardinals rotate relative to player POV")
 	player_up_probe.queue_free()
 	_check(audio.get_one_shot_stream("trick_land") != null and audio.get_one_shot_stream("grind_lock") != null and audio.get_one_shot_stream("signature") != null, "freestyle events use cached synthesized cues")
+	_check_remote_rider(settings, world)
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))
@@ -447,6 +450,49 @@ func _run() -> void:
 	if _failures == 0:
 		print("PASS presentation_test")
 	quit(_failures)
+
+## A remote rider joining a Coastal Ink scene is styled at once and never wears
+## the local player's Rider Lab choices; its hydrofoil keeps its own finish and
+## takes the rig's outline.
+func _check_remote_rider(settings: Node, world: Node3D) -> void:
+	settings.set_art_style(GameSettingsScript.ArtStyle.COASTAL_INK)
+	var remote := RemoteRiderScript.new()
+	world.add_child(remote)
+	var player := Contract.make_player("7", "Mira", "violet", false, Vector3.ZERO)
+	remote.apply_player_snapshot(player)
+	var board := remote.find_child("Board", true, false) as MeshInstance3D
+	var body := remote.find_child("RiderBody", true, false) as MeshInstance3D
+	var helmet := remote.find_child("RiderHelmet", true, false) as MeshInstance3D
+	_check(board.get_surface_override_material(0) != null and board.material_overlay != null, "a remote rider joining a Coastal Ink scene is styled and outlined at once")
+	var joined := [_shown_color(board), _shown_color(body), _shown_color(helmet)]
+	settings.set_outfit_style(1)
+	settings.set_skin_tone(3)
+	settings.set_helmet_style(3)
+	settings.set_board_livery(1)
+	_check(helmet.visible and _shown_color(body).is_equal_approx(joined[1]) and _shown_color(helmet).is_equal_approx(joined[2]), "a remote rider keeps its own outfit, skin and helmet through Rider Lab changes")
+	_check(_shown_color(board).is_equal_approx(joined[0]), "a remote rider's board keeps its look when the local board livery changes")
+
+	player.kit.board_type = BoardTypes.FOIL
+	remote.apply_player_snapshot(player)
+	var foil_parts := remote.find_child("FoilAssembly", true, false).get_children()
+	var foil_materials := foil_parts.map(func(part: MeshInstance3D) -> Material: return part.material_override)
+	var outlined := func() -> bool: return foil_parts.all(func(part: MeshInstance3D) -> bool: return part.material_overlay != null)
+	_check(outlined.call(), "a new hydrofoil takes Coastal Ink's outline")
+	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.BALANCED)
+	_check(
+		foil_parts.map(func(part: MeshInstance3D) -> Material: return part.material_override) == foil_materials and outlined.call(),
+		"the hydrofoil keeps its carbon and leading edge, outlined, through a restyle"
+	)
+	remote.free()
+
+## The albedo surface 0 renders with.
+func _shown_color(mesh_instance: MeshInstance3D) -> Color:
+	var material := mesh_instance.material_override
+	if material == null:
+		material = mesh_instance.get_surface_override_material(0)
+	if material == null:
+		material = mesh_instance.mesh.surface_get_material(0)
+	return (material as StandardMaterial3D).albedo_color
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

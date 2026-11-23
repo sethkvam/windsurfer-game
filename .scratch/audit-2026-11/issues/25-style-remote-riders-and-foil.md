@@ -16,8 +16,23 @@ Styling a rider happens only when `StyleDirector` restyles the whole scene, whic
 
 ## Acceptance criteria
 
-- [ ] A remote rider that joins is styled for the current art direction at once, and keeps its own colour and kit rather than the local player's Rider Lab choices, through later restyles; tests fail before the fix.
-- [ ] The foil keeps its authored carbon and leading-edge materials through restyles and is outlined like the rest of the rig in Coastal Ink; a test fails before the fix.
+- [x] A remote rider that joins is styled for the current art direction at once, and keeps its own colour and kit rather than the local player's Rider Lab choices, through later restyles; tests fail before the fix.
+- [x] The foil keeps its authored carbon and leading-edge materials through restyles and is outlined like the rest of the rig in Coastal Ink; a test fails before the fix.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — Reproduced all three parts in the main scene (probe `godot/.godot/probes/remote_style_repro.gd`, Coastal Ink):
+- A remote rider joining had 0 of 47 meshes styled and 0 outlined; the local rider had 55 styled and 41 outlined.
+- After a Rider Lab change (Storm Tech, Aqua helmet, Light skin), the remote's RiderBody and RiderHelmet took the local colours (dcad85, 55cab9), and No helmet hid the remote's helmet too. The suspected leak is real. It also reached the board: the remote board took the local board livery, because the restyle profile carries it.
+- A new foil had 0 of 7 parts outlined. A restyle repainted FoilMast from carbon 1b2027 to the grey fallback a3abad, and outlined FoilMast only.
+
+Fix:
+- `StyleDirector.style_subtree(root)` (static) styles a subtree added to a styled scene for the current settings. It runs when a remote rider builds its presentation and when `KitVisuals` builds a foil assembly.
+- A remote rider's presentation is in group `RiderCustomization.REMOTE_RIDER_GROUP`, which replaces the unread `remote_rider` meta. The scene pass and `RiderCustomization`'s walk both leave these subtrees out.
+- Each remote presentation is styled on its own, with a snapshot stripped of `RIDER_LAB_SETTINGS`. It gets the art direction with the default liveries and keeps its authored outfit, skin and helmet.
+- Foil parts carry `style_role = "board"` and `authored_palette = "fixed"`. Restyles keep their carbon and edge materials and give them the board's outline.
+
+Decision: a remote rider's "own colour" stays its authored hero look. Its identity colour (`cosmetic_color` meta) is still not rendered anywhere; showing it would be a feature, not part of this fix.
+
+Evidence: `presentation_test` `_check_remote_rider`. All 5 new checks failed before the fix and pass after. The following also pass: `rider_customization_test`, `integration_smoke_test`, `multiplayer_session_test`, `foil_test`, `rider_presentation_test`, `board_surface_material_test`, `host_handback_test`, `recovery_feedback_test`, `native_game_server_test`, and the activity, daily and connection tests. Main-scene probe after the fix: the remote has 42 meshes styled and 42 outlined on join; its body and helmet stay authored (bc8665, ffce38) through Rider Lab changes; across board liveries 0, 3 and 1 the local board shows e5f0e5, 828ba1 and f0a795 while the remote stays e5f0e5. All 7 foil parts are outlined and keep 1b2027 / 3fe0ff through a restyle. A windowed Coastal Ink capture of a remote foil rider beside the local rider shows the remote inked in its own kit. Lifted clear of the water, the foil reads as dark carbon with a cyan edge; underwater, the water shader tints it mint. Styling a joining rider costs about 3.6 ms once (median of 7).

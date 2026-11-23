@@ -74,6 +74,7 @@ func _shape_board(spec: Dictionary) -> void:
 	if foil and _foil_assembly == null and _root != null:
 		_foil_assembly = _make_foil_assembly()
 		_root.add_child(_foil_assembly)
+		StyleDirector.style_subtree(_foil_assembly)
 	if _foil_assembly != null:
 		_foil_assembly.visible = foil
 
@@ -120,4 +121,9 @@ static func _make_foil_assembly() -> Node3D:
 		tip.position = Vector3(side * 0.47, -1.02, 0.25)
 		tip.rotation.z = side * deg_to_rad(18.0)
 		assembly.add_child(tip)
+	# Board hardware that keeps its carbon and edge through restyles while
+	# taking the art style's outline with the rest of the rig.
+	for part in assembly.get_children():
+		part.set_meta("style_role", "board")
+		part.set_meta("authored_palette", "fixed")
 	return assembly

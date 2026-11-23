@@ -15,6 +15,11 @@ const RIDER_DETAIL_MAPS := {
 	"orm": "res://assets/textures/models/baked/hero_rider_orm.png",
 }
 const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultraviolet"]
+## The group of a remote rider's presentation. The Rider Lab dresses only the
+## local player's rider, so these subtrees keep their own look.
+const REMOTE_RIDER_GROUP := "remote_rider"
+## The settings the Rider Lab owns.
+const RIDER_LAB_SETTINGS := ["outfit_style", "helmet_style", "skin_tone", "board_livery", "sail_livery"]
 
 # Kept outside scene metadata so cosmetics never alter asset metadata, groups,
 # ownership, collision, or transforms.
@@ -376,11 +381,13 @@ static func _contains_any(hint: String, terms: Array[String]) -> bool:
 			return true
 	return false
 
+## root and the nodes below it, leaving out remote riders' presentations.
 static func _walk(root: Node) -> Array[Node]:
 	var nodes: Array[Node] = [root]
 	var cursor := 0
 	while cursor < nodes.size():
 		for child in nodes[cursor].get_children():
-			nodes.append(child)
+			if not child.is_in_group(REMOTE_RIDER_GROUP):
+				nodes.append(child)
 		cursor += 1
 	return nodes
