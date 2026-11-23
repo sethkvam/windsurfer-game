@@ -14,7 +14,7 @@ func _initialize() -> void:
 	_test_elimination_and_respawn_are_host_owned()
 	_test_gale_orb_collision_knockback_and_detached_snapshot()
 	_test_scatter_hitscan_uses_distance_falloff()
-	_test_fire_validation_covers_clock_sequence_reload_empty_and_elimination()
+	_test_fire_validation_covers_client_clock_sequence_reload_empty_and_elimination()
 	_test_gale_orb_expires_from_server_time()
 	_test_unregister_removes_owned_projectiles_and_authority()
 
@@ -241,13 +241,13 @@ func _test_scatter_hitscan_uses_distance_falloff() -> void:
 		_expect(int(damage.event.amount) == 32, "scatter event must report the host-calculated falloff damage")
 
 
-func _test_fire_validation_covers_clock_sequence_reload_empty_and_elimination() -> void:
+func _test_fire_validation_covers_client_clock_sequence_reload_empty_and_elimination() -> void:
 	var fixture := _duel_fixture()
 	var authority = fixture.authority
 	var players: Dictionary = fixture.players
-	var stale_clock := _fire_command(1, 31_001)
-	var clock_result: Dictionary = authority.handle_command("shooter", stale_clock, players, 1000)
-	_expect(str(clock_result.error.code) == "stale-clock", "client clock outside thirty seconds must be rejected")
+	# A client stamps its own uptime, which has nothing to do with the room's clock.
+	var far_clock: Dictionary = authority.handle_command("shooter", _fire_command(1, 9_000_000), players, 1000)
+	_expect(not far_clock.has("error") and _has_event(far_clock.events, "shot"), "a shot stamped by a client clock far from the host's is accepted (%s)" % [far_clock.get("error", {})])
 	var repeated: Dictionary = authority.handle_command("shooter", _fire_command(1, 1000), players, 1000)
 	_expect(str(repeated.error.code) == "stale-fire", "processed fire sequence must not be replayed")
 
