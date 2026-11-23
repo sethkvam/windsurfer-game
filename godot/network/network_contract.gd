@@ -234,8 +234,38 @@ static func snapshot_is_valid(snapshot: Variant) -> bool:
 		return false
 	if not data.get("world", {}) is Dictionary:
 		return false
+	for player: Variant in (data.players as Dictionary).values():
+		if not _player_well_typed(player):
+			return false
 	var match_state := data.match as Dictionary
 	return str(match_state.get("mode", "")) in MODES and str(match_state.get("phase", "")) in MATCH_PHASES
+
+
+## Field types of a snapshot player (make_player), which clients read without
+## checking. Numbers may arrive as int or float.
+const PLAYER_TYPES := {
+	"identity": TYPE_DICTIONARY, "transform": TYPE_DICTIONARY, "health": TYPE_DICTIONARY,
+	"inventory": TYPE_DICTIONARY, "kit": TYPE_DICTIONARY, "score": TYPE_FLOAT, "sail_up": TYPE_BOOL,
+	"last_processed_input": TYPE_FLOAT, "last_input_at_ms": TYPE_FLOAT,
+}
+const PLAYER_PART_TYPES := {
+	"identity": {"is_bot": TYPE_BOOL},
+	"transform": {"position": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "velocity": TYPE_VECTOR3},
+	"health": {"current": TYPE_FLOAT, "max": TYPE_FLOAT, "eliminated": TYPE_BOOL, "respawn_at_ms": TYPE_FLOAT},
+	"inventory": {"weapons": TYPE_DICTIONARY, "tailwind_until_ms": TYPE_FLOAT},
+}
+
+
+static func _player_well_typed(player: Variant) -> bool:
+	if not player is Dictionary or not _well_typed(player as Dictionary, PLAYER_TYPES):
+		return false
+	for part: String in PLAYER_PART_TYPES:
+		if (player as Dictionary).has(part) and not _well_typed((player as Dictionary)[part], PLAYER_PART_TYPES[part]):
+			return false
+	for weapon: Variant in ((player as Dictionary).get("inventory", {}) as Dictionary).get("weapons", {}).values():
+		if not weapon is Dictionary or not _well_typed(weapon as Dictionary, {"ammo": TYPE_FLOAT, "reserve": TYPE_FLOAT}):
+			return false
+	return true
 
 
 static func _sanitize_input(command: Dictionary) -> Dictionary:

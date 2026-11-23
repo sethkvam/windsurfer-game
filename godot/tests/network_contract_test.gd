@@ -133,6 +133,19 @@ func _test_wrong_types_are_denied(input: Dictionary, fire: Dictionary, snapshot:
 			var bad_snapshot := snapshot.duplicate(true)
 			bad_snapshot[field] = wrong
 			_expect(not Contract.snapshot_is_valid(bad_snapshot), "a snapshot %s sent as %s is invalid" % [field, label])
+		# Clients read these player fields straight from a snapshot the
+		# contract has passed, so a wrong type is the contract's to reject.
+		for path: Array in [["transform", "yaw"], ["transform", "position"], ["health", "current"], ["health", "eliminated"],
+				["identity", "is_bot"], ["last_processed_input"], ["last_input_at_ms"], ["score"], ["sail_up"], ["kit"],
+				["inventory"], ["inventory", "weapons", "zephyr-rifle", "ammo"]]:
+			if wrong is Dictionary and path.back() in ["kit", "inventory"]:
+				continue
+			var bad_snapshot := snapshot.duplicate(true)
+			var holder: Dictionary = bad_snapshot.players["2"]
+			for key: String in path.slice(0, path.size() - 1):
+				holder = holder[key]
+			holder[path.back()] = wrong
+			_expect(not Contract.snapshot_is_valid(bad_snapshot), "a snapshot player's %s sent as %s is invalid" % [".".join(path), label])
 
 
 func _expect(condition: bool, message: String) -> void:
