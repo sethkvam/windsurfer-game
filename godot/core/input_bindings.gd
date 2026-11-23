@@ -3,7 +3,6 @@ extends RefCounted
 ## Small runtime owner for remappable gameplay input.
 ## InputMap remains authoritative; this class only curates, validates, and persists it.
 
-signal changed(snapshot: Dictionary)
 
 const SCHEMA_VERSION := 1
 const DEFAULT_SAVE_PATH := "user://input_bindings.json"
@@ -182,7 +181,6 @@ func apply_binding(action: StringName, event: InputEvent) -> bool:
 		if same_slot:
 			InputMap.action_erase_event(action, existing)
 	InputMap.action_add_event(action, detached)
-	changed.emit(snapshot())
 	return true
 
 
@@ -206,7 +204,6 @@ func reset_to_defaults() -> void:
 			var detached := _event_from_dictionary(_event_to_dictionary(event))
 			if detached != null:
 				InputMap.action_add_event(action, detached)
-	changed.emit(snapshot())
 
 
 func save_bindings() -> bool:
@@ -314,9 +311,8 @@ func load_bindings() -> bool:
 		InputMap.action_erase_events(action)
 		for event in plan[String(action)]:
 			InputMap.action_add_event(action, event)
-	_set_paired_deadzone(STEERING_ACTIONS, float(steering), false)
-	_set_paired_deadzone(SAIL_ACTIONS, float(sail), false)
-	changed.emit(snapshot())
+	_set_paired_deadzone(STEERING_ACTIONS, float(steering))
+	_set_paired_deadzone(SAIL_ACTIONS, float(sail))
 	return true
 
 
@@ -331,15 +327,13 @@ func _reject_bindings_file() -> void:
 	reset_to_defaults()
 
 
-func _set_paired_deadzone(actions: Array, value: float, publish: bool = true) -> bool:
+func _set_paired_deadzone(actions: Array, value: float) -> bool:
 	if not _is_deadzone_value(value):
 		return false
 	for action in actions:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, value)
 		InputMap.action_set_deadzone(action, value)
-	if publish:
-		changed.emit(snapshot())
 	return true
 
 
