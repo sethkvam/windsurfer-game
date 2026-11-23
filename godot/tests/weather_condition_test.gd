@@ -238,6 +238,16 @@ func _test_persistence_recovery() -> void:
 	if FileAccess.file_exists(save_path + ".rejected"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".rejected"))
 
+	for bad_schema: Variant in [[1], {"v": 1}, "1", null]:
+		_write_text(save_path, JSON.stringify({
+			"schema_version": bad_schema,
+			"condition": {"schema_version": bad_schema, "wetness": 1.0, "salt": 1.0, "sun_fade": 1.0, "abrasion": 1.0},
+		}))
+		loaded.update({"sunlight": 1.0, "uv_index": 16.0}, 1.0, 3000.0)
+		_expect(not loaded.load(save_path), "a condition save whose schema is %s is rejected without crashing" % type_string(typeof(bad_schema)))
+	if FileAccess.file_exists(save_path + ".rejected"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".rejected"))
+
 	_cleanup_save_files(save_path)
 	var missing := EquipmentConditionScript.new()
 	missing.update({"precipitation": 1.0}, 0.0, 20.0)
