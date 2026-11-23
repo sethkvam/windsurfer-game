@@ -45,6 +45,11 @@ var _prop_batcher: Node3D
 var _buoy_proxy: CylinderMesh
 var _rock_proxy: SphereMesh
 var _reef_proxy: BoxMesh
+## The ocean grid is the same for every world and costs about 0.1 s of
+## GDScript to build, so the scene tree's root keeps one for every world built
+## in it (a static would outlive the scripts at exit); each world sets its own
+## water material as an override.
+const OCEAN_MESH_META := &"windfall_ocean_mesh"
 
 
 func _ready() -> void:
@@ -156,14 +161,13 @@ func _build_atmosphere() -> void:
 func _build_water() -> void:
 	var water := MeshInstance3D.new()
 	water.name = "AnimatedWater"
-	var plane := _ocean_mesh()
 	var material := _water_material()
-	plane.surface_set_material(0, material)
 	material.set_shader_parameter("sun_direction", get_node("WarmSun").basis.z.normalized())
 	if _wind_field is WindField:
 		_wind_field.ocean_material = material
 		_wind_field.waves.apply_to(material, _wind_field.simulation_time_seconds)
-	water.mesh = plane
+	water.mesh = _ocean_mesh()
+	water.material_override = material
 	water.extra_cull_margin = WaveSurface.MAX_DISPLACEMENT
 	water.position.y = GameConfig.WATER_LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -182,6 +186,9 @@ func _build_water() -> void:
 
 
 func _ocean_mesh() -> ArrayMesh:
+	var holder: Node = get_tree().root if is_inside_tree() else null
+	if holder != null and holder.has_meta(OCEAN_MESH_META):
+		return holder.get_meta(OCEAN_MESH_META) as ArrayMesh
 	# Preserve the 0.625 m contact grid across the playable arena. Outside it,
 	# gradually larger cells extend to the horizon without a visible tile seam.
 	var positive: Array[float] = []
@@ -222,6 +229,8 @@ func _ocean_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if holder != null:
+		holder.set_meta(OCEAN_MESH_META, mesh)
 	return mesh
 
 

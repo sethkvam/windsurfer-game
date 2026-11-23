@@ -19,3 +19,5 @@ The selector rebuilds about 130 nodes on every countdown frame; every settings c
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — Ocean mesh (lead): the 607 x 607 grid is now built once per scene tree and kept on the root (a static var outlived the scripts at exit and leaked `kit.gd`/`board_types.gd`, so the cache lives on the root instead). Probe `godot/.godot/probes/world_build_cost.gd`, three WorldBuilder builds in one process: before 155, 139, 134 ms (ocean mesh alone 117, 111, 114 ms); after 144, 24, 24 ms. Water, world and smoke tests pass.
