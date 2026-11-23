@@ -6,7 +6,7 @@ const CURATED_ACTIONS := [
 	"steer_left", "steer_right", "sail_in", "sail_out", "jump", "boost", "pump", "reset_board",
 	"toggle_camera",
 	"trick_grab_left", "trick_grab_right", "trick_signature",
-	"combat_fire", "combat_reload", "cycle_weapon", "interact",
+	"combat_fire", "combat_reload", "cycle_weapon",
 	"toggle_settings", "toggle_customization", "photo_mode",
 ]
 

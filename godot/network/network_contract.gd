@@ -22,7 +22,10 @@ extends RefCounted
 ##     WORLD_KEYFRAME_MS.
 ## 13: snapshot players carry `last_input_at_ms`, the host time their latest
 ##     input arrived, so a client can measure its round trip.
-const PROTOCOL_VERSION := 13
+## 14: input no longer carries the unread `interact`, `aim_yaw` and
+##     `aim_pitch`, nor Warboard duel input its `aim_yaw`: the host aims every
+##     duel shot at the opponent.
+const PROTOCOL_VERSION := 14
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -35,7 +38,7 @@ const WORLD_KEYFRAME_MS := 1000
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
-const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
+const INPUT_EDGES: Array[String] = ["jump", "signature"]
 ## The type of each field an `input` command carries. A field of another type
 ## denies the command; an absent one takes its default (see _well_typed).
 const INPUT_TYPES := {
@@ -43,11 +46,8 @@ const INPUT_TYPES := {
 	"delta": TYPE_FLOAT,
 	"steer": TYPE_FLOAT,
 	"sail": TYPE_FLOAT,
-	"aim_yaw": TYPE_FLOAT,
-	"aim_pitch": TYPE_FLOAT,
 	"jump": TYPE_BOOL,
 	"boost": TYPE_BOOL,
-	"interact": TYPE_BOOL,
 	"grab_left": TYPE_BOOL,
 	"grab_right": TYPE_BOOL,
 	"signature": TYPE_BOOL,
@@ -245,14 +245,10 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 	var delta := float(command.get("delta", -1.0))
 	var steer := float(command.get("steer", INF))
 	var sail := float(command.get("sail", INF))
-	var aim_yaw := float(command.get("aim_yaw", INF))
-	var aim_pitch := float(command.get("aim_pitch", INF))
 	if sequence < 0 or not _finite_in_range(delta, 0.0, 0.1):
 		return _denied("invalid-input", "Input sequence or delta is outside the accepted range.")
 	if not _finite_in_range(steer, -1.0, 1.0) or not _finite_in_range(sail, -1.0, 1.0):
 		return _denied("invalid-input", "Sailing axes must stay in [-1, 1].")
-	if not _finite(aim_yaw) or not _finite_in_range(aim_pitch, -1.5, 1.5):
-		return _denied("invalid-input", "Aim values are outside the accepted range.")
 	var kit := command.get("kit", {}) as Dictionary
 	var unknown := Kit.unknown_choice(kit)
 	if not unknown.is_empty():
@@ -263,11 +259,8 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"delta": delta,
 		"steer": steer,
 		"sail": sail,
-		"aim_yaw": aim_yaw,
-		"aim_pitch": aim_pitch,
 		"jump": bool(command.get("jump", false)),
 		"boost": bool(command.get("boost", false)),
-		"interact": bool(command.get("interact", false)),
 		"grab_left": bool(command.get("grab_left", false)),
 		"grab_right": bool(command.get("grab_right", false)),
 		"signature": bool(command.get("signature", false)),
@@ -312,13 +305,12 @@ static func _sanitize_warboard_move(command: Dictionary) -> Dictionary:
 
 
 static func _sanitize_warboard_duel_input(command: Dictionary) -> Dictionary:
-	if not _well_typed(command, {"sequence": TYPE_INT, "delta": TYPE_FLOAT, "fire": TYPE_BOOL, "aim_yaw": TYPE_FLOAT}):
+	if not _well_typed(command, {"sequence": TYPE_INT, "delta": TYPE_FLOAT, "fire": TYPE_BOOL}):
 		return _denied("invalid-duel-input", "Warboard duel input is malformed.")
 	var sequence := int(command.get("sequence", -1))
 	var delta := float(command.get("delta", -1.0))
 	var move: Variant = command.get("move", null)
-	var aim_yaw := float(command.get("aim_yaw", INF))
-	if sequence < 0 or not move is Vector2 or not _finite_in_range(delta, 0.0, 0.1) or not _finite(aim_yaw):
+	if sequence < 0 or not move is Vector2 or not _finite_in_range(delta, 0.0, 0.1):
 		return _denied("invalid-duel-input", "Warboard duel input is malformed.")
 	var move_axis := move as Vector2
 	if not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
@@ -329,7 +321,6 @@ static func _sanitize_warboard_duel_input(command: Dictionary) -> Dictionary:
 		"delta": delta,
 		"move": move_axis,
 		"fire": bool(command.get("fire", false)),
-		"aim_yaw": aim_yaw,
 	})
 
 

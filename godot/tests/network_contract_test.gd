@@ -22,8 +22,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 60.0,
 		"steer": -0.5,
 		"sail": 0.75,
-		"aim_yaw": 0.4,
-		"aim_pitch": -0.2,
 		"jump": true,
 		"boost": false,
 	})
@@ -40,8 +38,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 30.0,
 		"steer": 0.25,
 		"sail": -0.6,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 		"jump": true,
 		"boost": true,
 		"grab_left": true,
@@ -59,8 +55,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 60.0,
 		"steer": 9.0,
 		"sail": 0.0,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 	}).ok), "out-of-range client input is rejected")
 
 	var fire := Contract.sanitize_command({
@@ -107,12 +101,12 @@ func _initialize() -> void:
 ## converts the value with int(), float() or bool() fails here.
 func _test_wrong_types_are_denied(input: Dictionary, fire: Dictionary, snapshot: Dictionary) -> void:
 	var wrong_types := [[1], {"value": 1}, "1", null]
-	var duel := {"type": "warboard-duel-input", "sequence": 3, "delta": 1.0 / 30.0, "move": Vector2(0.5, 0.0), "fire": true, "aim_yaw": 0.0}
+	var duel := {"type": "warboard-duel-input", "sequence": 3, "delta": 1.0 / 30.0, "move": Vector2(0.5, 0.0), "fire": true}
 	var hello := {"protocol": Contract.PROTOCOL_VERSION, "name": "Mira", "color": "violet"}
 	var cases := [
-		[input, ["sequence", "delta", "steer", "sail", "aim_yaw", "aim_pitch", "jump", "boost", "interact", "grab_left", "grab_right", "signature", "pump"]],
+		[input, ["sequence", "delta", "steer", "sail", "jump", "boost", "grab_left", "grab_right", "signature", "pump"]],
 		[fire, ["sequence", "client_time_ms"]],
-		[duel, ["sequence", "delta", "fire", "aim_yaw"]],
+		[duel, ["sequence", "delta", "fire"]],
 	]
 	_expect(bool(Contract.sanitize_command(duel).ok) and bool(Contract.sanitize_hello(hello).ok), "the duel input and hello the cases start from are valid")
 	for case: Array in cases:

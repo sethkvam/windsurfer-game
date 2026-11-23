@@ -55,8 +55,8 @@ Controls:
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for a signature trick or reload
-in combat, RT to fire, Y to reset/cycle weapons by context, B to interact or
-cancel, right-stick click for Chase / First Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode. D-pad/left-stick navigation,
+in combat, RT to fire, Y to reset/cycle weapons by context, right-stick click
+for Chase / First Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
 most recently used device.

@@ -21,7 +21,7 @@ func _run() -> void:
 		"steer_left", "steer_right", "sail_in", "sail_out", "jump", "boost", "pump", "reset_board",
 		"toggle_camera",
 		"trick_grab_left", "trick_grab_right", "trick_signature", "combat_fire", "combat_reload",
-		"cycle_weapon", "interact", "toggle_settings", "toggle_customization", "photo_mode",
+		"cycle_weapon", "toggle_settings", "toggle_customization", "photo_mode",
 	]:
 		_expect(_has_gamepad_event(action_id), "%s has a project gamepad binding" % action_id)
 	_expect(_has_gamepad_event("ui_accept") and _has_gamepad_event("ui_cancel") and _has_gamepad_event("ui_up") and _has_gamepad_event("ui_down"), "built-in menus retain gamepad accept, cancel, and navigation")

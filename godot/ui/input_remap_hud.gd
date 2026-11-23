@@ -45,7 +45,6 @@ const ACTION_GROUPS := [
 			["combat_fire", "Fire"],
 			["combat_reload", "Reload"],
 			["cycle_weapon", "Cycle weapon"],
-			["interact", "Interact"],
 		],
 	},
 	{

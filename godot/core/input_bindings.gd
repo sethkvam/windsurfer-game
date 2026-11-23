@@ -19,7 +19,6 @@ const ACTION_CATALOG := [
 	{"action": &"boost", "label": "Boost", "group": "Sailing"},
 	{"action": &"pump", "label": "Pump Sail", "group": "Sailing"},
 	{"action": &"reset_board", "label": "Reset Board", "group": "Sailing"},
-	{"action": &"interact", "label": "Interact", "group": "Sailing"},
 	{"action": &"toggle_camera", "label": "Chase / First Person", "group": "Sailing"},
 	{"action": &"trick_grab_left", "label": "Left Grab", "group": "Tricks"},
 	{"action": &"trick_grab_right", "label": "Right Grab", "group": "Tricks"},
@@ -34,7 +33,7 @@ const ACTION_CATALOG := [
 
 const REQUIRED_ACTIONS := [
 	&"steer_left", &"steer_right", &"sail_in", &"sail_out", &"jump", &"boost", &"pump",
-	&"reset_board", &"interact", &"trick_grab_left", &"trick_grab_right",
+	&"reset_board", &"trick_grab_left", &"trick_grab_right",
 	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
 	&"toggle_settings", &"toggle_customization", &"toggle_camera",
 	&"photo_mode",

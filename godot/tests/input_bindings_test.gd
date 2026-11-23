@@ -121,6 +121,14 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	bindings.reset_to_defaults()
 	_expect(bindings.load_bindings() and not InputMap.action_get_events("pump").is_empty(), "an action whose defaults are all taken is not left unbound")
 	_expect(bindings.save_bindings() and bindings.load_bindings(), "a file saved after that migration loads again")
+	# A file saved while the unread Interact action existed (G, pad B) still
+	# loads with its remaps, and the next save drops Interact.
+	var with_interact: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_save_path))
+	with_interact.bindings.interact = [{"type": "key", "physical_keycode": KEY_G, "keycode": 0, "location": 0}, {"type": "joypad_button", "button_index": JOY_BUTTON_B}]
+	_write(JSON.stringify(with_interact))
+	bindings.reset_to_defaults()
+	_expect(bindings.load_bindings() and _has_key(InputMap.action_get_events("jump"), KEY_K), "a file that still names Interact loads with its remaps")
+	_expect(bindings.save_bindings() and not (JSON.parse_string(FileAccess.get_file_as_string(_save_path)).bindings as Dictionary).has("interact"), "the next save drops Interact")
 
 	_write("{ definitely not json")
 	_expect(not bindings.load_bindings(), "corrupt JSON is rejected safely")

@@ -16,7 +16,7 @@ const ROUND_TRIP_SMOOTHING := 0.1
 ## Sent inputs remembered for measuring; at 30 Hz, about two seconds.
 const MAX_PENDING_INPUTS := 64
 const EDGE_ACTIONS: Array[StringName] = [
-	&"jump", &"trick_signature", &"interact", &"cycle_weapon", &"combat_reload", &"combat_fire",
+	&"jump", &"trick_signature", &"cycle_weapon", &"combat_reload", &"combat_fire",
 ]
 
 var _player: Node3D
@@ -115,16 +115,15 @@ func _held(action: StringName) -> bool:
 
 func _emit_movement(delta: float) -> void:
 	var steer := _axis("steer_left", "steer_right")
-	var aim_yaw := _player.global_rotation.y
 	if _duel_active:
 		var forward := _axis("sail_out", "sail_in")
+		# The host aims every duel shot at the opponent.
 		var duel_command := {
 			"type": "warboard-duel-input",
 			"sequence": _sequence,
 			"delta": delta,
 			"move": Vector2(steer, forward).limit_length(1.0),
 			"fire": _held("combat_fire"),
-			"aim_yaw": aim_yaw,
 		}
 		_sequence += 1
 		command_ready.emit(duel_command)
@@ -136,11 +135,8 @@ func _emit_movement(delta: float) -> void:
 		"steer": steer,
 		# Same sign as RiderIntent.sail: +1 pushes the sail away.
 		"sail": _axis("sail_in", "sail_out"),
-		"aim_yaw": aim_yaw,
-		"aim_pitch": 0.0,
 		"jump": _pressed_since_send(&"jump"),
 		"boost": _held("boost"),
-		"interact": _pressed_since_send(&"interact"),
 		"grab_left": _held("trick_grab_left"),
 		"grab_right": _held("trick_grab_right"),
 		"signature": _pressed_since_send(&"trick_signature"),
