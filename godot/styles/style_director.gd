@@ -192,15 +192,24 @@ func _apply_water_weather() -> void:
 ## updates the board, sail and rider materials already in place.
 func _apply_equipment_condition(root: Node) -> void:
 	for node in _walk(root):
+		if node is MultiMeshInstance3D:
+			# Batched course props carry the condition their style pass gave them.
+			if _presentation_role(node) in CONDITIONED_PROP_ROLES:
+				ModelSurfaceMaterialScript.update_condition((node as MultiMeshInstance3D).material_override as StandardMaterial3D, _condition_snapshot)
+			continue
 		if not node is MeshInstance3D:
 			continue
 		var mesh_instance := node as MeshInstance3D
 		var role := _presentation_role(mesh_instance)
 		if role == "sail" and mesh_instance.has_meta("wind_deformed_sail"):
 			SailSurfaceMaterialScript.apply_equipment_condition(mesh_instance.material_override as ShaderMaterial, _condition_snapshot)
-		elif role == "board" or role == "sail":
+		elif role == "board" or role == "sail" or role in CONDITIONED_PROP_ROLES:
 			ModelSurfaceMaterialScript.update_mesh_condition(mesh_instance, _condition_snapshot)
 	RiderCustomizationScript.update_condition(root, _condition_snapshot)
+
+## Course trim and reef are styled from the equipment condition too, so a
+## condition step updates them in place along with the rig.
+const CONDITIONED_PROP_ROLES := ["landmark", "land"]
 
 func _condition_distance(left: Dictionary, right: Dictionary) -> float:
 	var distance := 0.0
@@ -569,7 +578,9 @@ func _make_outline_material(profile: Dictionary) -> ShaderMaterial:
 ## motion, so they are left as it set them.
 func _apply_graphics_budget(root: Node, budget: Dictionary, quality: int, reduced_motion: bool) -> void:
 	for node in _walk(root):
-		if node is GPUParticles3D and str(node.get_meta("presentation_effect", "")) != "recovery_splash":
+		# Recovery splashes and board spray size themselves from this budget,
+		# with their own shares and reduced-motion cut.
+		if node is GPUParticles3D and str(node.get_meta("presentation_effect", "")) not in ["recovery_splash", "board_spray"]:
 			var particles := node as GPUParticles3D
 			if not particles.has_meta("presentation_base_amount"):
 				particles.set_meta("presentation_base_amount", particles.amount)

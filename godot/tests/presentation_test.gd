@@ -105,6 +105,12 @@ func _run() -> void:
 	multimesh.mesh = BoxMesh.new()
 	wind_multimesh.multimesh = multimesh
 	world.add_child(wind_multimesh)
+	# Course trim (buoys, gates) is styled from the same equipment condition.
+	var buoy := MeshInstance3D.new()
+	buoy.name = "CourseBuoyCheck"
+	buoy.mesh = CylinderMesh.new()
+	buoy.set_meta("style_role", "landmark")
+	world.add_child(buoy)
 
 	var director := StyleDirectorScript.new()
 	root.add_child(director)
@@ -140,6 +146,8 @@ func _run() -> void:
 	var dry_sail_hardware_color := (sail.material_override as StandardMaterial3D).albedo_color
 	var dry_rider := rider_torso.get_surface_override_material(0) as StandardMaterial3D
 	var dry_rider_color := dry_rider.albedo_color
+	var dry_buoy := buoy.material_override as StandardMaterial3D
+	var dry_buoy_color := dry_buoy.albedo_color if dry_buoy != null else Color.BLACK
 	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
 	_check(
 		water.material_override == water_material_before_weather
@@ -155,6 +163,11 @@ func _run() -> void:
 		and rider_torso.get_surface_override_material(0) == dry_rider
 		and dry_rider.albedo_color.get_luminance() < dry_rider_color.get_luminance(),
 		"a visible condition step weathers the existing board, sail hardware and rider materials in place"
+	)
+	_check(
+		dry_buoy != null and buoy.material_override == dry_buoy
+		and dry_buoy.albedo_color.get_luminance() < dry_buoy_color.get_luminance(),
+		"a visible condition step weathers course trim in place too"
 	)
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.NATURAL_REALISM)

@@ -32,3 +32,5 @@ Tests. Failing first: presentation_test "volume and camera changes leave the sty
 Note: nothing styles a remote rider's hero model or the foil assembly when it appears. They used to pick up styling by accident at the next settings change or condition step; now they keep their authored materials until a visual setting changes.
 
 2026-11-23 — Closed (lead). The ocean mesh is built once per scene tree, which in the game and in the suite is the whole process (b7cb4b1); the selector, restyle and condition parts landed in 3cbc601. Full `godot/scripts/validate.sh` passed at 4a9246e.
+
+2026-11-23 — Review fix (lead): the presentation review proved course buoys, gates and reef (styled from the equipment condition) went stale once restyles became visual-only. A condition step now updates them in place too (`CONDITIONED_PROP_ROLES`, meshes and MultiMesh batches); rider meshes stay with `RiderCustomization`, which leaves skin alone. `presentation_test` "a visible condition step weathers course trim in place too" failed before; the reviewer's probe shows the buoy wetting and drying with the board.
