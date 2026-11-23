@@ -462,6 +462,11 @@ func _bot_pilot(player_id: String) -> BotPilot:
 
 
 func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Array:
+	var rifle := ((player.inventory as Dictionary).weapons as Dictionary)["zephyr-rifle"] as Dictionary
+	if int(rifle.ammo) <= 0:
+		# An empty magazine refills from reserve; a reload under way carries on.
+		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
+		return []
 	var position := (player.transform as Dictionary).position as Vector3
 	if Vector2(position.x, position.z).length() <= SANCTUARY_RADIUS:
 		return []

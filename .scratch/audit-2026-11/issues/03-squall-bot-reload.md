@@ -12,7 +12,11 @@ Source: whole-project audit, decisions agreed with the owner on 2026-11-11
 
 ## Acceptance criteria
 
-- [ ] A test runs a bot past its first magazine and it fires again after reloading; it failed before the fix.
+- [x] A test runs a bot past its first magazine and it fires again after reloading; it failed before the fix.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — `NativeGameServer._maybe_bot_fire` now sends the bot's `reload` command through `CombatAuthority` whenever its rifle's magazine is empty, whether or not a target is near, and holds fire that tick. `CombatAuthority` already does nothing when a reload is under way or the reserve is empty. `native_game_server_test` `_test_bot_reloads_its_rifle` puts the bot and the host well outside the sanctuary and clear of pickups for 6 s. Before the fix: `8 shots from a 8-round magazine, reserve 16`. After it, a probe shows shot 8 at 2592 ms, the reload, shot 9 at 3888 ms, and 14 shots with reserve 8 by 5.7 s. `native_game_server_test` and `bot_strategy_test` pass.
+
+Separate gap, not fixed here: a bot that sails through a weapon cache gets that weapon selected (`_collect_nearby_pickup`), but `_maybe_bot_fire` always fires `zephyr-rifle`. Every shot after that is refused as `weapon-mismatch`, and `reload` refills the selected weapon, not the rifle.
