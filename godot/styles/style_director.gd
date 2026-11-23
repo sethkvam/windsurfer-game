@@ -547,9 +547,11 @@ func _make_outline_material(profile: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("width", float(profile.outline_width))
 	return material
 
+## RecoveryFeedback sizes its own splashes from the spray budget and reduced
+## motion, so they are left as it set them.
 func _apply_graphics_budget(root: Node, budget: Dictionary, quality: int, reduced_motion: bool) -> void:
 	for node in _walk(root):
-		if node is GPUParticles3D:
+		if node is GPUParticles3D and str(node.get_meta("presentation_effect", "")) != "recovery_splash":
 			var particles := node as GPUParticles3D
 			if not particles.has_meta("presentation_base_amount"):
 				particles.set_meta("presentation_base_amount", particles.amount)

@@ -4,6 +4,7 @@ const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
 const AudioDirectorScript := preload("res://audio/audio_director.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
+const StyleDirectorScript := preload("res://styles/style_director.gd")
 
 var _failures := 0
 
@@ -30,6 +31,11 @@ func _run() -> void:
 	feedback.name = "RecoveryFeedback"
 	player.add_child(feedback)
 	feedback.configure(func() -> Vector3: return Vector3(1.1, 0.08, -0.45))
+	# As in main.gd, the scene's StyleDirector hears each settings change after
+	# RecoveryFeedback and budgets every particle system under its root.
+	var style := StyleDirectorScript.new()
+	root.add_child(style)
+	style.apply_current_style(player)
 	await process_frame
 
 	var impact := feedback.get_node_or_null("RecoveryImpactSpray") as GPUParticles3D
@@ -71,10 +77,13 @@ func _run() -> void:
 	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.PERFORMANCE)
 	await process_frame
 	var performance_amount := entry.amount if entry != null else 0
+	var performance_impact := impact.amount if impact != null else 0
 	_check(performance_amount <= 16, "Performance caps recovery splash allocation to its particle budget")
+	_check(performance_impact < int(settings.get_graphics_budget().spray_particles), "the impact crown takes its share of the spray budget, not all of it")
 	settings.set_reduced_motion(true)
 	await process_frame
 	_check(entry != null and entry.amount < performance_amount and entry.speed_scale < 0.6, "reduced motion lowers recovery particle density and motion")
+	_check(impact != null and impact.amount < performance_impact, "reduced motion thins the impact crown too")
 	events.recovery_phase_changed.emit("treading")
 	await process_frame
 	_check(foam != null and foam.amount_ratio <= 0.35, "reduced motion softens the treading loop")
@@ -103,6 +112,7 @@ func _run() -> void:
 	settings.set_reduced_motion(bool(original.reduced_motion))
 	settings.set_master_volume(float(original.master_volume))
 	audio.queue_free()
+	style.queue_free()
 	player.queue_free()
 	await process_frame
 	if _failures == 0:

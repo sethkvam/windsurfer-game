@@ -12,7 +12,9 @@ Source: whole-project audit, decisions agreed with the owner on 2026-11-11
 
 ## Acceptance criteria
 
-- [ ] With a StyleDirector present, recovery particle amounts follow `RecoveryFeedback`'s fractions and reduced-motion cut, covered by a test that failed before the fix.
+- [x] With a StyleDirector present, recovery particle amounts follow `RecoveryFeedback`'s fractions and reduced-motion cut, covered by a test that failed before the fix.
 - [ ] `validate.sh` passes.
 
 ## Comments
+
+2026-11-23 — `StyleDirector._apply_graphics_budget` now skips particles whose `presentation_effect` is `recovery_splash`, so `RecoveryFeedback` alone sizes its splashes. Other particles with a `presentation_effect` (board spray, wake foam, rain) keep the StyleDirector budget as before. `recovery_feedback_test` now adds a StyleDirector after `RecoveryFeedback`, as `main.gd` does. Before the fix four checks failed: "Performance caps recovery splash allocation", "the impact crown takes its share of the spray budget, not all of it", "reduced motion lowers recovery particle density and motion" and "reduced motion thins the impact crown too". After the fix all pass, and `presentation_test` passes. A main-scene probe read the splash amounts at each quality: Balanced impact/entry/climb/foam 31/38/27/24, Performance 13/16/11/10, Performance with reduced motion 4/5/4/4, High 58/72/50/45, High with reduced motion 20/24/17/15.
