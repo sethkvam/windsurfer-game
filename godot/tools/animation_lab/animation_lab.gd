@@ -34,7 +34,6 @@ var track_rig := true
 var tack_side := 1.0
 var ghost_enabled := false
 var trails_enabled := false
-var dirty := false
 var camera_yaw := -0.65
 var camera_pitch := 0.18
 var camera_distance := 10.5
@@ -615,7 +614,6 @@ func _add_tuning_control(key: String) -> void:
 	_inspector.add_child(slider)
 
 func _tuning_changed() -> void:
-	dirty = true
 	lanes[1].restart()
 	_pending_seek = roundi(playhead * Catalog.FPS)
 	_status.text = "Unsaved working copy · Reference held fixed · Save a draft or export to keep these changes"
@@ -629,7 +627,6 @@ func pin_reference() -> void:
 
 func reset_edited() -> void:
 	edited = reference.duplicate(true)
-	dirty = true
 	_rebuild_inspector()
 	_rebuild_replays()
 	_status.text = "Working copy reset to reference · Save to replace your local draft"
@@ -950,7 +947,6 @@ func open_capture(path: String) -> Error:
 		return ERR_FILE_CORRUPT
 	reference = pinned.duplicate(true)
 	edited = working.duplicate(true)
-	dirty = false
 	authored = bool(data.get("authored", true))
 	tack_side = float(data.get("side", 1.0))
 	_tack_choice.select(0 if tack_side > 0.0 else 1)
@@ -1034,7 +1030,6 @@ func save_profile(path: String) -> Error:
 		return ERR_INVALID_DATA
 	var error := ResourceSaver.save(edited, path)
 	if error == OK:
-		dirty = false
 		_status.text = "Saved: " + ProjectSettings.globalize_path(path)
 	else:
 		_status.text = "Could not save: " + error_string(error)
@@ -1046,7 +1041,6 @@ func load_profile(path: String) -> Error:
 		_status.text = "Could not load: choose a valid rider animation tuning .tres"
 		return ERR_INVALID_DATA
 	edited = loaded.duplicate(true)
-	dirty = false
 	_rebuild_inspector()
 	_rebuild_replays()
 	_status.text = "Loaded working copy: " + ProjectSettings.globalize_path(path)

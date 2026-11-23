@@ -212,9 +212,6 @@ func _add_direction_marker(
 	marker_root.name = "%sDirectionMarker" % label
 	marker_root.position = local_position + Vector3.UP * rail_radius * 4.2
 	marker_root.basis = Basis.looking_at(direction.normalized(), Vector3.UP, true)
-	marker_root.add_to_group("grind_direction_marker")
-	if is_secondary:
-		marker_root.add_to_group("grind_direction_secondary")
 	add_child(marker_root)
 	_marker_roots.append(marker_root)
 	if is_secondary:

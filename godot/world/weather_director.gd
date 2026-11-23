@@ -226,26 +226,7 @@ func _fixed_weather(snapshot: Dictionary) -> Dictionary:
 
 
 func _sanitize_weather(snapshot: Dictionary) -> Dictionary:
-	var sanitized := WeatherContractScript.sanitize_weather(snapshot)
-	var fallback := WeatherContractScript.default_weather()
-	for key in [
-		"precipitation",
-		"humidity",
-		"sunlight",
-		"uv_index",
-		"salt_air",
-		"temperature_c",
-		"wind_mps",
-		"wind_from_degrees",
-		"gust_delta_mps",
-		"gust_period_seconds",
-		"direction_variation_degrees",
-		"turbulence_mps",
-	]:
-		var value := float(sanitized[key])
-		if is_nan(value) or is_inf(value):
-			sanitized[key] = fallback[key]
-	return WeatherContractScript.sanitize_weather(sanitized)
+	return WeatherContractScript.sanitize_weather(snapshot)
 
 
 func _load_persisted_condition() -> void:

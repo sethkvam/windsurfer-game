@@ -138,7 +138,6 @@ func _build_atmosphere() -> void:
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "CoastalAtmosphere"
 	world_environment.environment = environment
-	world_environment.add_to_group("style_environment")
 	world_environment.set_meta("style_role", "environment")
 	add_child(world_environment)
 
@@ -342,7 +341,6 @@ func _create_island(label: String, position: Vector3, radius: float, height: flo
 func _build_course_loop() -> void:
 	var course_root := Node3D.new()
 	course_root.name = "RideableCourseLoop"
-	course_root.add_to_group("course_loop")
 	add_child(course_root)
 
 	for definition in CourseCatalogScript.ALL:

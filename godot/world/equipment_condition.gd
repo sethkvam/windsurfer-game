@@ -34,11 +34,6 @@ func update(weather: Dictionary, activity: float, delta_seconds: float) -> Dicti
 	if is_zero_approx(delta):
 		return get_snapshot()
 	var current_weather := WeatherContractScript.sanitize_weather(weather)
-	var fallback_weather := WeatherContractScript.default_weather()
-	for key in ["precipitation", "humidity", "sunlight", "uv_index", "salt_air", "temperature_c", "wind_mps"]:
-		var weather_value := float(current_weather[key])
-		if is_nan(weather_value) or is_inf(weather_value):
-			current_weather[key] = fallback_weather[key]
 	var bounded_activity := 0.0 if is_nan(activity) or is_inf(activity) else clampf(activity, 0.0, 1.0)
 	var precipitation := float(current_weather.precipitation)
 	var humidity := float(current_weather.humidity)

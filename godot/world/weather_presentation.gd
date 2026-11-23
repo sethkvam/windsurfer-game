@@ -79,7 +79,6 @@ func _ensure_rain() -> void:
 	_rain.randomness = 0.34
 	_rain.amount = RAIN_AMOUNTS[1]
 	_rain.emitting = false
-	_rain.add_to_group("weather_particles")
 	_rain.set_meta("presentation_effect", true)
 	_rain.set_meta("presentation_base_amount", RAIN_AMOUNTS[1])
 
