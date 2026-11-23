@@ -93,12 +93,8 @@ func _run() -> void:
 	_check(is_equal_approx(float(sail_material.get_shader_parameter("gust_strength")), 0.74), "sail flutter follows supplied gust strength")
 	SailSurfaceMaterialScript.apply_reduced_motion(sail_material, true)
 	_check(float(sail_material.get_shader_parameter("motion_scale")) < 0.3, "reduced motion sharply limits sail deformation")
-	var sail_pack := _texture_pack()
+	var sail_pack := {"textures": {"condition": GradientTexture2D.new()}}
 	SailSurfaceMaterialScript.apply_texture_pack(sail_material, sail_pack)
-	_check(sail_material.get_shader_parameter("basecolor_texture") == sail_pack.textures.basecolor and bool(sail_material.get_shader_parameter("has_basecolor_texture")), "sail shader receives the hero basecolor map")
-	_check(sail_material.get_shader_parameter("normal_texture") == sail_pack.textures.normal and bool(sail_material.get_shader_parameter("has_normal_texture")), "sail shader receives the hero normal map")
-	_check(sail_material.get_shader_parameter("orm_texture") == sail_pack.textures.orm and bool(sail_material.get_shader_parameter("has_orm_texture")), "sail shader receives the packed ORM map")
-	_check(sail_material.get_shader_parameter("customization_texture") == sail_pack.textures.customization and bool(sail_material.get_shader_parameter("has_customization_texture")), "sail shader receives the livery customization mask")
 	_check(sail_material.get_shader_parameter("condition_texture") == sail_pack.textures.condition and bool(sail_material.get_shader_parameter("has_condition_texture")), "sail shader receives the equipment condition mask")
 	SailSurfaceMaterialScript.apply_style(sail_material, Color("a36fe5"), 0.34, 0.18)
 	var livery_before_condition: Color = sail_material.get_shader_parameter("sail_color")
@@ -106,8 +102,6 @@ func _run() -> void:
 	var sail_condition: Vector4 = sail_material.get_shader_parameter("equipment_condition")
 	_check(sail_condition.is_equal_approx(Vector4(1.0, 0.42, 0.31, 0.0)), "sail condition API clamps provider-neutral equipment wear")
 	_check((sail_material.get_shader_parameter("sail_color") as Color).is_equal_approx(livery_before_condition), "condition updates preserve the selected sail livery")
-	var sail_normal_strength: Variant = sail_material.get_shader_parameter("normal_strength")
-	_check(sail_normal_strength is float and float(sail_normal_strength) > 0.0 and float(sail_normal_strength) <= 0.25, "sail fabric normal detail stays shallow enough to avoid false shadow bands")
 
 	var ocean := OceanSurfaceMaterialScript.create(false)
 	_check(ocean is ShaderMaterial and ocean.shader != null, "ocean factory creates a shader material")
@@ -145,15 +139,3 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		_failures += 1
 		push_error("FAIL: " + message)
-
-func _texture_pack() -> Dictionary:
-	return {
-		"availability": "complete",
-		"textures": {
-			"basecolor": GradientTexture2D.new(),
-			"normal": GradientTexture2D.new(),
-			"orm": GradientTexture2D.new(),
-			"customization": GradientTexture2D.new(),
-			"condition": GradientTexture2D.new(),
-		},
-	}

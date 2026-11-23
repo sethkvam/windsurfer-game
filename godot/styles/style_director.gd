@@ -180,7 +180,7 @@ func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dicti
 		var mesh_instance := node as MeshInstance3D
 		var role := _presentation_role(mesh_instance)
 		if role == "board":
-			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, snapshot, _condition_snapshot)
+			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, _condition_snapshot)
 		elif role == "sail":
 			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, graphics_quality, _condition_snapshot):
 				_apply_textured_geometry(mesh_instance, role, profile, art_style, graphics_quality, _condition_snapshot)
@@ -320,7 +320,7 @@ func _apply_meshes(
 		elif role == "island" and geometry.material_override is ShaderMaterial:
 			IslandSurfaceMaterialScript.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
 		elif role == "board" and geometry is MeshInstance3D:
-			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)
+			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, condition)
 		elif _apply_textured_geometry(geometry, role, profile, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			pass
 		else:
@@ -420,12 +420,14 @@ func _apply_textured_geometry(
 		_apply_course_kit(geometry, profile, condition)
 		return true
 	var tint_strength := 0.54
-	var pack := ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality)
+	var pack := {}
 	if atlas == "hero_sail":
 		# Carbon mast, alloy boom and dark battens frame the colour-blocked
-		# canopy; they keep their authored finish instead of the livery tint.
+		# canopy; they keep their authored finish and maps instead of the
+		# livery tint and the analytic atlas art.
 		tint_strength = 0.0
-		pack = ModelSurfaceMaterialScript.condition_only_pack(pack)
+	else:
+		pack = ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality, ModelSurfaceMaterialScript.DRAWN_MAPS)
 	if geometry is MeshInstance3D:
 		var mesh_instance := geometry as MeshInstance3D
 		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:

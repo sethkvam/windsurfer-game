@@ -4,7 +4,6 @@ extends RefCounted
 ## Presentation-only rider cosmetics. Board and sail colours are derived here,
 ## then applied by StyleDirector through their dedicated PBR/shader systems.
 
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
 
 const OUTFIT_NAMES := ["Ocean Pro", "Sunset Heat", "Storm Tech", "Retro Wave"]
@@ -40,24 +39,13 @@ static func customize_profile(base_profile: Dictionary, snapshot: Dictionary) ->
 	)
 	return customized
 
-## Compatible entry point. The optional provider-neutral condition affects only
-## rider materials; art_style selects the hero_rider texture pack.
+## Styles the rider meshes under root. The optional provider-neutral condition
+## affects only rider materials. Classification remains rider-only and this
+## function never mutates transforms, collision nodes, groups, imported
+## resources, or non-rider materials.
 static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionary = {}) -> Dictionary:
-	var art_style := int(snapshot.get("art_style", 0))
-	var graphics_quality := int(snapshot.get("graphics_quality", 1))
-	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_rider", graphics_quality)
-	return apply_texture_pack_to_root(root, snapshot, texture_pack, condition)
-
-## Explicit pack seam for tests and graphics-quality texture tiers.
-## Classification remains rider-only and this function never mutates transforms,
-## collision nodes, groups, imported resources, or non-rider materials.
-static func apply_texture_pack_to_root(
-	root: Node,
-	snapshot: Dictionary,
-	texture_pack: Dictionary,
-	condition: Dictionary = {}
-) -> Dictionary:
 	_prune_baseline_cache()
+	var detail_pack := _rider_detail_pack()
 	var outfit_index := _selection(snapshot, "outfit_style", OUTFIT_NAMES.size())
 	var helmet_index := _selection(snapshot, "helmet_style", HELMET_NAMES.size())
 	var skin_index := _selection(snapshot, "skin_tone", SKIN_TONE_NAMES.size())
@@ -83,11 +71,11 @@ static func apply_texture_pack_to_root(
 				helmet_meshes += 1
 				# Cycling back from No helmet is explicit and reliable.
 				mesh_instance.visible = helmet_index != 3
-				_apply_role_materials(mesh_instance, role, helmet_color, helmet_index, texture_pack, condition)
+				_apply_role_materials(mesh_instance, role, helmet_color, helmet_index, detail_pack, condition)
 			elif role == "skin":
-				_apply_role_materials(mesh_instance, role, skin_color, helmet_index, texture_pack, condition, outfit, skin_color)
+				_apply_role_materials(mesh_instance, role, skin_color, helmet_index, detail_pack, condition, outfit, skin_color)
 			else:
-				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, texture_pack, condition, outfit, skin_color)
+				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, detail_pack, condition, outfit, skin_color)
 			rider_meshes_styled += 1
 	return {
 		"outfit_name": _display_name(snapshot, "outfit_name", OUTFIT_NAMES[outfit_index]),
@@ -97,7 +85,6 @@ static func apply_texture_pack_to_root(
 		"sail_livery_name": _display_name(snapshot, "sail_livery_name", SAIL_LIVERY_NAMES[_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())]),
 		"rider_meshes_styled": rider_meshes_styled,
 		"helmet_meshes": helmet_meshes,
-		"texture_availability": str(texture_pack.get("availability", "none")),
 		"colors": {
 			"wetsuit_primary": outfit.wetsuit_primary,
 			"wetsuit_secondary": outfit.wetsuit_secondary,
@@ -146,7 +133,7 @@ static func _apply_role_materials(
 	role: String,
 	color: Color,
 	helmet_index: int,
-	texture_pack: Dictionary,
+	detail_pack: Dictionary,
 	condition: Dictionary,
 	outfit: Dictionary = {},
 	skin_color := Color.WHITE
@@ -160,9 +147,6 @@ static func _apply_role_materials(
 	# Per-surface overrides preserve imported PBR texture identity. Clearing a
 	# broad override is intentionally limited to rider meshes classified above.
 	mesh_instance.material_override = null
-	# Clothing reads as clean colour blocks; the analytic atlas pattern is kept
-	# for its surface response only, never its printed colour art.
-	var clothing_pack := _rider_detail_pack(texture_pack)
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
 		# Multi-material garments (shorts over leggings, vest side panels) keep
@@ -175,24 +159,23 @@ static func _apply_role_materials(
 			surface_color = _skin_garment_color(garment, skin_color) if garment in ["skin", "lips"] else outfit.get(garment, _fixed_garment_color(garment))
 		var response := _make_role_material(baseline, surface_role, surface_color, helmet_index)
 		# Weathering represents equipment wear; selected skin tones remain skin
-		# tones while the packed condition mask still stays available on gear.
+		# tones.
 		var role_condition := {} if surface_role in ["skin", "lips"] else condition
-		var styled := ModelSurfaceMaterialScript.create(response, clothing_pack, surface_color, role_condition, 0.0)
+		var styled := ModelSurfaceMaterialScript.create(response, detail_pack, surface_color, role_condition, 0.0)
 		# Baked crease occlusion should also read in direct sun, not only ambient.
 		styled.ao_light_affect = 0.45
 		mesh_instance.set_surface_override_material(surface_index, styled)
 
-## Colour stays material-driven; surface detail comes from the rider's baked,
-## UV-mapped normal and occlusion maps shared by every art style.
-static func _rider_detail_pack(texture_pack: Dictionary) -> Dictionary:
-	var pack := ModelSurfaceMaterialScript.condition_only_pack(texture_pack).duplicate()
-	var textures: Dictionary = (pack.get("textures", {}) as Dictionary).duplicate()
+## Clothing reads as clean colour blocks: colour stays material-driven, and
+## surface detail comes from the rider's baked, UV-mapped normal and occlusion
+## maps shared by every art style.
+static func _rider_detail_pack() -> Dictionary:
+	var textures := {}
 	for role in RIDER_DETAIL_MAPS:
 		var path: String = RIDER_DETAIL_MAPS[role]
 		if ResourceLoader.exists(path):
 			textures[role] = load(path)
-	pack["textures"] = textures
-	return pack
+	return {"textures": textures}
 
 ## Garment role named by an authored rider material, or empty for legacy assets.
 static func _garment_role(material: Material) -> String:

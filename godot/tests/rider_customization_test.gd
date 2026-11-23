@@ -109,21 +109,19 @@ func _run() -> void:
 	var styled_b := RiderCustomizationScript.customize_profile(alternate_style_profile, _snapshot({"board_livery": 1, "sail_livery": 1}))
 	_check(not styled_a.board.is_equal_approx(styled_b.board) and not styled_a.sail.is_equal_approx(styled_b.sail), "liveries blend with, rather than replace, each art profile")
 
-	var texture_pack := _texture_pack()
-	var packed_diagnostics := RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {})
-	var packed_arm := arm.get_surface_override_material(0) as StandardMaterial3D
-	_check(packed_diagnostics.rider_meshes_styled == 8 and packed_arm.albedo_texture == wet_source.albedo_texture and packed_arm.normal_texture != texture_pack.textures.normal, "explicit hero rider pack styles only rider meshes without printing atlas art")
-	_check(not packed_arm.detail_enabled, "outfit colours come from garment materials, not an analytic mask")
+	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 1}), {})
+	var dry_arm := arm.get_surface_override_material(0) as StandardMaterial3D
+	_check(not dry_arm.detail_enabled, "outfit colours come from garment materials, not an analytic mask")
 	_check_garment_surfaces()
-	var dry_arm_color := packed_arm.albedo_color
-	var dry_arm_roughness := packed_arm.roughness
-	RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {"wetness": 1.0})
+	var dry_arm_color := dry_arm.albedo_color
+	var dry_arm_roughness := dry_arm.roughness
+	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 1}), {"wetness": 1.0})
 	var wet_arm := arm.get_surface_override_material(0) as StandardMaterial3D
 	_check(wet_arm.albedo_color.get_luminance() < dry_arm_color.get_luminance() and wet_arm.roughness < dry_arm_roughness, "rider equipment wetness is visibly monotonic")
-	var first_packed_wet := wet_arm.albedo_color
-	RiderCustomizationScript.apply_texture_pack_to_root(root, _snapshot({"outfit_style": 1}), texture_pack, {"wetness": 1.0})
-	_check((arm.get_surface_override_material(0) as StandardMaterial3D).albedo_color.is_equal_approx(first_packed_wet), "rider condition updates do not accumulate tint drift")
-	_check(board.get_surface_override_material(0) == null and sail.get_surface_override_material(0) == null, "textured rider pass still leaves board and sail ownership untouched")
+	var first_wet := wet_arm.albedo_color
+	RiderCustomizationScript.apply_to_root(root, _snapshot({"outfit_style": 1}), {"wetness": 1.0})
+	_check((arm.get_surface_override_material(0) as StandardMaterial3D).albedo_color.is_equal_approx(first_wet), "rider condition updates do not accumulate tint drift")
+	_check(board.get_surface_override_material(0) == null and sail.get_surface_override_material(0) == null, "weathered rider pass still leaves board and sail ownership untouched")
 
 	_check(root.transform.is_equal_approx(root_transform) and collision.transform.is_equal_approx(collision_transform), "cosmetics leave gameplay transforms untouched")
 	_check(root.get_groups() == root_groups and root.get_meta("keep_me") == "unchanged" and collision.shape == collision_shape, "cosmetics leave groups, metadata, and collision-like nodes untouched")
@@ -171,18 +169,6 @@ func _material(resource_name: String, color: Color) -> StandardMaterial3D:
 	material.albedo_texture = GradientTexture2D.new()
 	material.normal_texture = GradientTexture2D.new()
 	return material
-
-func _texture_pack() -> Dictionary:
-	return {
-		"availability": "complete",
-		"textures": {
-			"basecolor": GradientTexture2D.new(),
-			"normal": GradientTexture2D.new(),
-			"orm": GradientTexture2D.new(),
-			"customization": GradientTexture2D.new(),
-			"condition": GradientTexture2D.new(),
-		},
-	}
 
 func _snapshot(overrides: Dictionary) -> Dictionary:
 	var snapshot := {

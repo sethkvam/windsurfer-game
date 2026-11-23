@@ -178,11 +178,11 @@ func _run() -> void:
 		return
 	if not _require(coastal_rider_material.normal_texture != null and coastal_rider_material.normal_texture.resource_path == rider_maps.normal, "live rider carries the baked clothing detail"):
 		return
-	if not _require(_sail_pack_is_complete(coastal_sail_material, "coastal_ink", "standard", 1024), "reactive sail owns the complete Coastal Ink Standard texture pack"):
+	if not _require(_sail_condition_mask_is(coastal_sail_material, "coastal_ink", "standard", 1024), "reactive sail samples the Coastal Ink Standard condition mask"):
 		return
 	var coastal_board_texture := coastal_board_material.albedo_texture
 	var coastal_rider_normal := coastal_rider_material.normal_texture
-	var coastal_sail_texture := coastal_sail_material.get_shader_parameter("basecolor_texture") as Texture2D
+	var coastal_sail_texture := coastal_sail_material.get_shader_parameter("condition_texture") as Texture2D
 	settings.set_art_style(int(settings.art_style) + 1)
 	settings.set_graphics_quality(int(settings.graphics_quality) + 1)
 	await process_frame
@@ -191,13 +191,13 @@ func _run() -> void:
 	var natural_board_material := _surface_material(board_shell)
 	var natural_rider_material := _garment_material(rider_torso, "RiderImpactVest")
 	var natural_sail_material := player.get_sail_surface_material()
-	if not _require(_sail_pack_is_complete(natural_sail_material, "natural_realism", "high", 2048), "High installs the complete Natural Realism sail pack"):
+	if not _require(_sail_condition_mask_is(natural_sail_material, "natural_realism", "high", 2048), "High installs the Natural Realism sail condition mask"):
 		return
 	if not _require(
 		coastal_board_texture == natural_board_material.albedo_texture
 		and coastal_rider_normal == natural_rider_material.normal_texture
-		and coastal_sail_texture != natural_sail_material.get_shader_parameter("basecolor_texture"),
-		"baked hero art is shared across styles and tiers while the sail pack follows the style"
+		and coastal_sail_texture != natural_sail_material.get_shader_parameter("condition_texture"),
+		"baked hero art is shared across styles and tiers while the sail mask follows the style"
 	):
 		return
 	var rider_helmet := player.find_child("RiderHelmet", true, false) as MeshInstance3D
@@ -331,23 +331,18 @@ func _surface_material(mesh_instance: MeshInstance3D) -> StandardMaterial3D:
 		material = mesh_instance.material_override
 	return material as StandardMaterial3D
 
-func _sail_pack_is_complete(
+func _sail_condition_mask_is(
 	material: ShaderMaterial,
 	style_slug: String,
 	tier: String,
 	expected_resolution: int
 ) -> bool:
-	if material == null:
+	if material == null or not bool(material.get_shader_parameter("has_condition_texture")):
 		return false
-	for map_name in ["basecolor", "normal", "orm", "customization", "condition"]:
-		if not bool(material.get_shader_parameter("has_%s_texture" % map_name)):
-			return false
-		var texture := material.get_shader_parameter("%s_texture" % map_name) as Texture2D
-		var tier_prefix := "" if tier == "standard" else "high/"
-		var expected_path := "res://assets/textures/models/%s%s/hero_sail_%s.png" % [tier_prefix, style_slug, map_name]
-		if texture == null or texture.resource_path != expected_path or texture.get_width() != expected_resolution or texture.get_height() != expected_resolution:
-			return false
-	return true
+	var texture := material.get_shader_parameter("condition_texture") as Texture2D
+	var tier_prefix := "" if tier == "standard" else "high/"
+	var expected_path := "res://assets/textures/models/%s%s/hero_sail_condition.png" % [tier_prefix, style_slug]
+	return texture != null and texture.resource_path == expected_path and texture.get_width() == expected_resolution and texture.get_height() == expected_resolution
 
 func _require(condition: bool, message: String) -> bool:
 	if condition:

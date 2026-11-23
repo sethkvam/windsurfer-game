@@ -15,9 +15,11 @@ const ModelTextureLibraryScript := preload("res://styles/model_texture_library.g
 
 const PRISTINE_COLOR_META := &"_model_pristine_albedo_v1"
 const PRISTINE_ROUGHNESS_META := &"_model_pristine_roughness_v1"
-const CONDITION_TEXTURE_META := &"model_condition_texture"
 const TEXTURE_AVAILABILITY_META := &"model_texture_availability"
 const TEXTURE_TIER_META := &"model_texture_tier"
+## The pack maps a StandardMaterial3D draws. Equipment condition shifts colour
+## and roughness uniformly, so the condition mask is left unloaded here.
+const DRAWN_MAPS := ["basecolor", "normal", "orm", "customization"]
 
 static var _solid_tint_cache: Dictionary = {}
 
@@ -35,7 +37,7 @@ static func create_for_style(
 ) -> StandardMaterial3D:
 	return create(
 		source,
-		ModelTextureLibraryScript.get_pack(art_style, atlas_name, graphics_quality),
+		ModelTextureLibraryScript.get_pack(art_style, atlas_name, graphics_quality, DRAWN_MAPS),
 		tint,
 		condition,
 		tint_strength
@@ -62,7 +64,6 @@ static func create(
 	var normal := textures.get("normal") as Texture2D
 	var orm := textures.get("orm") as Texture2D
 	var customization := textures.get("customization") as Texture2D
-	var condition_texture := textures.get("condition") as Texture2D
 	if basecolor != null:
 		material.albedo_texture = basecolor
 	if normal != null:
@@ -84,7 +85,6 @@ static func create(
 		material.detail_mask = customization
 		material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 		material.detail_albedo = _solid_tint_texture(tint, detail_opacity)
-	material.set_meta(CONDITION_TEXTURE_META, condition_texture)
 	material.set_meta(TEXTURE_AVAILABILITY_META, str(texture_pack.get("availability", "none")))
 	material.set_meta(TEXTURE_TIER_META, str(texture_pack.get("effective_tier", "none")))
 
@@ -104,16 +104,6 @@ static func create(
 	material.set_meta(PRISTINE_ROUGHNESS_META, material.roughness)
 	update_condition(material, condition)
 	return material
-
-## Keeps only a pack's condition mask. Hero gear reads as clean colour blocks,
-## so the analytic atlas art (stripes, marks) is not printed onto it.
-static func condition_only_pack(texture_pack: Dictionary) -> Dictionary:
-	var textures: Dictionary = texture_pack.get("textures", {})
-	if textures.is_empty():
-		return texture_pack
-	var trimmed := texture_pack.duplicate()
-	trimmed["textures"] = {"condition": textures.get("condition")}
-	return trimmed
 
 static func update_condition(material: StandardMaterial3D, condition: Dictionary) -> void:
 	if material == null:
