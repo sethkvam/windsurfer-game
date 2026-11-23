@@ -490,11 +490,8 @@ func _step_input(sequence: int, sail: float) -> Dictionary:
 		"delta": 1.0 / 30.0,
 		"steer": 0.0,
 		"sail": sail,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 		"jump": false,
 		"boost": false,
-		"interact": false,
 	}
 
 
