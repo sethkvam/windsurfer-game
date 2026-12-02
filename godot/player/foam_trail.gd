@@ -2,8 +2,8 @@ class_name FoamTrail
 extends MeshInstance3D
 
 ## Foam a board leaves on the water: white churn behind the fin that spreads,
-## breaks into lace and fades over several seconds where it was laid. Riders,
-## bots and ghosts each own one.
+## breaks into lace and fades over several seconds where it was laid. The
+## player's board and the ghost each own one.
 ##
 ## The mesh is static and shared. Samples live in a small float texture used
 ## as a ring: each frame writes at most two texels, and the vertex shader
@@ -85,11 +85,6 @@ func lift() -> void:
 
 func set_foam_color(color: Color) -> void:
 	_material.set_shader_parameter("foam_color", color)
-
-
-## Seconds the oldest visible foam was laid ago, for tests and tuning.
-func clock() -> float:
-	return _clock
 
 
 static func _trail_mesh() -> ArrayMesh:

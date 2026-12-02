@@ -34,11 +34,6 @@ func update(weather: Dictionary, activity: float, delta_seconds: float) -> Dicti
 	if is_zero_approx(delta):
 		return get_snapshot()
 	var current_weather := WeatherContractScript.sanitize_weather(weather)
-	var fallback_weather := WeatherContractScript.default_weather()
-	for key in ["precipitation", "humidity", "sunlight", "uv_index", "salt_air", "temperature_c", "wind_mps"]:
-		var weather_value := float(current_weather[key])
-		if is_nan(weather_value) or is_inf(weather_value):
-			current_weather[key] = fallback_weather[key]
 	var bounded_activity := 0.0 if is_nan(activity) or is_inf(activity) else clampf(activity, 0.0, 1.0)
 	var precipitation := float(current_weather.precipitation)
 	var humidity := float(current_weather.humidity)
@@ -163,7 +158,7 @@ func _load_existing(path: String) -> bool:
 	if not parsed is Dictionary:
 		return false
 	var payload := parsed as Dictionary
-	if not payload.has("schema_version") or int(payload.schema_version) != WeatherContractScript.CONDITION_SCHEMA_VERSION:
+	if not _is_schema(payload.get("schema_version")):
 		return false
 	var raw_condition: Variant = payload.get("condition")
 	if not raw_condition is Dictionary or not _is_valid_condition(raw_condition as Dictionary):
@@ -172,8 +167,13 @@ func _load_existing(path: String) -> bool:
 	return true
 
 
+## A save's schema number, read without trusting its type.
+static func _is_schema(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and int(value) == WeatherContractScript.CONDITION_SCHEMA_VERSION
+
+
 func _is_valid_condition(candidate: Dictionary) -> bool:
-	if int(candidate.get("schema_version", -1)) != WeatherContractScript.CONDITION_SCHEMA_VERSION:
+	if not _is_schema(candidate.get("schema_version")):
 		return false
 	for key in ["wetness", "salt", "sun_fade", "abrasion"]:
 		if not candidate.has(key) or typeof(candidate[key]) not in [TYPE_INT, TYPE_FLOAT]:

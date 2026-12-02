@@ -58,7 +58,6 @@ func _exercise(wind_side: float, maneuver: StringName) -> void:
 	frame.sail_rotation_angle = wind_side * 0.66
 	frame.maneuver_start_wind_side = wind_side
 	frame.apparent_wind = Vector3.RIGHT * wind_side * 8.0
-	frame.true_wind = frame.apparent_wind
 	for tick in 120:
 		visual.advance(frame, DT)
 	_previous.clear()
@@ -66,7 +65,6 @@ func _exercise(wind_side: float, maneuver: StringName) -> void:
 	_replanted.clear()
 	_released.clear()
 	for tick in 180:
-		frame.rider_lean_ratio = sin(tick * DT * 2.0) * 0.8
 		frame.heel_angle = sin(tick * DT) * 0.16
 		frame.water_pitch = cos(tick * DT * 1.2) * 0.06
 		frame.sail_rotation_angle = wind_side * (0.66 + sin(tick * DT) * 0.40)

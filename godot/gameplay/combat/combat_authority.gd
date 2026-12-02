@@ -11,7 +11,6 @@ const SANCTUARY_RADIUS := 52.0
 const MAX_HEALTH := 100
 const RESPAWN_MS := 3000
 const FIRE_ORIGIN_TOLERANCE := 8.0
-const MAX_CLIENT_CLOCK_SKEW_MS := 30_000
 
 const WEAPON_TUNING := {
 	"zephyr-rifle": {
@@ -273,8 +272,6 @@ func _validate_fire(
 		return _error("stale-fire", "The firing sequence was already processed.")
 	if str(command.weapon) != str(player.inventory.selected):
 		return _error("weapon-mismatch", "The requested weapon is not selected.")
-	if absf(float(now_ms) - float(command.client_time_ms)) > MAX_CLIENT_CLOCK_SKEW_MS:
-		return _error("stale-clock", "The firing timestamp is outside the accepted window.")
 	var weapon: Dictionary = player.inventory.weapons[str(command.weapon)]
 	if int(weapon.reload_ends_at_ms) >= 0:
 		return _error("reloading", "The weapon is still reloading.")

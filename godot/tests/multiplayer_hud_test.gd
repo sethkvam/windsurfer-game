@@ -2,6 +2,7 @@ extends "res://tests/test_case.gd"
 
 const Contract := preload("res://network/network_contract.gd")
 const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
+const ServerScript := preload("res://gameplay/native_game_server.gd")
 
 var _failures: Array[String] = []
 var _host_options: Dictionary = {}
@@ -50,13 +51,39 @@ func _run() -> void:
 	if not _commands.is_empty():
 		_expect(_commands[0] == {"type": "warboard-move", "piece_id": "sun-crown", "to": Vector2i(2, 3)}, "Warboard move retains piece and target")
 
+	_test_storm_warnings(hud)
+
 	if _failures.is_empty():
-		print("PASS multiplayer_hud_test: explicit connection shell, combat HUD, and Warboard intent")
+		print("PASS multiplayer_hud_test: explicit connection shell, combat HUD, Warboard intent, and Storm Crown hazard warnings")
 		quit(0)
 	else:
 		for failure in _failures:
 			push_error(failure)
 		quit(1)
+
+
+## The room's snapshots carry no hazard fields: a peer reads the coming gust or
+## wave from the round's start and the snapshot's host clock. A snapshot the
+## host sends inside a gust's warning window warns before the impact.
+func _test_storm_warnings(hud: MultiplayerHUD) -> void:
+	var server := ServerScript.new({"room_id": "storm"})
+	server.join_peer(1, {"protocol": Contract.PROTOCOL_VERSION, "name": "Mira", "color": "coral"}, 0)
+	server.handle_command(1, {"type": "join-mode", "mode": "storm-crown"}, 0)
+	var started_at := int(server.snapshot(0).match.started_at_ms)
+	server.step(started_at, 0.0)
+	var warning := hud.find_child("StormWarning", true, false) as Label
+	_expect(warning != null, "the combat HUD has a Storm Crown warning line")
+	if warning == null:
+		return
+	hud.set_local_player_id("1")
+	hud.apply_snapshot(server.snapshot(started_at + 2000))
+	_expect(not warning.visible, "no warning while the storm is calm")
+	var gust_at := started_at + StormCrownAuthority.GUST_PERIOD_MS
+	hud.apply_snapshot(server.snapshot(gust_at - 600))
+	_expect(warning.visible and warning.text.contains("GUST") and warning.text.contains("0.6"), "a snapshot 0.6 s before the first gust warns of it (%s)" % warning.text)
+	var wave_at := started_at + StormCrownAuthority.WAVE_PERIOD_MS
+	hud.apply_snapshot(server.snapshot(wave_at - 1000))
+	_expect(warning.visible and warning.text.contains("WAVE") and not warning.text.contains("GUST"), "a snapshot before the first wave warns of the wave alone (%s)" % warning.text)
 
 
 func _expect(condition: bool, message: String) -> void:

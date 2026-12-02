@@ -51,10 +51,6 @@ func set_enabled(enabled: bool) -> void:
 			mesh.material_overlay = material if enabled else null
 
 
-func is_enabled() -> bool:
-	return _enabled
-
-
 ## Follows the sea and the sail rig this tick.
 func update(waves: WaveSurface, time: float) -> void:
 	if not _enabled:

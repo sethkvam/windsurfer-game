@@ -174,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	if active.is_empty():
 		return
 	elapsed_seconds += delta
-	# A gybe that never crosses the wind is abandoned without an event.
+	# A wipeout or reset ends a gybe without a completed or cancelled event.
 	if _gybing and int(_player.get("maneuver")) == RiderSim.Maneuver.NONE:
 		_gybing = false
 	if active.goal == "foil_flight":

@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
 const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
+const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
 
 var _failures := 0
 
@@ -51,22 +52,23 @@ func _run() -> void:
 	_check(storm_shell.albedo_texture == expected_shell_albedo, "a changed profile retains the selected texture identity")
 	_check(storm_shell.albedo_color.is_equal_approx(_expected_shell_color(shell_source.albedo_color, Color("88e7ff"))), "new styles retint from the immutable authored baseline")
 
-	var texture_pack := _texture_pack()
-	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {}), "board accepts an explicit hero texture pack")
-	var textured_shell := board.get_surface_override_material(0) as StandardMaterial3D
-	_check(textured_shell.albedo_texture == shell_source.albedo_texture and textured_shell.normal_texture == shell_source.normal_texture, "hero pack art does not replace authored board maps")
-	_check(not textured_shell.detail_enabled, "board parts carry no analytic customization mask")
-	var pristine_color := textured_shell.albedo_color
-	var pristine_roughness := textured_shell.roughness
-	_check(BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {"wetness": 1.0}), "board condition can be updated through the public seam")
+	_check(not storm_shell.detail_enabled, "board parts carry no analytic customization mask")
+	var pristine_color := storm_shell.albedo_color
+	var pristine_roughness := storm_shell.roughness
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {"wetness": 1.0})
 	var wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(wet_shell == storm_shell, "condition updates the existing board materials in place")
 	_check(wet_shell.albedo_color.get_luminance() < pristine_color.get_luminance() and wet_shell.roughness < pristine_roughness, "wet board condition is visibly monotonic")
 	var first_wet_color := wet_shell.albedo_color
 	var first_wet_roughness := wet_shell.roughness
-	BoardSurfaceMaterialScript.apply_texture_pack(board, storm, texture_pack, {"wetness": 1.0})
-	var repeated_wet_shell := board.get_surface_override_material(0) as StandardMaterial3D
-	_check(repeated_wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(repeated_wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
-	_check(shell_source.albedo_texture != texture_pack.textures.basecolor and shell_source.albedo_color.is_equal_approx(Color("d9d2bf")), "texture-pack application leaves authored board resources unchanged")
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {"wetness": 1.0})
+	_check(wet_shell.albedo_color.is_equal_approx(first_wet_color) and is_equal_approx(wet_shell.roughness, first_wet_roughness), "condition updates remain idempotent without tint drift")
+	ModelSurfaceMaterialScript.update_mesh_condition(board, {})
+	_check(wet_shell.albedo_color.is_equal_approx(pristine_color) and is_equal_approx(wet_shell.roughness, pristine_roughness), "drying returns the board to its styled colour")
+	BoardSurfaceMaterialScript.apply_style(board, storm, {"wetness": 1.0})
+	var restyled_wet := board.get_surface_override_material(0) as StandardMaterial3D
+	_check(restyled_wet.albedo_color.is_equal_approx(first_wet_color), "a restyle carries the current condition")
+	_check(shell_source.albedo_color.is_equal_approx(Color("d9d2bf")), "condition updates leave authored board resources unchanged")
 
 	_check_baked_shell(shell_source)
 
@@ -108,18 +110,6 @@ func _three_surface_mesh(materials: Array) -> ArrayMesh:
 		mesh.surface_set_material(surface_index, materials[surface_index])
 	return mesh
 
-func _texture_pack() -> Dictionary:
-	return {
-		"availability": "complete",
-		"textures": {
-			"basecolor": GradientTexture2D.new(),
-			"normal": GradientTexture2D.new(),
-			"orm": GradientTexture2D.new(),
-			"customization": GradientTexture2D.new(),
-			"condition": GradientTexture2D.new(),
-		},
-	}
-
 ## The real shell mesh ("Board") carries baked, UV-mapped deck/bottom art:
 ## grayscale ink multiplies the livery and the accent mask takes the sail colour.
 func _check_baked_shell(shell_source: StandardMaterial3D) -> void:
@@ -128,7 +118,7 @@ func _check_baked_shell(shell_source: StandardMaterial3D) -> void:
 	shell_mesh.mesh = _three_surface_mesh([shell_source])
 	var profile := _profile(Color("fff5d6"), 0.78, 0.0)
 	profile["sail_accent"] = Color("ff6256")
-	_check(BoardSurfaceMaterialScript.apply_texture_pack(shell_mesh, profile, _texture_pack(), {}), "styles the baked board shell")
+	_check(BoardSurfaceMaterialScript.apply_style(shell_mesh, profile), "styles the baked board shell")
 	var styled := shell_mesh.get_surface_override_material(0) as StandardMaterial3D
 	var maps: Dictionary = BoardSurfaceMaterialScript.SHELL_GRAPHICS_MAPS
 	_check(styled.albedo_texture != null and styled.albedo_texture.resource_path == maps.basecolor, "shell uses the baked deck/bottom graphics")

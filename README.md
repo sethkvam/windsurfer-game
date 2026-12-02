@@ -24,7 +24,7 @@ Iterate on tricks, sailing turns and recovery in the native Animation Lab:
 ./animation-lab.sh
 ```
 
-It includes synchronized reference/copy views, 23 motions, frame scrubbing,
+It includes synchronized reference/copy views, 24 motions, frame scrubbing,
 slow playback, pose tuning and portable drafts. See [the Animation Lab guide](docs/animation-lab.md).
 
 Work through the open playtest issues beside the running game, approving,
@@ -48,9 +48,3 @@ for the no-coaching protocol and evidence threshold.
 - `go.sh` — root launcher for the Godot project.
 
 Blender is an authoring tool only; it is not required to run the game. See [tools/blender/README.md](tools/blender/README.md) to rebuild the checked-in Godot assets.
-
-## Validate everything
-
-```bash
-./godot/scripts/validate.sh
-```

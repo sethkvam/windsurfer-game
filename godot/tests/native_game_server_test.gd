@@ -16,9 +16,12 @@ func _initialize() -> void:
 func _run() -> void:
 	_test_room_movement_combat_and_snapshots()
 	_test_integrated_modes()
+	_test_warboard_seats_a_joining_human()
 	_test_buffered_input_presses_and_sail_sign()
 	_test_remote_rider_matches_local_sim()
 	_test_bot_sails_real_physics()
+	_test_bot_keeps_firing()
+	_test_bot_ammo_feeds_its_rifle()
 	_test_respawn_and_knockback_reach_the_sim()
 	_test_client_samples_host_world()
 	await _test_remote_rider_meets_islands()
@@ -99,6 +102,30 @@ func _test_integrated_modes() -> void:
 	_expect((state.get("pieces", []) as Array).size() == 10, "complete Warboard state replicates ten initial pieces")
 	var open_world := server.handle_command(1, {"type": "join-mode", "mode": "open-world"}, 400)
 	_expect(not open_world.has("error") and str(server.snapshot(400).match.mode) == "open-world", "room can return safely to open world")
+
+
+## A host alone starts the Warboard against the Storm bot. A human who joins
+## mid-match takes the bot's seat and plays Storm's turns; a third human finds
+## no seat free and leaves the match as it was.
+func _test_warboard_seats_a_joining_human() -> void:
+	var server := ServerScript.new({"room_id": "shared"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	server.handle_command(1, {"type": "join-mode", "mode": "warboard"}, 0)
+	var now_ms := ModeAuthority.WARBOARD_COUNTDOWN_MS + 100
+	server.step(now_ms, 0.1)
+	server.join_peer(2, _hello("Ivo", "ocean"), now_ms)
+	server.reconcile_solo_bot(now_ms)
+	server.handle_command(1, {"type": "warboard-move", "piece_id": "sun-reef", "to": Vector2i(0, 3)}, now_ms)
+	var storm_move := server.handle_command(2, {"type": "warboard-move", "piece_id": "storm-reef", "to": Vector2i(4, 1)}, now_ms + 10)
+	_expect(not storm_move.has("error"), "a human who joins a running Warboard plays the Storm seat the bot held (%s)" % [storm_move.get("error", {})])
+	_expect((server.snapshot(now_ms + 10).match.scores as Dictionary).has("2"), "the match lists the joining human as a player")
+	var before := server.snapshot(now_ms + 20)
+	server.join_peer(3, _hello("Noa", "violet"), now_ms + 20)
+	var after := server.snapshot(now_ms + 20)
+	_expect(after.match == before.match and after.warboard == before.warboard, "a third human finds no free seat and the match is unchanged")
+	var third_move := server.handle_command(3, {"type": "warboard-move", "piece_id": "sun-gust-west", "to": Vector2i(2, 2)}, now_ms + 30)
+	_expect(str((third_move.get("error", {}) as Dictionary).get("code", "")) == "not-a-player", "the third human cannot move a piece")
 
 
 func _test_buffered_input_presses_and_sail_sign() -> void:
@@ -237,6 +264,88 @@ func _test_bot_sails_real_physics() -> void:
 	# sails rather than how far it ends from where it started.
 	_expect(path > 100.0 and start.distance_to(finish) > 5.0, "the bot sails under RiderSim (%.1f m sailed in 20 s)" % path)
 	_expect(top_speed < 25.0, "the bot is bound by sailing physics, not the 44 m/s arcade cap (%.1f m/s)" % top_speed)
+
+
+## A bot shooting at the host in open water empties its rifle's magazine,
+## reloads from reserve and shoots again.
+## A bot fires whichever weapon it holds, through magazines and reloads; a
+## weapon pickup selects that weapon, as it does for a human.
+func _test_bot_keeps_firing() -> void:
+	# The rifle through its first magazine and a reload.
+	var rifle := _bot_shots("zephyr-rifle", 8, 16, 30.0, 360)
+	_expect(int(rifle.get("zephyr-rifle", 0)) > 8, "the bot fires its rifle again after its first magazine (%s)" % rifle)
+	# A picked-up Coral Scatter (34 m reach) in close: fired through magazines.
+	var scatter := _bot_shots("coral-scatter", 4, 8, 20.0, 600)
+	_expect(int(scatter.get("coral-scatter", 0)) > 4, "the bot fires a picked-up Coral Scatter through its reload (%s)" % scatter)
+	# Spent with no reserve: the bot goes back to a weapon that has rounds.
+	var spent := _bot_shots("coral-scatter", 0, 0, 20.0, 240)
+	_expect(int(spent.get("zephyr-rifle", 0)) > 0, "a bot whose weapon is spent fires its rifle again (%s)" % spent)
+	# Out of the Scatter's reach: no wasted Scatter shots; the rifle reaches.
+	var far := _bot_shots("coral-scatter", 4, 8, 100.0, 240)
+	_expect(int(far.get("coral-scatter", 0)) == 0 and int(far.get("zephyr-rifle", 0)) > 0, "a bot fires only weapons that reach its target (%s)" % far)
+
+
+## An ammo cache keeps a bot's long-reach rifle fed even while it holds a
+## short-reach pickup weapon, so it is not left unable to reach anyone.
+func _test_bot_ammo_feeds_its_rifle() -> void:
+	var server := ServerScript.new({"room_id": "solo"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	var bot_id := ""
+	for player_id in server.players.keys():
+		if str(player_id).begins_with("bot-"):
+			bot_id = str(player_id)
+	var bot := server.players[bot_id] as Dictionary
+	var inventory := bot.inventory as Dictionary
+	inventory.selected = "coral-scatter"
+	var rifle := (inventory.weapons as Dictionary)["zephyr-rifle"] as Dictionary
+	rifle.ammo = 0
+	rifle.reserve = 0
+	var cache_position := Vector3.ZERO
+	for pickup in server.get("_pickups"):
+		if str(pickup.id) == "ammo-east":
+			cache_position = pickup.position
+	(bot.transform as Dictionary).position = cache_position
+	server.set_authority_transform("1", cache_position + Vector3(0.0, 0.0, 300.0), 0.0, Vector3.ZERO)
+	server.step(16, 1.0 / 60.0)
+	_expect(int(rifle.reserve) > 0, "an ammo cache refills a bot's rifle while it holds a Coral Scatter (rifle reserve %d)" % int(rifle.reserve))
+
+
+## Shots by weapon from a solo room's bot holding `weapon_id` (ammo and
+## reserve as a weapon cache leaves them) with the host `distance` m away, both
+## outside the sanctuary and clear of every pickup.
+func _bot_shots(weapon_id: String, ammo: int, reserve: int, distance: float, ticks: int) -> Dictionary:
+	var server := ServerScript.new({"room_id": "solo"})
+	server.join_peer(1, _hello("Mira", "coral"), 0)
+	server.reconcile_solo_bot(0)
+	var bot_id := ""
+	for player_id in server.players.keys():
+		if str(player_id).begins_with("bot-"):
+			bot_id = str(player_id)
+	if bot_id.is_empty():
+		_expect(false, "a solo room adds a bot")
+		return {}
+	# The host soaks every hit so it stays the bot's target.
+	(server.players["1"] as Dictionary).health.current = 100_000
+	var bot_transform := (server.players[bot_id] as Dictionary).transform as Dictionary
+	bot_transform.position = Vector3(-150.0, 0.8, 100.0)
+	var inventory := (server.players[bot_id] as Dictionary).inventory as Dictionary
+	inventory.selected = weapon_id
+	var held := (inventory.weapons as Dictionary)[weapon_id] as Dictionary
+	held.ammo = ammo
+	held.reserve = reserve
+	var shots := {}
+	var now_ms := 0
+	for tick in ticks:
+		now_ms += 16
+		# Hold both riders in place: the bot's own sailing must not change the range.
+		bot_transform.position = Vector3(-150.0, 0.8, 100.0)
+		server.set_authority_transform("1", Vector3(-150.0, 0.8, 100.0 + distance), 0.0, Vector3.ZERO)
+		for event in server.step(now_ms, 1.0 / 60.0):
+			if str((event as Dictionary).get("type", "")) == "shot" and str(event.get("player_id", "")) == bot_id:
+				var weapon := str(event.get("weapon", ""))
+				shots[weapon] = int(shots.get(weapon, 0)) + 1
+	return shots
 
 
 func _test_respawn_and_knockback_reach_the_sim() -> void:
@@ -408,11 +517,8 @@ func _step_input(sequence: int, sail: float) -> Dictionary:
 		"delta": 1.0 / 30.0,
 		"steer": 0.0,
 		"sail": sail,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 		"jump": false,
 		"boost": false,
-		"interact": false,
 	}
 
 

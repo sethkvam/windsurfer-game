@@ -63,13 +63,13 @@ func _init(
 	sailing_realism = clampi(realism, 0, REALISM_TUNING.size() - 1)
 
 
-## A kit from a saved, sent or snapshot record. Missing keys take the default;
-## out-of-range values are clamped to the nearest choice.
+## A kit from a saved, sent or snapshot record. Missing or non-numeric keys
+## take the default; out-of-range values are clamped to the nearest choice.
 static func from_dict(values: Dictionary) -> Kit:
 	return Kit.new(
-		int(values.get("board_type", BoardTypes.DEFAULT_BOARD)),
-		int(values.get("sail_size", DEFAULT_SAIL_SIZE)),
-		int(values.get("sailing_realism", DEFAULT_REALISM))
+		_choice(values, "board_type", BoardTypes.DEFAULT_BOARD),
+		_choice(values, "sail_size", DEFAULT_SAIL_SIZE),
+		_choice(values, "sailing_realism", DEFAULT_REALISM)
 	)
 
 
@@ -84,10 +84,17 @@ static func unknown_choice(values: Dictionary) -> String:
 	}
 	for key: String in counts:
 		if values.has(key):
-			var value := int(values[key])
+			var value := _choice(values, key, -1)
 			if value < 0 or value >= int(counts[key]):
 				return key
 	return ""
+
+
+## The choice index `values` holds at `key`, or `fallback` when it is absent or
+## not a number (saved JSON numbers arrive as floats).
+static func _choice(values: Dictionary, key: String, fallback: int) -> int:
+	var value: Variant = values.get(key, fallback)
+	return int(value) if value is int or value is float else fallback
 
 
 func to_dict() -> Dictionary:

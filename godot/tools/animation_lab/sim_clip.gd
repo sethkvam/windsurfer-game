@@ -101,7 +101,6 @@ func lab_frame(frame: Stance.Frame) -> Stance.Frame:
 			_lab_frame.set(property.name, frame.get(property.name))
 	var to_board: Basis = sim.body.global_transform.basis.inverse()
 	_lab_frame.apparent_wind = to_board * frame.apparent_wind
-	_lab_frame.true_wind = to_board * frame.true_wind
 	_lab_frame.sail_force_world = to_board * frame.sail_force_world
 	return _lab_frame
 

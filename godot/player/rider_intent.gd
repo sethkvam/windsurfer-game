@@ -7,6 +7,11 @@ extends RefCounted
 ##
 ## Axes describe the rider's physical choices, not a requested velocity.
 
+## Rider actions whose default gamepad button also fires a combat action: pad Y
+## resets or cycles weapons, pad X fires the signature or reloads. While combat
+## is live, a press of both counts only as the combat action.
+const COMBAT_SHARED := {&"reset_board": &"cycle_weapon", &"trick_signature": &"combat_reload"}
+
 ## Board pivot underfoot: -1 left, +1 right. Also air balance and grind lean.
 var steer := 0.0
 ## Sail distance: +1 pushes the sail away from the rider, -1 pulls it in.
@@ -21,7 +26,7 @@ var jump := false
 var signature := false
 var reset := false
 
-func sample_local_input() -> void:
+func sample_local_input(combat_live := false) -> void:
 	steer = Input.get_axis("steer_left", "steer_right")
 	sail = Input.get_axis("sail_in", "sail_out")
 	boost = Input.is_action_pressed("boost")
@@ -29,8 +34,16 @@ func sample_local_input() -> void:
 	grab_right = Input.is_action_pressed("trick_grab_right")
 	pump = Input.is_action_pressed("pump")
 	jump = Input.is_action_just_pressed("jump")
-	signature = Input.is_action_just_pressed("trick_signature")
-	reset = Input.is_action_just_pressed("reset_board")
+	signature = just_pressed(&"trick_signature", combat_live)
+	reset = just_pressed(&"reset_board", combat_live)
+
+## Whether `action` was just pressed by a press that counts for it: while
+## combat is live, not one that also fired the combat action sharing its button
+## (COMBAT_SHARED). A binding of its own, such as keyboard R, still counts.
+static func just_pressed(action: StringName, combat_live: bool) -> bool:
+	if not Input.is_action_just_pressed(action):
+		return false
+	return not combat_live or not COMBAT_SHARED.has(action) or not Input.is_action_just_pressed(COMBAT_SHARED[action])
 
 ## Called after a tick consumes the intent so a one-shot press is not repeated.
 func clear_edges() -> void:

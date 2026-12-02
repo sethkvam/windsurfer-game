@@ -110,6 +110,8 @@ func _test_provider_contract_and_deterministic_simulation() -> void:
 	_expect(is_equal_approx(float(sanitized.gust_period_seconds), 2.0), "gust period is bounded")
 	_expect(is_equal_approx(float(sanitized.direction_variation_degrees), 35.0), "direction variation is bounded")
 	_expect(is_equal_approx(float(sanitized.turbulence_mps), float(default_weather.turbulence_mps)), "non-finite turbulence falls back safely")
+	var wrong_typed := WeatherContractScript.sanitize_condition({"wetness": [1.0], "salt": "0.5", "sun_fade": null, "abrasion": {"value": 1.0}})
+	_expect(wrong_typed == WeatherContractScript.new_condition(), "wrong-typed condition values fall back to pristine without a script error")
 
 	var first := SimulatedWeatherProviderScript.new()
 	var second := SimulatedWeatherProviderScript.new()
@@ -233,6 +235,16 @@ func _test_persistence_recovery() -> void:
 	_expect(not loaded.load(save_path), "future condition schemas are rejected without crashing")
 	_expect(loaded.get_snapshot() == WeatherContractScript.new_condition(), "future condition schemas recover to pristine")
 	_expect(FileAccess.get_file_as_string(save_path + ".rejected").contains("\"schema_version\":2"), "a rejected condition save is kept aside before it is overwritten")
+	if FileAccess.file_exists(save_path + ".rejected"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".rejected"))
+
+	for bad_schema: Variant in [[1], {"v": 1}, "1", null]:
+		_write_text(save_path, JSON.stringify({
+			"schema_version": bad_schema,
+			"condition": {"schema_version": bad_schema, "wetness": 1.0, "salt": 1.0, "sun_fade": 1.0, "abrasion": 1.0},
+		}))
+		loaded.update({"sunlight": 1.0, "uv_index": 16.0}, 1.0, 3000.0)
+		_expect(not loaded.load(save_path), "a condition save whose schema is %s is rejected without crashing" % type_string(typeof(bad_schema)))
 	if FileAccess.file_exists(save_path + ".rejected"):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".rejected"))
 

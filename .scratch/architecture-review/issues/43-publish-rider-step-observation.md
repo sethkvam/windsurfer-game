@@ -1,7 +1,7 @@
 # 43: Publish one RiderSim observation per step
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-10-13
 Source: Architecture review, 2026-10-13, candidate 5 (Worth exploring)
@@ -54,3 +54,5 @@ wait for a broad observation refactor to fix a specific defect.
 
 2026-10-13 — Added the consumer inventory boundary and water-contact coordinate
 chain to the handoff, alongside the original report and focused check pointers.
+
+2026-11-23 — Triage (audit-2026-11/23): ready-for-agent. The criteria are specific and need no owner input. Water contact is still reconstructed in three places (`RiderStance`, `RiderPresentation`, `main.gd`). Note that the audit's decision 13 keeps the unread telemetry fields, so the observation must keep publishing them. Independent of A42.

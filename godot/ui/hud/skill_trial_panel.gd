@@ -63,6 +63,8 @@ func set_activity_context(activity_id: String, phase: String, _tutorial_course_a
 	_title.text = "SKILL TRIAL  /  %s" % str(trial.title).to_upper()
 	_objective.text = str(trial.objective)
 	_status.text = "GET READY"
+	# Until the attempt reports this trial's best, show none.
+	_best.text = ""
 	_timer.text = "TIME  %s  /  %s" % [PersonalRecordsScript.format_lap_time(0.0), PersonalRecordsScript.format_lap_time(float(trial.limit_seconds))]
 	_limit.value = 0.0
 

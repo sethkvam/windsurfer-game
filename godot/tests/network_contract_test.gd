@@ -22,8 +22,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 60.0,
 		"steer": -0.5,
 		"sail": 0.75,
-		"aim_yaw": 0.4,
-		"aim_pitch": -0.2,
 		"jump": true,
 		"boost": false,
 	})
@@ -40,8 +38,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 30.0,
 		"steer": 0.25,
 		"sail": -0.6,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 		"jump": true,
 		"boost": true,
 		"grab_left": true,
@@ -59,8 +55,6 @@ func _initialize() -> void:
 		"delta": 1.0 / 60.0,
 		"steer": 9.0,
 		"sail": 0.0,
-		"aim_yaw": 0.0,
-		"aim_pitch": 0.0,
 	}).ok), "out-of-range client input is rejected")
 
 	var fire := Contract.sanitize_command({
@@ -91,6 +85,7 @@ func _initialize() -> void:
 	var with_world := snapshot.duplicate(true)
 	with_world.world = "flat"
 	_expect(not Contract.snapshot_is_valid(with_world), "a snapshot whose world is not a dictionary is rejected")
+	_test_wrong_types_are_denied(input.value as Dictionary, fire.value as Dictionary, snapshot)
 
 	if _failures.is_empty():
 		print("PASS network_contract_test: bounded commands and detached snapshots")
@@ -99,6 +94,58 @@ func _initialize() -> void:
 		for failure in _failures:
 			push_error(failure)
 		quit(1)
+
+
+## Every typed field, sent as an array, dictionary, string or null, is a clean
+## denial: the suite fails a test on any script error, so a sanitizer that
+## converts the value with int(), float() or bool() fails here.
+func _test_wrong_types_are_denied(input: Dictionary, fire: Dictionary, snapshot: Dictionary) -> void:
+	var wrong_types := [[1], {"value": 1}, "1", null]
+	var duel := {"type": "warboard-duel-input", "sequence": 3, "delta": 1.0 / 30.0, "move": Vector2(0.5, 0.0), "fire": true}
+	var hello := {"protocol": Contract.PROTOCOL_VERSION, "name": "Mira", "color": "violet"}
+	var cases := [
+		[input, ["sequence", "delta", "steer", "sail", "jump", "boost", "grab_left", "grab_right", "signature", "pump"]],
+		[fire, ["sequence", "client_time_ms"]],
+		[duel, ["sequence", "delta", "fire"]],
+	]
+	_expect(bool(Contract.sanitize_command(duel).ok) and bool(Contract.sanitize_hello(hello).ok), "the duel input and hello the cases start from are valid")
+	for case: Array in cases:
+		var valid: Dictionary = case[0]
+		for field: String in case[1]:
+			for wrong: Variant in wrong_types:
+				var command := valid.duplicate(true)
+				command[field] = wrong
+				_expect(not bool(Contract.sanitize_command(command).ok), "%s %s sent as %s is denied" % [valid.type, field, type_string(typeof(wrong))])
+	for wrong: Variant in wrong_types:
+		var label := type_string(typeof(wrong))
+		for choice in ["board_type", "sail_size", "sailing_realism"]:
+			var command := input.duplicate(true)
+			command.kit = {choice: wrong}
+			_expect(not bool(Contract.sanitize_command(command).ok), "a kit %s sent as %s is denied" % [choice, label])
+		if not wrong is Dictionary:
+			var command := input.duplicate(true)
+			command.kit = wrong
+			_expect(not bool(Contract.sanitize_command(command).ok), "a kit sent as %s is denied" % label)
+		var bad_hello := hello.duplicate(true)
+		bad_hello.protocol = wrong
+		_expect(not bool(Contract.sanitize_hello(bad_hello).ok), "a hello protocol sent as %s is denied" % label)
+		for field in ["schema_version", "tick", "server_time_ms"]:
+			var bad_snapshot := snapshot.duplicate(true)
+			bad_snapshot[field] = wrong
+			_expect(not Contract.snapshot_is_valid(bad_snapshot), "a snapshot %s sent as %s is invalid" % [field, label])
+		# Clients read these player fields straight from a snapshot the
+		# contract has passed, so a wrong type is the contract's to reject.
+		for path: Array in [["transform", "yaw"], ["transform", "position"], ["health", "current"], ["health", "eliminated"],
+				["identity", "is_bot"], ["last_processed_input"], ["last_input_at_ms"], ["score"], ["sail_up"], ["kit"],
+				["inventory"], ["inventory", "weapons", "zephyr-rifle", "ammo"]]:
+			if wrong is Dictionary and path.back() in ["kit", "inventory"]:
+				continue
+			var bad_snapshot := snapshot.duplicate(true)
+			var holder: Dictionary = bad_snapshot.players["2"]
+			for key: String in path.slice(0, path.size() - 1):
+				holder = holder[key]
+			holder[path.back()] = wrong
+			_expect(not Contract.snapshot_is_valid(bad_snapshot), "a snapshot player's %s sent as %s is invalid" % [".".join(path), label])
 
 
 func _expect(condition: bool, message: String) -> void:

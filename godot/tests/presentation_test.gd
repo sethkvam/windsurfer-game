@@ -6,6 +6,8 @@ const AudioDirectorScript := preload("res://audio/audio_director.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
+const Contract := preload("res://network/network_contract.gd")
+const RemoteRiderScript := preload("res://network/remote_rider.gd")
 
 var _failures := 0
 
@@ -103,6 +105,12 @@ func _run() -> void:
 	multimesh.mesh = BoxMesh.new()
 	wind_multimesh.multimesh = multimesh
 	world.add_child(wind_multimesh)
+	# Course trim (buoys, gates) is styled from the same equipment condition.
+	var buoy := MeshInstance3D.new()
+	buoy.name = "CourseBuoyCheck"
+	buoy.mesh = CylinderMesh.new()
+	buoy.set_meta("style_role", "landmark")
+	world.add_child(buoy)
 
 	var director := StyleDirectorScript.new()
 	root.add_child(director)
@@ -128,20 +136,38 @@ func _run() -> void:
 	_check(settings.kit.sailing_realism == Kit.Realism.SIMULATION, "visual changes leave sailing realism untouched")
 	var coastal_color: Color = (sail.material_override as StandardMaterial3D).albedo_color
 	var reactive_coastal: Color = reactive_sail_material.get_shader_parameter("sail_color")
+	settings.set_master_volume(0.37)
+	settings.set_camera_view(1)
+	settings.set_camera_view(0)
+	_check(board_shell.get_surface_override_material(0) == coastal_shell and sail.material_overlay != null, "volume and camera changes leave the styled scene as it is")
 	var water_material_before_weather := water.material_override
 	var board_material_before_weather := board_shell.get_surface_override_material(0)
+	var dry_shell_color := coastal_shell.albedo_color
+	var dry_sail_hardware_color := (sail.material_override as StandardMaterial3D).albedo_color
+	var dry_rider := rider_torso.get_surface_override_material(0) as StandardMaterial3D
+	var dry_rider_color := dry_rider.albedo_color
+	var dry_buoy := buoy.material_override as StandardMaterial3D
+	var dry_buoy_color := dry_buoy.albedo_color if dry_buoy != null else Color.BLACK
 	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.005})
 	_check(
 		water.material_override == water_material_before_weather
-		and board_shell.get_surface_override_material(0) == board_material_before_weather,
-		"sub-threshold weather ticks reuse existing materials for integrated-GPU stability"
+		and board_shell.get_surface_override_material(0) == board_material_before_weather
+		and coastal_shell.albedo_color.is_equal_approx(dry_shell_color),
+		"sub-threshold weather ticks leave materials untouched for integrated-GPU stability"
 	)
 	director.call("apply_weather", {"precipitation": 0.82, "humidity": 0.94, "sunlight": 0.18}, {"wetness": 0.20})
-	var visibly_wet_board := board_shell.get_surface_override_material(0) as StandardMaterial3D
 	_check(
-		visibly_wet_board != board_material_before_weather
-		and visibly_wet_board.albedo_color.get_luminance() < coastal_shell.albedo_color.get_luminance(),
-		"material weathering updates only after a visible condition step"
+		board_shell.get_surface_override_material(0) == board_material_before_weather
+		and coastal_shell.albedo_color.get_luminance() < dry_shell_color.get_luminance()
+		and (sail.material_override as StandardMaterial3D).albedo_color.get_luminance() < dry_sail_hardware_color.get_luminance()
+		and rider_torso.get_surface_override_material(0) == dry_rider
+		and dry_rider.albedo_color.get_luminance() < dry_rider_color.get_luminance(),
+		"a visible condition step weathers the existing board, sail hardware and rider materials in place"
+	)
+	_check(
+		dry_buoy != null and buoy.material_override == dry_buoy
+		and dry_buoy.albedo_color.get_luminance() < dry_buoy_color.get_luminance(),
+		"a visible condition step weathers course trim in place too"
 	)
 
 	settings.set_art_style(GameSettingsScript.ArtStyle.NATURAL_REALISM)
@@ -149,7 +175,7 @@ func _run() -> void:
 	var natural_board_color: Color = (board_shell.get_surface_override_material(0) as StandardMaterial3D).albedo_color
 	var reactive_natural: Color = reactive_sail_material.get_shader_parameter("sail_color")
 	_check(sail.material_overlay == null, "Natural Realism removes ink outline")
-	_check(board_shell.material_overlay == null and not natural_board_color.is_equal_approx(coastal_shell.albedo_color), "Natural Realism retints the authored board without an outline")
+	_check(board_shell.material_overlay == null and not natural_board_color.is_equal_approx(dry_shell_color), "Natural Realism retints the authored board without an outline")
 	_check(not coastal_color.is_equal_approx(natural_color), "Natural Realism differs from Coastal Ink")
 	_check(not reactive_coastal.is_equal_approx(reactive_natural), "reactive sail follows the Natural Realism palette")
 
@@ -178,7 +204,6 @@ func _run() -> void:
 	var audio := AudioDirectorScript.new()
 	root.add_child(audio)
 	await process_frame
-	hud.configure(null, world, director)
 	audio.configure(null, world)
 	var tutorial_panel := hud.find_child("TutorialPanel", true, false) as PanelContainer
 	var tutorial_instruction := hud.find_child("TutorialInstruction", true, false) as Label
@@ -409,6 +434,7 @@ func _run() -> void:
 	_check(relative_north.is_equal_approx(Vector2.RIGHT), "compass cardinals rotate relative to player POV")
 	player_up_probe.queue_free()
 	_check(audio.get_one_shot_stream("trick_land") != null and audio.get_one_shot_stream("grind_lock") != null and audio.get_one_shot_stream("signature") != null, "freestyle events use cached synthesized cues")
+	_check_remote_rider(settings, world)
 
 	settings.set_art_style(int(original.art_style))
 	settings.set_graphics_quality(int(original.graphics_quality))
@@ -436,6 +462,49 @@ func _run() -> void:
 	if _failures == 0:
 		print("PASS presentation_test")
 	quit(_failures)
+
+## A remote rider joining a Coastal Ink scene is styled at once and never wears
+## the local player's Rider Lab choices; its hydrofoil keeps its own finish and
+## takes the rig's outline.
+func _check_remote_rider(settings: Node, world: Node3D) -> void:
+	settings.set_art_style(GameSettingsScript.ArtStyle.COASTAL_INK)
+	var remote := RemoteRiderScript.new()
+	world.add_child(remote)
+	var player := Contract.make_player("7", "Mira", "violet", false, Vector3.ZERO)
+	remote.apply_player_snapshot(player)
+	var board := remote.find_child("Board", true, false) as MeshInstance3D
+	var body := remote.find_child("RiderBody", true, false) as MeshInstance3D
+	var helmet := remote.find_child("RiderHelmet", true, false) as MeshInstance3D
+	_check(board.get_surface_override_material(0) != null and board.material_overlay != null, "a remote rider joining a Coastal Ink scene is styled and outlined at once")
+	var joined := [_shown_color(board), _shown_color(body), _shown_color(helmet)]
+	settings.set_outfit_style(1)
+	settings.set_skin_tone(3)
+	settings.set_helmet_style(3)
+	settings.set_board_livery(1)
+	_check(helmet.visible and _shown_color(body).is_equal_approx(joined[1]) and _shown_color(helmet).is_equal_approx(joined[2]), "a remote rider keeps its own outfit, skin and helmet through Rider Lab changes")
+	_check(_shown_color(board).is_equal_approx(joined[0]), "a remote rider's board keeps its look when the local board livery changes")
+
+	player.kit.board_type = BoardTypes.FOIL
+	remote.apply_player_snapshot(player)
+	var foil_parts := remote.find_child("FoilAssembly", true, false).get_children()
+	var foil_materials := foil_parts.map(func(part: MeshInstance3D) -> Material: return part.material_override)
+	var outlined := func() -> bool: return foil_parts.all(func(part: MeshInstance3D) -> bool: return part.material_overlay != null)
+	_check(outlined.call(), "a new hydrofoil takes Coastal Ink's outline")
+	settings.set_graphics_quality(GameSettingsScript.GraphicsQuality.BALANCED)
+	_check(
+		foil_parts.map(func(part: MeshInstance3D) -> Material: return part.material_override) == foil_materials and outlined.call(),
+		"the hydrofoil keeps its carbon and leading edge, outlined, through a restyle"
+	)
+	remote.free()
+
+## The albedo surface 0 renders with.
+func _shown_color(mesh_instance: MeshInstance3D) -> Color:
+	var material := mesh_instance.material_override
+	if material == null:
+		material = mesh_instance.get_surface_override_material(0)
+	if material == null:
+		material = mesh_instance.mesh.surface_get_material(0)
+	return (material as StandardMaterial3D).albedo_color
 
 func _check(condition: bool, message: String) -> void:
 	if condition:

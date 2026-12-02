@@ -86,8 +86,8 @@ static func new_condition() -> Dictionary:
 static func sanitize_condition(snapshot: Dictionary) -> Dictionary:
 	return {
 		"schema_version": CONDITION_SCHEMA_VERSION,
-		"wetness": clampf(float(snapshot.get("wetness", 0.0)), 0.0, 1.0),
-		"salt": clampf(float(snapshot.get("salt", 0.0)), 0.0, 1.0),
-		"sun_fade": clampf(float(snapshot.get("sun_fade", 0.0)), 0.0, 1.0),
-		"abrasion": clampf(float(snapshot.get("abrasion", 0.0)), 0.0, 1.0),
+		"wetness": _bounded_number(snapshot, "wetness", 0.0, 0.0, 1.0),
+		"salt": _bounded_number(snapshot, "salt", 0.0, 0.0, 1.0),
+		"sun_fade": _bounded_number(snapshot, "sun_fade", 0.0, 0.0, 1.0),
+		"abrasion": _bounded_number(snapshot, "abrasion", 0.0, 0.0, 1.0),
 	}

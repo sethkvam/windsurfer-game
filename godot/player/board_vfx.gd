@@ -13,7 +13,6 @@ const WAKE_MAX_LIFETIME := 6.0
 const WAKE_MIN_LIFETIME := 2.5
 # Board-space point behind the fin where foam leaves the tail.
 const WAKE_TAIL := Vector3(0.0, 0.0, 1.75)
-const PLANING_SPEED_MPS := 5.4
 ## Seconds for the plane-entry spray burst to fade.
 const PLANE_BURST_SECONDS := 0.7
 
@@ -61,8 +60,6 @@ func update_from_state(
 	var speed_drive := smoothstep(1.8, 10.5, maxf(0.0, speed_mps))
 	var plane_drive := clampf(planing_factor, 0.0, 1.0)
 	_target_intensity = speed_drive * lerpf(0.34, 1.0, plane_drive)
-	if speed_mps >= PLANING_SPEED_MPS:
-		_target_intensity = maxf(_target_intensity, 0.34 * plane_drive)
 	if boost_active:
 		_target_intensity = minf(1.0, _target_intensity * 1.2 + 0.12)
 	plane_burst = maxf(0.0, plane_burst - maxf(delta, 0.0) / PLANE_BURST_SECONDS)

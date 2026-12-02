@@ -24,7 +24,8 @@ func _init() -> void:
 	super()
 	name = "EventToast"
 	set_anchors_preset(Control.PRESET_CENTER)
-	position = Vector2(-280.0, -118.0)
+	# Clear of the countdown card centred below it.
+	position = Vector2(-280.0, -132.0)
 	custom_minimum_size = Vector2(560.0, 56.0)
 	modulate.a = 0.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

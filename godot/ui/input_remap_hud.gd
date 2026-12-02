@@ -14,6 +14,7 @@ signal close_requested()
 signal capture_cancelled(action_id: String)
 
 const PauseScript := preload("res://core/pause.gd")
+const InputBindingsScript := preload("res://core/input_bindings.gd")
 const MODAL_ID := &"controls"
 const ACTION_GROUPS := [
 	{
@@ -25,7 +26,9 @@ const ACTION_GROUPS := [
 			["sail_in", "Pull sail toward you"],
 			["jump", "Jump / pop"],
 			["boost", "Boost"],
+			["pump", "Pump sail"],
 			["reset_board", "Reset board"],
+			["toggle_camera", "Chase / First Person"],
 		],
 	},
 	{
@@ -42,7 +45,6 @@ const ACTION_GROUPS := [
 			["combat_fire", "Fire"],
 			["combat_reload", "Reload"],
 			["cycle_weapon", "Cycle weapon"],
-			["interact", "Interact"],
 		],
 	},
 	{
@@ -501,7 +503,7 @@ func _deadzone(snapshot: Dictionary, keys: Array, fallback: float) -> float:
 		for key in keys:
 			var value: Variant = source.get(key, null)
 			if value is int or value is float:
-				return clampf(float(value), 0.0, 0.75)
+				return clampf(float(value), InputBindingsScript.MIN_DEADZONE, InputBindingsScript.MAX_DEADZONE)
 	return fallback
 
 

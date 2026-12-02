@@ -22,7 +22,6 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 const TimeOfDayScript := preload("res://world/time_of_day.gd")
 
 var _world_root: Node
-var _additional_roots: Array[Node] = []
 var _outline_shader: Shader
 var _weather_presentation: Node
 var _weather_snapshot: Dictionary = WeatherContractScript.default_weather()
@@ -36,6 +35,14 @@ var _time_of_day_override := -1
 var _water_materials: Array[ShaderMaterial] = []
 
 const CONDITION_VISUAL_STEP := 0.01
+## The settings a restyle reads. Any other change (volume, camera view, HUD
+## options) leaves the styled scene as it is.
+const STYLE_SETTINGS := [
+	"art_style", "graphics_quality", "reduced_motion", "time_of_day",
+	"outfit_style", "helmet_style", "skin_tone", "board_livery", "sail_livery",
+]
+## STYLE_SETTINGS as the scene was last styled.
+var _styled_settings: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("style_director")
@@ -53,27 +60,31 @@ func apply_current_style(world_root: Node) -> void:
 	if settings != null:
 		_apply_snapshot(settings.snapshot())
 
+## Styles a subtree added to a styled scene since its last restyle (a remote
+## rider as it joins, a hydrofoil as it is built) to match the scene around it.
+static func style_subtree(root: Node) -> void:
+	if root == null or not root.is_inside_tree():
+		return
+	for director: StyleDirector in root.get_tree().get_nodes_in_group("style_director"):
+		var settings := director._settings()
+		var world := director._world_root
+		if settings != null and is_instance_valid(world) and (world == root or world.is_ancestor_of(root)):
+			director._style_subtree(root, settings.snapshot(), director._applied_condition_snapshot)
+
+## Styles the geometry under root for snapshot. A remote rider takes the art
+## direction without the local player's Rider Lab choices.
+func _style_subtree(root: Node, snapshot: Dictionary, condition: Dictionary) -> void:
+	var node := root
+	while node != null and not node.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+		node = node.get_parent()
+	if node != null:
+		snapshot = snapshot.duplicate()
+		for key in RiderCustomizationScript.RIDER_LAB_SETTINGS:
+			snapshot.erase(key)
+	_apply_meshes(root, _profile_for(snapshot), bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, condition)
+
 func configure_weather(weather_presentation: Node = null) -> void:
 	_weather_presentation = weather_presentation
-
-func register_presentation_root(presentation_root: Node) -> void:
-	if not is_instance_valid(presentation_root) or _additional_roots.has(presentation_root):
-		return
-	if is_instance_valid(_world_root) and _world_root.is_ancestor_of(presentation_root):
-		return
-	_additional_roots.append(presentation_root)
-	var settings := _settings()
-	if settings != null:
-		var snapshot: Dictionary = settings.snapshot()
-		var profile := _profile_for(snapshot)
-		_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
-		RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
-
-func get_current_profile() -> Dictionary:
-	var settings := _settings()
-	if settings == null:
-		return VisualProfileData.get_profile(0)
-	return _profile_for(settings.snapshot())
 
 ## The art style and Rider Lab profile, lit for the session's time of day.
 func _profile_for(snapshot: Dictionary) -> Dictionary:
@@ -103,8 +114,14 @@ func set_time_of_day_override(index: int) -> void:
 		_apply_snapshot(settings.snapshot())
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
-	if is_instance_valid(_world_root):
+	if is_instance_valid(_world_root) and _style_settings(snapshot) != _styled_settings:
 		_apply_snapshot(snapshot)
+
+func _style_settings(snapshot: Dictionary) -> Dictionary:
+	var values := {}
+	for key in STYLE_SETTINGS:
+		values[key] = snapshot.get(key)
+	return values
 
 func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 	_weather_snapshot = weather.duplicate(true)
@@ -114,24 +131,22 @@ func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 		_apply_weather_update(settings.snapshot())
 
 func _apply_snapshot(snapshot: Dictionary) -> void:
+	_styled_settings = _style_settings(snapshot)
 	var profile := _profile_for(snapshot)
 	_apply_viewport_quality(int(snapshot.get("graphics_quality", 1)))
 	_apply_environment(profile, _weather_snapshot)
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
+	if _world_root.is_inside_tree():
+		for remote in _world_root.get_tree().get_nodes_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+			if _world_root.is_ancestor_of(remote):
+				_style_subtree(remote, snapshot, _condition_snapshot)
 	RiderCustomizationScript.apply_to_root(_world_root, snapshot, _condition_snapshot)
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_meshes(presentation_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
-			RiderCustomizationScript.apply_to_root(presentation_root, snapshot, _condition_snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
 	if settings != null:
 		graphics_budget = settings.get_graphics_budget()
 	_apply_graphics_budget(_world_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_graphics_budget(presentation_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 	_apply_weather_presentation(profile, snapshot)
 	var events := _events()
@@ -146,10 +161,7 @@ func _apply_weather_update(snapshot: Dictionary) -> void:
 	_apply_water_weather()
 	if _condition_distance(_applied_condition_snapshot, _condition_snapshot) < CONDITION_VISUAL_STEP:
 		return
-	_apply_equipment_condition(_world_root, profile, snapshot)
-	for presentation_root in _additional_roots:
-		if is_instance_valid(presentation_root):
-			_apply_equipment_condition(presentation_root, profile, snapshot)
+	_apply_equipment_condition(_world_root)
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 
 func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> void:
@@ -176,21 +188,28 @@ func _apply_water_weather() -> void:
 		material.set_shader_parameter("caustic_strength", direct_sun)
 		material.set_shader_parameter("glitter_strength", glitter)
 
-func _apply_equipment_condition(root: Node, profile: Dictionary, snapshot: Dictionary) -> void:
-	var reduced_motion := bool(snapshot.get("reduced_motion", false))
-	var art_style := int(snapshot.get("art_style", 0))
-	var graphics_quality := int(snapshot.get("graphics_quality", 1))
+## Wear and wetness change only colour and roughness, so a condition step
+## updates the board, sail and rider materials already in place.
+func _apply_equipment_condition(root: Node) -> void:
 	for node in _walk(root):
+		if node is MultiMeshInstance3D:
+			# Batched course props carry the condition their style pass gave them.
+			if _presentation_role(node) in CONDITIONED_PROP_ROLES:
+				ModelSurfaceMaterialScript.update_condition((node as MultiMeshInstance3D).material_override as StandardMaterial3D, _condition_snapshot)
+			continue
 		if not node is MeshInstance3D:
 			continue
 		var mesh_instance := node as MeshInstance3D
 		var role := _presentation_role(mesh_instance)
-		if role == "board":
-			BoardSurfaceMaterialScript.update_condition(mesh_instance, profile, snapshot, _condition_snapshot)
-		elif role == "sail":
-			if not _style_sail_shader(mesh_instance, profile, reduced_motion, art_style, graphics_quality, _condition_snapshot):
-				_apply_textured_geometry(mesh_instance, role, profile, art_style, graphics_quality, _condition_snapshot)
-	RiderCustomizationScript.apply_to_root(root, snapshot, _condition_snapshot)
+		if role == "sail" and mesh_instance.has_meta("wind_deformed_sail"):
+			SailSurfaceMaterialScript.apply_equipment_condition(mesh_instance.material_override as ShaderMaterial, _condition_snapshot)
+		elif role == "board" or role == "sail" or role in CONDITIONED_PROP_ROLES:
+			ModelSurfaceMaterialScript.update_mesh_condition(mesh_instance, _condition_snapshot)
+	RiderCustomizationScript.update_condition(root, _condition_snapshot)
+
+## Course trim and reef are styled from the equipment condition too, so a
+## condition step updates them in place along with the rig.
+const CONDITIONED_PROP_ROLES := ["landmark", "land"]
 
 func _condition_distance(left: Dictionary, right: Dictionary) -> float:
 	var distance := 0.0
@@ -309,7 +328,7 @@ func _apply_meshes(
 	snapshot: Dictionary,
 	condition: Dictionary
 ) -> void:
-	for node in _walk(root):
+	for node in _walk(root, true):
 		if not node is GeometryInstance3D:
 			continue
 		var geometry := node as GeometryInstance3D
@@ -326,7 +345,7 @@ func _apply_meshes(
 		elif role == "island" and geometry.material_override is ShaderMaterial:
 			IslandSurfaceMaterialScript.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
 		elif role == "board" and geometry is MeshInstance3D:
-			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, snapshot, condition)
+			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, condition)
 		elif _apply_textured_geometry(geometry, role, profile, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			pass
 		else:
@@ -426,12 +445,14 @@ func _apply_textured_geometry(
 		_apply_course_kit(geometry, profile, condition)
 		return true
 	var tint_strength := 0.54
-	var pack := ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality)
+	var pack := {}
 	if atlas == "hero_sail":
 		# Carbon mast, alloy boom and dark battens frame the colour-blocked
-		# canopy; they keep their authored finish instead of the livery tint.
+		# canopy; they keep their authored finish and maps instead of the
+		# livery tint and the analytic atlas art.
 		tint_strength = 0.0
-		pack = ModelSurfaceMaterialScript.condition_only_pack(pack)
+	else:
+		pack = ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality, ModelSurfaceMaterialScript.DRAWN_MAPS)
 	if geometry is MeshInstance3D:
 		var mesh_instance := geometry as MeshInstance3D
 		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
@@ -553,9 +574,13 @@ func _make_outline_material(profile: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("width", float(profile.outline_width))
 	return material
 
+## RecoveryFeedback sizes its own splashes from the spray budget and reduced
+## motion, so they are left as it set them.
 func _apply_graphics_budget(root: Node, budget: Dictionary, quality: int, reduced_motion: bool) -> void:
 	for node in _walk(root):
-		if node is GPUParticles3D:
+		# Recovery splashes and board spray size themselves from this budget,
+		# with their own shares and reduced-motion cut.
+		if node is GPUParticles3D and str(node.get_meta("presentation_effect", "")) not in ["recovery_splash", "board_spray"]:
 			var particles := node as GPUParticles3D
 			if not particles.has_meta("presentation_base_amount"):
 				particles.set_meta("presentation_base_amount", particles.amount)
@@ -583,12 +608,15 @@ func _settings() -> Node:
 func _events() -> Node:
 	return get_node_or_null("/root/GameEvents")
 
-func _walk(root: Node) -> Array[Node]:
+## root and every node below it. skip_remote_riders leaves out remote riders'
+## presentations below root, which _style_subtree styles on their own.
+func _walk(root: Node, skip_remote_riders := false) -> Array[Node]:
 	var result: Array[Node] = [root]
 	var cursor := 0
 	while cursor < result.size():
 		var current := result[cursor]
 		for child in current.get_children():
-			result.append(child)
+			if not (skip_remote_riders and child.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP)):
+				result.append(child)
 		cursor += 1
 	return result

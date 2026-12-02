@@ -107,26 +107,6 @@ func _notification(what: int) -> void:
 		_wind_field.free()
 
 
-func reset(now_ms: int = 0) -> void:
-	players.clear()
-	_inputs.clear()
-	_externally_driven.clear()
-	_driven_poses.clear()
-	for rider in _riders.values():
-		_release_body(rider)
-	_riders.clear()
-	_written_poses.clear()
-	_bot_pilots.clear()
-	_bot_fire_sequence.clear()
-	_tick = 0
-	_last_step_ms = now_ms
-	_next_bot_id = 1
-	_bot_phase = 0.0
-	_combat.reset()
-	_modes = ModeAuthorityScript.new(_mode_options)
-	_pickups = _create_pickups()
-
-
 func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	var hello_result := Contract.sanitize_hello(hello_payload)
 	if not bool(hello_result.ok):
@@ -143,6 +123,7 @@ func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	players[player_id] = player
 	_inputs.erase(player_id)
 	_combat.register_player(player_id, position)
+	_modes.add_player(players, now_ms)
 	_last_step_ms = now_ms if _last_step_ms < 0 else _last_step_ms
 	var result := {
 		"ok": true,
@@ -161,10 +142,6 @@ func disconnect_peer(peer_id: int) -> void:
 
 func has_peer(peer_id: int) -> bool:
 	return players.has(str(peer_id))
-
-
-func player_count() -> int:
-	return players.size()
 
 
 func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
@@ -275,8 +252,9 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 
 
 ## The composition root may feed the host rider's real native physics into the
-## room. This seam is never remotely callable; remote peers remain input-only.
-func set_authority_transform(player_id: String, position: Vector3, yaw: float, velocity: Vector3) -> bool:
+## room, with whether its sail is up (clients cast its wind shadow only then).
+## This seam is never remotely callable; remote peers remain input-only.
+func set_authority_transform(player_id: String, position: Vector3, yaw: float, velocity: Vector3, sail_up: bool = true) -> bool:
 	var player := players.get(player_id, {}) as Dictionary
 	if player.is_empty() or not _finite_vector(position) or not _finite_vector(velocity) or not _finite(yaw):
 		return false
@@ -286,6 +264,7 @@ func set_authority_transform(player_id: String, position: Vector3, yaw: float, v
 	transform_state.position = position
 	transform_state.yaw = wrapf(yaw, -PI, PI)
 	transform_state.velocity = velocity.limit_length(MAX_AUTHORITY_SPEED)
+	player.sail_up = sail_up
 	_externally_driven[player_id] = true
 	_driven_poses[player_id] = _pose_of(transform_state)
 	_release_body(_riders.get(player_id, null))
@@ -321,11 +300,6 @@ static func _pose_of(transform_state: Dictionary) -> Dictionary:
 		"yaw": float(transform_state.get("yaw", 0.0)),
 		"velocity": transform_state.get("velocity", Vector3.ZERO) as Vector3,
 	}
-
-
-func clear_authority_transform(player_id: String) -> void:
-	_externally_driven.erase(player_id)
-	_driven_poses.erase(player_id)
 
 
 func reconcile_solo_bot(now_ms: int) -> void:
@@ -377,9 +351,12 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 	if player.is_empty():
 		return
 	var rider := _rider_for(player_id, player)
-	if bool((player.health as Dictionary).get("eliminated", false)):
-		return
 	var is_bot := bool((player.identity as Dictionary).get("is_bot", false))
+	if bool((player.health as Dictionary).get("eliminated", false)):
+		# A press made while eliminated is spent, not carried to the respawn.
+		if not is_bot:
+			_buffered_input(player_id, now_ms)
+		return
 	# Read input even while frozen so a press made during a countdown is spent.
 	var input := _bot_input(player_id, rider, now_ms) if is_bot else _buffered_input(player_id, now_ms)
 	if frozen or delta <= 0.0:
@@ -487,6 +464,13 @@ func _bot_pilot(player_id: String) -> BotPilot:
 
 
 func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Array:
+	var inventory := player.inventory as Dictionary
+	var weapons := inventory.weapons as Dictionary
+	var held := weapons[str(inventory.selected)] as Dictionary
+	if int(held.ammo) <= 0 and int(held.reserve) > 0:
+		# An empty magazine refills from reserve; a reload under way carries on.
+		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
+		return []
 	var position := (player.transform as Dictionary).position as Vector3
 	if Vector2(position.x, position.z).length() <= SANCTUARY_RADIUS:
 		return []
@@ -510,17 +494,38 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 			nearest_position = target_position
 	if nearest_id.is_empty() or nearest_distance > 140.0:
 		return []
+	var weapon_id := _bot_weapon(weapons, str(inventory.selected), nearest_distance)
+	if weapon_id.is_empty():
+		return []
+	if weapon_id != str(inventory.selected):
+		_combat.handle_command(player_id, {"type": "select-weapon", "weapon": weapon_id}, players, now_ms)
+	if int((weapons[weapon_id] as Dictionary).ammo) <= 0:
+		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
+		return []
 	var sequence := int(_bot_fire_sequence.get(player_id, 0))
 	var result := _combat.handle_command(player_id, {
 		"type": "fire",
 		"sequence": sequence,
-		"weapon": "zephyr-rifle",
+		"weapon": weapon_id,
 		"origin": position,
 		"direction": (nearest_position - position).normalized(),
 		"client_time_ms": now_ms,
 	}, players, now_ms)
 	_bot_fire_sequence[player_id] = sequence + 1
 	return (result.get("events", []) as Array).duplicate(true)
+
+
+## The weapon a bot fires at a target `distance` m away: the one it holds
+## while that has rounds and reaches, else the first that does. A weapon cache
+## selects its weapon for a bot as for a human, so this is how a bot leaves a
+## spent pickup or one too short for its target.
+static func _bot_weapon(weapons: Dictionary, selected: String, distance: float) -> String:
+	for weapon_id: String in [selected] + Contract.WEAPONS:
+		var weapon := weapons.get(weapon_id, {}) as Dictionary
+		var reach := float((CombatAuthorityScript.WEAPON_TUNING[weapon_id] as Dictionary).range)
+		if int(weapon.get("ammo", 0)) + int(weapon.get("reserve", 0)) > 0 and distance <= reach:
+			return weapon_id
+	return ""
 
 
 func _add_bot(now_ms: int) -> void:
@@ -614,6 +619,10 @@ func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> vo
 			inventory.tailwind_until_ms = now_ms + 10_000
 		else:
 			var weapon_id := str(pickup.get("weapon", inventory.selected))
+			# An ammo cache feeds a bot's rifle, its long reach, so a bot
+			# holding a short-reach pickup weapon is not left unable to reach.
+			if kind == "ammo" and bool((player.identity as Dictionary).get("is_bot", false)):
+				weapon_id = Contract.WEAPONS[0]
 			var weapons := inventory.weapons as Dictionary
 			var weapon := weapons[weapon_id] as Dictionary
 			var magazine := {"zephyr-rifle": 8, "coral-scatter": 4, "gale-orb": 3}.get(weapon_id, 1) as int

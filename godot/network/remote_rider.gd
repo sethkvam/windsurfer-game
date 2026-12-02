@@ -11,8 +11,6 @@ const SNAP_DISTANCE_M := 15.0
 ## audio player, or participates in physics. Authoritative snapshots supply its
 ## target world position/yaw and detached identity/health metadata.
 
-signal presentation_changed(metadata: Dictionary)
-
 @export_range(1.0, 30.0, 0.5) var interpolation_rate := 12.0
 @export var build_on_ready := true
 
@@ -44,7 +42,7 @@ func build_presentation() -> Node3D:
 		return _visual_root
 	_visual_root = Node3D.new()
 	_visual_root.name = "RemotePresentation"
-	_visual_root.set_meta("remote_rider", true)
+	_visual_root.add_to_group(RiderCustomization.REMOTE_RIDER_GROUP)
 	add_child(_visual_root)
 	if ResourceLoader.exists(HERO_ASSET_PATH):
 		var packed := load(HERO_ASSET_PATH) as PackedScene
@@ -54,6 +52,7 @@ func build_presentation() -> Node3D:
 			_visual_root.add_child(hero)
 			_scrub_local_only_nodes(hero)
 			_kit_visuals = KitVisuals.new(hero, hero.find_child("SailRig", true, false) as Node3D)
+	StyleDirector.style_subtree(_visual_root)
 	_apply_metadata_to_presentation()
 	return _visual_root
 
@@ -132,7 +131,6 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 	if build_on_ready and is_inside_tree() and not has_presentation():
 		build_presentation()
 	_apply_metadata_to_presentation()
-	presentation_changed.emit(_metadata.duplicate(true))
 	return true
 
 

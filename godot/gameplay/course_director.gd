@@ -51,6 +51,7 @@ func configure(player_node: Node3D, course_definition: CourseDefinition) -> void
 			_gates.append(course.gate_transform(index))
 	gate_count = _gates.size()
 	next_gate_index = 0
+	lap_number = 1
 	lap_active = false
 	elapsed_seconds = 0.0
 	_was_inside_next_gate = _player_inside_next_gate()
@@ -222,8 +223,10 @@ func set_activity_enabled(enabled: bool) -> void:
 	if activity_enabled == enabled:
 		return
 	activity_enabled = enabled
+	# The activity is over: the next one numbers its laps from one.
 	if not enabled:
 		next_gate_index = 0
+		lap_number = 1
 		lap_active = false
 		elapsed_seconds = 0.0
 		_was_inside_next_gate = false

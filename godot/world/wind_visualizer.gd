@@ -15,6 +15,8 @@ const STRONG_WIND_MPS := 22.0
 var _wind_field
 var _positions: Array[Vector3] = []
 var _directions: Array[Vector3] = []
+## Each streak's pulse phase, advanced by the local wind's pulse rate.
+var _pulse_phases := PackedFloat32Array()
 var _simulation_time := 0.0
 var _active_count := 62
 var _visible_streak_count := 0
@@ -60,6 +62,7 @@ func _create_instances() -> void:
 
 	_positions.resize(MAX_STREAKS)
 	_directions.resize(MAX_STREAKS)
+	_pulse_phases.resize(MAX_STREAKS)
 	for index in MAX_STREAKS:
 		_positions[index] = _seed_position(index)
 		_directions[index] = Vector3.ZERO
@@ -86,7 +89,10 @@ func _physics_process(delta: float) -> void:
 
 		var gust: float = clampf(float(sample.gust_factor), 0.0, 1.0)
 		var speed_ratio := clampf(inverse_lerp(CALM_THRESHOLD_MPS, STRONG_WIND_MPS, speed), 0.0, 1.0)
-		var pulse := 0.5 + 0.5 * sin(_simulation_time * (2.0 + speed * 0.045) + float(index) * 0.83)
+		# The rate follows the wind, so the phase is integrated: multiplying
+		# session time by a changing rate would flicker faster as time grows.
+		_pulse_phases[index] = fmod(_pulse_phases[index] + delta * (2.0 + speed * 0.045), TAU)
+		var pulse := 0.5 + 0.5 * sin(_pulse_phases[index] + float(index) * 0.83)
 		position += horizontal * delta * lerpf(0.76, 0.94, speed_ratio)
 		position.y += sin(_simulation_time * 1.9 + float(index) * 0.83) * delta * lerpf(0.06, 0.15, gust)
 		if position.length_squared() > ARENA_RADIUS * ARENA_RADIUS:

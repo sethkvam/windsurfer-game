@@ -69,7 +69,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _reduced_motion:
 		return
-	_pulse_time = fmod(_pulse_time + maxf(delta, 0.0), 20.0)
+	# 25 s holds 17 whole pulses, so the wrap lands where the cycle began.
+	_pulse_time = fmod(_pulse_time + maxf(delta, 0.0), 25.0)
 	var pulse_scale := 1.0 + sin(_pulse_time * TAU * 0.68) * 0.045
 	for marker in _marker_roots:
 		if is_instance_valid(marker) and marker.visible:
@@ -211,9 +212,6 @@ func _add_direction_marker(
 	marker_root.name = "%sDirectionMarker" % label
 	marker_root.position = local_position + Vector3.UP * rail_radius * 4.2
 	marker_root.basis = Basis.looking_at(direction.normalized(), Vector3.UP, true)
-	marker_root.add_to_group("grind_direction_marker")
-	if is_secondary:
-		marker_root.add_to_group("grind_direction_secondary")
 	add_child(marker_root)
 	_marker_roots.append(marker_root)
 	if is_secondary:

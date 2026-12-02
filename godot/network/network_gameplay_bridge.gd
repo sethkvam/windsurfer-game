@@ -81,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		# The local rider is simulated here, so first take back what the room
 		# did to it (a respawn, a knockback), then write its pose.
 		_apply_handback(_server.take_handback(local_id))
-		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity)
+		_server.set_authority_transform(local_id, _player.global_position, _player.global_rotation.y, _player.velocity, not _player.is_wiped_out)
 	var events := _server.step(now_ms, delta)
 	for event_value in events:
 		var event := event_value as Dictionary
@@ -649,13 +649,10 @@ func _sync_storm_marker(snapshot: Dictionary) -> void:
 	if not active:
 		return
 	var started_at := int(match_state.get("started_at_ms", snapshot.server_time_ms))
-	var elapsed := float(int(snapshot.server_time_ms) - started_at)
-	var phase := elapsed / 13000.0 * TAU
-	_storm_marker.global_position = Vector3(
-		114.0 + sin(phase) * 24.0,
-		0.62,
-		86.0 + sin(phase * 0.7 + 0.8) * 18.0
-	)
+	# Through the countdown the zone waits where the round starts it.
+	var centre := StormCrownAuthority.zone_at(started_at, maxi(int(snapshot.server_time_ms), started_at))
+	# The ring's 0.6 m tube floats just clear of calm water.
+	_storm_marker.global_position = Vector3(centre.x, 0.62, centre.z)
 
 
 func _make_orb(weapon: String) -> MeshInstance3D:
@@ -689,6 +686,9 @@ func _make_pickup(kind: String) -> MeshInstance3D:
 	material.emission = material.albedo_color * 0.55
 	mesh.material = material
 	node.mesh = mesh
+	# Its colour says what it gives; the style pass must not read "tailwind"
+	# as a wind cue and repaint it.
+	node.set_meta("presentation_effect", "pickup")
 	return node
 
 

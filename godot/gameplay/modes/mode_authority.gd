@@ -151,6 +151,13 @@ func _step_mode(players: Dictionary, now_ms: int) -> Dictionary:
 	return _success(false, [], [])
 
 
+## A human joining the room takes the Warboard's Storm seat while a bot holds
+## it, even mid-match; otherwise they wait without a seat.
+func add_player(players: Dictionary, now_ms: int) -> void:
+	if _active_mode == "warboard" and _warboard != null and _seat_waiting_human(players):
+		_sync_warboard_match(now_ms)
+
+
 ## `now_ms` is the room's time. A Warboard's phase is worked out from it, so
 ## a stale time (its end time, -1 mid-match) read as a countdown and flipped
 ## clients back into one.

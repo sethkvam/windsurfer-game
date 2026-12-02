@@ -9,7 +9,6 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 
 const NORMAL_MOTION_SCALE := 1.0
 const REDUCED_MOTION_SCALE := 0.24
-const FABRIC_NORMAL_STRENGTH := 0.18
 
 static func create(
 	reduced_motion := false,
@@ -29,11 +28,6 @@ static func create(
 	material.set_shader_parameter("surface_roughness", 0.46)
 	material.set_shader_parameter("surface_metallic", 0.02)
 	material.set_shader_parameter("surface_alpha", 0.98)
-	material.set_shader_parameter("normal_strength", FABRIC_NORMAL_STRENGTH)
-	material.set_shader_parameter("has_basecolor_texture", false)
-	material.set_shader_parameter("has_normal_texture", false)
-	material.set_shader_parameter("has_orm_texture", false)
-	material.set_shader_parameter("has_customization_texture", false)
 	material.set_shader_parameter("has_condition_texture", false)
 	material.set_shader_parameter("equipment_condition", Vector4.ZERO)
 	apply_texture_pack(material, texture_pack)
@@ -66,17 +60,16 @@ static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool)
 	if material != null:
 		material.set_shader_parameter("motion_scale", REDUCED_MOTION_SCALE if reduced_motion else NORMAL_MOTION_SCALE)
 
-## Applies a nullable hero_sail pack after material creation. Missing maps turn
-## off only their own shader branch, retaining the procedural sail fallback.
+## Applies a nullable hero_sail pack after material creation. The sail draws its
+## own panel design, so it samples only the condition mask; without one, wear
+## covers the whole sail evenly.
 static func apply_texture_pack(material: ShaderMaterial, texture_pack: Dictionary) -> void:
 	if material == null:
 		return
-	var textures: Dictionary = texture_pack.get("textures", {})
-	_set_texture_role(material, "basecolor_texture", "has_basecolor_texture", textures.get("basecolor") as Texture2D)
-	_set_texture_role(material, "normal_texture", "has_normal_texture", textures.get("normal") as Texture2D)
-	_set_texture_role(material, "orm_texture", "has_orm_texture", textures.get("orm") as Texture2D)
-	_set_texture_role(material, "customization_texture", "has_customization_texture", textures.get("customization") as Texture2D)
-	_set_texture_role(material, "condition_texture", "has_condition_texture", textures.get("condition") as Texture2D)
+	var condition := (texture_pack.get("textures", {}) as Dictionary).get("condition") as Texture2D
+	material.set_shader_parameter("has_condition_texture", condition != null)
+	if condition != null:
+		material.set_shader_parameter("condition_texture", condition)
 
 ## Convenience seam used by a presentation director selecting art and quality.
 static func apply_style_texture_pack(
@@ -84,7 +77,7 @@ static func apply_style_texture_pack(
 	art_style: int,
 	graphics_quality := 1
 ) -> Dictionary:
-	var pack := ModelTextureLibraryScript.get_pack(art_style, "hero_sail", graphics_quality)
+	var pack := ModelTextureLibraryScript.get_pack(art_style, "hero_sail", graphics_quality, ["condition"])
 	apply_texture_pack(material, pack)
 	return pack
 
@@ -99,16 +92,6 @@ static func apply_equipment_condition(material: ShaderMaterial, condition: Dicti
 		Vector4(state.wetness, state.salt, state.sun_fade, state.abrasion)
 	)
 
-static func _set_texture_role(
-	material: ShaderMaterial,
-	texture_parameter: String,
-	presence_parameter: String,
-	texture: Texture2D
-) -> void:
-	material.set_shader_parameter(presence_parameter, texture != null)
-	if texture != null:
-		material.set_shader_parameter(texture_parameter, texture)
-
 static func _shader_code() -> String:
 	return """
 shader_type spatial;
@@ -117,15 +100,7 @@ render_mode blend_mix, depth_prepass_alpha, cull_disabled, diffuse_burley, specu
 uniform float preview_time = -1.0;
 uniform vec4 sail_color : source_color = vec4(0.95, 0.27, 0.16, 1.0);
 uniform vec4 accent_color : source_color = vec4(1.0, 0.72, 0.30, 1.0);
-uniform sampler2D basecolor_texture : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic;
-uniform sampler2D orm_texture : filter_linear_mipmap_anisotropic;
-uniform sampler2D customization_texture : filter_linear_mipmap_anisotropic;
 uniform sampler2D condition_texture : filter_linear_mipmap_anisotropic;
-uniform bool has_basecolor_texture = false;
-uniform bool has_normal_texture = false;
-uniform bool has_orm_texture = false;
-uniform bool has_customization_texture = false;
 uniform bool has_condition_texture = false;
 uniform float camber_side = 1.0;
 uniform float airflow_strength = 0.0;
@@ -136,7 +111,6 @@ uniform float motion_scale : hint_range(0.0, 1.0) = 1.0;
 uniform float surface_roughness : hint_range(0.0, 1.0) = 0.46;
 uniform float surface_metallic : hint_range(0.0, 1.0) = 0.02;
 uniform float surface_alpha : hint_range(0.0, 1.0) = 0.93;
-uniform float normal_strength : hint_range(0.0, 1.0) = 0.18;
 uniform vec4 equipment_condition = vec4(0.0);
 uniform int sail_number = 27;
 
@@ -234,7 +208,6 @@ void sail_graphics(vec2 p, bool front, out float number, out float logo) {
 }
 
 void fragment() {
-	vec4 base_sample = vec4(1.0);
 	float panel_seam = 0.0;
 	vec3 surface_color = sail_design(sail_position, panel_seam);
 	surface_color *= 1.0 - panel_seam * 0.16;
@@ -271,6 +244,6 @@ void fragment() {
 	// retains the sail outline; mast, battens and boom remain separate geometry.
 	float window = smoothstep(0.12, 0.18, sail_position.x) * (1.0 - smoothstep(1.60, 1.70, sail_position.x));
 	window *= smoothstep(1.02, 1.10, sail_position.y) * (1.0 - smoothstep(2.26, 2.34, sail_position.y));
-	ALPHA = clamp(mix(surface_alpha * base_sample.a, 0.16, window), 0.0, 1.0);
+	ALPHA = clamp(mix(surface_alpha, 0.16, window), 0.0, 1.0);
 }
 """

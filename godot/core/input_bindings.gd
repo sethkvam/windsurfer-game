@@ -3,7 +3,6 @@ extends RefCounted
 ## Small runtime owner for remappable gameplay input.
 ## InputMap remains authoritative; this class only curates, validates, and persists it.
 
-signal changed(snapshot: Dictionary)
 
 const SCHEMA_VERSION := 1
 const DEFAULT_SAVE_PATH := "user://input_bindings.json"
@@ -19,7 +18,6 @@ const ACTION_CATALOG := [
 	{"action": &"boost", "label": "Boost", "group": "Sailing"},
 	{"action": &"pump", "label": "Pump Sail", "group": "Sailing"},
 	{"action": &"reset_board", "label": "Reset Board", "group": "Sailing"},
-	{"action": &"interact", "label": "Interact", "group": "Sailing"},
 	{"action": &"toggle_camera", "label": "Chase / First Person", "group": "Sailing"},
 	{"action": &"trick_grab_left", "label": "Left Grab", "group": "Tricks"},
 	{"action": &"trick_grab_right", "label": "Right Grab", "group": "Tricks"},
@@ -34,7 +32,7 @@ const ACTION_CATALOG := [
 
 const REQUIRED_ACTIONS := [
 	&"steer_left", &"steer_right", &"sail_in", &"sail_out", &"jump", &"boost", &"pump",
-	&"reset_board", &"interact", &"trick_grab_left", &"trick_grab_right",
+	&"reset_board", &"trick_grab_left", &"trick_grab_right",
 	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
 	&"toggle_settings", &"toggle_customization", &"toggle_camera",
 	&"photo_mode",
@@ -183,7 +181,6 @@ func apply_binding(action: StringName, event: InputEvent) -> bool:
 		if same_slot:
 			InputMap.action_erase_event(action, existing)
 	InputMap.action_add_event(action, detached)
-	changed.emit(snapshot())
 	return true
 
 
@@ -207,7 +204,6 @@ func reset_to_defaults() -> void:
 			var detached := _event_from_dictionary(_event_to_dictionary(event))
 			if detached != null:
 				InputMap.action_add_event(action, detached)
-	changed.emit(snapshot())
 
 
 func save_bindings() -> bool:
@@ -249,7 +245,7 @@ func load_bindings() -> bool:
 		_reject_bindings_file()
 		return false
 	var parsed = parser.data
-	if not parsed is Dictionary or int(parsed.get("schema_version", -1)) != SCHEMA_VERSION:
+	if not parsed is Dictionary or not _is_number(parsed.get("schema_version")) or int(parsed.schema_version) != SCHEMA_VERSION:
 		_reject_bindings_file()
 		return false
 	var steering = parsed.get("steering_deadzone", null)
@@ -315,9 +311,8 @@ func load_bindings() -> bool:
 		InputMap.action_erase_events(action)
 		for event in plan[String(action)]:
 			InputMap.action_add_event(action, event)
-	_set_paired_deadzone(STEERING_ACTIONS, float(steering), false)
-	_set_paired_deadzone(SAIL_ACTIONS, float(sail), false)
-	changed.emit(snapshot())
+	_set_paired_deadzone(STEERING_ACTIONS, float(steering))
+	_set_paired_deadzone(SAIL_ACTIONS, float(sail))
 	return true
 
 
@@ -332,15 +327,13 @@ func _reject_bindings_file() -> void:
 	reset_to_defaults()
 
 
-func _set_paired_deadzone(actions: Array, value: float, publish: bool = true) -> bool:
+func _set_paired_deadzone(actions: Array, value: float) -> bool:
 	if not _is_deadzone_value(value):
 		return false
 	for action in actions:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action, value)
 		InputMap.action_set_deadzone(action, value)
-	if publish:
-		changed.emit(snapshot())
 	return true
 
 
@@ -351,8 +344,14 @@ static func _paired_deadzone(actions: Array) -> float:
 	return 0.2
 
 
+## Whether a value read from the bindings file is a number (JSON numbers parse
+## as floats), so converting it cannot raise a script error.
+static func _is_number(value: Variant) -> bool:
+	return value is int or value is float
+
+
 func _is_deadzone_value(value: Variant) -> bool:
-	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+	if not _is_number(value):
 		return false
 	var number := float(value)
 	return is_finite(number) and number >= MIN_DEADZONE and number <= MAX_DEADZONE
@@ -427,7 +426,10 @@ static func _event_to_dictionary(event: InputEvent) -> Dictionary:
 
 
 func _event_from_dictionary(encoded: Dictionary) -> InputEvent:
-	match String(encoded.get("type", "")):
+	for field in ["physical_keycode", "keycode", "location", "button_index", "axis", "axis_value"]:
+		if encoded.has(field) and not _is_number(encoded[field]):
+			return null
+	match str(encoded.get("type", "")):
 		"key":
 			var physical := int(encoded.get("physical_keycode", 0))
 			var logical := int(encoded.get("keycode", 0))

@@ -6,7 +6,6 @@ extends RefCounted
 
 const BOARD_SIZE := 5
 const TEAMS: Array[String] = ["sun", "storm"]
-const PIECE_KINDS: Array[String] = ["crown", "rider", "gust", "reef"]
 
 
 static func create_initial_pieces() -> Array:

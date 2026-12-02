@@ -28,7 +28,7 @@ The integrated-GPU Standard tier uses 1024×1024 maps for the three hero atlases
 
 The scripts write reproducible `.blend` sources to `tools/blender/source/` and runtime `.glb` files to `godot/assets/models/`. Blender sources intentionally stay outside `godot/`; otherwise Godot redundantly launches Blender during its own import scan.
 
-The windsurfer manifest records total and board-only triangle counts, Blender-axis board bounds, semantic board mesh names, material families, and a SHA-256 of both the generator and exported GLB. The authored board remains below the 20,000-triangle hero ceiling and contains no collision geometry; Godot continues to own deterministic collision and the procedural fallback. After replacing a GLB, force Godot's editor import before focused tests if the local `.godot/` cache still points to the prior artifact:
+The windsurfer manifest records total and board-only triangle counts, Blender-axis board bounds, semantic board mesh names, material families, and a SHA-256 of both the generator and exported GLB. The authored board remains below the 27,000-triangle hero ceiling and contains no collision geometry; Godot continues to own deterministic collision and the procedural fallback. After replacing a GLB, force Godot's editor import before focused tests if the local `.godot/` cache still points to the prior artifact:
 
 ```bash
 /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --editor --audio-driver Dummy --path godot --import

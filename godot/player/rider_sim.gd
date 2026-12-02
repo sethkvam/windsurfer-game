@@ -257,6 +257,10 @@ var wipeout_push_local := Vector3.RIGHT
 var wipeout_sail_force_n := 0.0
 
 var _dry_time := 0.0
+## The board is dropping from a rail it lost its balance on. Until it touches
+## the water this is a fall: it opens no trick, takes no rail and scores no
+## landing.
+var _falling_from_rail := false
 var _maneuver_elapsed := 0.0
 # Rider balance carried between sailing steps (see SailingDynamics).
 var rider_lean_rad := 0.0
@@ -291,9 +295,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	var sail_distance_input := intent.sail
 	var transform: Transform3D = body.global_transform
 	var velocity: Vector3 = body.velocity
-	# A flying foil holds the board its ride height above the surface.
-	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor + foil.height, yaw_rate_rps, 0.18 + foil.height)
-	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var board_forward := -transform.basis.z.normalized()
 	var board_right := transform.basis.x.normalized()
@@ -307,6 +308,9 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 		wind_field.clear_shadow(get_instance_id())
 		_update_wipeout(delta, wind_sample, apparent)
 		return
+	# A flying foil holds the board its ride height above the surface.
+	contact.sample(wind_field.waves, simulation_time, transform, velocity, heel_angle, roll_rate_rps, WATER_RIDE_HEIGHT + 0.055 * sailing_output.planing_factor + foil.height, yaw_rate_rps, 0.18 + foil.height)
+	var on_water := contact.touching and not (is_airborne and velocity.y > 1.0)
 	if trick_controller != null and trick_controller.grinding:
 		_last_rig_angle = NAN
 		wind_field.cast_shadow(get_instance_id(), transform.origin, apparent, sail_area_m2)
@@ -343,7 +347,6 @@ func step(delta: float, intent: RiderIntentScript) -> void:
 	sailing_input.surface_acceleration = contact.slope_acceleration
 	sailing_input.board_forward = board_forward
 	sailing_input.sail_chord = board_forward.rotated(Vector3.UP, sail_rotation_angle)
-	sailing_input.sail_sheet_angle_rad = sail_sheet_angle
 	sailing_input.sail_rotation_angle_rad = sail_rotation_angle
 	sailing_input.heel_angle_rad = heel_angle
 	sailing_input.roll_rate_rps = roll_rate_rps
@@ -591,6 +594,7 @@ func _finish_recovery() -> void:
 	yaw_rate_rps = 0.0
 	is_airborne = false
 	intentional_air = false
+	_falling_from_rail = false
 	_dry_time = 0.0
 	landing_air_time = 0.0
 	_end_turn()
@@ -781,6 +785,7 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 			velocity = body.velocity
 		is_airborne = false
 		intentional_air = false
+		_falling_from_rail = false
 		_dry_time = 0.0
 		landing_air_time = 0.0
 		if jump_pressed and not is_wiped_out:
@@ -800,7 +805,9 @@ func _integrate_vertical(delta: float, on_water: bool, jump_pressed: bool) -> vo
 		# Brief crest separation is chop, not a trick opportunity.
 		if _dry_time > 0.12:
 			is_airborne = true
-		if not intentional_air and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
+		# Leaving a crest or ramp without the jump button is a launch; dropping
+		# from a lost rail is not.
+		if not intentional_air and not _falling_from_rail and _dry_time > 0.22 and body.global_transform.origin.y > contact.mean_height + 0.5:
 			intentional_air = true
 			if freestyle_enabled and trick_controller != null:
 				trick_controller.begin_airborne(false, _takeoff_facts("launch"))
@@ -873,7 +880,7 @@ func _takeoff_facts(source: String) -> Dictionary:
 	}
 
 func _try_attach_to_grind_rail(jump_pressed: bool) -> bool:
-	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _grind_reacquire_cooldown > 0.0:
+	if not freestyle_enabled or trick_controller == null or is_wiped_out or trick_controller.grinding or _falling_from_rail or _grind_reacquire_cooldown > 0.0:
 		return false
 	var velocity: Vector3 = body.velocity
 	var eligible := is_airborne and (velocity.y <= 1.0 or jump_pressed)
@@ -916,6 +923,7 @@ func _update_grinding_state(
 		# rail is a fall, so its splash is no "clean landing".
 		var clean := bool(result.get("clean", false))
 		intentional_air = clean
+		_falling_from_rail = not clean
 		_grind_reacquire_cooldown = 0.18
 		landing_air_time = 0.0
 		_clear_trick_pose(false)
@@ -980,6 +988,7 @@ func reset_to_spawn() -> void:
 	contact.reset()
 	water_impact_load = 0.0
 	intentional_air = false
+	_falling_from_rail = false
 	_dry_time = 0.0
 	body.velocity = Vector3.ZERO
 	sail_sheet_angle = 0.66
@@ -1157,7 +1166,6 @@ func _clear_trick_pose(preserve_rider_pose: bool) -> void:
 func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_factor: float) -> void:
 	var frame := _frame
 	frame.apparent_wind = apparent
-	frame.true_wind = true_wind
 	frame.gust_factor = gust_factor
 	frame.sail_force_n = sailing_output.sail_force_n
 	# A spilling sail's leech twists off and flutters.
@@ -1169,7 +1177,6 @@ func _advance_stance(delta: float, apparent: Vector3, true_wind: Vector3, gust_f
 	frame.water_pitch_rate = contact.pitch_rate
 	frame.water_acceleration = contact.acceleration if contact.touching and not is_airborne else 0.0
 	frame.landing_compression = water_impact_load
-	frame.rider_lean_ratio = sailing_output.rider_lean_ratio
 	frame.rider_hang_rad = rider_lean_rad * rider_side
 	frame.steering = sailing_input.steering
 	frame.planing_factor = sailing_output.planing_factor

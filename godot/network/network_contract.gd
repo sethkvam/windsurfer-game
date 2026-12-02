@@ -9,7 +9,7 @@ extends RefCounted
 ## 4: input carries the one-shot `pump` sail stroke.
 ## 5: snapshots carry the host's `world` (WindField.host_state): clock, weather
 ##    and sea state. Clients sail the host's wind and sea, not Flat Water.
-## 6: input carries the rider's `sail_size` (index into RiderSim.SAIL_SIZES_M2).
+## 6: input carries the rider's `sail_size` (index into Kit.SAIL_SIZES_M2).
 ## 7: snapshot players carry that `sail_size`, so clients draw each rider's sail.
 ## 8: `pump` is held (reach the rig out) rather than a one-shot stroke.
 ## 9: snapshot players carry `sail_up`, and the host's `world` its wind-shift
@@ -22,7 +22,10 @@ extends RefCounted
 ##     WORLD_KEYFRAME_MS.
 ## 13: snapshot players carry `last_input_at_ms`, the host time their latest
 ##     input arrived, so a client can measure its round trip.
-const PROTOCOL_VERSION := 13
+## 14: input no longer carries the unread `interact`, `aim_yaw` and
+##     `aim_pitch`, nor Warboard duel input its `aim_yaw`: the host aims every
+##     duel shot at the opponent.
+const PROTOCOL_VERSION := 14
 const SNAPSHOT_SCHEMA_VERSION := 1
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 18
@@ -35,7 +38,22 @@ const WORLD_KEYFRAME_MS := 1000
 
 ## One-shot input fields: true only in the command sampled after the press.
 ## Clients hold a press until the next send; the host keeps it until simulated.
-const INPUT_EDGES: Array[String] = ["jump", "signature", "interact"]
+const INPUT_EDGES: Array[String] = ["jump", "signature"]
+## The type of each field an `input` command carries. A field of another type
+## denies the command; an absent one takes its default (see _well_typed).
+const INPUT_TYPES := {
+	"sequence": TYPE_INT,
+	"delta": TYPE_FLOAT,
+	"steer": TYPE_FLOAT,
+	"sail": TYPE_FLOAT,
+	"jump": TYPE_BOOL,
+	"boost": TYPE_BOOL,
+	"grab_left": TYPE_BOOL,
+	"grab_right": TYPE_BOOL,
+	"signature": TYPE_BOOL,
+	"pump": TYPE_BOOL,
+	"kit": TYPE_DICTIONARY,
+}
 
 const MODES: Array[String] = ["open-world", "gale-run", "storm-crown", "warboard"]
 const MATCH_PHASES: Array[String] = ["idle", "countdown", "active", "results"]
@@ -147,7 +165,7 @@ static func sanitize_hello(payload: Variant) -> Dictionary:
 	if not payload is Dictionary:
 		return _denied("invalid-hello", "Hello payload must be a dictionary.")
 	var data := payload as Dictionary
-	if int(data.get("protocol", -1)) != PROTOCOL_VERSION:
+	if not _well_typed(data, {"protocol": TYPE_INT}) or int(data.get("protocol", -1)) != PROTOCOL_VERSION:
 		return _denied("protocol-mismatch", "Client and host protocol versions differ.")
 	var display_name := _bounded_name(str(data.get("name", "")))
 	if display_name.is_empty():
@@ -206,6 +224,8 @@ static func snapshot_is_valid(snapshot: Variant) -> bool:
 	if not snapshot is Dictionary:
 		return false
 	var data := snapshot as Dictionary
+	if not _well_typed(data, {"schema_version": TYPE_INT, "tick": TYPE_INT, "server_time_ms": TYPE_INT}):
+		return false
 	if int(data.get("schema_version", -1)) != SNAPSHOT_SCHEMA_VERSION:
 		return false
 	if int(data.get("tick", -1)) < 0 or int(data.get("server_time_ms", -1)) < 0:
@@ -214,27 +234,53 @@ static func snapshot_is_valid(snapshot: Variant) -> bool:
 		return false
 	if not data.get("world", {}) is Dictionary:
 		return false
+	for player: Variant in (data.players as Dictionary).values():
+		if not _player_well_typed(player):
+			return false
 	var match_state := data.match as Dictionary
 	return str(match_state.get("mode", "")) in MODES and str(match_state.get("phase", "")) in MATCH_PHASES
 
 
+## Field types of a snapshot player (make_player), which clients read without
+## checking. Numbers may arrive as int or float.
+const PLAYER_TYPES := {
+	"identity": TYPE_DICTIONARY, "transform": TYPE_DICTIONARY, "health": TYPE_DICTIONARY,
+	"inventory": TYPE_DICTIONARY, "kit": TYPE_DICTIONARY, "score": TYPE_FLOAT, "sail_up": TYPE_BOOL,
+	"last_processed_input": TYPE_FLOAT, "last_input_at_ms": TYPE_FLOAT,
+}
+const PLAYER_PART_TYPES := {
+	"identity": {"is_bot": TYPE_BOOL},
+	"transform": {"position": TYPE_VECTOR3, "yaw": TYPE_FLOAT, "velocity": TYPE_VECTOR3},
+	"health": {"current": TYPE_FLOAT, "max": TYPE_FLOAT, "eliminated": TYPE_BOOL, "respawn_at_ms": TYPE_FLOAT},
+	"inventory": {"weapons": TYPE_DICTIONARY, "tailwind_until_ms": TYPE_FLOAT},
+}
+
+
+static func _player_well_typed(player: Variant) -> bool:
+	if not player is Dictionary or not _well_typed(player as Dictionary, PLAYER_TYPES):
+		return false
+	for part: String in PLAYER_PART_TYPES:
+		if (player as Dictionary).has(part) and not _well_typed((player as Dictionary)[part], PLAYER_PART_TYPES[part]):
+			return false
+	for weapon: Variant in ((player as Dictionary).get("inventory", {}) as Dictionary).get("weapons", {}).values():
+		if not weapon is Dictionary or not _well_typed(weapon as Dictionary, {"ammo": TYPE_FLOAT, "reserve": TYPE_FLOAT}):
+			return false
+	return true
+
+
 static func _sanitize_input(command: Dictionary) -> Dictionary:
+	if not _well_typed(command, INPUT_TYPES):
+		return _denied("invalid-input", "An input field has the wrong type.")
 	var sequence := int(command.get("sequence", -1))
 	var delta := float(command.get("delta", -1.0))
 	var steer := float(command.get("steer", INF))
 	var sail := float(command.get("sail", INF))
-	var aim_yaw := float(command.get("aim_yaw", INF))
-	var aim_pitch := float(command.get("aim_pitch", INF))
 	if sequence < 0 or not _finite_in_range(delta, 0.0, 0.1):
 		return _denied("invalid-input", "Input sequence or delta is outside the accepted range.")
 	if not _finite_in_range(steer, -1.0, 1.0) or not _finite_in_range(sail, -1.0, 1.0):
 		return _denied("invalid-input", "Sailing axes must stay in [-1, 1].")
-	if not _finite(aim_yaw) or not _finite_in_range(aim_pitch, -1.5, 1.5):
-		return _denied("invalid-input", "Aim values are outside the accepted range.")
-	var kit: Variant = command.get("kit", {})
-	if not kit is Dictionary:
-		return _denied("invalid-input", "Kit must be a record of choices.")
-	var unknown := Kit.unknown_choice(kit as Dictionary)
+	var kit := command.get("kit", {}) as Dictionary
+	var unknown := Kit.unknown_choice(kit)
 	if not unknown.is_empty():
 		return _denied("invalid-input", "Kit choice %s is unknown." % unknown)
 	return _accepted({
@@ -243,20 +289,19 @@ static func _sanitize_input(command: Dictionary) -> Dictionary:
 		"delta": delta,
 		"steer": steer,
 		"sail": sail,
-		"aim_yaw": aim_yaw,
-		"aim_pitch": aim_pitch,
 		"jump": bool(command.get("jump", false)),
 		"boost": bool(command.get("boost", false)),
-		"interact": bool(command.get("interact", false)),
 		"grab_left": bool(command.get("grab_left", false)),
 		"grab_right": bool(command.get("grab_right", false)),
 		"signature": bool(command.get("signature", false)),
 		"pump": bool(command.get("pump", false)),
-		"kit": Kit.from_dict(kit as Dictionary).to_dict(),
+		"kit": Kit.from_dict(kit).to_dict(),
 	})
 
 
 static func _sanitize_fire(command: Dictionary) -> Dictionary:
+	if not _well_typed(command, {"sequence": TYPE_INT, "client_time_ms": TYPE_INT}):
+		return _denied("invalid-fire", "Shot sequence, weapon, or timestamp is invalid.")
 	var sequence := int(command.get("sequence", -1))
 	var weapon := str(command.get("weapon", ""))
 	var origin: Variant = command.get("origin", null)
@@ -290,11 +335,12 @@ static func _sanitize_warboard_move(command: Dictionary) -> Dictionary:
 
 
 static func _sanitize_warboard_duel_input(command: Dictionary) -> Dictionary:
+	if not _well_typed(command, {"sequence": TYPE_INT, "delta": TYPE_FLOAT, "fire": TYPE_BOOL}):
+		return _denied("invalid-duel-input", "Warboard duel input is malformed.")
 	var sequence := int(command.get("sequence", -1))
 	var delta := float(command.get("delta", -1.0))
 	var move: Variant = command.get("move", null)
-	var aim_yaw := float(command.get("aim_yaw", INF))
-	if sequence < 0 or not move is Vector2 or not _finite_in_range(delta, 0.0, 0.1) or not _finite(aim_yaw):
+	if sequence < 0 or not move is Vector2 or not _finite_in_range(delta, 0.0, 0.1):
 		return _denied("invalid-duel-input", "Warboard duel input is malformed.")
 	var move_axis := move as Vector2
 	if not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
@@ -305,7 +351,6 @@ static func _sanitize_warboard_duel_input(command: Dictionary) -> Dictionary:
 		"delta": delta,
 		"move": move_axis,
 		"fire": bool(command.get("fire", false)),
-		"aim_yaw": aim_yaw,
 	})
 
 
@@ -316,6 +361,16 @@ static func _bounded_name(value: String) -> String:
 static func _bounded_room_id(value: String) -> String:
 	var safe := value.strip_edges().substr(0, 24)
 	return DEFAULT_ROOM_ID if safe.is_empty() else safe
+
+
+## Whether each field of `types` that `data` holds has that type (a float field
+## also takes an int), so a sanitizer can then convert it without a script
+## error. Absent fields pass: the caller defaults or denies them.
+static func _well_typed(data: Dictionary, types: Dictionary) -> bool:
+	for key: String in types:
+		if data.has(key) and typeof(data[key]) != types[key] and not (types[key] == TYPE_FLOAT and data[key] is int):
+			return false
+	return true
 
 
 static func _finite(value: float) -> bool:

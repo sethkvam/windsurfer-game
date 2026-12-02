@@ -14,6 +14,8 @@ func _run() -> void:
 	var missing := ModelTextureLibraryScript.get_pack(0, "not_an_atlas")
 	_check(missing.availability == "none" and missing.textures.is_empty(), "invalid atlases return an empty fallback pack")
 	_check(ModelTextureLibraryScript.get_texture(0, "hero_board", "not_a_map") == null, "invalid map names never attempt a load")
+	var condition_only := ModelTextureLibraryScript.get_pack(0, "hero_sail", 1, ["condition"])
+	_check(condition_only.textures.keys() == ["condition"] and condition_only.availability != "partial", "a pack holds only the maps its caller draws")
 	_check(ModelTextureContractScript.tier_for_graphics_quality(0) == "standard" and ModelTextureContractScript.tier_for_graphics_quality(1) == "standard" and ModelTextureContractScript.tier_for_graphics_quality(2) == "high", "only High graphics opts into the larger texture tier")
 	_check(ModelTextureContractScript.texture_path(0, "hero_board", "basecolor", "invalid").contains("/coastal_ink/"), "invalid tier input is bounded to Standard")
 
@@ -98,7 +100,6 @@ func _test_surface_material_seam() -> void:
 	_check(pristine.ao_texture == orm and pristine.roughness_texture == orm and pristine.metallic_texture == orm, "surface seam shares the ORM texture")
 	_check(pristine.ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED and pristine.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN and pristine.metallic_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_BLUE, "surface seam selects R AO, G roughness, and B metallic")
 	_check(pristine.ao_enabled and pristine.detail_enabled and pristine.detail_mask == customization, "surface seam enables AO and the customization mask")
-	_check(pristine.get_meta("model_condition_texture") == condition_map, "surface seam exposes the authored condition mask")
 	_check(pristine.transparency == source.transparency and pristine.cull_mode == source.cull_mode and pristine.emission_enabled and pristine.emission.is_equal_approx(source.emission) and is_equal_approx(pristine.emission_energy_multiplier, 1.4), "surface seam preserves transparency, culling, and emission")
 
 	var wet := ModelSurfaceMaterialScript.create(source, pack, Color("e35b6f"), {"wetness": 1.0}, 0.36)

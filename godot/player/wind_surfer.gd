@@ -29,6 +29,10 @@ var sim: RiderSimScript = RiderSimScript.new()
 ## presses are cleared once the tick consumes them.
 var intent: RiderIntentScript = RiderIntentScript.new()
 var reads_local_input := true
+## Combat is live for this player (LocalInputSource sets it from the room's
+## phase), so a gamepad button shared with a combat action neither resets the
+## board nor fires the signature (see RiderIntent.COMBAT_SHARED).
+var combat_live := false
 var presentation: RiderPresentationScript
 
 var _camera_rig: SpringFollowCamera
@@ -39,7 +43,6 @@ var _last_gust_factor := 0.0
 var is_planing := false
 const PLANING_ENTER_FACTOR := 0.6
 const PLANING_EXIT_FACTOR := 0.35
-var _owns_wind_field := false
 ## Telemetry feeds the HUD, audio and tutorial, which read fine at 30 Hz, so the
 ## observation is built every other physics tick. A recovery phase change
 ## publishes at once so the reported phase never trails the rider; gusts,
@@ -86,9 +89,6 @@ var is_wiped_out: bool:
 var maneuver: int:
 	get: return sim.maneuver
 	set(value): sim.maneuver = value
-var maneuver_progress: float:
-	get: return sim.maneuver_progress
-	set(value): sim.maneuver_progress = value
 var recovery_phase: int:
 	get: return sim.recovery_phase
 	set(value): sim.recovery_phase = value
@@ -110,7 +110,6 @@ func _ready() -> void:
 		fallback.name = "FallbackWindField"
 		add_child(fallback)
 		sim.wind_field = fallback
-		_owns_wind_field = true
 	_build_collision()
 	presentation = RiderPresentationScript.new()
 	presentation.bind_stance(sim.stance)
@@ -134,7 +133,7 @@ func _physics_process(delta: float) -> void:
 		if PauseScript.input_blocked_for(self):
 			intent.clear()
 		else:
-			intent.sample_local_input()
+			intent.sample_local_input(combat_live)
 	_wear_kit()
 	sim.step(delta, intent)
 	intent.clear_edges()

@@ -35,9 +35,6 @@ const HUD_LAYER := 20
 ## progress, below Controls (45), which Settings opens on top of itself.
 const OVERLAY_LAYER := 42
 
-var _player: Node
-var _world: Node
-var _style_director: Node
 var _panels: Array[HudPanelScript] = []
 var _telemetry: SailingTelemetryPanel
 var _tutorial: TutorialCard
@@ -103,13 +100,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_settings_panel.cycle_graphics()
 	elif event.is_action_pressed("cycle_realism"):
 		_settings_panel.cycle_realism()
-
-func configure(player: Node, world: Node, style_director: Node) -> void:
-	_player = player
-	_world = world
-	_style_director = style_director
-	if is_instance_valid(_style_director) and is_instance_valid(_player) and _style_director.has_method("register_presentation_root"):
-		_style_director.call("register_presentation_root", _player)
 
 func set_profile_director(profile_director: Node) -> void:
 	_rider_lab.profile_director = profile_director

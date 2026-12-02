@@ -62,6 +62,8 @@ func _init() -> void:
 	_graphics_button = option_button(column, "Graphics", cycle_graphics)
 	column.add_child(help_label("Changes particles, shadows, and presentation effects only. High also loads the optional 2× model textures. It never changes wind or board physics."))
 	_realism_button = option_button(column, "Sailing realism", cycle_realism)
+	_realism_help = help_label("")
+	column.add_child(_realism_help)
 	_sail_size_button = option_button(column, "Sail size", cycle_sail_size)
 	_sail_size_button.name = "SailSize"
 	column.add_child(help_label("4.7 m² stays controllable in strong wind and squalls but struggles to plane in light air. 6.2 m² is the all-round sail. 7.8 m² planes early in light wind; once it overpowers you, you have to ease it and it slows you down, and it catapults more in gusts. Online, the host sails your chosen size."))
@@ -81,8 +83,6 @@ func _init() -> void:
 	_camera_button = option_button(column, "View", func() -> void:
 		var settings := _settings()
 		settings.set_camera_view(settings.camera_view + 1))
-	_realism_help = help_label("")
-	column.add_child(_realism_help)
 	_reduced_motion_button = option_button(column, "Reduced motion", _toggle_setting.bind("reduced_motion", "set_reduced_motion"))
 	column.add_child(help_label("Reduces camera and interface motion while preserving readable wind feedback."))
 	_camera_shake_button = option_button(column, "Camera impact feedback", _toggle_setting.bind("camera_shake", "set_camera_shake"))

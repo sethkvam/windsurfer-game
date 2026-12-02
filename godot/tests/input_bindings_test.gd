@@ -121,6 +121,14 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	bindings.reset_to_defaults()
 	_expect(bindings.load_bindings() and not InputMap.action_get_events("pump").is_empty(), "an action whose defaults are all taken is not left unbound")
 	_expect(bindings.save_bindings() and bindings.load_bindings(), "a file saved after that migration loads again")
+	# A file saved while the unread Interact action existed (G, pad B) still
+	# loads with its remaps, and the next save drops Interact.
+	var with_interact: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_save_path))
+	with_interact.bindings.interact = [{"type": "key", "physical_keycode": KEY_G, "keycode": 0, "location": 0}, {"type": "joypad_button", "button_index": JOY_BUTTON_B}]
+	_write(JSON.stringify(with_interact))
+	bindings.reset_to_defaults()
+	_expect(bindings.load_bindings() and _has_key(InputMap.action_get_events("jump"), KEY_K), "a file that still names Interact loads with its remaps")
+	_expect(bindings.save_bindings() and not (JSON.parse_string(FileAccess.get_file_as_string(_save_path)).bindings as Dictionary).has("interact"), "the next save drops Interact")
 
 	_write("{ definitely not json")
 	_expect(not bindings.load_bindings(), "corrupt JSON is rejected safely")
@@ -129,6 +137,19 @@ func _test_persistence_and_recovery(bindings, project_defaults: Dictionary) -> v
 	_write(JSON.stringify({"schema_version": InputBindingsScript.SCHEMA_VERSION + 1, "bindings": {}}))
 	_expect(not bindings.load_bindings(), "future schema is rejected safely")
 	_expect(bindings.snapshot().actions == project_defaults.actions, "future schema keeps curated project defaults")
+	# A wrong-typed value is rejected like any unreadable file, with no script error.
+	var remapped_jump := InputEventKey.new()
+	remapped_jump.physical_keycode = KEY_K
+	for wrong: Variant in [[1], {"value": 1}, "1", null]:
+		var documents := {
+			"schema_version": {"schema_version": wrong, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {}},
+			"event type": {"schema_version": 1, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {"jump": [{"type": wrong, "physical_keycode": KEY_K}]}},
+			"key code": {"schema_version": 1, "steering_deadzone": 0.2, "sail_deadzone": 0.2, "bindings": {"jump": [{"type": "key", "physical_keycode": wrong}]}},
+		}
+		for field: String in documents:
+			bindings.apply_binding("jump", remapped_jump)
+			_write(JSON.stringify(documents[field]))
+			_expect(not bindings.load_bindings() and bindings.snapshot().actions == project_defaults.actions, "a bindings file with its %s as %s recovers to the defaults" % [field, type_string(typeof(wrong))])
 	_cleanup()
 	var remap := InputEventKey.new()
 	remap.physical_keycode = KEY_K

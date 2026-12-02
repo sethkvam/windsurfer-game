@@ -51,8 +51,6 @@ func _run() -> void:
 		"delta": 1.0 / 60.0,
 		"steer": -0.3,
 		"sail": 0.7,
-		"aim_yaw": 0.2,
-		"aim_pitch": -0.1,
 		"peer_id": 999,
 	}
 	_expect(session._handle_command_from(7, command, true), "host accepts bounded command after hello")

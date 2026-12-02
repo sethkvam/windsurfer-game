@@ -8,9 +8,14 @@ const DEFAULT_COUNTDOWN_MS := 3000
 const DEFAULT_DURATION_MS := 45000
 const DEFAULT_POINTS_PER_SECOND := 10.0
 const DEFAULT_ZONE_RADIUS := 34.0
-const ZONE_BASE := Vector3(114.0, 0.5, 86.0)
-const ZONE_DRIFT_X := 24.0
-const ZONE_DRIFT_Z := 18.0
+## The zone drifts over open water south-east of the spawn, between East Islet,
+## the South Launch Ramp and the windward circuit's first two gates. Every
+## point of it stays outside the 52 m sanctuary and inside the 145 m that bots
+## sail to, a band only 25 m wide for its centre, so it sways ±24 m along that
+## band and only ±3.6 m across it.
+const ZONE_BASE := Vector3(57.0, 0.5, 87.0)
+const ZONE_SWAY_ALONG := Vector3(-20.0, 0.0, 13.0)
+const ZONE_SWAY_ACROSS := Vector3(2.0, 0.0, 3.0)
 const ZONE_PERIOD_MS := 13000
 const GUST_PERIOD_MS := 5000
 const GUST_WARNING_MS := 1000
@@ -122,20 +127,14 @@ func zone_for(player_id: String, now_ms: int) -> Dictionary:
 	return {"position": zone_at(started_at_ms, maxi(now_ms, started_at_ms)), "radius": _zone_radius}
 
 
-func hazards_snapshot(now_ms: int) -> Array:
-	var started_at_ms := int(_match.get("started_at_ms", -1))
-	return [] if started_at_ms < 0 else hazards_at(started_at_ms, now_ms)
-
-
 static func zone_at(started_at_ms: int, now_ms: int) -> Vector3:
 	var phase := (float(now_ms - started_at_ms) / float(ZONE_PERIOD_MS)) * TAU
-	return Vector3(
-		ZONE_BASE.x + sin(phase) * ZONE_DRIFT_X,
-		ZONE_BASE.y,
-		ZONE_BASE.z + sin(phase * 0.7 + 0.8) * ZONE_DRIFT_Z
-	)
+	return ZONE_BASE + ZONE_SWAY_ALONG * sin(phase) + ZONE_SWAY_ACROSS * sin(phase * 0.7 + 0.8)
 
 
+## The next gust and wave: each one's phase (calm, warning or impact),
+## impact time and push direction. They follow from the round's start alone,
+## so every peer reads them off a snapshot's `started_at_ms` and host clock.
 static func hazards_at(started_at_ms: int, now_ms: int) -> Array:
 	return [_hazard_state("gust", started_at_ms, now_ms), _hazard_state("wave", started_at_ms, now_ms)]
 

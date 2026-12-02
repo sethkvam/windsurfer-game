@@ -44,6 +44,8 @@ other tack, and the bot gybes back toward the island and repeats.
 - [ ] Gale Run progress in the A18 bot probe (gates and finishes over 8 wind
       offsets) is no worse than before.
 
+## Comments
+
 2026-10-06 — Triage (lead): needs-info. This is bot polish after A18/A34–A37. Decide after playtest 01 §10 (do bots read as fair, competent rivals?) whether more bot work is worth it.
 
 2026-10-13: [ADR 0001](../../../docs/adr/0001-maneuver-phases.md) changed how tacks load the rider: the rig flags through the carry, and the rider sheets in only as far as they can hold. In `tools/maneuver_probe.gd -- bots` (4 bots × 4 wind offsets × 180 s on the Windward Circuit), bots completed 72 % of the tacks they started, against 68 % on main. They scored 96 gates against 91, with 1 no-headway restart against 2. A slow tack now loses a little more speed through the carry. Re-measure this loop near HomeIsland with the probe before working on it.

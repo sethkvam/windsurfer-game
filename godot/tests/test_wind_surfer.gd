@@ -344,7 +344,6 @@ func _simulate_failed_tack_risk(
 	input.delta_seconds = 1.0 / GameConfig.PHYSICS_HZ
 	input.board_forward = forward
 	input.sail_chord = forward.rotated(Vector3.UP, sheet_angle_rad)
-	input.sail_sheet_angle_rad = sheet_angle_rad
 	input.sail_rotation_angle_rad = sheet_angle_rad
 	input.on_water = true
 	input.steering = 1.0

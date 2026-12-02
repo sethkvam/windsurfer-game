@@ -165,6 +165,15 @@ func _run() -> void:
 	_director._complete_lap()
 	_expect(bool(_lap_events.back().is_personal_best), "the live clock preserves its unchecked zero-first-lap behavior")
 
+	# Lap numbering is per course and per activity: another course, or the
+	# next activity on the same course, starts again from lap one.
+	_director.set_course(WINDWARD_CIRCUIT)
+	_expect(_director.lap_number == 1, "another course numbers its laps from one")
+	_director._complete_lap()
+	_director.set_activity_enabled(false)
+	_director.set_activity_enabled(true)
+	_expect(_director.lap_number == 1, "the next activity on the same course numbers its laps from one")
+
 	_director.queue_free()
 	_player.queue_free()
 	await process_frame

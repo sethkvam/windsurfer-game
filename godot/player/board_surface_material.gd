@@ -5,7 +5,6 @@ extends RefCounted
 ## The baseline is deliberately stored on each MeshInstance3D, rather than on
 ## the imported Mesh resource, so shared imported meshes remain untouched.
 
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
 
 const BASELINE_META := "_board_surface_material_baseline_v1"
@@ -15,26 +14,13 @@ const SHELL_GRAPHICS_MAPS := {
 	"orm": "res://assets/textures/models/baked/hero_board_orm.png",
 }
 
-## Compatible style entry point. snapshot may provide art_style; condition is a
-## provider-neutral WeatherContract condition dictionary. Both are optional so
-## existing callers retain procedural/authored behavior.
+## Styles each board surface from its authored baseline. Board parts keep their
+## authored maps (hero gear reads as clean colour blocks, so the analytic atlas
+## art is never printed on it); only the shell adds its baked graphics.
+## condition is a provider-neutral WeatherContract condition dictionary.
 static func apply_style(
 	mesh_instance: MeshInstance3D,
 	profile: Dictionary,
-	snapshot: Dictionary = {},
-	condition: Dictionary = {}
-) -> bool:
-	var art_style := int(snapshot.get("art_style", 0))
-	var graphics_quality := int(snapshot.get("graphics_quality", 1))
-	var texture_pack := ModelTextureLibraryScript.get_pack(art_style, "hero_board", graphics_quality)
-	return apply_texture_pack(mesh_instance, profile, texture_pack, condition)
-
-## Explicit pack seam for graphics tiers and deterministic tests. The
-## pack augments missing authored maps and replaces only maps it actually has.
-static func apply_texture_pack(
-	mesh_instance: MeshInstance3D,
-	profile: Dictionary,
-	texture_pack: Dictionary,
 	condition: Dictionary = {}
 ) -> bool:
 	if mesh_instance == null or mesh_instance.mesh == null:
@@ -47,13 +33,11 @@ static func apply_texture_pack(
 	# A broad override flattens every imported surface. Surface overrides retain
 	# the shell, grip, fin, and hardware distinctions in one mesh instance.
 	mesh_instance.material_override = null
-	var surface_pack := ModelSurfaceMaterialScript.condition_only_pack(texture_pack)
 	# The shell carries baked, UV-mapped deck and bottom graphics: grayscale art
 	# multiplies the livery, and the accent mask takes the sail colour.
 	var accent_tint: Color = profile.get("sail_accent", profile.get("sail", profile.get("board", Color("d6d1c4"))))
 	var is_shell := mesh_instance.name == "Board"
-	if is_shell:
-		surface_pack = _shell_graphics_pack(surface_pack)
+	var surface_pack := _shell_graphics_pack() if is_shell else {}
 	for surface_index in surface_count:
 		var baseline: Material = baselines[surface_index]
 		var subtype := classify_surface(mesh_instance, baseline)
@@ -71,24 +55,13 @@ static func apply_texture_pack(
 		)
 	return true
 
-## Named condition update seam for callers that do not otherwise reapply style.
-static func update_condition(
-	mesh_instance: MeshInstance3D,
-	profile: Dictionary,
-	snapshot: Dictionary,
-	condition: Dictionary
-) -> bool:
-	return apply_style(mesh_instance, profile, snapshot, condition)
-
-static func _shell_graphics_pack(base_pack: Dictionary) -> Dictionary:
-	var pack := base_pack.duplicate()
-	var textures: Dictionary = (pack.get("textures", {}) as Dictionary).duplicate()
+static func _shell_graphics_pack() -> Dictionary:
+	var textures := {}
 	for role in SHELL_GRAPHICS_MAPS:
 		var path: String = SHELL_GRAPHICS_MAPS[role]
 		if ResourceLoader.exists(path):
 			textures[role] = load(path)
-	pack["textures"] = textures
-	return pack
+	return {"textures": textures}
 
 static func classify_surface(mesh_instance: MeshInstance3D, source: Material = null) -> String:
 	var hint := mesh_instance.name.to_lower()

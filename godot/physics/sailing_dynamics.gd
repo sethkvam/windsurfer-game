@@ -79,7 +79,6 @@ class StepInput:
 	var surface_acceleration := Vector3.ZERO
 	var board_forward := Vector3.FORWARD
 	var sail_chord := Vector3.FORWARD
-	var sail_sheet_angle_rad := 0.66
 	var sail_rotation_angle_rad := 0.66
 	var heel_angle_rad := 0.0
 	var roll_rate_rps := 0.0
@@ -523,6 +522,10 @@ static func _calculate_aerodynamics(
 	output: StepOutput
 ) -> void:
 	var apparent := _horizontal(apparent_wind)
+	# The no-go zone depends on true wind and heading alone, so it holds even
+	# when the board has caught the wind up and the sail feels none.
+	var no_go_efficiency := _no_go_efficiency(true_wind, board_forward, no_go_softening)
+	output.no_go_efficiency = no_go_efficiency
 	if apparent.length_squared() < 0.01:
 		return
 	var flow := apparent.normalized()
@@ -538,7 +541,6 @@ static func _calculate_aerodynamics(
 	# Signed incidence determines the loaded face. A backed sail can brake;
 	# it must not receive a free favorable lift direction during a hand-over.
 	lift_direction *= signf(sin(2.0 * signed_alpha))
-	var no_go_efficiency := _no_go_efficiency(true_wind, board_forward, no_go_softening)
 	var lift_force := lift_direction * dynamic_pressure * projected_area * lift_coefficient * no_go_efficiency
 	var drag_force := flow * dynamic_pressure * projected_area * drag_coefficient
 	output.sail_force = lift_force + drag_force
@@ -550,7 +552,6 @@ static func _calculate_aerodynamics(
 	output.angle_of_attack_rad = alpha
 	output.lift_coefficient = lift_coefficient
 	output.drag_coefficient = drag_coefficient
-	output.no_go_efficiency = no_go_efficiency
 	output.stalled = alpha > _STALL_ANGLE_RAD
 
 

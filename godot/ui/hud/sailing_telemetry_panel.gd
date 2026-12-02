@@ -26,7 +26,7 @@ func _init() -> void:
 		["apparent", "APPARENT WIND", "0.0 kn"],
 		["sail", "SAIL SIZE", "—"],
 		["board", "BOARD", "—"],
-		["trim", "SAIL TRIM", "0 %"],
+		["trim", "SAIL TRIM", "0 deg"],
 		["drive", "SAIL DRIVE", "0 N"],
 		["heel", "HEEL", "0.0 deg"],
 		["flow", "FLOW / PLANING", "displacement"],

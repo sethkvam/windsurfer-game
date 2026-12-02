@@ -105,11 +105,9 @@ func _test_live_clock_and_rig() -> void:
 	var visual := surfer.presentation
 	_expect(visual._sailing_joints.size() == 12, "Blender joint anchors must survive GLB import")
 	var frame := Presentation.Frame.new()
-	frame.true_wind = Vector3.RIGHT * 8.0
 	frame.apparent_wind = Vector3.LEFT * 6.0
 	frame.sail_force_world = Vector3.LEFT * 450.0
 	frame.sail_force_n = 450.0
-	frame.rider_lean_ratio = -0.7
 	for sheet in [-1.32, -0.66, 0.0, 0.66, 1.32]:
 		frame.sail_rotation_angle = sheet
 		frame.steering = signf(sheet) * 0.8

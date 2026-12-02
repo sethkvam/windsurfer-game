@@ -4,12 +4,13 @@ extends RefCounted
 ## Lazy, process-local access to style-specific model texture packs.
 ##
 ## Public API for presentation directors and material helpers:
-## - get_pack(style, atlas, graphics_quality) returns paths, nullable Texture2D
-##   maps, availability, selected tier, and both resolution budgets.
+## - get_pack(style, atlas, graphics_quality, map_names) returns paths, nullable
+##   Texture2D maps, availability, selected tier, and both resolution budgets
+##   for the named maps (all five by default). Callers name only the maps their
+##   shader samples, so unsampled maps are never loaded.
 ## - get_texture(style, atlas, map, graphics_quality) returns a cached Texture2D
 ##   or null. High falls back map-by-map to Standard when an optional asset is
 ##   absent, so an incomplete add-on can never break model presentation.
-## - is_available(...) allows a caller to select an authored fallback cheaply.
 ## - clear_cache() is intended for editor/test asset refreshes.
 ## Missing files and missing headless imports are normal fallback states.
 
@@ -63,7 +64,12 @@ static func _resolve_texture(
 			return {"texture": texture, "path": fallback_path, "tier": ModelTextureContractScript.STANDARD_TIER}
 	return {"texture": null, "path": requested_path, "tier": "none"}
 
-static func get_pack(style: int, atlas_name: String, graphics_quality := 1) -> Dictionary:
+static func get_pack(
+	style: int,
+	atlas_name: String,
+	graphics_quality := 1,
+	map_names: Array = ModelTextureContractScript.MAP_NAMES
+) -> Dictionary:
 	var normalized_style := clampi(style, 0, ModelTextureContractScript.STYLE_SLUGS.size() - 1)
 	if atlas_name not in ModelTextureContractScript.ATLAS_NAMES:
 		return _empty_pack(normalized_style, atlas_name, graphics_quality)
@@ -76,7 +82,7 @@ static func get_pack(style: int, atlas_name: String, graphics_quality := 1) -> D
 	var available_maps: Array[String] = []
 	var missing_maps: Array[String] = []
 	var loaded_resolution := Vector2i.ZERO
-	for map_name in ModelTextureContractScript.MAP_NAMES:
+	for map_name in map_names:
 		var resolved := _resolve_texture(normalized_style, atlas_name, map_name, graphics_quality)
 		var texture: Texture2D = resolved.texture
 		paths[map_name] = resolved.path
@@ -94,7 +100,7 @@ static func get_pack(style: int, atlas_name: String, graphics_quality := 1) -> D
 			missing_maps.append(map_name)
 			resolutions[map_name] = Vector2i.ZERO
 	var availability := "none"
-	if available_maps.size() == ModelTextureContractScript.MAP_NAMES.size():
+	if available_maps.size() == map_names.size():
 		availability = "complete"
 	elif not available_maps.is_empty():
 		availability = "partial"
@@ -118,11 +124,6 @@ static func get_pack(style: int, atlas_name: String, graphics_quality := 1) -> D
 		"high_resolution": ModelTextureContractScript.high_resolution(atlas_name),
 		"loaded_resolution": loaded_resolution,
 	}
-
-static func is_available(style: int, atlas_name: String, map_name := "", graphics_quality := 1) -> bool:
-	if map_name.is_empty():
-		return get_pack(style, atlas_name, graphics_quality).availability != "none"
-	return get_texture(style, atlas_name, map_name, graphics_quality) != null
 
 static func clear_cache() -> void:
 	_texture_cache.clear()

@@ -16,8 +16,6 @@ extends Node
 ## Online, the room's clock belongs to the host, so Settings and the Rider Lab
 ## open over the live game without pausing (can_pause_room).
 
-signal changed()
-
 const PATH := "/root/Pause"
 const ACTIVITY := &"activity"
 const SETTINGS := &"settings"
@@ -67,17 +65,6 @@ func is_held(reason: StringName) -> bool:
 	return _reasons.has(reason)
 
 
-func is_paused() -> bool:
-	return not _reasons.is_empty()
-
-
-func reasons() -> Array[StringName]:
-	var held: Array[StringName] = []
-	for reason in _reasons.keys():
-		held.append(reason)
-	return held
-
-
 ## The player has stopped the game themselves, as opposed to an activity
 ## screen holding it. A solo room's clock and a local countdown wait for this.
 func held_by_player() -> bool:
@@ -102,7 +89,6 @@ func open_modal(id: StringName, close: Callable) -> void:
 	if is_inside_tree():
 		focus = get_viewport().gui_get_focus_owner()
 	_modals.append({"id": id, "close": close, "focus": focus})
-	changed.emit()
 
 
 ## Closes the overlay and gives focus back to what had it when it opened,
@@ -115,7 +101,6 @@ func close_modal(id: StringName) -> void:
 		_modals.remove_at(index)
 		if is_instance_valid(focus) and (focus as Control).is_visible_in_tree():
 			(focus as Control).grab_focus.call_deferred()
-		changed.emit()
 		return
 
 
@@ -153,7 +138,6 @@ func blocks_gameplay_input() -> bool:
 func _apply() -> void:
 	if is_inside_tree():
 		get_tree().paused = not _reasons.is_empty()
-	changed.emit()
 
 
 # --- Lookups for callers that may run without the autoload (standalone probes).

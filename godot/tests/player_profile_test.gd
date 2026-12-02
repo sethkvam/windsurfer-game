@@ -22,6 +22,7 @@ func _run() -> void:
 	_test_recovery_defaults()
 	_test_saved_kit()
 	_test_saved_choices()
+	_test_wrong_typed_values()
 	_cleanup()
 	if _failures.is_empty():
 		print("PASS player_profile_test: local roundtrip, records, challenges, detachment and recovery")
@@ -227,6 +228,36 @@ func _test_saved_choices() -> void:
 	settings.set_time_of_day(TimeOfDay.NAMES.size())
 	_expect(settings.time_of_day == 0, "UI cycles forward to the first time of day")
 	settings.free()
+
+
+## A hand-edited or damaged save whose values have the wrong type loads without
+## a script error: those values take their defaults, the rest stay, and the
+## file is kept aside before the next save replaces it.
+func _test_wrong_typed_values() -> void:
+	_cleanup()
+	var text := JSON.stringify({
+		"schema_version": 1,
+		"records": {
+			"freestyle_high_score": [750],
+			"course_best_seconds": {"windward-circuit": "62.5", "downwind-slalom": 55.0},
+			"skill_trial_bests": {"trial-carve-gybe": {"best": 8.0}},
+		},
+		"settings": {"art_style": "2", "master_volume": null, "reduced_motion": 1, "board_type": [2], "graphics_quality": 2},
+		"challenges": {"first-three-laps": {"progress": "3"}},
+	})
+	_write(text)
+	var store = PlayerProfileScript.new(_save_path, false)
+	_expect(store.load(), "a save with wrong-typed values still loads")
+	var loaded: Dictionary = store.snapshot()
+	var defaults: Dictionary = PlayerProfileScript.new(_save_path, false).snapshot()
+	_expect(int(loaded.records.freestyle_high_score) == 0, "a wrong-typed high score falls back to 0")
+	_expect(loaded.records.course_best_seconds == {"downwind-slalom": 55.0}, "a wrong-typed course best is dropped and the others kept")
+	_expect((loaded.records.skill_trial_bests as Dictionary).is_empty(), "a wrong-typed trial best is dropped")
+	for key in ["art_style", "master_volume", "reduced_motion", "board_type"]:
+		_expect(loaded.settings[key] == defaults.settings[key], "a wrong-typed %s falls back to its default" % key)
+	_expect(int(loaded.settings.graphics_quality) == 2, "well-typed settings beside them are kept")
+	_expect(int(loaded.challenges["first-three-laps"].progress) == 0, "wrong-typed challenge progress falls back to 0")
+	_expect(FileAccess.get_file_as_string(store.rejected_path()) == text, "a save with wrong-typed values is kept aside before it is overwritten")
 
 
 func _on_changed(snapshot: Dictionary) -> void:

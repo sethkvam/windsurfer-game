@@ -121,10 +121,8 @@ func _timeline(t: float) -> String:
 		frame.maneuver_progress = sin((t - 19.0) / 3.0 * PI) * 0.63
 		frame.sail_rotation_angle = 0.66 * lerpf(1.0, -1.0, smoothstep(0.14, 0.86, frame.maneuver_progress))
 	frame.apparent_wind = Vector3.RIGHT * 11.0
-	frame.true_wind = Vector3.RIGHT * 11.0
 	frame.sail_force_n = 650.0
 	frame.sheet_tension = 0.7
-	frame.rider_lean_ratio = -signf(frame.sail_rotation_angle) * 0.45
 	frame.heel_angle = -signf(frame.sail_rotation_angle) * 0.06
 	frame.planing_factor = 0.65
 	frame.steering = sin(frame.maneuver_progress * PI) * 0.6

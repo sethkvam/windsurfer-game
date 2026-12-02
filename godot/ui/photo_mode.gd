@@ -72,6 +72,8 @@ func configure(target: Node3D, is_online: Callable = Callable()) -> void:
 	_is_online = is_online
 
 
+## Only while an activity is in play: its selection, countdown and results
+## screens hold the pause.
 func can_enter() -> bool:
 	if active or get_tree().paused or not is_instance_valid(_target):
 		return false
@@ -168,6 +170,10 @@ func save_photo(image: Image) -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if active or not event.is_action_pressed("photo_mode") or event.is_echo():
+		return
+	# D-pad right is also `ui_right`: with a control focused, the press was menu
+	# navigation. A key or a clicked button's lingering focus is no such press.
+	if event is InputEventJoypadButton and get_viewport().gui_get_focus_owner() != null:
 		return
 	if enter():
 		get_viewport().set_input_as_handled()

@@ -24,9 +24,6 @@ func direction() -> Vector3:
 func dynamic_pressure() -> float:
 	return 0.5 * air_density * velocity.length_squared()
 
-func apparent_for(ground_velocity: Vector3) -> Vector3:
-	return velocity - ground_velocity
-
 func as_telemetry() -> Dictionary:
 	return {
 		"true_wind_vector": velocity,

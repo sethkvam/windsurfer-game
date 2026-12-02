@@ -29,6 +29,8 @@ var _sections: Array[Control] = []
 func _ready() -> void:
 	layer = 90
 	visible = false
+	# Menus, countdowns and results pause the tree; the panel stays usable.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func configure(audio_director: AudioDirector) -> void:
 	director = audio_director

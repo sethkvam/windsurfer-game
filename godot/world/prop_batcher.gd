@@ -189,14 +189,11 @@ func _create_batch(
 	instance.set_meta("style_role", role)
 	instance.set_meta("source_category", category)
 	instance.set_meta("spatial_cluster", cluster)
-	instance.set_meta("lod_tier", tier)
 	instance.set_meta("lod_range_begin", range_begin)
 	instance.set_meta("lod_range_end", range_end)
 	instance.add_to_group("style_" + role)
 	if tier == "high":
 		instance.add_to_group("blender_authored_art")
-	else:
-		instance.add_to_group("procedural_lod_proxy")
 	instance.add_to_group("batched_prop")
 	instance.add_to_group("prop_lod_" + tier)
 	add_child(instance)

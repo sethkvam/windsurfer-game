@@ -59,7 +59,8 @@ const SHADOW_FLUTTER := 0.25
 ## A sail not cast again within this long (its rider left, fell or stopped
 ## being simulated) no longer shades the air.
 const SHADOW_STALE_SECONDS := 0.5
-## Wakes the ocean shader draws; nearer ones win when there are more.
+## Wakes the ocean shader draws: the first this many casters, which covers a
+## full room.
 const MAX_DRAWN_SHADOWS := 8
 
 var waves := preload("res://physics/wave_surface.gd").new()
@@ -128,6 +129,9 @@ func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, ti
 	simulation_time_seconds = time
 	_latest_sample_time = time
 	_has_sample_time = false
+	# Wakes are stamped with the old clock; kept, one would count as fresh
+	# again when the new clock reaches its stamp. Sails up re-cast next tick.
+	_shadow_casters.clear()
 	weather = WeatherContractScript.sanitize_weather(weather_snapshot)
 	_weather_target = _wind_parameters_from_weather(weather)
 	_transition_from = _weather_target.duplicate()
@@ -177,7 +181,8 @@ func shift_degrees_at(time: float) -> Vector2:
 
 ## Everything that decides the wind and sea at a given time: the clock, the
 ## weather transition, the sea state, and the weather they came from. The host
-## sends it in every snapshot so clients sample the same wind and waves.
+## sends it when it changes and in keyframes, and the clock alone in between,
+## so clients sample the same wind and waves.
 func host_state() -> Dictionary:
 	return {
 		"time": simulation_time_seconds,
@@ -246,6 +251,8 @@ func _follow_host_clock(host_time: float) -> void:
 		# kept, they would start later weather transitions in the future.
 		_latest_sample_time = host_time
 		_has_sample_time = false
+		# Wakes stamped with the old clock would read as fresh or stale wrongly.
+		_shadow_casters.clear()
 	else:
 		simulation_time_seconds += clampf(clock_error, -CLOCK_SLEW_SECONDS, CLOCK_SLEW_SECONDS)
 	follows_host = true
@@ -322,7 +329,7 @@ func shadow_deficit_at(world_position: Vector3, simulation_time: float, exclude_
 	return minf(1.0 - clear, SHADOW_MAX_DEFICIT)
 
 
-## Publishes the wakes nearest the camera's water to the ocean shader, which
+## Publishes up to MAX_DRAWN_SHADOWS fresh wakes to the ocean shader, which
 ## glazes the shadowed water smooth and pale.
 func apply_shadows_to(material: ShaderMaterial, simulation_time: float) -> void:
 	var casters := PackedVector4Array()
