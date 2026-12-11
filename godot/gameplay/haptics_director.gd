@@ -7,10 +7,12 @@ extends Node
 ## Faint, continuous hull buzz while planing. Godot recommends restarting long
 ## effects, so the hold is reissued in short overlapping slices.
 const PLANING_HOLD_WEAK := 0.07
+## Duration in seconds between refreshed continuous planing rumble slices.
 const HOLD_SLICE_SECONDS := 1.0
 
-## Device that receives rumble; -1 while keyboard and mouse are in use.
+## Device that receives rumble, or -1 while keyboard and mouse are in use.
 var active_device := -1
+## Whether controller rumble is enabled in GameSettings.
 var enabled := true
 ## Most recent request, readable by tests: {weak, strong, duration}.
 var last_request: Dictionary = {}
@@ -19,15 +21,16 @@ var _planing := false
 var _pulse_remaining := 0.0
 var _hold_remaining := 0.0
 
+
 func _ready() -> void:
-	var events := _events()
+	var events := get_node_or_null("/root/GameEvents")
 	if events != null:
 		events.planing_changed.connect(_on_planing_changed)
 		events.gust_arrived.connect(_on_gust)
 		events.water_impact.connect(_on_water_impact)
 		events.wipeout_started.connect(_on_wipeout)
 		events.run_reset.connect(_on_run_reset)
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null:
 		settings.settings_changed.connect(_on_settings_changed)
 		_on_settings_changed(settings.snapshot())
@@ -48,11 +51,13 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_pulse_remaining = maxf(0.0, _pulse_remaining - delta)
 	_hold_remaining = maxf(0.0, _hold_remaining - delta)
-	# A pulse replaces the hold on the device; resume the hold once it ends.
+	# A pulse replaces the hold on the device, so resume the hold once it ends.
 	if _planing and _pulse_remaining <= 0.0 and _hold_remaining <= 0.0:
 		_request(PLANING_HOLD_WEAK, 0.0, HOLD_SLICE_SECONDS + 0.2)
 		_hold_remaining = HOLD_SLICE_SECONDS
 
+
+## Plays a one-shot vibration pulse on the active controller when enabled.
 func pulse(weak: float, strong: float, duration: float) -> void:
 	if _request(weak, strong, duration):
 		_pulse_remaining = duration
@@ -103,9 +108,3 @@ func _stop() -> void:
 	last_request = {}
 	if active_device >= 0:
 		Input.stop_joy_vibration(active_device)
-
-func _settings() -> Node:
-	return get_node_or_null("/root/GameSettings")
-
-func _events() -> Node:
-	return get_node_or_null("/root/GameEvents")

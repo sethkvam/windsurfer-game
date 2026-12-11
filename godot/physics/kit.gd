@@ -8,6 +8,7 @@ extends RefCounted
 ## and replays sail the same kit the same way. The same keys name the choices
 ## in saved settings, network input and snapshots.
 
+## Sailing realism presets controlling trim, stability, and no-go zone assists.
 enum Realism {
 	ACCESSIBLE,
 	BALANCED,
@@ -48,11 +49,11 @@ const DEFAULT_SAIL_SIZE := 1
 var board_type := BoardTypes.DEFAULT_BOARD
 ## Index into SAIL_SIZES_M2.
 var sail_size := DEFAULT_SAIL_SIZE
-## A Realism level; index into REALISM_TUNING.
+## Realism level index into REALISM_TUNING.
 var sailing_realism: int = DEFAULT_REALISM
 
 
-## Out-of-range choices are clamped to the nearest one.
+# Out-of-range choices are clamped to the nearest one.
 func _init(
 	board: int = BoardTypes.DEFAULT_BOARD,
 	sail: int = DEFAULT_SAIL_SIZE,
@@ -63,8 +64,8 @@ func _init(
 	sailing_realism = clampi(realism, 0, REALISM_TUNING.size() - 1)
 
 
-## A kit from a saved, sent or snapshot record. Missing or non-numeric keys
-## take the default; out-of-range values are clamped to the nearest choice.
+## Builds a kit from a saved, sent, or snapshot record. Missing or non-numeric
+## keys take the default, and out-of-range values are clamped to the nearest choice.
 static func from_dict(values: Dictionary) -> Kit:
 	return Kit.new(
 		_choice(values, "board_type", BoardTypes.DEFAULT_BOARD),
@@ -90,13 +91,14 @@ static func unknown_choice(values: Dictionary) -> String:
 	return ""
 
 
-## The choice index `values` holds at `key`, or `fallback` when it is absent or
-## not a number (saved JSON numbers arrive as floats).
+# The choice index `values` holds at `key`, or `fallback` when it is absent or
+# not a number (saved JSON numbers arrive as floats).
 static func _choice(values: Dictionary, key: String, fallback: int) -> int:
 	var value: Variant = values.get(key, fallback)
 	return int(value) if value is int or value is float else fallback
 
 
+## Returns the kit choices as a serializable dictionary.
 func to_dict() -> Dictionary:
 	return {
 		"board_type": board_type,
@@ -123,15 +125,17 @@ func copy() -> Kit:
 	return Kit.new(board_type, sail_size, sailing_realism)
 
 
+## Returns true when `other` holds the exact same board, sail, and realism choices.
 func equals(other: Kit) -> bool:
 	return other != null and other.board_type == board_type and other.sail_size == sail_size and other.sailing_realism == sailing_realism
 
 
-## The board's numbers (see BoardTypes).
+## Returns the board specification dictionary (see BoardTypes).
 func board() -> Dictionary:
 	return BoardTypes.spec(board_type)
 
 
+## Returns the rigged sail area in square metres.
 func sail_area_m2() -> float:
 	return SAIL_SIZES_M2[clampi(sail_size, 0, SAIL_SIZES_M2.size() - 1)]
 

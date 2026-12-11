@@ -1,16 +1,24 @@
 class_name TrickController
 extends RefCounted
 
-## Deterministic trick, combo, flow, and rail state. WindSurfer owns input and
-## physical movement; this controller owns scoring and produces presentation
-## and rail-motion snapshots for the player adapter.
+## Deterministic trick, combo, flow, and rail state. RiderSim owns input and
+## physical movement, while this controller owns scoring and produces rider
+## presentation and rail-motion snapshots.
 
+## Emitted whenever the observable freestyle state dictionary changes.
 signal state_updated(data: Dictionary)
+## Emitted when a clean water landing banks at least one air trick.
 signal landed(label: String, score: int, combo_count: int, total_score: int)
+## Emitted when an unsafe landing, unfinished signature, wipeout, or lost rail
+## balance cancels pending points.
 signal bailed(reason: String, lost_score: int)
+## Emitted when the board locks onto a grind rail.
 signal grind_started(label: String)
+## Emitted when a grind finishes cleanly or ends in a balance bail.
 signal grind_ended(label: String, score: int)
+## Emitted when the rider commits to the full-flow signature move.
 signal signature_started(label: String)
+## Emitted when a banked trick or grind grants a bounded boost recharge.
 signal boost_reward_requested(amount: float)
 
 const SPIN_RATE_DEGREES := 360.0
@@ -25,12 +33,11 @@ const MIN_GRIND_SPEED_MPS := 2.8
 const MAX_GRIND_SPEED_MPS := 20.0
 const GRIND_POP_IMPULSE_MPS := 5.8
 const MIN_RAIL_ALIGNMENT := 0.58
-## Named freestyle moves: real moves recognised from the air's rotation and
-## how the rider took off (see begin_airborne's `takeoff`). Each names its
-## entry rule; the same rotation from the wrong entry scores as a plain spin or
-## flip, and `entry_note` says what the named move needed. Flips are signed
-## by the board's pitch: forward (nose down) is negative. Spins are signed by
-## its yaw; "downwind" turns the bow away from the wind.
+## Named freestyle moves recognised from the air's rotation and takeoff facts
+## (see begin_airborne). Each entry states its rule. The same rotation from the
+## wrong entry scores as a plain spin or flip, and `entry_note` explains what
+## the named move needed. Flips are signed by board pitch (forward is negative),
+## and spins are signed by yaw ("downwind" turns the bow away from the wind).
 const NAMED_MOVES: Array[Dictionary] = [
 	{"label": "Double Forward Loop", "flip": -720, "spin": 0, "score": 2600, "rule": "two forward rotations off a crest or ramp at speed"},
 	{"label": "Forward Loop", "flip": -360, "spin": 0, "score": 1100, "rule": "a forward rotation off a crest or ramp at speed"},
@@ -53,37 +60,52 @@ const OFF_THE_WIND_DEGREES := 110.0
 
 ## How fast spins and flips rotate on the rider's board (BoardTypes `spin`).
 var rotation_scale := 1.0
+## Cumulative banked freestyle score for the current run.
 var total_score := 0
+## Unbanked points from the active air or rail grind.
 var pending_score := 0
+## Number of consecutive banked trick or grind elements without a bail.
 var combo_count := 0
+## Normalized freestyle Flow meter in 0..1 that unlocks the signature move at 1.
 var flow := 0.0
+## Display label describing the active or most recently landed trick or grind.
 var current_label := ""
 ## After a landing, what a named move the air resembled needed but missed.
 var entry_note := ""
-## How this air began (see begin_airborne).
+## Takeoff conditions recorded when this air began (see begin_airborne).
 var takeoff: Dictionary = {}
+## Whether the board is currently locked onto a grind rail.
 var grinding := false
+## Signed rail balance offset in -1..1. Exceeding 1 triggers a balance bail.
 var grind_balance := 0.0
+## Short machine-readable summary of the latest trick lifecycle outcome.
 var last_result := "idle"
 
+## Whether an airborne trick opportunity is currently open.
 var opportunity_active := false
+## Accumulated yaw spin angle in degrees during the active air.
 var spin_degrees := 0.0
+## Accumulated pitch flip angle in degrees during the active air.
 var flip_degrees := 0.0
+## Elapsed seconds since the active air began.
 var air_time := 0.0
+## Name of the grab currently held, or empty if none.
 var current_grab := ""
+## Whether the Storm Orbit signature move is currently executing.
 var signature_active := false
+## Whether the active signature move has completed its required duration.
 var signature_complete := false
 
 var _grab_elapsed := 0.0
 var _signature_elapsed := 0.0
 var _completed_grabs: Dictionary = {}
 var _landed_counts: Dictionary = {}
-## Pending elements since the last water landing, in order: an air trick
-## carried onto a rail ({kind "air", label, base_score, signature}) and each
-## clean grind ({kind "rail", label, base_score}). A clean water landing banks
-## them; a bail loses them.
+# Pending elements since the last water landing, in order: an air trick
+# carried onto a rail ({kind "air", label, base_score, signature}) and each
+# clean grind ({kind "rail", label, base_score}). A clean water landing banks
+# them, and a bail loses them.
 var _chain: Array[Dictionary] = []
-## Just off a rail with the balance keys still held (see update_airborne).
+# Just off a rail with the balance keys still held (see update_airborne).
 var _rail_controls_held := false
 var _last_state: Dictionary = {}
 var _rail_label := ""
@@ -108,25 +130,18 @@ var _grind_drift_phase := 0.0
 func begin_airborne(preserve_last_result: bool = false, takeoff_facts: Dictionary = {}) -> void:
 	if opportunity_active or grinding:
 		return
+	_clear_air()
 	takeoff = takeoff_facts.duplicate()
 	entry_note = ""
 	_rail_controls_held = str(takeoff.get("source", "")) == "rail"
 	opportunity_active = true
-	spin_degrees = 0.0
-	flip_degrees = 0.0
-	air_time = 0.0
-	current_grab = ""
-	_grab_elapsed = 0.0
-	_completed_grabs.clear()
-	signature_active = false
-	signature_complete = false
-	_signature_elapsed = 0.0
 	pending_score = 0
 	current_label = ""
 	if not preserve_last_result:
 		last_result = "airborne"
 	_publish_state(true)
 
+## Advances airborne spin, flip, grab, and signature trick progress for one tick.
 func update_airborne(
 	delta: float,
 	spin_input: float,
@@ -187,6 +202,7 @@ func update_airborne(
 	_refresh_airborne_preview()
 	_publish_state()
 
+## Evaluates touchdown safety and either banks the pending trick chain or bails.
 func resolve_landing() -> Dictionary:
 	if not opportunity_active:
 		return {}
@@ -228,8 +244,8 @@ func resolve_landing() -> Dictionary:
 	pending_score = 0
 	current_label = " + ".join(labels)
 	last_result = "landed"
-	# One announcement for the whole chain. A grind alone was already
-	# announced by grind_ended at the rail; it is not a landed trick.
+	# One announcement for the whole chain. A grind alone was already announced
+	# by grind_ended at the rail, so it is not a landed trick.
 	if has_air:
 		landed.emit(current_label, banked_total, combo_count, total_score)
 	_publish_state(true)
@@ -243,8 +259,8 @@ func resolve_landing() -> Dictionary:
 	}
 
 
-## Banks one landed element: an air trick, with the variety and combo
-## multipliers, or a clean grind at its rail score.
+# Banks one landed element: an air trick, with the variety and combo
+# multipliers, or a clean grind at its rail score.
 func _bank(element: Dictionary) -> Dictionary:
 	var label: String = element.label
 	var base := int(element.base_score)
@@ -272,9 +288,9 @@ func _bank(element: Dictionary) -> Dictionary:
 	return {"score": banked, "boost_reward": boost_reward, "variety_multiplier": variety_multiplier}
 
 
-## Reaching a rail ends the air without landing it. A trick that was safe to
-## land is carried onto the rail, pending; an unsafe rotation or an unfinished
-## Storm Orbit is saved by the rail: it scores nothing, but nothing bails.
+# Reaching a rail ends the air without landing it. A trick that was safe to
+# land is carried onto the rail as pending, while an unsafe rotation or an
+# unfinished Storm Orbit is saved by the rail and scores nothing without bailing.
 func _carry_air_onto_rail() -> void:
 	_finalize_current_grab()
 	var safety := _landing_safety()
@@ -307,6 +323,8 @@ func _chain_score() -> int:
 		total += int(element.base_score)
 	return total
 
+## Cancels the active air or rail chain, penalizes Flow, resets combo count,
+## and emits bail notifications.
 func bail(reason: String) -> Dictionary:
 	if not opportunity_active and not grinding:
 		return {"landed": false, "bailed": false, "reason": reason, "lost_score": 0}
@@ -316,16 +334,9 @@ func bail(reason: String) -> Dictionary:
 	var was_grinding := grinding
 	var bailed_rail_label := _rail_label
 	var had_trick := opportunity_active and (lost > 0 or _has_rotation_attempt() or signature_active)
-	_chain.clear()
-	_clear_air()
-	grinding = false
-	grind_balance = 0.0
-	_clear_rail_data()
-	pending_score = 0
+	_clear_active_state()
 	combo_count = 0
 	flow = maxf(0.0, flow - 0.28)
-	current_label = ""
-	entry_note = ""
 	last_result = "bailed: " + reason
 	if had_trick:
 		bailed.emit(reason, lost)
@@ -335,6 +346,7 @@ func bail(reason: String) -> Dictionary:
 	_publish_state(true)
 	return {"landed": false, "bailed": true, "reason": reason, "lost_score": lost}
 
+## Resets all freestyle totals, combo, Flow, variety tracking, and active state.
 func reset() -> void:
 	total_score = 0
 	combo_count = 0
@@ -344,11 +356,14 @@ func reset() -> void:
 	last_result = "reset"
 	_publish_state(true)
 
+## Clears active air and grind state without wiping banked totals or Flow.
 func clear_active_state() -> void:
 	_clear_active_state()
 	last_result = "cleared"
 	_publish_state(true)
 
+## Tests candidate `rails` and locks onto the closest aligned rail within snap
+## range when eligible.
 func try_begin_grind(
 	player_position: Vector3,
 	player_velocity: Vector3,
@@ -365,12 +380,10 @@ func try_begin_grind(
 	var best_distance := INF
 	for rail_variant in rails:
 		var rail := rail_variant as Node3D
-		if rail == null or not is_instance_valid(rail):
+		if not is_instance_valid(rail):
 			continue
-		if not rail.has_meta("rail_start") or not rail.has_meta("rail_end"):
-			continue
-		var local_start_variant: Variant = rail.get_meta("rail_start")
-		var local_end_variant: Variant = rail.get_meta("rail_end")
+		var local_start_variant: Variant = rail.get_meta("rail_start", false)
+		var local_end_variant: Variant = rail.get_meta("rail_end", false)
 		if not local_start_variant is Vector3 or not local_end_variant is Vector3:
 			continue
 		var start := rail.to_global(local_start_variant as Vector3)
@@ -442,6 +455,7 @@ func try_begin_grind(
 		"label": _rail_label,
 	}
 
+## Advances rail travel, balance drift, score accrual, and pop or endpoint exit.
 func update_grind(delta: float, steer_input: float, pop_pressed: bool) -> Dictionary:
 	if not grinding:
 		return {"active": false}
@@ -471,6 +485,8 @@ func update_grind(delta: float, steer_input: float, pop_pressed: bool) -> Dictio
 		"label": current_label,
 	}
 
+## Returns a snapshot dictionary of the current freestyle score, combo, Flow,
+## and grind state for HUD and telemetry consumers.
 func get_state() -> Dictionary:
 	return {
 		"total_score": total_score,
@@ -486,6 +502,7 @@ func get_state() -> Dictionary:
 		"entry_note": entry_note,
 	}
 
+## Returns the active trick's Euler presentation rotation in radians.
 func get_presentation_rotation() -> Vector3:
 	if not opportunity_active:
 		return Vector3.ZERO
@@ -647,13 +664,13 @@ func _score_airborne() -> Dictionary:
 		var held := float(_completed_grabs[grab_name])
 		var base := 650 if grab_name == "Rig Transfer" else (300 if grab_name == "Fin Reach" else 260)
 		score += base + int(round(minf(held, 1.2) * 150.0))
-		# A Table Top is a held Fin Reach; it is not named twice.
+		# A Table Top is a held Fin Reach, so it is not named twice.
 		if not (grab_name == "Fin Reach" and named.get("label", "") == "Table Top"):
 			parts.append(grab_name)
 	return {"label": " + ".join(parts), "base_score": score, "note": str(named.get("note", ""))}
 
-## The named move this air's rotation and takeoff make, as {label, score}, or
-## {note} when the rotation matches one whose entry was missed, or {}.
+# The named move this air's rotation and takeoff make, as {label, score}, or
+# {note} when the rotation matches one whose entry was missed, or {}.
 func _named_move(spin_target: int, flip_target: int) -> Dictionary:
 	if takeoff.is_empty():
 		return {}

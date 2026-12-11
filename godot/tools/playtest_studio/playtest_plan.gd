@@ -1,9 +1,9 @@
 extends RefCounted
 
-## One playtest issue (`.scratch/playtests/issues/NN-*.md`) read as the steps
+## One playtest issue (.scratch/playtests/issues/NN-*.md) read as the steps
 ## the owner answers in the Playtest Studio, and written back to the same file.
-## Approved checklist items are ticked; every answer is kept in one marked
-## block under `## Comments`, with the raw answers as JSON in its opening line
+## Approved checklist items are ticked, and every answer is kept in one marked
+## block under `## Comments` with the raw answers as JSON in its opening line
 ## so the next launch picks up where the owner stopped.
 
 const BLOCK_START := "<!-- playtest-studio "
@@ -13,17 +13,22 @@ const SKIPPED_SECTIONS := ["What to do", "Acceptance criteria", "Comments"]
 const APPROVE := "approve"
 const DENY := "deny"
 
+## Absolute path to the backing markdown issue file, or empty when parsed from text.
 var path := ""
+## Issue heading stripped of its leading issue number.
 var title := ""
+## True when the issue metadata declares State: open.
 var is_open := false
-## Each step: {key, kind: "check"|"score"|"result"|"note", section, context,
-## text, line (first source line), last_line, ticked, labels}.
+## Parsed playtest steps: {key, kind, section, context, text, line, last_line, ticked, labels}.
 var steps: Array[Dictionary] = []
-## Step key -> {verdict: "" | APPROVE | DENY, note: String, scores: {label: 1..5}}.
+## Recorded answers keyed by step key: {verdict, note, scores}.
 var responses := {}
+
+static var _links_regex: RegEx
 var _lines := PackedStringArray()
 
 
+## Loads and parses a playtest issue markdown file from file_path.
 static func load_file(file_path: String) -> RefCounted:
 	var plan = new()
 	plan.path = file_path
@@ -31,19 +36,21 @@ static func load_file(file_path: String) -> RefCounted:
 	return plan
 
 
+## Parses a playtest issue directly from raw markdown text.
 static func from_text(text: String) -> RefCounted:
 	var plan = new()
 	plan.parse(text)
 	return plan
 
 
-## Markdown reduced to what a label shows: links keep their text, emphasis and
-## code marks go.
+## Reduces markdown to label text by keeping link labels and stripping emphasis and code marks.
 static func display(markdown: String) -> String:
-	var links := RegEx.create_from_string("\\[([^\\]]+)\\]\\([^)]*\\)")
-	return links.sub(markdown, "$1", true).replace("**", "").replace("`", "")
+	if _links_regex == null:
+		_links_regex = RegEx.create_from_string("\\[([^\\]]+)\\]\\([^)]*\\)")
+	return _links_regex.sub(markdown, "$1", true).replace("**", "").replace("`", "")
 
 
+## Parses markdown issue text into title, open state, steps, and recorded responses.
 func parse(text: String) -> void:
 	_lines = text.split("\n")
 	steps.clear()
@@ -128,7 +135,7 @@ func _close_section(section: String, context: PackedStringArray, section_steps: 
 		steps.append(step)
 
 
-## "Score 1–5: entry moment ___ · audio bed ___" -> ["entry moment", "audio bed"].
+# Parses "Score 1-5: entry moment ___ · audio bed ___" into ["entry moment", "audio bed"].
 static func _score_labels(text: String) -> PackedStringArray:
 	var labels := PackedStringArray()
 	var colon := text.find(":")
@@ -139,10 +146,12 @@ static func _score_labels(text: String) -> PackedStringArray:
 	return labels
 
 
+## Returns the recorded response dictionary for step key, or an empty template.
 func response(key: String) -> Dictionary:
 	return responses.get(key, {"verdict": "", "note": "", "scores": {}})
 
 
+## Stores or clears the verdict, note, and scores recorded for step key.
 func set_response(key: String, verdict: String, note: String, scores: Dictionary) -> void:
 	var value := {"verdict": verdict, "note": note.strip_edges(), "scores": scores.duplicate()}
 	if verdict.is_empty() and value.note.is_empty() and scores.is_empty():
@@ -151,10 +160,12 @@ func set_response(key: String, verdict: String, note: String, scores: Dictionary
 		responses[key] = value
 
 
+## Returns true when step key has a saved verdict, note, or score.
 func is_answered(key: String) -> bool:
 	return responses.has(key)
 
 
+## Returns the number of steps in this issue that currently have an answer.
 func answered_count() -> int:
 	var count := 0
 	for step in steps:
@@ -163,8 +174,8 @@ func answered_count() -> int:
 	return count
 
 
-## The issue file with checkboxes set from the answers and the studio block
-## replaced (or added) under `## Comments`. `today` is an ISO date.
+## Renders the issue markdown with checkboxes updated from answers and the
+## studio block replaced or added under `## Comments`. Pass today as an ISO date.
 func render(today: String) -> String:
 	var out := PackedStringArray()
 	var skipping := false
@@ -218,6 +229,7 @@ func render(today: String) -> String:
 	return "\n".join(out) + "\n"
 
 
+## Atomically writes the rendered issue markdown back to path and re-parses it.
 func save(today: String) -> Error:
 	var temp_path := path + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
@@ -267,7 +279,7 @@ func _render_block(today: String) -> String:
 	return "\n".join(out)
 
 
-## First sentence of a step, capped, so the block stays scannable.
+# Returns the first sentence of a step, capped, so the block stays scannable.
 static func _summary(text: String) -> String:
 	var plain := display(text).strip_edges()
 	for mark in [". ", "? "]:

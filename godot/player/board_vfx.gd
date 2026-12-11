@@ -16,39 +16,43 @@ const WAKE_TAIL := Vector3(0.0, 0.0, 1.75)
 ## Seconds for the plane-entry spray burst to fade.
 const PLANE_BURST_SECONDS := 0.7
 
+## Smoothed overall effect intensity in the 0 to 1 range.
 var intensity := 0.0
 var _target_intensity := 0.0
 var _reduced_motion := false
 var _spray_budget := 96
 var _player: Node3D
+## Whether the board is currently laying foam into the world-space wake trail.
 var laying_wake := false
 var _wake: FoamTrail
 var _wake_lifetime := WAKE_MIN_LIFETIME
-## Smoothed yaw rate (rad/s, positive turning to port) for carve foam.
+# Smoothed yaw rate (rad/s, positive turning to port) for carve foam.
 var _turn_rate := 0.0
 var _last_yaw := 0.0
 var _has_heading := false
-var _planing := 0.0
-## 1 at plane entry, fading to 0: a brief, taller sheet of spray.
+## 1 at plane entry, fading to 0 for a brief, taller sheet of spray.
 var plane_burst := 0.0
 var _spray: GPUParticles3D
-## Performance throws spray as shader-scattered specks instead of particles.
+# Performance throws spray as shader-scattered specks instead of particles.
 var _spray_scatter: MeshInstance3D
 var _scatter_spray := false
 
 func _ready() -> void:
-	if get_node_or_null("WakeTrail") == null:
-		_build_effects()
-	_connect_settings()
-	_refresh_settings()
+	_setup()
 
+## Binds the owning player node and initializes effects and visual settings.
 func configure(player: Node3D) -> void:
 	_player = player
+	_setup()
+
+func _setup() -> void:
 	if get_node_or_null("WakeTrail") == null:
 		_build_effects()
 	_connect_settings()
 	_refresh_settings()
 
+## Advances wake and spray from the current sailing speed, planing factor,
+## boost, airborne, and foiling state.
 func update_from_state(
 	speed_mps: float,
 	planing_factor: float,
@@ -72,11 +76,11 @@ func update_from_state(
 
 	var response := 1.0 - exp(-maxf(delta, 0.0) * (4.2 if _reduced_motion else 6.8))
 	intensity = lerpf(intensity, _target_intensity, response)
-	_apply_state(speed_mps, plane_drive, boost_active, airborne)
-	_update_wake(maxf(delta, 0.0), airborne)
+	_apply_state(speed_mps, boost_active, airborne)
+	_update_wake(maxf(delta, 0.0), airborne, plane_drive)
 
-## The board jumped (a reset or respawn): the wake must not join the old
-## position to the new one, and the heading change is not a carve.
+## Lifts the wake and resets carve tracking after a reset or respawn jump so
+## the wake never bridges old and new positions.
 func teleported() -> void:
 	if laying_wake and is_instance_valid(_wake):
 		_wake.lift()
@@ -84,10 +88,12 @@ func teleported() -> void:
 	_has_heading = false
 	_turn_rate = 0.0
 
+## Triggers the plane-entry spray burst when the board transitions onto the plane.
 func set_planing(planing: bool) -> void:
 	if planing:
 		plane_burst = 1.0
 
+## Applies reduced-motion, graphics-quality, and spray-budget settings to effects.
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
 	_scatter_spray = int(snapshot.get("graphics_quality", GameSettingsData.GraphicsQuality.BALANCED)) == GameSettingsData.GraphicsQuality.PERFORMANCE
@@ -97,7 +103,11 @@ func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 		_spray.speed_scale = 0.58 if _reduced_motion else 1.0
 
 func _build_effects() -> void:
-	_wake = _make_wake()
+	# World-space foam laid from the board's recent path. It stays where it was
+	# laid, curves through turns, spreads into lace and fades over seconds.
+	_wake = FoamTrailScript.new()
+	_wake.name = "WakeTrail"
+	_wake.add_to_group("board_wake")
 	_spray = _make_spray()
 	_spray_scatter = ShaderScatterScript.spray_sheet()
 	_spray_scatter.position = _spray.position
@@ -106,19 +116,11 @@ func _build_effects() -> void:
 	add_child(_spray)
 	add_child(_spray_scatter)
 
-## World-space foam laid from the board's recent path. It stays where it was
-## laid, curves through turns, spreads into lace and fades over seconds.
-func _make_wake() -> FoamTrail:
-	var wake := FoamTrailScript.new()
-	wake.name = "WakeTrail"
-	wake.add_to_group("board_wake")
-	return wake
-
-## Seconds new foam lasts; speed, planing and carving lengthen it.
+## Returns how many seconds new foam lasts. Speed, planing, and carving lengthen it.
 func trail_lifetime() -> float:
 	return _wake_lifetime
 
-func _update_wake(delta: float, airborne: bool) -> void:
+func _update_wake(delta: float, airborne: bool, plane_drive: float) -> void:
 	if not is_instance_valid(_wake):
 		return
 	_wake.advance(delta)
@@ -131,7 +133,7 @@ func _update_wake(delta: float, airborne: bool) -> void:
 		var right := global_basis.x.normalized()
 		# A carve throws its foam to the outside of the turn in a broad fan.
 		var tail := global_transform * WAKE_TAIL + right * signf(_turn_rate) * carve * 0.3
-		var width := lerpf(0.34, 0.62, _planing) * (1.0 + carve * 1.3)
+		var width := lerpf(0.34, 0.62, plane_drive) * (1.0 + carve * 1.3)
 		_wake.lay(tail, right, minf(1.0, intensity * (1.0 + carve * 0.5)), width, _wake_lifetime)
 	elif was_laying:
 		_wake.lift()
@@ -139,8 +141,8 @@ func _update_wake(delta: float, airborne: bool) -> void:
 		_player.wind_field.waves.apply_to(_wake.material_override, _player.simulation_time)
 		_wake.material_override.set_shader_parameter("water_level", GameConfig.WATER_LEVEL)
 
-## How hard the board is turning (0..1), from its heading change: a carve gybe
-## at speed reaches 1.
+# How hard the board is turning (0..1), from its heading change: a carve gybe
+# at speed reaches 1.
 func _carve(delta: float) -> float:
 	if not is_inside_tree() or delta <= 0.0:
 		return 0.0
@@ -209,13 +211,10 @@ func _make_spray() -> GPUParticles3D:
 	spray.position = Vector3(0.0, 0.08, 0.62)
 	return spray
 
-func _apply_state(speed_mps: float, planing_factor: float, boost_active: bool, airborne: bool) -> void:
+func _apply_state(speed_mps: float, boost_active: bool, airborne: bool) -> void:
 	if not is_instance_valid(_spray):
 		return
 	var motion_scale := 0.58 if _reduced_motion else 1.0
-	_planing = planing_factor
-
-	_spray.amount = _effective_spray_budget()
 	var spraying := not airborne and intensity > 0.16 and not (_reduced_motion and intensity < 0.48)
 	_spray.emitting = spraying and not _scatter_spray
 	_spray.amount_ratio = clampf(intensity * (1.12 if boost_active else 0.9), 0.05, 1.0)
@@ -237,26 +236,23 @@ func _effective_spray_budget() -> int:
 	return _spray_budget
 
 func _connect_settings() -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
 
 func _refresh_settings() -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	if settings == null:
 		apply_visual_settings({"reduced_motion": false}, {"spray_particles": 96})
 		return
 	apply_visual_settings(settings.snapshot(), settings.get_graphics_budget())
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	var budget: Dictionary = settings.get_graphics_budget() if settings != null else {"spray_particles": 96}
 	apply_visual_settings(snapshot, budget)
 
-func _settings() -> Node:
-	return get_node_or_null("/root/GameSettings")
-
-## Soft round droplet sprite shared by every spray emitter.
+# Soft round droplet sprite shared by every spray emitter.
 static var _droplet_sprite: GradientTexture2D
 
 static func _droplet_texture() -> GradientTexture2D:

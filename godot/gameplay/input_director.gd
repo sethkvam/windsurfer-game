@@ -7,6 +7,7 @@ extends Node
 
 const InputBindingsScript := preload("res://core/input_bindings.gd")
 
+## Active input bindings store backing remaps and analog dead zones.
 var bindings: RefCounted
 
 var _hud: Node
@@ -15,6 +16,7 @@ var _capturing_action := ""
 var _persistence_enabled := true
 
 
+## Binds the remap HUD and game HUD, loads saved bindings, and refreshes prompt labels.
 func configure(
 	hud: Node,
 	game_hud: Node,
@@ -32,10 +34,12 @@ func configure(
 	_game_hud.refresh_input_labels()
 
 
+## Returns a detached snapshot of the current input bindings and dead zones.
 func snapshot() -> Dictionary:
 	return bindings.snapshot() if bindings != null else {}
 
 
+## Opens the controls overlay with the current prompt snapshot.
 func show_controls() -> void:
 	if bindings != null:
 		_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
@@ -57,8 +61,7 @@ func _input(event: InputEvent) -> void:
 	if bindings.capture_binding(action, event):
 		_capturing_action = ""
 		_save()
-		_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
-		_game_hud.refresh_input_labels()
+		_refresh_hud()
 	else:
 		_hud.show_capture_error(action, "Binding unavailable")
 	get_viewport().set_input_as_handled()
@@ -82,27 +85,29 @@ func _connect_runtime() -> void:
 
 
 func _on_rebind_requested(action_id: String) -> void:
-	if bindings == null or not bindings.is_required_action(action_id):
+	if not bindings.is_required_action(action_id):
 		return
 	_capturing_action = action_id
 	_hud.set_capture_state(action_id)
 
 
 func _on_steering_deadzone_changed(value: float) -> void:
-	if bindings != null and bindings.set_steering_deadzone(value):
+	if bindings.set_steering_deadzone(value):
 		_save()
 
 
 func _on_sail_deadzone_changed(value: float) -> void:
-	if bindings != null and bindings.set_sail_deadzone(value):
+	if bindings.set_sail_deadzone(value):
 		_save()
 
 
 func _on_reset_requested() -> void:
-	if bindings == null:
-		return
 	bindings.reset_to_defaults()
 	_save()
+	_refresh_hud()
+
+
+func _refresh_hud() -> void:
 	_hud.apply_snapshot(InputBindingsScript.prompt_snapshot())
 	_game_hud.refresh_input_labels()
 
@@ -112,8 +117,8 @@ func _on_close_requested() -> void:
 	_hud.cancel_capture()
 
 
-## The HUD ended the capture itself (its Cancel button, arming Reset, or a
-## re-render), so the next press must not become a binding.
+# The HUD ended the capture itself (its Cancel button, arming Reset, or a
+# re-render), so the next press must not become a binding.
 func _on_capture_cancelled(action_id: String) -> void:
 	if _capturing_action == action_id:
 		_capturing_action = ""

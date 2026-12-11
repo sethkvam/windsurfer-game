@@ -85,6 +85,7 @@ func _run_all() -> void:
 	var ran := 0
 	var settings := root.get_node("GameSettings")
 	var settings_defaults: Dictionary = settings.snapshot()
+	var root_size_default := root.size
 	var engine_defaults := [Engine.time_scale, Engine.physics_ticks_per_second, Engine.max_physics_steps_per_frame]
 	for path in tests:
 		var test_name := path.get_file().get_basename()
@@ -110,6 +111,7 @@ func _run_all() -> void:
 			if child not in autoloads:
 				child.queue_free()
 		root.get_node("Pause").reset()
+		root.size = root_size_default
 		paused = false
 		Engine.time_scale = engine_defaults[0]
 		Engine.physics_ticks_per_second = engine_defaults[1]

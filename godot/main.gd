@@ -1,78 +1,89 @@
 extends Node3D
 
-## Lead-owned composition root. Systems, physics, and fallbacks are runtime
-## authored; compact Blender GLBs provide optional presentation detail.
+## Root scene node that wires the simulation, world, UI, audio, weather,
+## networking, and profile directors together at startup.
 
-const CourseDirectorScript := preload("res://gameplay/course_director.gd")
-const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
-const WeatherDirectorScript := preload("res://world/weather_director.gd")
-const WeatherPresentationScript := preload("res://world/weather_presentation.gd")
-const MultiplayerHUDScript := preload("res://ui/multiplayer_hud.gd")
-const NetworkGameplayBridgeScript := preload("res://network/network_gameplay_bridge.gd")
-const ActivityHUDScript := preload("res://ui/activity_hud.gd")
-const ActivityDirectorScript := preload("res://gameplay/activity_director.gd")
-const ProfileHUDScript := preload("res://ui/profile_hud.gd")
-const ProfileDirectorScript := preload("res://gameplay/profile_director.gd")
-const InputRemapHUDScript := preload("res://ui/input_remap_hud.gd")
-const InputDirectorScript := preload("res://gameplay/input_director.gd")
-const PlaytestDirectorScript := preload("res://gameplay/playtest_director.gd")
-const GhostDirectorScript := preload("res://gameplay/ghost_director.gd")
 const PhotoModeScript := preload("res://ui/photo_mode.gd")
 const AudioTuningPanelScript := preload("res://ui/audio_tuning_panel.gd")
 
+## Spatial wind and wave authority shared by physics and presentation.
 var wind_field: WindField
+## Procedural island, ocean, course, and landmark builder.
 var world: WorldBuilder
+## Local player windsurfer body and simulation host.
 var player: WindSurfer
-var recovery_feedback: Node3D
-var course_director: Node3D
-var ghost_director: Node3D
-var weather_director: Node
-var weather_presentation: Node3D
+## Splash, foam, and audio cues for wipeout recovery.
+var recovery_feedback: RecoveryFeedback
+## Active race gate progression and lap timer director.
+var course_director: CourseDirector
+## Ghost lap recorder and playback director.
+var ghost_director: GhostDirector
+## Weather regime and equipment condition director.
+var weather_director: WeatherDirector
+## Visual rain, cloud, and atmosphere presenter attached to the rider.
+var weather_presentation: WeatherPresentation
+## Art direction, lighting, and graphics quality presenter.
 var style_director: StyleDirector
+## Primary riding HUD, settings menu, and Rider Lab overlay.
 var hud: GameHUD
+## Multiplayer room status, combat, and scoreboard overlay.
 var multiplayer_hud: MultiplayerHUD
-var network_bridge: Node
+## Host and client networking bridge for multiplayer sessions.
+var network_bridge: NetworkGameplayBridge
+## Container node holding remote rider presentations.
 var network_riders: Node3D
-var activity_hud: Node
-var activity_director: Node
-var profile_hud: Node
-var profile_director: Node
-var input_remap_hud: Node
-var input_director: Node
-var playtest_director: Node
+## Activity selection, countdown, and results overlay.
+var activity_hud: ActivityHUD
+## Lifecycle owner for solo and multiplayer activities.
+var activity_director: ActivityDirector
+## Progress, records, and challenges overlay.
+var profile_hud: ProfileHUD
+## Local player profile persistence and challenge tracker.
+var profile_director: ProfileDirector
+## Control remapping and analog deadzone overlay.
+var input_remap_hud: InputRemapHUD
+## Runtime controller for remappable input bindings.
+var input_director: InputDirector
+## First-session playtest milestone recorder.
+var playtest_director: PlaytestDirector
+## Adaptive audio engine for cues, music, and positional ambience.
 var audio_director: AudioDirector
+## Live playtest panel for auditioning and tuning audio mappings.
 var audio_tuning_panel: CanvasLayer
+## Controller rumble feedback director.
 var haptics_director: HapticsDirector
+## Offline free-camera photo mode controller.
 var photo_mode: Node
 ## Path of the Animation Lab draft the local rider uses for this launch, if any.
 var draft_animation_profile := ""
 
 func _ready() -> void:
 	name = "Windfall"
+	var persist := DisplayServer.get_name() != "headless"
 
 	wind_field = WindField.new()
 	wind_field.name = "WindField"
 	add_child(wind_field)
 
 	world = WorldBuilder.new()
-	world.name = "World"
 	add_child(world)
 	world.configure(wind_field)
-	# WorldBuilder gives itself a descriptive standalone name while building;
-	# keep the public composition path stable for tests and tooling.
+	# WorldBuilder gives itself a descriptive standalone name while building.
+	# Reset the name so scene paths stay stable for tests and tooling.
 	world.name = "World"
 
+	var spawn := world.get_spawn_transform()
 	player = WindSurfer.new()
 	player.name = "WindSurfer"
 	player.collision_layer = 2
 	player.collision_mask = 1
-	player.global_transform = world.get_spawn_transform()
+	player.global_transform = spawn
 	player.configure(wind_field)
 	add_child(player)
-	player.set_spawn_transform(world.get_spawn_transform())
+	player.set_spawn_transform(spawn)
 	apply_draft_animation_profile(OS.get_cmdline_user_args())
 
-	recovery_feedback = RecoveryFeedbackScript.new()
+	recovery_feedback = RecoveryFeedback.new()
 	recovery_feedback.name = "RecoveryFeedback"
 	recovery_feedback.configure(func():
 		var local: Vector3 = player.presentation.water_contact_position()
@@ -81,29 +92,29 @@ func _ready() -> void:
 		return player.to_local(point))
 	player.add_child(recovery_feedback)
 
-	course_director = CourseDirectorScript.new()
+	course_director = CourseDirector.new()
 	course_director.name = "CourseDirector"
 	course_director.configure(player, world.course)
 	course_director.course_changed.connect(world.set_active_course)
 	add_child(course_director)
 
 	# Added after the course so it reads each tick's lap state once it settles.
-	ghost_director = GhostDirectorScript.new()
+	ghost_director = GhostDirector.new()
 	ghost_director.name = "GhostDirector"
 	ghost_director.configure(
 		player,
 		course_director,
-		GhostDirectorScript.save_path_for(world.course.id) if DisplayServer.get_name() != "headless" else ""
+		GhostDirector.save_path_for(world.course.id) if persist else ""
 	)
 	add_child(ghost_director)
 
-	weather_director = WeatherDirectorScript.new()
+	weather_director = WeatherDirector.new()
 	weather_director.name = "WeatherDirector"
-	# Headless runs (tests, the smoke run) leave the player's equipment save alone.
-	weather_director.configure(WeatherDirectorScript.DEFAULT_SEED, WeatherDirectorScript.DEFAULT_SAVE_PATH, DisplayServer.get_name() != "headless")
+	# Headless runs (tests and smoke runs) leave the player's equipment save alone.
+	weather_director.configure(WeatherDirector.DEFAULT_SEED, WeatherDirector.DEFAULT_SAVE_PATH, persist)
 	add_child(weather_director)
 
-	weather_presentation = WeatherPresentationScript.new()
+	weather_presentation = WeatherPresentation.new()
 	weather_presentation.name = "WeatherPresentation"
 	player.add_child(weather_presentation)
 
@@ -112,7 +123,7 @@ func _ready() -> void:
 	add_child(style_director)
 	style_director.configure_weather(weather_presentation)
 	weather_director.bind_runtime(wind_field, Callable(style_director, "apply_weather"))
-	# Applying to the composition root styles both the environment and rider.
+	# Applying at the root styles both the environment and the rider.
 	style_director.apply_current_style(self)
 
 	hud = GameHUD.new()
@@ -123,26 +134,26 @@ func _ready() -> void:
 	network_riders.name = "NetworkRiders"
 	add_child(network_riders)
 
-	multiplayer_hud = MultiplayerHUDScript.new()
+	multiplayer_hud = MultiplayerHUD.new()
 	multiplayer_hud.name = "MultiplayerHUD"
 	add_child(multiplayer_hud)
 
-	network_bridge = NetworkGameplayBridgeScript.new()
+	network_bridge = NetworkGameplayBridge.new()
 	network_bridge.name = "NetworkGameplayBridge"
 	add_child(network_bridge)
 	network_bridge.configure(
 		player,
 		multiplayer_hud,
 		network_riders,
-		world.get_spawn_transform().origin,
+		spawn.origin,
 		course_director.get_checkpoint_route()
 	)
 
-	activity_hud = ActivityHUDScript.new()
+	activity_hud = ActivityHUD.new()
 	activity_hud.name = "ActivityHUD"
 	add_child(activity_hud)
 
-	activity_director = ActivityDirectorScript.new()
+	activity_director = ActivityDirector.new()
 	activity_director.name = "ActivityDirector"
 	add_child(activity_director)
 	activity_director.configure(
@@ -150,15 +161,14 @@ func _ready() -> void:
 		course_director,
 		hud,
 		activity_hud,
-		multiplayer_hud,
 		network_bridge
 	)
 
-	profile_hud = ProfileHUDScript.new()
+	profile_hud = ProfileHUD.new()
 	profile_hud.name = "ProfileHUD"
 	add_child(profile_hud)
 
-	profile_director = ProfileDirectorScript.new()
+	profile_director = ProfileDirector.new()
 	profile_director.name = "ProfileDirector"
 	add_child(profile_director)
 	profile_director.configure(
@@ -166,33 +176,33 @@ func _ready() -> void:
 		activity_hud,
 		course_director,
 		"user://player_profile.json",
-		DisplayServer.get_name() != "headless"
+		persist
 	)
 	hud.set_profile_director(profile_director)
 	activity_director.set_profile_director(profile_director)
 
-	input_remap_hud = InputRemapHUDScript.new()
+	input_remap_hud = InputRemapHUD.new()
 	input_remap_hud.name = "InputRemapHUD"
 	add_child(input_remap_hud)
 
-	input_director = InputDirectorScript.new()
+	input_director = InputDirector.new()
 	input_director.name = "InputDirector"
 	add_child(input_director)
 	input_director.configure(
 		input_remap_hud,
 		hud,
 		"user://input_bindings.json",
-		DisplayServer.get_name() != "headless"
+		persist
 	)
 
-	playtest_director = PlaytestDirectorScript.new()
+	playtest_director = PlaytestDirector.new()
 	playtest_director.name = "PlaytestDirector"
 	add_child(playtest_director)
 	playtest_director.configure(
 		activity_hud,
 		activity_director,
 		"user://playtests",
-		DisplayServer.get_name() != "headless"
+		persist
 	)
 
 	audio_director = AudioDirector.new()
@@ -215,18 +225,18 @@ func _ready() -> void:
 	var session_is_online := func() -> bool:
 		return network_bridge.session != null and network_bridge.session.is_online()
 	photo_mode.configure(player, session_is_online)
-	# Online the host owns the clock: Settings opens over the live game.
+	# Online the host owns the clock, so Settings opens over the live game.
 	var pause := get_node_or_null("/root/Pause")
 	if pause != null:
 		pause.configure(session_is_online)
 
 	var events := get_node_or_null("/root/GameEvents")
-	if events != null and not events.telemetry_updated.is_connected(_on_player_telemetry):
+	if events != null:
 		events.telemetry_updated.connect(_on_player_telemetry)
 
-## The Animation Lab's Play freely launches the normal game with
-## `-- --animation-profile=<path>`. The local rider uses that draft for this
-## launch only; nothing is saved, and the window and screen name the draft.
+## Applies an Animation Lab draft profile passed via `-- --animation-profile=<path>`.
+## The local rider uses the draft for this launch only without saving, and the
+## window title and an on-screen badge label the active draft.
 func apply_draft_animation_profile(arguments: PackedStringArray) -> void:
 	for argument in arguments:
 		if not argument.begins_with("--animation-profile="):
@@ -256,4 +266,4 @@ func apply_draft_animation_profile(arguments: PackedStringArray) -> void:
 func _on_player_telemetry(data: Dictionary) -> void:
 	if not is_instance_valid(weather_director):
 		return
-	weather_director.call("set_activity", clampf(float(data.get("weather_activity", 0.0)), 0.0, 1.0))
+	weather_director.set_activity(clampf(float(data.get("weather_activity", 0.0)), 0.0, 1.0))

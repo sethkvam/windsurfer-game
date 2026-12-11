@@ -6,7 +6,9 @@ extends Control
 ## The game's 2D HUD still lays out in base units. While the owner is typing a
 ## comment, key and controller events stop reaching the game.
 
+## Embedded SubViewport hosting the live game scene at native pixel density.
 var viewport := SubViewport.new()
+## When true, keyboard and controller events are withheld from viewport.
 var blocks_keys := false
 
 

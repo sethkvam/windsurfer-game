@@ -2,7 +2,6 @@ extends "res://tests/test_case.gd"
 
 const Waves := preload("res://physics/wave_surface.gd")
 const Contact := preload("res://physics/board_contact.gd")
-const TestTemp := preload("res://tests/test_temp.gd")
 var failures: Array[String] = []
 
 func _initialize() -> void:
@@ -118,18 +117,6 @@ func run() -> void:
 		clearance = maxf(clearance, absf(p.y - waves.sample_at(p, time).height))
 	check(clearance < 0.65 and p.is_finite(), "big-wave support remains bounded for five minutes")
 
-	var settings := root.get_node("GameSettings")
-	settings.set_sea_condition(3)
-	var path := TestTemp.path("windfall-big-wave-profile-%d.json") % OS.get_process_id()
-	var profile := PlayerProfile.new(path, false)
-	profile.update_settings(settings.snapshot())
-	check(profile.save(), "big-wave profile saves")
-	var loaded := PlayerProfile.new(path, false)
-	check(loaded.load(), "big-wave profile loads")
-	settings.set_sea_condition(0)
-	settings.apply_persisted(loaded.snapshot().settings)
-	check(settings.sea_condition == 3 and settings.snapshot().sea_condition_name == "Big Wave Sets", "selection survives profile sanitization and settings restore")
-	DirAccess.remove_absolute(path)
 	print("Big wave sampler: height=[%.3f, %.3f] set_relief=[%.3f, %.3f] max_slope=%.3f derivative_error=%.6f arena_slope=%.3f resting_clearance=%.3f elapsed=%.2fs" % [low, high, smallest_set, largest_set, slope, derivative_error, arena_slope, clearance, (Time.get_ticks_msec() - started) / 1000.0])
 	print("PASS big_wave_test" if failures.is_empty() else "FAIL big_wave_test")
 	quit(0 if failures.is_empty() else 1)

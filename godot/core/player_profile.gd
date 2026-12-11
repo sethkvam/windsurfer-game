@@ -1,20 +1,20 @@
 class_name PlayerProfile
 extends RefCounted
 
-## Local-only progression and Rider Lab persistence. The schema intentionally
-## contains no identity, account, network, or provider fields.
+## Local-only progression, records, settings, and Rider Lab persistence.
+## The schema contains no identity, account, network, or provider fields.
 
+## Emitted with a detached profile snapshot whenever records, settings, or challenges change.
 signal changed(snapshot: Dictionary)
 
 const GameSettingsScript := preload("res://core/game_settings.gd")
-const PersonalRecordsScript := preload("res://core/personal_records.gd")
 
 const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://player_profile.json"
 const TEMP_SUFFIX := ".tmp"
 const BACKUP_SUFFIX := ".bak"
 const REJECTED_SUFFIX := ".rejected"
-## Days of Daily Circuit bests kept in `course_best_seconds`.
+## Maximum number of Daily Circuit bests retained per course in `course_best_seconds`.
 const DAILY_RECORDS_KEPT := 7
 
 const SETTINGS_DEFAULTS := {
@@ -82,10 +82,9 @@ const CHALLENGE_DEFINITIONS := {
 var _path: String
 var _autosave: bool
 var _profile: Dictionary
-## The profile on disk could not be read and could not be copied aside, so
-## this session must not overwrite it.
+# True when the profile on disk could not be read or copied aside, so this session must not overwrite it.
 var _saves_blocked := false
-## Set by _typed when a value being sanitized had the wrong type and fell back.
+# Set by _typed() when a sanitized value had the wrong type and fell back.
 var _fell_back := false
 
 
@@ -95,16 +94,20 @@ func _init(path: String = DEFAULT_PATH, autosave := true) -> void:
 	_profile = _default_profile()
 
 
+## Returns a deep copy of the current profile state.
 func snapshot() -> Dictionary:
 	return _profile.duplicate(true)
 
 
+## Resets the profile to default records, settings, challenges, and base unlocks.
 func reset() -> Dictionary:
 	_profile = _default_profile()
 	_publish_change()
 	return snapshot()
 
 
+## Loads the profile from disk (falling back to the backup copy), sanitizes all
+## fields, and emits changed. Returns false when no readable profile was found.
 func load() -> bool:
 	_profile = _default_profile()
 	_saves_blocked = false
@@ -123,15 +126,14 @@ func load() -> bool:
 	return true
 
 
-## Path an unreadable profile (corrupt, newer schema, or holding wrong-typed
-## values) is copied to before this session's data can be saved over it.
+## Returns the path where an unreadable or partially rejected profile is copied
+## before this session's data can overwrite the original file.
 func rejected_path() -> String:
 	return _path + REJECTED_SUFFIX
 
 
-## A profile that exists but could not be read, or not all of it, is not a
-## fresh start: keep a copy, and if even that fails, leave the original alone
-## for this session.
+# Preserves an unreadable or partially fallback-loaded profile before any save
+# can overwrite it. If copying fails, saves stay blocked for this session.
 func _keep_unreadable_profile() -> void:
 	if _path.is_empty() or not FileAccess.file_exists(_path):
 		return
@@ -139,19 +141,22 @@ func _keep_unreadable_profile() -> void:
 	_saves_blocked = copied != OK
 
 
+## Writes the profile atomically using a temporary file and backup swap.
 func save() -> bool:
 	if _path.is_empty() or _saves_blocked:
 		return false
+	var temp_path := _path + TEMP_SUFFIX
+	var backup_path := _path + BACKUP_SUFFIX
 	var absolute_path := ProjectSettings.globalize_path(_path)
-	var absolute_temp := ProjectSettings.globalize_path(_path + TEMP_SUFFIX)
-	var absolute_backup := ProjectSettings.globalize_path(_path + BACKUP_SUFFIX)
+	var absolute_temp := absolute_path + TEMP_SUFFIX
+	var absolute_backup := absolute_path + BACKUP_SUFFIX
 	var directory := absolute_path.get_base_dir()
 	if not directory.is_empty():
 		var mkdir_error := DirAccess.make_dir_recursive_absolute(directory)
 		if mkdir_error != OK and mkdir_error != ERR_ALREADY_EXISTS:
 			return false
 
-	var file := FileAccess.open(_path + TEMP_SUFFIX, FileAccess.WRITE)
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		return false
 	file.store_string(JSON.stringify(_profile, "\t"))
@@ -165,7 +170,7 @@ func save() -> bool:
 	if not FileAccess.file_exists(_path):
 		DirAccess.remove_absolute(absolute_temp)
 		return false
-	if FileAccess.file_exists(_path + BACKUP_SUFFIX):
+	if FileAccess.file_exists(backup_path):
 		DirAccess.remove_absolute(absolute_backup)
 	if DirAccess.rename_absolute(absolute_path, absolute_backup) != OK:
 		DirAccess.remove_absolute(absolute_temp)
@@ -178,6 +183,7 @@ func save() -> bool:
 	return true
 
 
+## Sanitizes and persists updated settings. Returns true if any setting changed.
 func update_settings(settings: Dictionary) -> bool:
 	var next_settings := _sanitize_settings(settings, _profile.settings)
 	if next_settings == _profile.settings:
@@ -187,17 +193,17 @@ func update_settings(settings: Dictionary) -> bool:
 	return true
 
 
-## Also advances the lap challenge. Reports progress changes or a best change
-## beyond is_equal_approx; the best-result comparison itself remains strict.
+## Records a completed course lap and advances the lap challenge.
+## Reports true when challenge progress changes or the best time changes beyond is_equal_approx.
 func observe_lap(course_id: String, lap_seconds: float) -> bool:
 	var clean_id := course_id.strip_edges()
-	if clean_id.is_empty() or not PersonalRecordsScript.is_valid_result(lap_seconds):
+	if clean_id.is_empty() or not PersonalRecords.is_valid_result(lap_seconds):
 		return false
 	var bests: Dictionary = _profile.records.course_best_seconds
 	var old_best := float(bests.get(clean_id, 0.0))
 	var challenge: Dictionary = _profile.challenges["first-three-laps"]
 	var old_progress := int(challenge.progress)
-	if PersonalRecordsScript.is_better(lap_seconds, old_best):
+	if PersonalRecords.is_better(lap_seconds, old_best):
 		bests[clean_id] = lap_seconds
 		_drop_old_daily_records(bests, clean_id)
 	_advance_challenge("first-three-laps", 1)
@@ -207,21 +213,22 @@ func observe_lap(course_id: String, lap_seconds: float) -> bool:
 	return true
 
 
-## Keeps a passed Skill trial's score when it beats the stored one. Returns
-## true for a new best.
+## Records a passing Skill trial score when it beats the stored best.
+## Returns true when a new personal best is stored.
 func observe_skill_trial(trial_id: String, score: float, higher_is_better: bool) -> bool:
 	var clean_id := trial_id.strip_edges()
-	if clean_id.is_empty() or not PersonalRecordsScript.is_valid_result(score):
+	if clean_id.is_empty() or not PersonalRecords.is_valid_result(score):
 		return false
 	var bests: Dictionary = _profile.records.skill_trial_bests
 	var old_best := float(bests.get(clean_id, 0.0))
-	if not PersonalRecordsScript.is_better(score, old_best, higher_is_better):
+	if not PersonalRecords.is_better(score, old_best, higher_is_better):
 		return false
 	bests[clean_id] = score
 	_publish_change()
 	return true
 
 
+## Records a freestyle session score and updates the freestyle high score and challenge.
 func observe_trick_score(score: int) -> bool:
 	if score <= 0:
 		return false
@@ -230,13 +237,14 @@ func observe_trick_score(score: int) -> bool:
 	var challenge: Dictionary = _profile.challenges["freestyle-1500"]
 	var old_progress := int(challenge.progress)
 	challenge.progress = mini(int(challenge.target), maxi(int(challenge.progress), score))
-	_complete_if_ready(challenge)
+	_complete_challenge(_profile, challenge)
 	if old_high == int(_profile.records.freestyle_high_score) and old_progress == int(challenge.progress):
 		return false
 	_publish_change()
 	return true
 
 
+## Records a completed wipeout recovery and advances the recovery challenge.
 func observe_recovery() -> bool:
 	var challenge: Dictionary = _profile.challenges["recover-three-times"]
 	var old_progress := int(challenge.progress)
@@ -247,8 +255,8 @@ func observe_recovery() -> bool:
 	return true
 
 
-## Daily records (`<course>@<YYYY-MM-DD>`) keep only the most recent
-## DAILY_RECORDS_KEPT days per course; ISO dates sort by day.
+# Daily records (`<course>@<YYYY-MM-DD>`) keep only the most recent
+# DAILY_RECORDS_KEPT days per course, relying on ISO date sorting.
 func _drop_old_daily_records(bests: Dictionary, record_id: String) -> void:
 	if not "@" in record_id:
 		return
@@ -268,16 +276,16 @@ func _publish_change() -> void:
 func _advance_challenge(challenge_id: String, amount: int) -> void:
 	var challenge: Dictionary = _profile.challenges[challenge_id]
 	challenge.progress = mini(int(challenge.target), int(challenge.progress) + maxi(amount, 0))
-	_complete_if_ready(challenge)
+	_complete_challenge(_profile, challenge)
 
 
-func _complete_if_ready(challenge: Dictionary) -> void:
+func _complete_challenge(profile: Dictionary, challenge: Dictionary) -> void:
 	if int(challenge.progress) < int(challenge.target):
 		return
 	challenge.completed = true
 	var reward_id := str(challenge.reward_id)
-	if reward_id not in _profile.cosmetic_unlock_ids:
-		_profile.cosmetic_unlock_ids.append(reward_id)
+	if reward_id not in profile.cosmetic_unlock_ids:
+		profile.cosmetic_unlock_ids.append(reward_id)
 
 
 func _default_profile() -> Dictionary:
@@ -313,11 +321,23 @@ func _read_profile(path: String) -> Dictionary:
 	if parse_error != OK or not parser.data is Dictionary:
 		return {}
 	var candidate := parser.data as Dictionary
-	if typeof(candidate.get("schema_version")) not in [TYPE_INT, TYPE_FLOAT]:
+	var version: Variant = candidate.get("schema_version")
+	if not (version is int or version is float):
 		return {}
-	if int(candidate.schema_version) != SCHEMA_VERSION:
+	if int(version) != SCHEMA_VERSION:
 		return {}
 	return candidate
+
+
+func _sanitize_record_map(raw_map: Variant) -> Dictionary:
+	var clean := {}
+	if raw_map is Dictionary:
+		for raw_id in raw_map:
+			var record_id := str(raw_id).strip_edges()
+			var value := float(_typed(raw_map[raw_id], 0.0))
+			if not record_id.is_empty() and PersonalRecords.is_valid_result(value):
+				clean[record_id] = value
+	return clean
 
 
 func _sanitize_profile(candidate: Dictionary) -> Dictionary:
@@ -325,21 +345,9 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 	var records: Variant = candidate.get("records")
 	if records is Dictionary:
 		clean.records.freestyle_high_score = maxi(int(_typed(records.get("freestyle_high_score", 0), 0)), 0)
-		var bests: Variant = records.get("course_best_seconds")
-		if bests is Dictionary:
-			for raw_course_id in bests:
-				var course_id := str(raw_course_id).strip_edges()
-				var seconds := float(_typed(bests[raw_course_id], 0.0))
-				if not course_id.is_empty() and PersonalRecordsScript.is_valid_result(seconds):
-					clean.records.course_best_seconds[course_id] = seconds
+		clean.records.course_best_seconds = _sanitize_record_map(records.get("course_best_seconds"))
 		# Profiles saved before Skill trials simply have no trial bests yet.
-		var trial_bests: Variant = records.get("skill_trial_bests")
-		if trial_bests is Dictionary:
-			for raw_trial_id in trial_bests:
-				var trial_id := str(raw_trial_id).strip_edges()
-				var score := float(_typed(trial_bests[raw_trial_id], 0.0))
-				if not trial_id.is_empty() and PersonalRecordsScript.is_valid_result(score):
-					clean.records.skill_trial_bests[trial_id] = score
+		clean.records.skill_trial_bests = _sanitize_record_map(records.get("skill_trial_bests"))
 
 	var settings: Variant = candidate.get("settings")
 	if settings is Dictionary:
@@ -352,7 +360,6 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 			if saved is Dictionary:
 				var challenge: Dictionary = clean.challenges[challenge_id]
 				challenge.progress = clampi(int(_typed(saved.get("progress", 0), 0)), 0, int(challenge.target))
-				_complete_loaded_challenge(clean, challenge)
 
 	var unlocks: Variant = candidate.get("cosmetic_unlock_ids")
 	if unlocks is Array:
@@ -361,17 +368,8 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 			if cosmetic_id in COSMETIC_IDS and cosmetic_id not in clean.cosmetic_unlock_ids:
 				clean.cosmetic_unlock_ids.append(cosmetic_id)
 	for challenge in clean.challenges.values():
-		_complete_loaded_challenge(clean, challenge)
+		_complete_challenge(clean, challenge)
 	return clean
-
-
-func _complete_loaded_challenge(profile: Dictionary, challenge: Dictionary) -> void:
-	if int(challenge.progress) < int(challenge.target):
-		return
-	challenge.completed = true
-	var reward_id := str(challenge.reward_id)
-	if reward_id not in profile.cosmetic_unlock_ids:
-		profile.cosmetic_unlock_ids.append(reward_id)
 
 
 func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictionary:
@@ -385,13 +383,8 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.camera_view = clampi(int(clean.camera_view), 0, GameSettingsScript.CAMERA_NAMES.size() - 1)
 	clean.time_of_day = TimeOfDay.clamp_preset(int(clean.time_of_day))
 	clean.merge(Kit.from_dict(clean).to_dict(), true)
-	clean.reduced_motion = bool(clean.reduced_motion)
-	clean.camera_shake = bool(clean.camera_shake)
-	clean.controller_rumble = bool(clean.controller_rumble)
-	clean.high_readability = bool(clean.high_readability)
-	clean.instrumented_hud = bool(clean.instrumented_hud)
 	var volume := float(clean.master_volume)
-	clean.master_volume = 0.8 if is_nan(volume) or is_inf(volume) else clampf(volume, 0.0, 1.0)
+	clean.master_volume = clampf(volume, 0.0, 1.0) if is_finite(volume) else 0.8
 	clean.outfit_style = clampi(int(clean.outfit_style), 0, GameSettingsScript.OUTFIT_NAMES.size() - 1)
 	clean.helmet_style = clampi(int(clean.helmet_style), 0, GameSettingsScript.HELMET_NAMES.size() - 1)
 	clean.skin_tone = clampi(int(clean.skin_tone), 0, GameSettingsScript.SKIN_TONE_NAMES.size() - 1)
@@ -400,11 +393,10 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	return clean
 
 
-## `value` when it has `fallback`'s type (any number stands in for a number),
-## else `fallback`, noting in _fell_back that a value was replaced.
+# Returns value when it matches fallback's type (treating int and float as
+# interchangeable numbers), else returns fallback and sets _fell_back.
 func _typed(value: Variant, fallback: Variant) -> Variant:
-	var numbers := [TYPE_INT, TYPE_FLOAT]
-	if typeof(value) == typeof(fallback) or (typeof(value) in numbers and typeof(fallback) in numbers):
+	if typeof(value) == typeof(fallback) or ((value is int or value is float) and (fallback is int or fallback is float)):
 		return value
 	_fell_back = true
 	return fallback

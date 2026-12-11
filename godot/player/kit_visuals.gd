@@ -10,15 +10,15 @@ extends RefCounted
 const FIN_ROOT := Vector3(0.0, -0.09, 0.96)
 
 var _root: Node3D
-## Sail parts and board parts, each mapped to its rigged transform.
+# Sail parts and board parts, each mapped to its rigged transform.
 var _sail_parts: Dictionary = {}
 var _board_parts: Dictionary = {}
 var _foil_assembly: Node3D
 
 
-## `root` holds the board (the authored BoardRig or the procedural Board, and
-## the fin) and receives the foil assembly; `sail_rig` holds the sail and mast.
-## Either may be missing, in which case that part of the kit is not shown.
+# `root` holds the board (the authored BoardRig or the procedural Board, and
+# the fin) and receives the foil assembly. `sail_rig` holds the sail and mast.
+# Either may be missing, in which case that part of the kit is not shown.
 func _init(root: Node3D, sail_rig: Node3D) -> void:
 	_root = root
 	if sail_rig != null:
@@ -44,9 +44,9 @@ func show(kit: Kit) -> float:
 	return linear
 
 
-## The canopy, battens, luff sleeve and mast scale about the mast foot by the
-## sail's linear size; the booms and their grips stay put, so the hands and
-## stance are unchanged.
+# The canopy, battens, luff sleeve and mast scale about the mast foot by the
+# sail's linear size. The booms and their grips stay put so the hands and
+# stance are unchanged.
 func _scale_sail(area_m2: float) -> float:
 	var linear := sqrt(maxf(area_m2, 0.1) / GameConfig.SAIL_AREA_M2)
 	for part: Node3D in _sail_parts:
@@ -56,8 +56,8 @@ func _scale_sail(area_m2: float) -> float:
 	return linear
 
 
-## The hull stretches to the board's length and width (its deck height, and so
-## the rider's feet, stay put) and the fin grows or shrinks from its root.
+# The hull stretches to the board's length and width (its deck height, and so
+# the rider's feet, stay put) and the fin grows or shrinks from its root.
 func _shape_board(spec: Dictionary) -> void:
 	for part: Node3D in _board_parts:
 		var base := _board_parts[part] as Transform3D
@@ -79,9 +79,9 @@ func _shape_board(spec: Dictionary) -> void:
 		_foil_assembly.visible = foil
 
 
-## The hydrofoil under a foil board, in board-rig space: a carbon mast down
-## from the hull's foil box, the fuselage, the front wing and the tail wing,
-## with a bright leading edge so the wing reads through the water.
+# The hydrofoil under a foil board, in board-rig space: a carbon mast down
+# from the hull's foil box, the fuselage, the front wing and the tail wing,
+# with a bright leading edge so the wing reads through the water.
 static func _make_foil_assembly() -> Node3D:
 	var assembly := Node3D.new()
 	assembly.name = "FoilAssembly"

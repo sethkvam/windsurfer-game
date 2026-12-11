@@ -1,10 +1,10 @@
 class_name AudioAmbience
 extends Node
 
-## Positional ambience, heard from the active camera. Surf plays from the
-## stretch of each island shore and of the boundary reef nearest the listener,
-## seabirds call over each island, and a whistle from the rig rises in volume
-## and pitch with apparent wind. Levels come from AudioTuning.
+## Positional 3D ambience heard from the active camera. Surf loops play from
+## the stretch of each island shore and boundary reef nearest the listener,
+## seabirds call over each island, and a rig whistle rises in volume and pitch
+## with apparent wind. Levels come from AudioTuning.
 
 const SURF_STREAM_PATH := "res://assets/audio/ambience/surf.ogg"
 const SURF_HEIGHT_M := 0.4
@@ -15,34 +15,36 @@ const BIRD_HEIGHT_ABOVE_ISLAND_M := 7.0
 const BIRD_INTERVAL_SECONDS := Vector2(4.0, 13.0)
 const BIRD_MAX_DISTANCE_M := 140.0
 const WHISTLE_MAST_HEIGHT_M := 4.3
-## Apparent wind where the whistle starts, and where it is at full voice.
+## Apparent wind speed where the rig whistle starts, and where it reaches full voice.
 const WHISTLE_ONSET_MPS := 7.0
 const WHISTLE_FULL_MPS := 20.0
 const WHISTLE_PITCH_RANGE := Vector2(0.8, 1.7)
 const WHISTLE_PITCH_WIND_MPS := Vector2(4.0, 26.0)
 const WHISTLE_SMOOTHING_PER_SECOND := 3.0
 
+## Shared audio tuning table providing ambience mix levels.
 var tuning: AudioTuning
+## Linear master volume multiplier in 0.0..1.0.
 var master_volume := 0.8
+## Spatial player mounted at the masthead for the apparent-wind rig whistle.
 var whistle: AudioStreamPlayer3D
+## Spatial surf players for each island shore followed by the outer reef.
 var surf_players: Array[AudioStreamPlayer3D] = []
+## Spatial seabird call players positioned above each island.
 var bird_players: Array[AudioStreamPlayer3D] = []
-## Smoothed 0..1 whistle level.
+## Smoothed rig whistle intensity in 0.0..1.0.
 var whistle_level := 0.0
-var bird_calls := 0
 
 var _player: Node3D
 var _apparent_wind_mps := 0.0
 var _wiped_out := false
-var _bird_stream: AudioStream
 var _bird_countdowns: Array[float] = []
 var _rng := RandomNumberGenerator.new()
 
-## The rig whistle mounts on the local rider; without one it stays unparented
-## at the origin so the graph still builds in tests.
+## Creates surf, bird, and rig-whistle 3D players and binds telemetry updates.
+## The rig whistle mounts on player when valid, or stays under this node in tests.
 func configure(player: Node3D, whistle_stream: AudioStream, bird_stream: AudioStream) -> void:
 	_player = player
-	_bird_stream = bird_stream
 	_rng.seed = 0x42495244
 	if tuning == null:
 		tuning = AudioTuning.new()
@@ -100,18 +102,19 @@ func _process(delta: float) -> void:
 	update_positions(_listener_position())
 	_update_birds(delta)
 
+## Updates surf, bird, and whistle player volumes and whistle pitch from tuning and wind.
 func apply_levels() -> void:
-	var surf_db := _to_db(master_volume * tuning.level("ambience.surf"))
+	var surf_db := AudioDirector.to_db(master_volume * tuning.level("ambience.surf"))
 	for surf in surf_players:
 		surf.volume_db = surf_db
-	var birds_db := _to_db(master_volume * tuning.level("ambience.birds"))
+	var birds_db := AudioDirector.to_db(master_volume * tuning.level("ambience.birds"))
 	for birds in bird_players:
 		birds.volume_db = birds_db
-	whistle.volume_db = _to_db(master_volume * tuning.level("ambience.whistle") * whistle_level)
+	whistle.volume_db = AudioDirector.to_db(master_volume * tuning.level("ambience.whistle") * whistle_level)
 	var pitch_mix := inverse_lerp(WHISTLE_PITCH_WIND_MPS.x, WHISTLE_PITCH_WIND_MPS.y, _apparent_wind_mps)
 	whistle.pitch_scale = lerpf(WHISTLE_PITCH_RANGE.x, WHISTLE_PITCH_RANGE.y, clampf(pitch_mix, 0.0, 1.0))
 
-## Each surf emitter sits on its shore at the point nearest the listener.
+## Moves each surf emitter along its island shore or reef perimeter to face listener.
 func update_positions(listener: Vector3) -> void:
 	for index in GameConfig.ISLANDS.size():
 		var island: Array = GameConfig.ISLANDS[index]
@@ -133,7 +136,6 @@ func _update_birds(delta: float) -> void:
 		if _bird_countdowns[index] > 0.0:
 			continue
 		_bird_countdowns[index] = _rng.randf_range(BIRD_INTERVAL_SECONDS.x, BIRD_INTERVAL_SECONDS.y)
-		bird_calls += 1
 		if AudioDirector.playback_available():
 			bird_players[index].pitch_scale = _rng.randf_range(0.85, 1.2)
 			bird_players[index].play()
@@ -150,6 +152,3 @@ func _listener_position() -> Vector3:
 func _on_telemetry(data: Dictionary) -> void:
 	_apparent_wind_mps = float(data.get("apparent_wind_mps", 0.0))
 	_wiped_out = bool(data.get("wiped_out", false))
-
-func _to_db(value: float) -> float:
-	return linear_to_db(maxf(value, 0.0001))

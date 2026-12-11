@@ -2,18 +2,29 @@ class_name ActivityHUD
 extends CanvasLayer
 
 ## Presentation-only shell for selecting an activity and showing its match flow.
-## The activity director owns authority, timing, and state transitions; this HUD
+## The activity director owns authority, timing, and state transitions. This HUD
 ## receives detached snapshots and emits the player's intent.
 
+## Emitted when the player starts an activity in solo mode.
 signal solo_requested(activity_id: String)
+## Emitted when the player opens multiplayer setup for an activity.
 signal multiplayer_requested(activity_id: String)
+## Emitted when the player asks for a rematch or retry from results.
 signal rematch_requested()
+## Emitted when the player returns to the activity selector.
 signal exit_requested()
+## Emitted when the player ends a local Freeride session.
 signal finish_requested()
+## Emitted when the player asks to replay the first-ride tutorial.
 signal tutorial_requested()
+## Emitted when the player opens the local progress and challenges screen.
 signal profile_requested()
+## Emitted when the player starts a local first-session playtest recording.
 signal playtest_requested()
+## Emitted when the player ends and saves the active playtest recording.
 signal playtest_finish_requested()
+
+const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
 
 var _selection_panel: PanelContainer
 var _selection_scroll: ScrollContainer
@@ -34,15 +45,13 @@ var _start_playtest_button: Button
 var _playtest_result: Label
 var _playtest_strip: PanelContainer
 var _playtest_status: Label
-## The catalog the selector rows show.
+# The catalog currently displayed by the selector rows.
 var _catalog: Array = []
-var _activity_rows: Dictionary = {}
 var _connection_labels: Dictionary = {}
 var _connection_messages: Dictionary = {}
 var _notes: Dictionary = {}
 var _note_labels: Dictionary = {}
 var _daily_label := "Daily"
-var _theme: Theme
 
 
 func _ready() -> void:
@@ -61,7 +70,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		phase = "selection"
 	var catalog_value: Variant = detached.get("catalog", [])
 	var catalog: Array = catalog_value if catalog_value is Array else []
-	# Every snapshot carries the catalog, including each countdown frame; the
+	# Every snapshot carries the catalog, including each countdown frame. The
 	# rows are rebuilt only when it differs from the one they show.
 	if catalog != _catalog:
 		_catalog = catalog
@@ -78,7 +87,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_countdown_panel.visible = phase == "countdown"
 	_play_strip.visible = phase == "play"
 	_results_panel.visible = phase == "results"
-	# Only menus claim focus automatically; jumping also uses ui_accept in play.
+	# Only menus claim focus automatically because jumping also uses ui_accept in play.
 	if is_inside_tree():
 		if phase == "selection":
 			call_deferred("_focus_selection")
@@ -88,27 +97,28 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			(_rematch_button if _rematch_button.visible else _exit_button).call_deferred("grab_focus")
 
 
+## Shows or clears a connection status line beneath an activity card.
 func set_connection_message(activity_id: String, message: String) -> void:
 	var key := _node_key(activity_id)
 	if message.is_empty():
 		_connection_messages.erase(key)
 	else:
 		_connection_messages[key] = message
-	_update_connection_label(key)
+	_update_optional_label(_connection_labels, _connection_messages, key)
 
 
-## A short record line for an activity, such as today's Daily Circuit best; an
-## empty note hides it. A daily note shows on the card that starts the daily.
+## Sets a short record line for an activity, such as today's Daily Circuit best.
+## Passing an empty note hides it. A daily note shows on the card that starts it.
 func set_activity_note(activity_id: String, note: String) -> void:
 	var key := _node_key(activity_id)
 	if note.is_empty():
 		_notes.erase(key)
 	else:
 		_notes[key] = note
-	_update_note_label(key)
+	_update_optional_label(_note_labels, _notes, key)
 
 
-## Caption of the Daily button on the Windward Circuit card, e.g. the date.
+## Updates the caption of the Daily button on the Windward Circuit card.
 func set_daily_label(label: String) -> void:
 	_daily_label = label
 	if _catalog_box == null:
@@ -117,11 +127,8 @@ func set_daily_label(label: String) -> void:
 		(button as Button).text = label
 
 
-## Displays only anonymous local collection state. Timing details remain in the
-## saved report so the play surface stays focused during an observed session.
-## In play the recording strip sits above the first-ride tutorial card, which
-## a playtest always shows; on the other screens it keeps to the left margin,
-## clear of the centred activity list and results (tests/hud_layout_test.gd).
+# Positions the playtest recording strip above the tutorial card during play
+# and along the left margin on menus so it stays clear of centered panels.
 func _place_playtest_strip(phase: String) -> void:
 	var in_play := phase in ["countdown", "play"]
 	_playtest_strip.offset_right = 590.0 if in_play else 336.0
@@ -129,6 +136,7 @@ func _place_playtest_strip(phase: String) -> void:
 	_playtest_strip.offset_top = _playtest_strip.offset_bottom - 58.0
 
 
+## Updates the anonymous local playtest recording strip from report.
 func set_playtest_status(active: bool, report: Dictionary = {}) -> void:
 	if _playtest_strip == null:
 		return
@@ -165,6 +173,7 @@ func show_playtest_result(report: Dictionary, saved: bool) -> void:
 		call_deferred("_scroll_to_playtest_result")
 
 
+## Hides the playtest receipt and resets the selector scroll position.
 func clear_playtest_result() -> void:
 	if _playtest_result == null:
 		return
@@ -175,12 +184,12 @@ func clear_playtest_result() -> void:
 
 
 func _build_interface() -> void:
-	_theme = _make_theme()
+	var hud_theme := HudPanelScript.make_theme(16)
 	var safe_area := Control.new()
 	safe_area.name = "ActivitySafeArea"
 	safe_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	safe_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	safe_area.theme = _theme
+	safe_area.theme = hud_theme
 	add_child(safe_area)
 
 	var selection_center := CenterContainer.new()
@@ -233,13 +242,13 @@ func _build_interface() -> void:
 	tutorial_button.name = "ReplayTutorial"
 	tutorial_button.text = "Replay tutorial"
 	tutorial_button.focus_mode = Control.FOCUS_ALL
-	tutorial_button.pressed.connect(func() -> void: tutorial_requested.emit())
+	tutorial_button.pressed.connect(tutorial_requested.emit)
 	selection_column.add_child(tutorial_button)
 	var progress_button := Button.new()
 	progress_button.name = "OpenProgress"
 	progress_button.text = "Progress and challenges"
 	progress_button.focus_mode = Control.FOCUS_ALL
-	progress_button.pressed.connect(func() -> void: profile_requested.emit())
+	progress_button.pressed.connect(profile_requested.emit)
 	selection_column.add_child(progress_button)
 	_start_playtest_button = Button.new()
 	_start_playtest_button.name = "StartPlaytest"
@@ -284,7 +293,7 @@ func _build_interface() -> void:
 	finish_playtest.name = "FinishPlaytest"
 	finish_playtest.text = "End and save"
 	finish_playtest.focus_mode = Control.FOCUS_ALL
-	finish_playtest.pressed.connect(func() -> void: playtest_finish_requested.emit())
+	finish_playtest.pressed.connect(playtest_finish_requested.emit)
 	playtest_row.add_child(finish_playtest)
 
 	var countdown_center := CenterContainer.new()
@@ -373,13 +382,13 @@ func _build_interface() -> void:
 	_rematch_button.name = "ActivityRematch"
 	_rematch_button.text = "Rematch"
 	_rematch_button.focus_mode = Control.FOCUS_ALL
-	_rematch_button.pressed.connect(func() -> void: rematch_requested.emit())
+	_rematch_button.pressed.connect(rematch_requested.emit)
 	results_actions.add_child(_rematch_button)
 	_exit_button = Button.new()
 	_exit_button.name = "ActivityResultsExit"
 	_exit_button.text = "Activities"
 	_exit_button.focus_mode = Control.FOCUS_ALL
-	_exit_button.pressed.connect(func() -> void: exit_requested.emit())
+	_exit_button.pressed.connect(exit_requested.emit)
 	results_actions.add_child(_exit_button)
 
 
@@ -387,7 +396,6 @@ func _rebuild_catalog(catalog: Array) -> void:
 	for child in _catalog_box.get_children():
 		_catalog_box.remove_child(child)
 		child.queue_free()
-	_activity_rows.clear()
 	_connection_labels.clear()
 	_note_labels.clear()
 	var group := ""
@@ -455,27 +463,26 @@ func _rebuild_catalog(catalog: Array) -> void:
 			solo.name = "Activity_%s_Solo" % key
 			solo.text = str(activity.get("start_label", "Solo"))
 			solo.focus_mode = Control.FOCUS_ALL
-			solo.pressed.connect(func() -> void: solo_requested.emit(activity_id))
+			solo.pressed.connect(solo_requested.emit.bind(activity_id))
 			actions.add_child(solo)
 		if bool(activity.get("multiplayer_supported", false)):
-			var multiplayer := Button.new()
-			multiplayer.name = "Activity_%s_Multiplayer" % key
-			multiplayer.text = "Multiplayer"
-			multiplayer.focus_mode = Control.FOCUS_ALL
-			multiplayer.pressed.connect(func() -> void: multiplayer_requested.emit(activity_id))
-			actions.add_child(multiplayer)
+			var multiplayer_button := Button.new()
+			multiplayer_button.name = "Activity_%s_Multiplayer" % key
+			multiplayer_button.text = "Multiplayer"
+			multiplayer_button.focus_mode = Control.FOCUS_ALL
+			multiplayer_button.pressed.connect(multiplayer_requested.emit.bind(activity_id))
+			actions.add_child(multiplayer_button)
 		if activity.has("daily_activity_id"):
 			var daily_id := str(activity.daily_activity_id)
 			var daily := Button.new()
 			daily.name = "Activity_%s_Daily" % key
 			daily.text = _daily_label
 			daily.focus_mode = Control.FOCUS_ALL
-			daily.pressed.connect(func() -> void: solo_requested.emit(daily_id))
+			daily.pressed.connect(solo_requested.emit.bind(daily_id))
 			actions.add_child(daily)
-		_activity_rows[key] = row
 		_connection_labels[key] = connection
-		_update_connection_label(key)
-		_update_note_label(_node_key(note_id))
+		_update_optional_label(_connection_labels, _connection_messages, key)
+		_update_optional_label(_note_labels, _notes, _node_key(note_id))
 
 
 func _add_skill_trials_heading() -> void:
@@ -517,19 +524,11 @@ func _apply_results(selected: Dictionary, result: Dictionary, can_rematch: bool,
 	_exit_button.visible = can_exit
 
 
-func _update_connection_label(key: String) -> void:
-	var label := _connection_labels.get(key) as Label
+func _update_optional_label(labels: Dictionary, messages: Dictionary, key: String) -> void:
+	var label := labels.get(key) as Label
 	if label == null:
 		return
-	label.text = str(_connection_messages.get(key, ""))
-	label.visible = not label.text.is_empty()
-
-
-func _update_note_label(key: String) -> void:
-	var label := _note_labels.get(key) as Label
-	if label == null:
-		return
-	label.text = str(_notes.get(key, ""))
+	label.text = str(messages.get(key, ""))
 	label.visible = not label.text.is_empty()
 
 
@@ -604,31 +603,7 @@ func _milestone_label(milestone: String) -> String:
 			return "finish the remaining milestone"
 
 
-func _make_theme() -> Theme:
-	var result := Theme.new()
-	result.default_font_size = 16
-	result.set_color("font_color", "Label", Color("#f3fbff"))
-	result.set_color("font_color", "Button", Color("#f3fbff"))
-	result.set_stylebox("normal", "Button", _panel_style(Color(0.06, 0.11, 0.16, 0.96), 9))
-	result.set_stylebox("hover", "Button", _panel_style(Color(0.09, 0.25, 0.31, 1.0), 9))
-	result.set_stylebox("pressed", "Button", _panel_style(Color(0.12, 0.38, 0.43, 1.0), 9))
-	return result
-
-
 func _make_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.015, 0.035, 0.06, 0.92), 14))
+	panel.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(0.015, 0.035, 0.06, 0.92), 14, 16.0, 12.0, 1, Color(0.34, 0.75, 0.82, 0.42)))
 	return panel
-
-
-func _panel_style(color: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.border_color = Color(0.34, 0.75, 0.82, 0.42)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 16.0
-	style.content_margin_right = 16.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
-	return style

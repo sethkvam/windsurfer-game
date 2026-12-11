@@ -1,21 +1,21 @@
 extends RefCounted
 
-## The lab's motions. Turns, pumping and recovery are gameplay: `SimClip`
-## sails a headless RiderSim through them (A41). The rest are pose fixtures:
-## supplied stance frames that use the production frame contract and trick
-## rates, and declare the sail target they hold, so the stance decides with
-## the same inputs gameplay gives it.
+## Motion catalog for Animation Lab. Turns, pumping, and recovery are driven by
+## gameplay through SimClip sailing a headless RiderSim. The rest are pose
+## fixtures that supply stance frames using the production frame contract and
+## trick rates, declaring the sail target they hold so the stance solves with
+## the same inputs gameplay provides.
 const Presentation := preload("res://player/rider_presentation.gd")
 const SimClip := preload("res://tools/animation_lab/sim_clip.gd")
 const Tricks := preload("res://player/trick_controller.gd")
 const Sim := preload("res://player/rider_sim.gd")
 const FPS := 60
 const DT := 1.0 / FPS
-## A grab clip lets go this many ticks before touchdown (2.65 s), and gameplay
-## drops the pose when the grab is released: in `trick_trial` the pose ends one
-## (port) or two (starboard) ticks before the board lands.
+## A grab clip lets go this many ticks before touchdown (2.65 s), matching
+## gameplay dropping the pose when the grab is released.
 const GRAB_RELEASE_TICKS := 2
 
+## Returns the ordered list of clip metadata dictionaries in the motion library.
 static func clips() -> Array[Dictionary]:
 	return [
 		{"id": "reach", "name": "Easy reach", "group": "SAILING", "kind": "reach", "duration": 4.0},
@@ -44,6 +44,7 @@ static func clips() -> Array[Dictionary]:
 		{"id": "pumping", "name": "Pumping", "group": "SAILING", "kind": "pumping", "duration": 4.0},
 	]
 
+## Returns [start_seconds, label] markers for each phase of clip.
 static func phases(clip: Dictionary) -> Array:
 	match clip.kind:
 		"air": return [[0.0, "Approach"], [0.65, "Launch"], [0.9, "Express"], [2.65, "Land"], [3.0, "Settle"]]
@@ -77,6 +78,7 @@ static func on_tack(clip: Dictionary, side: float) -> Dictionary:
 	staged.side = side
 	return staged
 
+## Returns the phase label active at seconds within clip.
 static func phase_at(clip: Dictionary, seconds: float) -> String:
 	var result := ""
 	for phase in phases(clip):
@@ -84,6 +86,7 @@ static func phase_at(clip: Dictionary, seconds: float) -> String:
 			result = phase[1]
 	return result
 
+## Returns true when clip is simulated through a headless RiderSim via SimClip.
 static func simulated(clip: Dictionary) -> bool:
 	return SimClip.simulates(clip)
 
@@ -144,6 +147,6 @@ static func sample(clip: Dictionary, seconds: float) -> Dictionary:
 			f.grinding = f.trick_active
 			f.grind_balance = float(clip.balance) * smoothstep(0.65, 1.1, t)
 			height = 0.56 * smoothstep(0.45, 0.65, t) * (1.0 - smoothstep(2.85, 3.15, t))
-	# Fixtures hold the sail on its side; the wind target agrees.
+	# Fixtures hold the sail on its side, and the wind target agrees.
 	f.sail_target_angle = f.sail_rotation_angle
 	return {"frame": f, "height": height}

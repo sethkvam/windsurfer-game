@@ -14,6 +14,7 @@ const DEFAULT_GUST_PERIOD_SECONDS := 8.5
 const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
 const DEFAULT_TURBULENCE_MPS := 1.85
 
+## Returns the default clear-weather snapshot using the current weather schema.
 static func default_weather() -> Dictionary:
 	return {
 		"schema_version": WEATHER_SCHEMA_VERSION,
@@ -33,6 +34,7 @@ static func default_weather() -> Dictionary:
 		"turbulence_mps": DEFAULT_TURBULENCE_MPS,
 	}
 
+## Returns a bounded, schema-valid weather snapshot copied from `snapshot`.
 static func sanitize_weather(snapshot: Dictionary) -> Dictionary:
 	var fallback := default_weather()
 	return {
@@ -54,26 +56,23 @@ static func sanitize_weather(snapshot: Dictionary) -> Dictionary:
 	}
 
 
-static func _bounded_number(snapshot: Dictionary, key: String, fallback: float, minimum: float, maximum: float) -> float:
+static func _finite_number(snapshot: Dictionary, key: String, fallback: float) -> float:
 	var candidate: Variant = snapshot.get(key, fallback)
 	if typeof(candidate) != TYPE_FLOAT and typeof(candidate) != TYPE_INT:
 		return fallback
 	var value := float(candidate)
-	if is_nan(value) or is_inf(value):
-		return fallback
-	return clampf(value, minimum, maximum)
+	return value if is_finite(value) else fallback
+
+
+static func _bounded_number(snapshot: Dictionary, key: String, fallback: float, minimum: float, maximum: float) -> float:
+	return clampf(_finite_number(snapshot, key, fallback), minimum, maximum)
 
 
 static func _normalized_degrees(snapshot: Dictionary, key: String, fallback: float) -> float:
-	var candidate: Variant = snapshot.get(key, fallback)
-	if typeof(candidate) != TYPE_FLOAT and typeof(candidate) != TYPE_INT:
-		return fallback
-	var value := float(candidate)
-	if is_nan(value) or is_inf(value):
-		return fallback
-	return fposmod(value, 360.0)
+	return fposmod(_finite_number(snapshot, key, fallback), 360.0)
 
 
+## Returns a pristine equipment condition snapshot with all wear channels at zero.
 static func new_condition() -> Dictionary:
 	return {
 		"schema_version": CONDITION_SCHEMA_VERSION,
@@ -83,6 +82,7 @@ static func new_condition() -> Dictionary:
 		"abrasion": 0.0,
 	}
 
+## Returns a bounded, schema-valid equipment condition snapshot copied from `snapshot`.
 static func sanitize_condition(snapshot: Dictionary) -> Dictionary:
 	return {
 		"schema_version": CONDITION_SCHEMA_VERSION,

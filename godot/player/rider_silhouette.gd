@@ -17,13 +17,14 @@ const CANOPY_PLANE_X := -0.035
 
 static var _shader: Shader
 
+## Shared overlay material applied to every rider mesh while enabled.
 var material: ShaderMaterial
 var _meshes: Array[MeshInstance3D] = []
 var _canopy: Node3D
 var _enabled := false
 
 
-## Overlays every rider mesh under `rider_rig`; `canopy` is the sail canopy.
+# Overlays every rider mesh under rider_rig, using canopy as the sail canopy plane.
 func _init(rider_rig: Node3D, canopy: Node3D) -> void:
 	_canopy = canopy
 	material = ShaderMaterial.new()
@@ -42,6 +43,7 @@ func _init(rider_rig: Node3D, canopy: Node3D) -> void:
 		_meshes.append(node as MeshInstance3D)
 
 
+## Attaches or removes the silhouette overlay material across all tracked rider meshes.
 func set_enabled(enabled: bool) -> void:
 	if enabled == _enabled:
 		return

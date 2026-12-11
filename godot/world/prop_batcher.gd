@@ -13,6 +13,7 @@ var _packed_cache := {}
 var _logical_instances := 0
 var _built := false
 
+## Queues one authored PackedScene prop placement into its spatial MultiMesh batch.
 func queue_asset_instance(
 	asset_path: String,
 	placement: Transform3D,
@@ -41,6 +42,7 @@ func queue_asset_instance(
 	_logical_instances += 1
 	return true
 
+## Queues one low-detail proxy mesh placement into its spatial MultiMesh batch.
 func queue_mesh_instance(
 	batch_name: String,
 	mesh: Mesh,
@@ -65,6 +67,7 @@ func queue_mesh_instance(
 		}
 	_mesh_batches[key].placements.append(placement)
 
+## Builds all queued MultiMeshInstance3D batches once and locks further queueing.
 func build_batches() -> void:
 	if _built:
 		return
@@ -89,6 +92,7 @@ func build_batches() -> void:
 			"low"
 		)
 
+## Scales batch visibility distances to match the active graphics `quality` preset.
 func apply_quality(quality: int) -> void:
 	var scale: float = float(QUALITY_RANGE_SCALE[clampi(quality, 0, QUALITY_RANGE_SCALE.size() - 1)])
 	for child in get_children():
@@ -106,6 +110,7 @@ func set_clusters_visible(prefix: String, shown: bool) -> void:
 		if child is MultiMeshInstance3D and str(child.get_meta("spatial_cluster", "")).begins_with(prefix):
 			(child as MultiMeshInstance3D).visible = shown
 
+## Returns counts of queued logical instances, high/low batches, and rendered instances.
 func get_stats() -> Dictionary:
 	var high_batches := 0
 	var low_batches := 0
@@ -133,9 +138,7 @@ func _build_asset_batch(data: Dictionary) -> void:
 	var reference := packed.instantiate() as Node3D
 	if reference == null:
 		return
-	for node in _walk(reference):
-		if not node is MeshInstance3D:
-			continue
+	for node in reference.find_children("*", "MeshInstance3D", true, false):
 		var source := node as MeshInstance3D
 		if source.mesh == null:
 			continue
@@ -205,13 +208,4 @@ func _relative_transform(root_node: Node3D, node: Node3D) -> Transform3D:
 		if current is Node3D:
 			result = (current as Node3D).transform * result
 		current = current.get_parent()
-	return result
-
-func _walk(root_node: Node) -> Array[Node]:
-	var result: Array[Node] = [root_node]
-	var cursor := 0
-	while cursor < result.size():
-		for child in result[cursor].get_children():
-			result.append(child)
-		cursor += 1
 	return result

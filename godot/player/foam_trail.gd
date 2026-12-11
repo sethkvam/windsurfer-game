@@ -26,7 +26,7 @@ var _image: Image
 var _texture: ImageTexture
 var _material: ShaderMaterial
 var _clock := 0.0
-## Ring slot of the newest committed sample; -1 before the first.
+# Ring slot of the newest committed sample, or -1 before the first.
 var _committed := -1
 var _committed_position := Vector3.ZERO
 var _segment_start := true
@@ -52,7 +52,7 @@ func _init() -> void:
 	material_override = _material
 
 
-## Seconds since the trail started; samples are aged against it.
+## Advances the trail clock by `delta` seconds so existing samples age and uploads pending texels.
 func advance(delta: float) -> void:
 	_clock += maxf(delta, 0.0)
 	_material.set_shader_parameter("now", _clock)
@@ -61,9 +61,9 @@ func advance(delta: float) -> void:
 		_dirty = false
 
 
-## Lays foam at `tail` this frame. `right` is the board's starboard axis;
-## `strength` 0..1 sets opacity, `width` the fresh strip's width in metres and
-## `life` how many seconds it lasts.
+## Lays foam at `tail` this frame. `right` is the board's starboard axis,
+## `strength` in 0..1 sets opacity, `width` sets the fresh strip width in
+## metres, and `life` sets how many seconds it lasts.
 func lay(tail: Vector3, right: Vector3, strength: float, width: float, life: float) -> void:
 	var head := (_committed + 1) % CAPACITY
 	var flat_right := Vector2(right.x, right.z).normalized()
@@ -78,11 +78,12 @@ func lay(tail: Vector3, right: Vector3, strength: float, width: float, life: flo
 		_segment_start = false
 
 
-## Stops laying; the next lay() starts a separate strip.
+## Ends the current foam strip so the next call to `lay()` starts a separate one.
 func lift() -> void:
 	_segment_start = true
 
 
+## Sets the tint colour applied to the foam shader.
 func set_foam_color(color: Color) -> void:
 	_material.set_shader_parameter("foam_color", color)
 

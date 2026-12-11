@@ -4,7 +4,7 @@ extends RefCounted
 ## Particle-free effects for the Performance preset: a static mesh of seeded
 ## quads whose vertex shader moves every quad, so rain streaks and spray specks
 ## cost one draw call and no particle simulation. Each quad's four vertices
-## share a random seed in COLOR; UV marks the corner.
+## share a random seed in COLOR, and UV marks the corner.
 
 const RAIN_STREAKS := 700
 const SPRAY_SPECKS := 64
@@ -13,13 +13,13 @@ const RAIN_BOX := Vector3(30.0, 18.0, 30.0)
 
 
 ## Rain streaks falling through a box that follows the camera. `amount`
-## (0..1) culls streaks for lighter rain; `wind` slants them.
+## (0..1) culls streaks for lighter rain, and `wind` slants them.
 static func rain_sheet() -> MeshInstance3D:
 	var sheet := MeshInstance3D.new()
 	sheet.name = "RainScatter"
 	sheet.mesh = _seeded_quads(RAIN_STREAKS, 2711)
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Vertices are placed around the camera in the shader; never cull.
+	# Vertices are placed around the camera in the shader, so never cull.
 	sheet.custom_aabb = AABB(Vector3(-1.0e5, -1.0e5, -1.0e5), Vector3(2.0e5, 2.0e5, 2.0e5))
 	sheet.set_meta("presentation_effect", "rain_scatter")
 	var material := ShaderMaterial.new()
@@ -54,9 +54,9 @@ static func _shader(code: String) -> Shader:
 	return _shaders[code]
 
 
-static func _seeded_quads(count: int, seed: int) -> ArrayMesh:
+static func _seeded_quads(count: int, scatter_seed: int) -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
-	random.seed = seed
+	random.seed = scatter_seed
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()

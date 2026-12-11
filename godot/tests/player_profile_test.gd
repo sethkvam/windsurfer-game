@@ -199,6 +199,7 @@ func _test_saved_choices() -> void:
 	var settings := GameSettingsScript.new()
 	var choices := {
 		"time_of_day": TimeOfDay.NAMES,
+		"sea_condition": GameSettingsScript.SEA_NAMES,
 		"art_style": GameSettingsScript.ART_STYLE_NAMES,
 		"graphics_quality": GameSettingsScript.GRAPHICS_NAMES,
 		"camera_view": GameSettingsScript.CAMERA_NAMES,

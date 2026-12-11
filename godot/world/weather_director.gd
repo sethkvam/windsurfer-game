@@ -1,11 +1,12 @@
 class_name WeatherDirector
 extends Node
 
-## Authoritative macro-weather composition root. Weather advances on fixed
-## physics time so the wind regime, visible weather, and equipment condition all
-## observe the same deterministic snapshot. Persistence contains no provider
-## payload.
+## Coordinates macro weather and equipment wear on fixed physics time so wind,
+## visible weather, and equipment condition all observe the same deterministic
+## snapshot. Saved data contains only equipment condition, never provider
+## payloads.
 
+## Emitted after physical wind and presentation receive each coalesced weather and condition update.
 signal weather_updated(weather: Dictionary, condition: Dictionary)
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
@@ -36,8 +37,9 @@ var _fixed_provider: SimulatedWeatherProvider
 var _fixed_overrides: Dictionary = {}
 
 
-func configure(seed: int = DEFAULT_SEED, save_path: String = DEFAULT_SAVE_PATH, persistence_enabled: bool = true) -> void:
-	_seed = seed
+## Configures the offline seed and equipment condition save settings, resetting the simulated provider if active.
+func configure(weather_seed: int = DEFAULT_SEED, save_path: String = DEFAULT_SAVE_PATH, persistence_enabled: bool = true) -> void:
+	_seed = weather_seed
 	_save_path = save_path
 	_persistence_enabled = persistence_enabled and not save_path.is_empty()
 	_persistence_loaded = false
@@ -56,28 +58,31 @@ func _ready() -> void:
 	_emit_update(true)
 
 
+## Returns a detached copy of the active sanitized weather snapshot.
 func weather_snapshot() -> Dictionary:
 	return _weather.duplicate(true)
 
 
+## Returns a detached copy of the current equipment condition snapshot.
 func condition_snapshot() -> Dictionary:
 	return _equipment.get_snapshot()
 
 
-## Binds the physical and visual consumers at the authoritative weather seam.
-## The current canonical snapshots are replayed immediately; later publications
-## always reach physical wind, presentation, then passive signal observers.
+## Binds the physical wind field and visual presentation observer. The current
+## snapshots are replayed immediately, and later updates always reach physical
+## wind, presentation, then signal observers in order.
 func bind_runtime(target_wind_field: WindField, presentation_observer: Callable = Callable()) -> void:
 	_wind_field = target_wind_field
 	_presentation_observer = presentation_observer
 	_emit_update(true)
 
 
+## Replaces the active weather provider, falling back to a fresh simulated provider if `provider` is null or invalid.
 func set_provider(provider: Node = null) -> void:
 	if provider != null and provider == _provider:
 		var same_snapshot: Variant = _provider.call("get_snapshot")
 		if same_snapshot is Dictionary:
-			_weather = _sanitize_weather(same_snapshot as Dictionary)
+			_weather = WeatherContractScript.sanitize_weather(same_snapshot as Dictionary)
 			_update_pending = true
 			return
 	_disconnect_current_provider()
@@ -93,7 +98,7 @@ func set_provider(provider: Node = null) -> void:
 	_provider.weather_changed.connect(_on_provider_weather_changed)
 	var initial_snapshot: Variant = _provider.call("get_snapshot")
 	if initial_snapshot is Dictionary:
-		_weather = _sanitize_weather(initial_snapshot as Dictionary)
+		_weather = WeatherContractScript.sanitize_weather(initial_snapshot as Dictionary)
 	else:
 		# A provider that cannot produce the agreed snapshot is replaceable through
 		# the same public API as an explicit fallback request.
@@ -109,9 +114,9 @@ func follow_host_weather(snapshot: Dictionary) -> void:
 	if _fixed_provider != null:
 		return
 	if _follows_host:
-		_weather = _sanitize_weather(snapshot)
+		_weather = WeatherContractScript.sanitize_weather(snapshot)
 	elif is_instance_valid(_provider):
-		_weather = _sanitize_weather(_provider.call("get_snapshot") as Dictionary)
+		_weather = WeatherContractScript.sanitize_weather(_provider.call("get_snapshot") as Dictionary)
 	_update_pending = true
 
 
@@ -119,13 +124,13 @@ func follow_host_weather(snapshot: Dictionary) -> void:
 ## started at a fixed weather time. The player's provider pauses where it is
 ## until stop_fixed_weather(). `overrides` pin snapshot fields, such as a
 ## trial's wind speed, over the seeded weather.
-func start_fixed_weather(seed: int, start_time_seconds: float, overrides: Dictionary = {}) -> void:
+func start_fixed_weather(weather_seed: int, start_time_seconds: float, overrides: Dictionary = {}) -> void:
 	if _fixed_provider == null:
 		_fixed_provider = SimulatedWeatherProviderScript.new()
 		_fixed_provider.name = "FixedWeatherProvider"
 		add_child(_fixed_provider)
 	_fixed_overrides = overrides.duplicate()
-	_weather = _fixed_weather(_fixed_provider.configure(seed, start_time_seconds))
+	_weather = _fixed_weather(_fixed_provider.configure(weather_seed, start_time_seconds))
 	_emit_update(true)
 
 
@@ -133,17 +138,15 @@ func start_fixed_weather(seed: int, start_time_seconds: float, overrides: Dictio
 func stop_fixed_weather() -> void:
 	if _fixed_provider == null:
 		return
-	if _fixed_provider.is_inside_tree():
-		_fixed_provider.queue_free()
-	else:
-		_fixed_provider.free()
+	_free_node(_fixed_provider)
 	_fixed_provider = null
 	_fixed_overrides = {}
 	if not _follows_host and is_instance_valid(_provider):
-		_weather = _sanitize_weather(_provider.call("get_snapshot") as Dictionary)
+		_weather = WeatherContractScript.sanitize_weather(_provider.call("get_snapshot") as Dictionary)
 	_emit_update(true)
 
 
+## Resets equipment wear channels to pristine zero and saves immediately when persistence is enabled.
 func reset_new_equipment() -> void:
 	_equipment.reset()
 	_update_pending = true
@@ -151,12 +154,13 @@ func reset_new_equipment() -> void:
 		_equipment.save(_save_path)
 
 
+## Sets the normalized sailing `activity` intensity in `[0, 1]` used to advance equipment wear.
 func set_activity(activity: float) -> void:
 	_activity = clampf(activity, 0.0, 1.0)
 
 
 func _physics_process(delta: float) -> void:
-	var bounded_delta := 0.0 if is_nan(delta) or is_inf(delta) else maxf(delta, 0.0)
+	var bounded_delta := maxf(delta, 0.0) if is_finite(delta) else 0.0
 	if is_zero_approx(bounded_delta):
 		return
 	if _fixed_provider != null:
@@ -164,11 +168,11 @@ func _physics_process(delta: float) -> void:
 	elif not _follows_host and is_instance_valid(_provider) and _provider.has_method("advance"):
 		var advanced_snapshot: Variant = _provider.call("advance", bounded_delta)
 		if advanced_snapshot is Dictionary:
-			_weather = _sanitize_weather(advanced_snapshot as Dictionary)
+			_weather = WeatherContractScript.sanitize_weather(advanced_snapshot as Dictionary)
 	_equipment.update(_weather, _activity, bounded_delta)
 	_update_pending = true
 	_update_elapsed += bounded_delta
-	if _update_pending and _update_elapsed >= UPDATE_INTERVAL_SECONDS:
+	if _update_elapsed >= UPDATE_INTERVAL_SECONDS:
 		_emit_update()
 
 	if _persistence_enabled:
@@ -205,28 +209,28 @@ func _disconnect_current_provider() -> void:
 func _release_owned_provider() -> void:
 	if not _owns_provider or not is_instance_valid(_provider):
 		return
-	if _provider.is_inside_tree():
-		_provider.queue_free()
-	else:
-		_provider.free()
+	_free_node(_provider)
 	_owns_provider = false
+
+
+func _free_node(node: Node) -> void:
+	if node.is_inside_tree():
+		node.queue_free()
+	else:
+		node.free()
 
 
 func _on_provider_weather_changed(snapshot: Dictionary) -> void:
 	if _follows_host or _fixed_provider != null:
 		return
-	_weather = _sanitize_weather(snapshot)
+	_weather = WeatherContractScript.sanitize_weather(snapshot)
 	_update_pending = true
 
 
 func _fixed_weather(snapshot: Dictionary) -> Dictionary:
 	var pinned := snapshot.duplicate()
 	pinned.merge(_fixed_overrides, true)
-	return _sanitize_weather(pinned)
-
-
-func _sanitize_weather(snapshot: Dictionary) -> Dictionary:
-	return WeatherContractScript.sanitize_weather(snapshot)
+	return WeatherContractScript.sanitize_weather(pinned)
 
 
 func _load_persisted_condition() -> void:
@@ -242,12 +246,10 @@ func _load_persisted_condition() -> void:
 func _emit_update(force: bool = false) -> void:
 	if not force and not _update_pending:
 		return
-	var weather := weather_snapshot()
-	var condition := condition_snapshot()
 	if is_instance_valid(_wind_field):
-		_wind_field.set_weather(weather)
+		_wind_field.set_weather(weather_snapshot())
 	if _presentation_observer.is_valid():
-		_presentation_observer.call(weather.duplicate(true), condition.duplicate(true))
-	weather_updated.emit(weather.duplicate(true), condition.duplicate(true))
+		_presentation_observer.call(weather_snapshot(), condition_snapshot())
+	weather_updated.emit(weather_snapshot(), condition_snapshot())
 	_update_pending = false
 	_update_elapsed = 0.0

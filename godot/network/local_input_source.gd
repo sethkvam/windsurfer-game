@@ -6,45 +6,50 @@ extends Node
 ## Presses are checked every physics tick and held until the next 30 Hz send,
 ## so a tap between sends is never lost.
 
+## Emitted when a sampled movement, duel, or combat command is ready to submit.
 signal command_ready(command: Dictionary)
 
 const Contract := preload("res://network/network_contract.gd")
 const PauseScript := preload("res://core/pause.gd")
 ## Round trips longer than this are dropped as stale rather than averaged in.
 const MAX_ROUND_TRIP_SECONDS := 1.0
+## Exponential smoothing weight applied to measured round-trip times.
 const ROUND_TRIP_SMOOTHING := 0.1
-## Sent inputs remembered for measuring; at 30 Hz, about two seconds.
+## Maximum sent inputs remembered for round-trip measurement (about two seconds at 30 Hz).
 const MAX_PENDING_INPUTS := 64
+## One-shot input actions latched across physics ticks until the next 30 Hz send.
 const EDGE_ACTIONS: Array[StringName] = [
 	&"jump", &"trick_signature", &"cycle_weapon", &"combat_reload", &"combat_fire",
 ]
 
 var _player: Node3D
 var _active := false
-## An overlay owns the keys (Settings over an online game): send neutral input
-## so the host's rider sails on rather than reacting to menu presses.
+# An overlay owns the keys (Settings over an online game): send neutral input
+# so the host's rider sails on rather than reacting to menu presses.
 var _blocked := false
 var _sequence := 0
 var _fire_sequence := 0
 var _accumulator := 0.0
 var _selected_weapon := Contract.WEAPONS[0]
 var _duel_active := false
-## The room's phase lets this player fight: pad Y and X then count only as
-## Cycle Weapon and Reload, here and on the local rider (RiderIntent.COMBAT_SHARED).
+# The room's phase lets this player fight: pad Y and X then count only as
+# Cycle Weapon and Reload, here and on the local rider (RiderIntent.COMBAT_SHARED).
 var _combat_live := false
 var _held_presses: Dictionary = {}
 ## Smoothed time from sending an input to seeing the host's snapshot of it,
 ## less the time the host held it. Zero until the first measurement.
 var round_trip_seconds := 0.0
-## Input sequence -> Time.get_ticks_msec() when sent, for recent inputs.
+# Input sequence -> Time.get_ticks_msec() when sent, for recent inputs.
 var _sent_at_ms: Dictionary = {}
 var _measured := false
 
 
+## Binds the local rider node whose kit, position, and facing supply outgoing commands.
 func configure(player: Node3D) -> void:
 	_player = player
 
 
+## Enables or disables 30 Hz input sampling and clears pending round-trip history.
 func set_active(active: bool) -> void:
 	_active = active
 	_accumulator = 0.0
@@ -56,6 +61,7 @@ func set_active(active: bool) -> void:
 	_set_combat_live(false)
 
 
+## Updates selected weapon, duel mode, combat-live state, and round-trip timing from a snapshot.
 func apply_snapshot(snapshot: Dictionary, local_player_id: String, now_ms: int = Time.get_ticks_msec()) -> void:
 	if not Contract.snapshot_is_valid(snapshot):
 		return
@@ -77,8 +83,8 @@ func _set_combat_live(live: bool) -> void:
 		(_player as WindSurfer).combat_live = live
 
 
-## One round trip per new input the host has processed: the time since it was
-## sent, less how long the host held it before this snapshot.
+# One round trip per new input the host has processed: the time since it was
+# sent, less how long the host held it before this snapshot.
 func _measure_round_trip(player: Dictionary, server_time_ms: int, now_ms: int) -> void:
 	var sequence := int(player.get("last_processed_input", -1))
 	if not _sent_at_ms.has(sequence):
@@ -140,6 +146,7 @@ func _emit_movement(delta: float) -> void:
 		_sequence += 1
 		command_ready.emit(duel_command)
 		return
+	var kit: Variant = _player.get("kit")
 	var command := {
 		"type": "input",
 		"sequence": _sequence,
@@ -155,18 +162,13 @@ func _emit_movement(delta: float) -> void:
 		"pump": _held("pump"),
 		# The host simulates this rider with the same kit, including a board a
 		# Skill trial lends.
-		"kit": _kit().to_dict(),
+		"kit": (kit as Kit if kit is Kit else Kit.new()).to_dict(),
 	}
 	_sent_at_ms[_sequence] = Time.get_ticks_msec()
 	if _sent_at_ms.size() > MAX_PENDING_INPUTS:
 		_sent_at_ms.erase(_sent_at_ms.keys()[0])
 	_sequence += 1
 	command_ready.emit(command)
-
-
-func _kit() -> Kit:
-	var kit: Variant = _player.get("kit") if _player != null and is_instance_valid(_player) else null
-	return kit as Kit if kit is Kit else Kit.new()
 
 
 func _emit_actions() -> void:
@@ -182,6 +184,7 @@ func _emit_actions() -> void:
 		command_ready.emit(make_fire_intent(Time.get_ticks_msec()))
 
 
+## Builds a sequenced fire command from the rider's current world origin and facing.
 func make_fire_intent(client_time_ms: int) -> Dictionary:
 	var origin := Vector3.ZERO
 	var direction := Vector3.FORWARD

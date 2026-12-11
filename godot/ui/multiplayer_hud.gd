@@ -1,14 +1,19 @@
 class_name MultiplayerHUD
 extends CanvasLayer
 
-## Native multiplayer shell. This node emits intent only; transport and game
-## authority live below it and are wired by the composition root.
+## Native multiplayer shell. This node emits intent only, while transport and
+## game authority live below it and are wired by the main scene.
 
+## Emitted when the player starts hosting a room with connection options.
 signal host_requested(options: Dictionary)
+## Emitted when the player joins a remote host with connection options.
 signal join_requested(options: Dictionary)
+## Emitted when the player disconnects or cancels setup to return offline.
 signal offline_requested()
+## Emitted when the player sends a gameplay command such as a Warboard move.
 signal command_requested(command: Dictionary)
 
+const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
 const Contract := preload("res://network/network_contract.gd")
 const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 
@@ -27,11 +32,10 @@ var _health_label: Label
 var _weapon_label: Label
 var _mode_label: Label
 var _score_label: Label
-## The Storm Crown gust or wave about to hit; hidden while the storm is calm.
+# The Storm Crown gust or wave about to hit, hidden while the storm is calm.
 var _storm_label: Label
 var _notice_label: Label
 var _warboard_panel: PanelContainer
-var _warboard_grid: GridContainer
 var _warboard_status: Label
 var _warboard_buttons: Array[Button] = []
 var _warboard_piece_by_square: Dictionary = {}
@@ -49,6 +53,7 @@ func _ready() -> void:
 	set_network_status("offline", "Choose an activity to play")
 
 
+## Identifies the local player in incoming snapshots and refreshes combat readouts.
 func set_local_player_id(player_id: String) -> void:
 	_local_player_id = player_id
 	_apply_snapshot_to_hud()
@@ -61,9 +66,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Updates connection status, combat HUD visibility, and lobby state.
 func set_network_status(status: String, message: String = "") -> void:
 	# A notice stays until the session itself changes, not on a detail refresh
-	# (the host's sea changing).
+	# (such as the host's sea changing).
 	if _notice_label != null and status != _network_status:
 		_notice_label.visible = false
 	_network_status = status
@@ -72,8 +78,7 @@ func set_network_status(status: String, message: String = "") -> void:
 	var suffix := "" if message.is_empty() else " · " + message
 	_status_label.text = "%s%s" % [status.capitalize(), suffix]
 	_combat_panel.visible = status in ["local", "hosting", "connected"]
-	if _crosshair != null:
-		_crosshair.visible = _combat_panel.visible
+	_crosshair.visible = _combat_panel.visible
 	if status in ["local", "hosting", "connected"]:
 		_lobby_panel.visible = false
 	elif status == "offline":
@@ -86,6 +91,7 @@ func set_network_status(status: String, message: String = "") -> void:
 		_warboard_panel.visible = false
 
 
+## Opens the host/join connection setup panel for the selected activity_id.
 func open_connection_setup(activity_id: String) -> void:
 	_lobby_panel.visible = true
 	if _activity_label != null:
@@ -93,6 +99,7 @@ func open_connection_setup(activity_id: String) -> void:
 	_name_edit.grab_focus()
 
 
+## Applies a validated multiplayer room snapshot to roster, combat, and Warboard UI.
 func apply_snapshot(snapshot: Dictionary) -> void:
 	if not Contract.snapshot_is_valid(snapshot):
 		return
@@ -100,13 +107,14 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_apply_snapshot_to_hud()
 
 
+## Surfaces a protocol or validation error in either the active session or the lobby.
 func show_protocol_error(code: String, message: String) -> void:
 	if _lobby_panel != null and not _lobby_panel.visible and _notice_label != null:
 		_notice_label.text = message
 		_notice_label.visible = true
 		return
-	# In the lobby (a name or address it refused before connecting), the error
-	# goes on its status line; re-sending the status would close the lobby.
+	# In the lobby (a name or address refused before connecting), the error
+	# goes on its status line because re-sending status would close the lobby.
 	if _status_label != null:
 		_status_label.text = "%s · %s: %s" % [_network_status.capitalize(), code, message]
 
@@ -173,7 +181,7 @@ func _build_interface() -> void:
 	connection_row.add_child(join_button)
 	var offline_button := Button.new()
 	offline_button.text = "Go offline"
-	offline_button.pressed.connect(func() -> void: offline_requested.emit())
+	offline_button.pressed.connect(offline_requested.emit)
 	connection_row.add_child(offline_button)
 
 	_status_label = Label.new()
@@ -255,18 +263,18 @@ func _build_warboard(parent: Control) -> void:
 	_warboard_status = Label.new()
 	_warboard_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_warboard_status)
-	_warboard_grid = GridContainer.new()
-	_warboard_grid.columns = 5
-	_warboard_grid.add_theme_constant_override("h_separation", 3)
-	_warboard_grid.add_theme_constant_override("v_separation", 3)
-	column.add_child(_warboard_grid)
+	var warboard_grid := GridContainer.new()
+	warboard_grid.columns = 5
+	warboard_grid.add_theme_constant_override("h_separation", 3)
+	warboard_grid.add_theme_constant_override("v_separation", 3)
+	column.add_child(warboard_grid)
 	for y in 5:
 		for x in 5:
 			var button := Button.new()
 			button.custom_minimum_size = Vector2(58.0, 48.0)
 			button.pressed.connect(_on_warboard_square.bind(Vector2i(x, y)))
 			_warboard_buttons.append(button)
-			_warboard_grid.add_child(button)
+			warboard_grid.add_child(button)
 	var instructions := Label.new()
 	instructions.text = "Select one of your pieces, then a destination. Captures launch a live action duel; steer and fire normally."
 	instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -303,9 +311,9 @@ func _apply_snapshot_to_hud() -> void:
 	_apply_warboard(match_state, _latest_snapshot.get("warboard", {}) as Dictionary)
 
 
-## The Storm Crown gusts and waves inside their warning window, or "". Their
-## timing follows from the round's start alone, so every peer reads them off
-## the snapshot's host clock and no snapshot needs to carry them.
+# Computes Storm Crown gusts and waves inside their warning window, or "".
+# Their timing follows from the round's start alone, so every peer reads them
+# off the snapshot's host clock without extra snapshot fields.
 func _storm_warning(match_state: Dictionary, server_time_ms: int) -> String:
 	if str(match_state.get("mode", "")) != "storm-crown" or str(match_state.get("phase", "")) != "active":
 		return ""
@@ -376,10 +384,6 @@ func _request_join() -> void:
 	join_requested.emit(options)
 
 
-func _request_mode(mode: String) -> void:
-	command_requested.emit({"type": "join-mode", "mode": mode})
-
-
 func _connection_options() -> Dictionary:
 	return {
 		"name": _name_edit.text,
@@ -407,7 +411,7 @@ func _piece_label(piece: Dictionary) -> String:
 	return team + glyph
 
 
-## Titles an activity id, or a host match mode such as the open world.
+# Titles an activity id, or a host match mode such as the open world.
 func _mode_title(mode: String) -> String:
 	return "Open World" if mode == "open-world" else ActivityCatalogScript.title(mode)
 
@@ -433,14 +437,5 @@ func _labeled_control(caption: String, control: Control) -> HBoxContainer:
 
 func _make_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035, 0.065, 0.095, 0.94)
-	style.border_color = Color(0.35, 0.78, 0.82, 0.52)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14.0
-	style.content_margin_right = 14.0
-	style.content_margin_top = 12.0
-	style.content_margin_bottom = 12.0
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(0.035, 0.065, 0.095, 0.94), 8, 14.0, 12.0, 1, Color(0.35, 0.78, 0.82, 0.52)))
 	return panel

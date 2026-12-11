@@ -2,11 +2,13 @@ class_name PlaytestDirector
 extends Node
 
 ## Runtime adapter for anonymous, local first-session evidence. Presentation
-## emits start/end intent; canonical gameplay events supply the observations.
+## emits start and end intent, while canonical gameplay events supply observations.
 
 const PlaytestSessionScript := preload("res://core/playtest_session.gd")
+## Default user-data directory where local playtest reports are written.
 const DEFAULT_REPORT_DIRECTORY := "user://playtests"
 
+## Active milestone recorder for the running playtest session, or null when idle.
 var session: RefCounted
 
 var _activity_hud: Node
@@ -20,6 +22,7 @@ var _last_save_path := ""
 var _last_save_succeeded := false
 
 
+## Binds the activity HUD, activity director, and report persistence settings.
 func configure(
 	activity_hud: Node,
 	activity_director: Node,
@@ -36,10 +39,12 @@ func configure(
 	_activity_hud.set_playtest_status(false)
 
 
+## Returns true while a local first-session playtest recording is active.
 func is_active() -> bool:
 	return _active
 
 
+## Returns a detached snapshot of the current recording state and latest report.
 func snapshot() -> Dictionary:
 	return {
 		"active": _active,
@@ -47,9 +52,10 @@ func snapshot() -> Dictionary:
 		"last_report": _last_report.duplicate(true),
 		"last_save_path": _last_save_path,
 		"last_save_succeeded": _last_save_succeeded,
-	}.duplicate(true)
+	}
 
 
+## Starts a new anonymous playtest recording and launches the first-ride tutorial.
 func start_session(now_ms: int = Time.get_ticks_msec()) -> bool:
 	if _active:
 		return false
@@ -60,11 +66,12 @@ func start_session(now_ms: int = Time.get_ticks_msec()) -> bool:
 	_last_save_succeeded = false
 	_active = true
 	_activity_hud.set_playtest_status(true, session.report())
-	if _activity_director != null and _activity_director.has_method("start_first_ride"):
+	if _activity_director != null:
 		_activity_director.start_first_ride()
 	return true
 
 
+## Finishes the active playtest session, optionally saves its report, and shows results.
 func finish_session() -> bool:
 	if not _active or session == null:
 		return false
@@ -128,7 +135,7 @@ func _on_wipeout_started(reason: String, _sail_force_n: float) -> void:
 		session.observe_wipeout(reason)
 
 
-## Only an automatic Recovery counts; a reset mid-wipeout aborts it.
+# Only an automatic recovery counts, since a reset mid-wipeout aborts it.
 func _on_recovery_completed() -> void:
 	_observe("recover")
 

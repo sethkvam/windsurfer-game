@@ -18,7 +18,7 @@ const MILESTONES := [
 
 var _path: String
 var _first_success_ms: Dictionary = {}
-# Wipeout reason -> count, so handling feedback shows what knocked riders off.
+# Maps wipeout reason to count so handling feedback shows what knocked riders off.
 var _wipeouts: Dictionary = {}
 
 
@@ -27,6 +27,7 @@ func _init(path: String = DEFAULT_PATH) -> void:
 	reset()
 
 
+## Clears all recorded milestone timestamps and wipeout counts.
 func reset() -> void:
 	_first_success_ms.clear()
 	_wipeouts.clear()
@@ -34,6 +35,8 @@ func reset() -> void:
 		_first_success_ms[milestone] = null
 
 
+## Records the first completion time in milliseconds for milestone.
+## Returns false if milestone is unknown, elapsed_ms is negative, or already recorded.
 func observe(milestone: String, elapsed_ms: int) -> bool:
 	if milestone not in MILESTONES or elapsed_ms < 0:
 		return false
@@ -43,17 +46,20 @@ func observe(milestone: String, elapsed_ms: int) -> bool:
 	return true
 
 
+## Increments the wipeout count for reason (defaulting to "Wipeout" when empty).
 func observe_wipeout(reason: String) -> void:
 	var key := reason if not reason.is_empty() else "Wipeout"
 	_wipeouts[key] = int(_wipeouts.get(key, 0)) + 1
 
 
+## Returns the first recorded timestamp in milliseconds for milestone, or null.
 func first_success_ms(milestone: String) -> Variant:
 	if milestone not in MILESTONES:
 		return null
 	return _first_success_ms[milestone]
 
 
+## Returns the first milestone in MILESTONES that has not been achieved, or empty string.
 func failure_point() -> String:
 	for milestone in MILESTONES:
 		if _first_success_ms[milestone] == null:
@@ -61,10 +67,12 @@ func failure_point() -> String:
 	return ""
 
 
+## Returns true once every milestone in MILESTONES has been achieved.
 func is_complete() -> bool:
 	return failure_point().is_empty()
 
 
+## Builds a detached summary report of milestone timings and wipeout counts.
 func report() -> Dictionary:
 	var milestone_evidence := {}
 	for milestone in MILESTONES:
@@ -78,10 +86,11 @@ func report() -> Dictionary:
 		"failure_point": failure_point(),
 		"milestone_order": MILESTONES.duplicate(),
 		"milestones": milestone_evidence,
-		"wipeouts": _wipeouts,
-	}.duplicate(true)
+		"wipeouts": _wipeouts.duplicate(),
+	}
 
 
+## Writes the current session report as formatted JSON to the configured path.
 func save() -> bool:
 	if _path.is_empty():
 		return false

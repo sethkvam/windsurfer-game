@@ -2,17 +2,23 @@ class_name InputRemapHUD
 extends CanvasLayer
 
 ## Presentation-only input settings overlay. The input owner supplies detached
-## labels and applies every emitted intent; this HUD never reads or writes InputMap.
+## labels and applies every emitted intent. This HUD never reads or writes InputMap.
 
+## Emitted when the player starts rebinding action_id.
 signal rebind_requested(action_id: String)
+## Emitted when the player adjusts the steering stick dead zone slider.
 signal steering_deadzone_changed(value: float)
+## Emitted when the player adjusts the sail trim stick dead zone slider.
 signal sail_deadzone_changed(value: float)
+## Emitted after the player confirms restoring all bindings and dead zones to defaults.
 signal reset_requested()
+## Emitted when the Controls overlay closes.
 signal close_requested()
-## The shown capture ended without a binding (Cancel, Reset, Close or a new
-## snapshot). The input owner stops listening for that action.
+## Emitted when an active binding capture ends without a binding (Cancel, Reset,
+## Close, or a new snapshot) so the input owner stops listening for action_id.
 signal capture_cancelled(action_id: String)
 
+const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
 const PauseScript := preload("res://core/pause.gd")
 const InputBindingsScript := preload("res://core/input_bindings.gd")
 const MODAL_ID := &"controls"
@@ -64,39 +70,35 @@ var _steering_deadzone: HSlider
 var _sail_deadzone: HSlider
 var _capture_panel: PanelContainer
 var _capture_label: Label
-var _cancel_capture_button: Button
 var _reset_button: Button
 var _reset_confirmation: HBoxContainer
 var _confirm_reset_button: Button
-var _cancel_reset_button: Button
 var _close_button: Button
 var _rebind_buttons: Dictionary = {}
 var _binding_buttons: Array[Button] = []
+var _deadzone_labels: Dictionary = {}
 var _interface_built := false
-var _has_snapshot := false
 var _rendering_snapshot := false
 var _capturing_action_id := ""
+
+
+func _init() -> void:
+	visible = false
 
 
 func _ready() -> void:
 	layer = 45
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_interface()
-	visible = _has_snapshot
 
 
-## Both entry points intentionally accept the same detached presentation model.
+## Opens the overlay and renders a detached copy of the current bindings snapshot.
 func apply_snapshot(snapshot: Dictionary) -> void:
-	show_bindings(snapshot)
-
-
-func show_bindings(snapshot: Dictionary) -> void:
 	var detached: Dictionary = snapshot.duplicate(true)
 	_ensure_interface()
 	_render_snapshot(detached)
 	cancel_capture()
 	_disarm_reset()
-	_has_snapshot = true
 	var pause := PauseScript.of(self)
 	if pause != null:
 		pause.open_modal(MODAL_ID, _on_close_pressed)
@@ -106,7 +108,7 @@ func show_bindings(snapshot: Dictionary) -> void:
 
 
 ## Marks an action as waiting for external capture. Input collection remains the
-## caller's responsibility; passing an empty id exits capture state.
+## caller's responsibility. Passing an empty id exits capture state.
 func set_capture_state(action_id: String = "") -> void:
 	if action_id.is_empty():
 		cancel_capture()
@@ -128,11 +130,13 @@ func set_capture_state(action_id: String = "") -> void:
 		focused.release_focus()
 
 
+## Displays a capture validation error message while keeping action_id in capture mode.
 func show_capture_error(action_id: String, message: String) -> void:
 	set_capture_state(action_id)
 	_capture_label.text = "%s · %s" % [message, _action_title(action_id)]
 
 
+## Exits capture mode, restores the row button, and emits capture_cancelled if active.
 func cancel_capture() -> void:
 	var cancelled := _capturing_action_id
 	_capturing_action_id = ""
@@ -190,7 +194,7 @@ func _build_interface() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "InputRemapPanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _panel_style(Color("173044"), 0.99, 14, 20))
+	panel.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(Color("173044"), 0.99), 14, 20.0, 20.0, 0))
 	safe_margin.add_child(panel)
 
 	var layout := VBoxContainer.new()
@@ -226,7 +230,7 @@ func _build_interface() -> void:
 	_capture_panel = PanelContainer.new()
 	_capture_panel.name = "CaptureState"
 	_capture_panel.visible = false
-	_capture_panel.add_theme_stylebox_override("panel", _panel_style(Color("1b4352"), 1.0, 8, 10))
+	_capture_panel.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color("1b4352"), 8, 10.0, 10.0, 0))
 	layout.add_child(_capture_panel)
 	var capture_row := HBoxContainer.new()
 	capture_row.add_theme_constant_override("separation", 12)
@@ -237,12 +241,12 @@ func _build_interface() -> void:
 	_capture_label.add_theme_font_size_override("font_size", 18)
 	_capture_label.add_theme_color_override("font_color", Color("f6ce73"))
 	capture_row.add_child(_capture_label)
-	_cancel_capture_button = Button.new()
-	_cancel_capture_button.name = "CancelCapture"
-	_cancel_capture_button.text = "Cancel"
-	_cancel_capture_button.focus_mode = Control.FOCUS_ALL
-	_cancel_capture_button.pressed.connect(cancel_capture)
-	capture_row.add_child(_cancel_capture_button)
+	var cancel_capture_button := Button.new()
+	cancel_capture_button.name = "CancelCapture"
+	cancel_capture_button.text = "Cancel"
+	cancel_capture_button.focus_mode = Control.FOCUS_ALL
+	cancel_capture_button.pressed.connect(cancel_capture)
+	capture_row.add_child(cancel_capture_button)
 
 	_scroll = ScrollContainer.new()
 	_scroll.name = "InputRemapScroll"
@@ -290,12 +294,12 @@ func _build_interface() -> void:
 	reset_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	reset_warning.add_theme_color_override("font_color", Color("f6ce73"))
 	_reset_confirmation.add_child(reset_warning)
-	_cancel_reset_button = Button.new()
-	_cancel_reset_button.name = "CancelBindingsReset"
-	_cancel_reset_button.text = "Keep changes"
-	_cancel_reset_button.focus_mode = Control.FOCUS_ALL
-	_cancel_reset_button.pressed.connect(_disarm_reset)
-	_reset_confirmation.add_child(_cancel_reset_button)
+	var cancel_reset_button := Button.new()
+	cancel_reset_button.name = "CancelBindingsReset"
+	cancel_reset_button.text = "Keep changes"
+	cancel_reset_button.focus_mode = Control.FOCUS_ALL
+	cancel_reset_button.pressed.connect(_disarm_reset)
+	_reset_confirmation.add_child(cancel_reset_button)
 	_confirm_reset_button = Button.new()
 	_confirm_reset_button.name = "ConfirmBindingsReset"
 	_confirm_reset_button.text = "Confirm reset"
@@ -303,10 +307,6 @@ func _build_interface() -> void:
 	_confirm_reset_button.pressed.connect(_confirm_reset)
 	_reset_confirmation.add_child(_confirm_reset_button)
 
-	_close_button.focus_neighbor_bottom = _scroll.get_path()
-	_scroll.focus_neighbor_top = _close_button.get_path()
-	_scroll.focus_neighbor_bottom = _reset_button.get_path()
-	_reset_button.focus_neighbor_top = _scroll.get_path()
 	_wire_focus_navigation()
 
 
@@ -328,7 +328,7 @@ func _build_binding_row(action_id: String, title: String) -> void:
 	var key := _node_key(action_id)
 	var row := PanelContainer.new()
 	row.name = "Binding_%s_Row" % key
-	row.add_theme_stylebox_override("panel", _panel_style(Color("102536"), 0.96, 7, 9))
+	row.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(Color("102536"), 0.96), 7, 9.0, 9.0, 0))
 	_bindings_list.add_child(row)
 	var columns := GridContainer.new()
 	columns.columns = 4
@@ -359,7 +359,7 @@ func _build_binding_row(action_id: String, title: String) -> void:
 	change.text = "Change"
 	change.custom_minimum_size = Vector2(110.0, 38.0)
 	change.focus_mode = Control.FOCUS_ALL
-	change.pressed.connect(_on_rebind_pressed.bind(action_id))
+	change.pressed.connect(rebind_requested.emit.bind(action_id))
 	columns.add_child(change)
 	_rebind_buttons[action_id] = change
 	_binding_buttons.append(change)
@@ -402,6 +402,7 @@ func _make_deadzone_row(node_name: String, title: String, callback: Callable) ->
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_label.text = "20%"
 	row.add_child(value_label)
+	_deadzone_labels[slider] = value_label
 	return slider
 
 
@@ -507,10 +508,6 @@ func _deadzone(snapshot: Dictionary, keys: Array, fallback: float) -> float:
 	return fallback
 
 
-func _on_rebind_pressed(action_id: String) -> void:
-	rebind_requested.emit(action_id)
-
-
 func _on_steering_deadzone_changed(value: float) -> void:
 	_update_deadzone_label(_steering_deadzone)
 	if not _rendering_snapshot:
@@ -524,9 +521,7 @@ func _on_sail_deadzone_changed(value: float) -> void:
 
 
 func _update_deadzone_label(slider: HSlider) -> void:
-	if slider == null:
-		return
-	var label := slider.get_parent().get_node_or_null("%s_Value" % slider.name) as Label
+	var label := _deadzone_labels.get(slider) as Label
 	if label != null:
 		label.text = "%d%%" % roundi(slider.value * 100.0)
 
@@ -577,17 +572,3 @@ func _action_title(action_id: String) -> String:
 
 func _node_key(value: String) -> String:
 	return value.to_lower().replace("-", "_").replace(" ", "_")
-
-
-func _panel_style(color: Color, alpha: float, radius: int, margin: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(color.r, color.g, color.b, alpha)
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
-	style.content_margin_left = margin
-	style.content_margin_top = margin
-	style.content_margin_right = margin
-	style.content_margin_bottom = margin
-	return style

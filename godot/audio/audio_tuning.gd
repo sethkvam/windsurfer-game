@@ -2,17 +2,18 @@ class_name AudioTuning
 extends RefCounted
 
 ## Playtest-tunable event-to-sound mapping and mix levels. Each game event maps
-## to one synthesized cue with volume and pitch multipliers on top of the
-## AudioDirector's own emphasis; mix levels scale music stems and ambience.
+## to one synthesized cue with volume and pitch multipliers on top of
+## AudioDirector's own emphasis, and mix levels scale music stems and ambience.
 ## Defaults reproduce the shipped sound. Edits apply live and can be saved to
-## user://, or exported as JSON to paste back into these defaults.
+## user:// or exported as JSON to paste back into these defaults.
 
+## Emitted whenever any event mapping, level, or reset modifies the table.
 signal changed()
 
 const SAVE_PATH := "user://audio_tuning.json"
 const FORMAT_VERSION := 1
 
-## id, readable event, GameEvents trigger, sound-design note, default cue.
+## Default event rows: id, group, label, GameEvents trigger, note, and cue name.
 const EVENTS: Array[Dictionary] = [
 	{"id": "wind.gust", "group": "Wind & board", "label": "Gust arrives", "trigger": "gust_arrived", "note": "Airy whoosh, louder for stronger gusts", "cue": "gust"},
 	{"id": "board.plane_entry", "group": "Wind & board", "label": "Board gets on the plane", "trigger": "planing_changed(true)", "note": "Rushing hiss as the hull frees", "cue": "plane_entry"},
@@ -34,7 +35,7 @@ const EVENTS: Array[Dictionary] = [
 	{"id": "trick.signature", "group": "Tricks", "label": "Signature trick starts", "trigger": "signature_trick_started", "note": "Big wide sweep", "cue": "signature"},
 ]
 
-## id, group, label, default linear level.
+## Default mix rows: id, group, label, and default linear level.
 const MIX: Array[Dictionary] = [
 	{"id": "music.master", "group": "Music", "label": "Music overall", "level": 0.55},
 	{"id": "music.pad", "group": "Music", "label": "Pad (always)", "level": 0.7},
@@ -47,14 +48,15 @@ const MIX: Array[Dictionary] = [
 	{"id": "ambience.whistle", "group": "Ambience", "label": "Rig whistle (apparent wind)", "level": 0.45},
 ]
 
-## event id -> {"cue": String, "volume": float, "pitch": float}
+## Active event mappings keyed by event id to {"cue": String, "volume": float, "pitch": float}.
 var events: Dictionary = {}
-## mix id -> linear level
+## Active linear mix levels keyed by mix channel id.
 var mix: Dictionary = {}
 
 func _init() -> void:
 	reset()
 
+## Restores all event mappings and mix levels to their shipped defaults.
 func reset() -> void:
 	events.clear()
 	for row in EVENTS:
@@ -64,24 +66,29 @@ func reset() -> void:
 		mix[row.id] = float(row.level)
 	changed.emit()
 
+## Returns the mapping Dictionary for event id, or a silent default row if unknown.
 func event(id: String) -> Dictionary:
 	return events.get(id, {"cue": "", "volume": 1.0, "pitch": 1.0})
 
+## Updates a single field ("cue", "volume", or "pitch") on an existing event row.
 func set_event(id: String, key: String, value: Variant) -> void:
 	if not events.has(id) or not events[id].has(key):
 		return
 	events[id][key] = str(value) if key == "cue" else clampf(float(value), 0.0, 4.0)
 	changed.emit()
 
+## Returns the linear mix level for channel id, defaulting to 1.0 if unknown.
 func level(id: String) -> float:
 	return float(mix.get(id, 1.0))
 
+## Clamps and updates the linear mix level for an existing channel id.
 func set_level(id: String, value: float) -> void:
 	if not mix.has(id):
 		return
 	mix[id] = clampf(value, 0.0, 2.0)
 	changed.emit()
 
+## Returns how many events currently have a non-empty cue assigned.
 func mapped_count() -> int:
 	var count := 0
 	for id in events:
@@ -89,27 +96,33 @@ func mapped_count() -> int:
 			count += 1
 	return count
 
+## Serializes the current tuning table into a versioned detached Dictionary.
 func to_dict() -> Dictionary:
 	return {"version": FORMAT_VERSION, "events": events.duplicate(true), "mix": mix.duplicate()}
 
-## Applies known keys only, so a file from an older build keeps new defaults.
+## Applies known keys from data so files saved by older builds keep new defaults.
 func apply_dict(data: Dictionary) -> void:
-	var saved_events: Dictionary = data.get("events", {}) if data.get("events") is Dictionary else {}
-	for id in saved_events:
-		if events.has(id) and saved_events[id] is Dictionary:
-			var row: Dictionary = saved_events[id]
-			events[id].cue = String(row.get("cue", events[id].cue))
-			events[id].volume = clampf(float(row.get("volume", events[id].volume)), 0.0, 4.0)
-			events[id].pitch = clampf(float(row.get("pitch", events[id].pitch)), 0.0, 4.0)
-	var saved_mix: Dictionary = data.get("mix", {}) if data.get("mix") is Dictionary else {}
-	for id in saved_mix:
-		if mix.has(id):
-			mix[id] = clampf(float(saved_mix[id]), 0.0, 2.0)
+	var raw_events: Variant = data.get("events")
+	if raw_events is Dictionary:
+		for id in raw_events:
+			var row: Variant = raw_events[id]
+			if events.has(id) and row is Dictionary:
+				var target: Dictionary = events[id]
+				target.cue = String(row.get("cue", target.cue))
+				target.volume = clampf(float(row.get("volume", target.volume)), 0.0, 4.0)
+				target.pitch = clampf(float(row.get("pitch", target.pitch)), 0.0, 4.0)
+	var raw_mix: Variant = data.get("mix")
+	if raw_mix is Dictionary:
+		for id in raw_mix:
+			if mix.has(id):
+				mix[id] = clampf(float(raw_mix[id]), 0.0, 2.0)
 	changed.emit()
 
+## Serializes the current tuning table to tab-indented JSON text.
 func to_json() -> String:
 	return JSON.stringify(to_dict(), "\t", false)
 
+## Writes the current tuning table as JSON to path.
 func save_file(path := SAVE_PATH) -> Error:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -117,7 +130,8 @@ func save_file(path := SAVE_PATH) -> Error:
 	file.store_string(to_json())
 	return OK
 
-## Returns false when the file is missing or unreadable; tuning is unchanged.
+## Loads and applies a JSON tuning file from path. Returns false and leaves
+## tuning unchanged when the file is missing or unreadable.
 func load_file(path := SAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
 		return false

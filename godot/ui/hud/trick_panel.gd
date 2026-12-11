@@ -8,7 +8,7 @@ const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 
 var _device := "keyboard_mouse"
 var _trick_label: Label
-## What a named move the last air resembled needed (TrickController).
+# What a named move the last air resembled needed (TrickController).
 var _entry_note: Label
 var _score: Label
 var _combo: Label
@@ -60,9 +60,11 @@ func _init() -> void:
 func _ready() -> void:
 	_listen(&"trick_state_updated", _on_trick_state_updated)
 
+## Stores the active input device so the signature prompt uses the right key.
 func refresh_prompts(device: String) -> void:
 	_device = device
 
+## Shows the trick card during countdown and play for freestyle activities.
 func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
 	visible = phase in ["countdown", "play"] and bool(ActivityCatalogScript.find(activity_id).get("freestyle", false))
 

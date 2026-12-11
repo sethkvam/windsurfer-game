@@ -16,6 +16,7 @@ var _world: Node3D
 var _replay: Replay
 var _camera: Camera3D
 
+## Returns orbit camera parameters (yaw, pitch, distance, target) for a preset name.
 static func camera_preset(view: String) -> Dictionary:
 	match view:
 		"Side": return {"yaw": -PI / 2.0, "pitch": 0.05, "distance": 10.5, "target": Vector3(0, 1.8, 0)}
@@ -36,6 +37,7 @@ static func place_camera(camera: Camera3D, view: Dictionary, replay: Replay, tra
 	camera.position = target + direction * float(view.distance)
 	camera.look_at(target)
 
+## Builds lighting, environment, and the inspection floor grid inside world.
 static func build_stage(world: Node3D) -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = Environment.new()
@@ -87,8 +89,8 @@ static func show_floor(world: Node3D, clip: Dictionary) -> void:
 	world.get_node("InspectionFloor").visible = not open_studio
 	world.get_node("InspectionGrid").visible = not open_studio
 
-## Renders the viewport now, without waiting for the window to present.
-static func draw_now(viewport: SubViewport) -> Image:
+# Renders the viewport immediately without waiting for the window to present.
+static func _draw_now(viewport: SubViewport) -> Image:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	RenderingServer.force_draw(false)
 	return viewport.get_texture().get_image()
@@ -123,16 +125,16 @@ func shoot(clip: Dictionary, profiles: Array, ticks: Array, views: Array, author
 			var per_view := []
 			for view in views:
 				place_camera(_camera, view[1], _replay, track)
-				# One process step applies deferred skeleton updates; the main
+				# One process step applies deferred skeleton updates, and the main
 				# loop keeps iterating even while the window is not drawn.
 				await get_tree().process_frame
-				per_view.append(draw_now(_viewport))
+				per_view.append(_draw_now(_viewport))
 			per_tick.append(per_view)
 		result.append(per_tick)
 	return result
 
-## Filmstrip/variant layout. One tick puts profiles in columns and views in
-## rows; several ticks put ticks in columns and view × profile in rows.
+## Renders a filmstrip or variant grid. One tick puts profiles in columns and
+## views in rows, while several ticks put ticks in columns and view by profile in rows.
 func sheet(title: String, clip: Dictionary, profiles: Array, ticks: Array, views: Array, authored: bool, track := true) -> Image:
 	var shots := await shoot(clip, profiles, ticks, views, authored, track)
 	var columns: Array = []
@@ -175,7 +177,7 @@ func compose(title: String, columns: Array, rows: Array) -> Image:
 			picture.size = cell
 			canvas.add_child(picture)
 	await get_tree().process_frame
-	var image := draw_now(canvas)
+	var image := _draw_now(canvas)
 	canvas.queue_free()
 	return image
 

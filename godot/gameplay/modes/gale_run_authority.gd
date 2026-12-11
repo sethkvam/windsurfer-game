@@ -1,11 +1,15 @@
 class_name GaleRunAuthority
 extends RefCounted
 
-## Supplied-time, host-observed Gale Run authority.
+## Supplied-time, host-observed Gale Run checkpoint race authority.
 
+## Default countdown duration in milliseconds before checkpoints open.
 const DEFAULT_COUNTDOWN_MS := 3000
+## Default race time limit in milliseconds before unfinished riders are scored.
 const DEFAULT_MAXIMUM_DURATION_MS := 105000
+## Default time penalty in milliseconds added per skipped checkpoint.
 const DEFAULT_MISSED_CHECKPOINT_PENALTY_MS := 3000
+## Fallback ordered checkpoint route used when no custom course route is supplied.
 const DEFAULT_ROUTE: Array[Dictionary] = [
 	{"id": "hush-gate", "label": "Hush Gate", "position": Vector3(-82.0, 0.0, -78.0), "radius": 14.0},
 	{"id": "needle-turn", "label": "Needle Turn", "position": Vector3(-188.0, 0.0, -42.0), "radius": 15.0},
@@ -36,12 +40,14 @@ func _init(options: Dictionary = {}) -> void:
 	_missed_checkpoint_penalty_ms = int(options.get("missed_checkpoint_penalty_ms", DEFAULT_MISSED_CHECKPOINT_PENALTY_MS))
 
 
+## Starts a new Gale Run countdown for all riders currently in the room.
 func start(players: Dictionary, now_ms: int) -> Dictionary:
-	var riders := _eligible_players(players)
 	var started_at_ms := now_ms + _countdown_ms
 	_progress.clear()
 	var scores := {}
-	for rider: Dictionary in riders:
+	# Everyone in the room races, eliminated riders too: they rejoin once they
+	# respawn. Late joiners wait for the next round.
+	for rider: Dictionary in players.values():
 		var player_id := _player_id(rider)
 		_progress[player_id] = _fresh_progress()
 		scores[player_id] = 0
@@ -56,18 +62,18 @@ func start(players: Dictionary, now_ms: int) -> Dictionary:
 	return _update(true)
 
 
+## Starts another round once the previous run has reached `results`.
 func rematch(players: Dictionary, now_ms: int) -> Dictionary:
 	if str(_match.phase) != "results":
 		return _update(false)
 	return start(players, now_ms)
 
 
+## Advances countdown, ordered checkpoint detection, penalties, and round completion.
 func step(players: Dictionary, now_ms: int) -> Dictionary:
 	if str(_match.phase) in ["idle", "results"]:
 		return _update(false)
-	var started_at_ms := int(_match.get("started_at_ms", -1))
-	if started_at_ms < 0:
-		return _update(false)
+	var started_at_ms := int(_match.started_at_ms)
 	var changed := false
 	if str(_match.phase) == "countdown":
 		if now_ms < started_at_ms:
@@ -121,6 +127,7 @@ func step(players: Dictionary, now_ms: int) -> Dictionary:
 	return _update(changed)
 
 
+## Removes a disconnected rider from active progress, scores, and session bests.
 func remove_player(player_id: String) -> void:
 	_progress.erase(player_id)
 	_session_best_ms.erase(player_id)
@@ -129,12 +136,13 @@ func remove_player(player_id: String) -> void:
 		_match.winner_id = ""
 
 
+## Returns a detached snapshot of the current Gale Run match state.
 func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
 
-## The checkpoint `player_id` enters next while a run counts down or is under
-## way; empty once they finish or outside a run.
+## Returns the checkpoint `player_id` enters next while a run counts down or is
+## under way, or an empty dictionary once finished or outside a run.
 func next_checkpoint(player_id: String) -> Dictionary:
 	var rider: Dictionary = _progress.get(player_id, {})
 	if not str(_match.phase) in ["countdown", "active"] or rider.is_empty() or int(rider.finish_ms) >= 0:
@@ -185,12 +193,6 @@ static func _idle_match() -> Dictionary:
 
 static func _fresh_progress() -> Dictionary:
 	return {"next_checkpoint": 0, "penalty_ms": 0, "finish_ms": -1, "inside": {}, "penalized_entries": {}}
-
-
-## Everyone in the room races, eliminated riders too: they are back in the
-## race once they respawn (owner's rule). Late joiners wait for the next round.
-static func _eligible_players(players: Dictionary) -> Array:
-	return players.values()
 
 
 static func _player_id(player: Dictionary) -> String:

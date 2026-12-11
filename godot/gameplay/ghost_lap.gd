@@ -5,28 +5,39 @@ extends RefCounted
 ## space plus the sail and rider rigs relative to it. Poses rather than intents
 ## keep a saved ghost valid when physics tuning or the weather changes.
 
+## Minimum interval in seconds between consecutive recorded pose samples.
 const SAMPLE_INTERVAL_SECONDS := 1.0 / 15.0
 ## Laps longer than this are not kept, which bounds the saved file size.
 const MAX_LAP_SECONDS := 300.0
+## Serialization schema version written to disk.
 const FORMAT_VERSION := 1
-## time, rig origin + quaternion, sail origin + quaternion, rider origin + quaternion.
+## Floats per sample: time, rig origin + quaternion, sail origin + quaternion, rider origin + quaternion.
 const STRIDE := 22
 
+## Course or Daily Circuit record id that this ghost belongs to.
 var course_id := ""
+## Completed lap duration in seconds.
 var lap_seconds := 0.0
+## Packed pose samples laid out with stride `STRIDE`.
 var samples := PackedFloat32Array()
 
 
+## Interpolated rider presentation transforms sampled at one lap timestamp.
 class Pose:
+	## World-space transform of the presentation root.
 	var rig := Transform3D.IDENTITY
+	## Local transform of the sail rig relative to `rig`.
 	var sail := Transform3D.IDENTITY
+	## Local transform of the rider rig relative to `rig`.
 	var rider := Transform3D.IDENTITY
 
 
+## Returns the number of pose samples stored in `samples`.
 func sample_count() -> int:
 	return samples.size() / STRIDE
 
 
+## Returns the timestamp of the last recorded sample, or 0 when empty.
 func duration() -> float:
 	return samples[samples.size() - STRIDE] if sample_count() > 0 else 0.0
 
@@ -47,6 +58,7 @@ func record(time: float, rig: Transform3D, sail: Transform3D, rider: Transform3D
 	return true
 
 
+## Returns the interpolated `Pose` at `time` seconds into the lap.
 func pose_at(time: float) -> Pose:
 	var pose := Pose.new()
 	var count := sample_count()
@@ -67,6 +79,7 @@ func pose_at(time: float) -> Pose:
 	return pose
 
 
+## Serializes this lap to a versioned dictionary for disk storage.
 func to_dictionary() -> Dictionary:
 	return {
 		"version": FORMAT_VERSION,
@@ -90,24 +103,25 @@ static func from_dictionary(data: Variant) -> GhostLap:
 	lap.course_id = str(source.get("course_id", "")).strip_edges()
 	lap.lap_seconds = float(source.get("lap_seconds", 0.0))
 	lap.samples = raw_samples
-	if lap.course_id.is_empty() or not _finite(lap.lap_seconds) or lap.lap_seconds <= 0.0:
+	if lap.course_id.is_empty() or not is_finite(lap.lap_seconds) or lap.lap_seconds <= 0.0:
 		return null
 	if lap.samples.size() < STRIDE * 2 or lap.samples.size() % STRIDE != 0:
 		return null
+	for value in lap.samples:
+		if not is_finite(value):
+			return null
 	if lap.duration() > MAX_LAP_SECONDS + SAMPLE_INTERVAL_SECONDS:
 		return null
 	var previous := -INF
 	for index in lap.sample_count():
 		var time := lap._time(index)
-		if not _finite(time) or time <= previous:
+		if time <= previous:
 			return null
 		previous = time
-	for value in lap.samples:
-		if not _finite(value):
-			return null
 	return lap
 
 
+## Loads and validates a ghost file from `path`, or returns null on failure.
 static func load_file(path: String) -> GhostLap:
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return null
@@ -120,6 +134,7 @@ static func load_file(path: String) -> GhostLap:
 	return from_dictionary(data)
 
 
+## Atomically writes this ghost lap to `path`, returning true on success.
 func save_file(path: String) -> bool:
 	if path.is_empty():
 		return false
@@ -154,7 +169,3 @@ func _transform(index: int, offset: int) -> Transform3D:
 	var rotation := Quaternion(samples[base + 3], samples[base + 4], samples[base + 5], samples[base + 6])
 	rotation = rotation.normalized() if rotation.length_squared() > 0.0001 else Quaternion.IDENTITY
 	return Transform3D(Basis(rotation), Vector3(samples[base], samples[base + 1], samples[base + 2]))
-
-
-static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)

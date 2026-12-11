@@ -1,10 +1,13 @@
 extends "res://ui/hud/hud_panel.gd"
 
-## Rider Lab: cosmetic loadout cycling. Choices go through the ProfileDirector
-## when one is present so they persist, otherwise straight to GameSettings.
+## Rider Lab panel for cosmetic appearance cycling. Choices go through the
+## ProfileDirector when one is present so they persist, otherwise straight to
+## GameSettings.
 
+## Emitted when the player finishes editing cosmetics and closes the panel.
 signal close_requested()
 
+## Optional ProfileDirector used to persist profile-tracked cosmetic choices.
 var profile_director: Node
 var _outfit_button: Button
 var _helmet_button: Button
@@ -39,9 +42,10 @@ func _init() -> void:
 	column.add_child(help_label("Changes the reactive sail palette; pressure, camber, gust response, and trim remain live."))
 	var close := Button.new()
 	close.text = "Apply loadout and return to sailing"
-	close.pressed.connect(func() -> void: close_requested.emit())
+	close.pressed.connect(close_requested.emit)
 	column.add_child(close)
 
+## Shows or hides the Rider Lab panel and updates keyboard/gamepad focus.
 func set_open(enabled: bool) -> void:
 	visible = enabled
 	if enabled:
@@ -49,6 +53,7 @@ func set_open(enabled: bool) -> void:
 	else:
 		_outfit_button.release_focus()
 
+## Refreshes cosmetic button labels from the active settings snapshot.
 func apply_settings(snapshot: Dictionary) -> void:
 	_outfit_button.text = "Outfit                                      %s" % str(snapshot.get("outfit_name", "Ocean Pro"))
 	_helmet_button.text = "Helmet                                     %s" % str(snapshot.get("helmet_name", "Solar"))
@@ -56,8 +61,8 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_board_livery_button.text = "Board livery                               %s" % str(snapshot.get("board_livery_name", "Pearl Current"))
 	_sail_livery_button.text = "Sail livery                                %s" % str(snapshot.get("sail_livery_name", "Signal Coral"))
 
-## Profile-tracked cosmetics (outfit, board, sail) cycle through the profile;
-## the rest cycle the GameSettings value directly.
+# Profile-tracked cosmetics (outfit, board, sail) cycle through the profile.
+# The rest cycle the GameSettings value directly.
 func _cycle(profile_slot: String, property: StringName, setter: StringName) -> void:
 	if not profile_slot.is_empty() and is_instance_valid(profile_director):
 		profile_director.call("cycle_cosmetic", profile_slot)

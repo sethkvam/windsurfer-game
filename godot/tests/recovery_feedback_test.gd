@@ -3,7 +3,6 @@ extends "res://tests/test_case.gd"
 const RecoveryFeedbackScript := preload("res://player/recovery_feedback.gd")
 const AudioDirectorScript := preload("res://audio/audio_director.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
-const GameEventsScript := preload("res://core/game_events.gd")
 const StyleDirectorScript := preload("res://styles/style_director.gd")
 
 var _failures := 0
@@ -12,17 +11,8 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = GameSettingsScript.new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = GameEventsScript.new()
-		events.name = "GameEvents"
-		root.add_child(events)
-	var original: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
+	var events := root.get_node("GameEvents")
 
 	var player := Node3D.new()
 	player.name = "RecoveryFeedbackPlayer"
@@ -106,11 +96,6 @@ func _run() -> void:
 	events.lap_completed.emit(1, 52.4, 52.4, true)
 	_check(str(audio.last_event.get("id", "")) == "course.lap", "a completed lap plays its achievement event")
 
-	settings.set_art_style(int(original.art_style))
-	settings.set_graphics_quality(int(original.graphics_quality))
-	settings.set_kit(Kit.from_dict(original))
-	settings.set_reduced_motion(bool(original.reduced_motion))
-	settings.set_master_volume(float(original.master_volume))
 	audio.queue_free()
 	style.queue_free()
 	player.queue_free()

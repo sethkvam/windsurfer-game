@@ -1,8 +1,6 @@
 extends "res://tests/test_case.gd"
 
 const SpringFollowCameraScript := preload("res://player/spring_follow_camera.gd")
-const GameSettingsScript := preload("res://core/game_settings.gd")
-const GameEventsScript := preload("res://core/game_events.gd")
 
 var _failures := 0
 
@@ -10,17 +8,8 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = GameSettingsScript.new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = GameEventsScript.new()
-		events.name = "GameEvents"
-		root.add_child(events)
-	var original: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
+	var events := root.get_node("GameEvents")
 	settings.set_reduced_motion(false)
 	settings.set_camera_shake(true)
 
@@ -88,8 +77,6 @@ func _run() -> void:
 	_check(camera_rig.target_fov <= 69.0, "reduced motion sharply caps dynamic FOV")
 	_check(is_zero_approx(camera_rig.current_impulse_magnitude), "reduced motion suppresses impulses")
 
-	settings.set_reduced_motion(bool(original.reduced_motion))
-	settings.set_camera_shake(bool(original.camera_shake))
 	camera_rig.queue_free()
 	target.queue_free()
 	await process_frame

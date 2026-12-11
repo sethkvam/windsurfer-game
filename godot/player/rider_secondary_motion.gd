@@ -4,8 +4,8 @@ extends RefCounted
 ## Presentation-only springs layered on the stance, driven by how the board
 ## moves: the body leans into a carve and swings past upright as it ends, dips
 ## and rebounds on a landing, the torso lags surges and stops, and the chest
-## breathes faster after effort. Nothing here reaches the simulation; the
-## presentation keeps hands and feet on their contacts while the body moves.
+## breathes faster after effort. Nothing here reaches the simulation, and the
+## rider presentation keeps hands and feet on their contacts while the body moves.
 
 const RiderStanceScript := preload("res://physics/rider_stance.gd")
 
@@ -18,7 +18,7 @@ const LEAN_LIMIT := deg_to_rad(15.0)
 const LEAN_OMEGA := 6.5
 const LEAN_DAMPING := 0.42
 ## Landing dip: the board's sudden loss of downward speed (m/s) sends the body
-## down at this fraction of it; the spring brings it back past rest.
+## down at this fraction of it, and the spring brings it back past rest.
 const HEAVE_IMPULSE := 0.13
 const HEAVE_OMEGA := 10.0
 const HEAVE_DAMPING := 0.34
@@ -37,7 +37,7 @@ const TORSO_MAX := deg_to_rad(10.0)
 const BREATH_REST_HZ := 0.26
 const BREATH_SPENT_HZ := 0.62
 const BREATH_LIFT := deg_to_rad(1.4)
-## Accelerations above this are teleports or contact snaps, not motion; a
+## Accelerations above this are teleports or contact snaps, not motion. A
 ## landing arrives as a change of speed instead (MAX_IMPULSE).
 const MAX_ACCELERATION := 40.0
 const MAX_IMPULSE := 8.0
@@ -45,36 +45,39 @@ const TELEPORT_METRES := 3.0
 ## Reduced motion keeps this much of every layer.
 const REDUCED_MOTION_SCALE := 0.4
 
+## Scales all secondary motion layers down when reduced motion is enabled.
 var reduced_motion := false
-## 0..1: how much of the lean and torso show; 0 during tricks and recovery.
+## Blend weight in 0..1 for carve lean and torso lag (0 during tricks and recovery).
 var weight := 0.0
-## 0..1: how much of the landing dip shows; 0 only in recovery.
+## Blend weight in 0..1 for the vertical landing dip (0 only during recovery).
 var heave_weight := 0.0
-## Roll into the turn (rad, about the board's forward axis; + leans to
-## starboard, +X).
+## Roll into the turn in radians about the board's forward axis (+ leans to starboard, +X).
 var lean := 0.0
+## Angular velocity of the carve lean spring in rad/s.
 var lean_rate := 0.0
-## Vertical body offset (m).
+## Vertical body offset in metres.
 var heave := 0.0
+## Vertical velocity of the landing dip spring in m/s.
 var heave_rate := 0.0
-## Torso pitch (x, + tips back) and roll (y, + tips to port, -X), in board
-## axes.
+## Torso pitch (x, + tips back) and roll (y, + tips to port, -X) in board axes.
 var torso := Vector2.ZERO
+## Angular velocity of the torso pitch and roll springs in rad/s.
 var torso_rate := Vector2.ZERO
-## 0..1 effort that quickens breathing; decays over several seconds.
+## Smoothed effort level in 0..1 that quickens breathing and decays over several seconds.
 var exertion := 0.0
+## Normalized breathing cycle phase in the 0 to 1 range.
 var breath_phase := 0.0
-## Board-local acceleration (m/s², gravity excluded), smoothed.
+## Smoothed board-local acceleration in m/s^2, excluding gravity.
 var acceleration := Vector3.ZERO
 
-## This tick's change of board-local velocity (m/s).
+# This tick's change of board-local velocity (m/s).
 var _impulse := Vector3.ZERO
 var _last_position := Vector3.ZERO
 var _last_velocity := Vector3.ZERO
 var _history := 0
 
 
-## Forget the board's motion, e.g. after a reset or respawn.
+## Forgets tracked board motion and zeroes all spring states after a reset or respawn.
 func reset() -> void:
 	_history = 0
 	acceleration = Vector3.ZERO
@@ -86,7 +89,7 @@ func reset() -> void:
 	torso_rate = Vector2.ZERO
 
 
-## Advances every spring one tick from the board's transform and the frame.
+## Advances every spring one tick from the board's transform and the stance frame.
 func step(board: Transform3D, frame: RiderStanceScript.Frame, delta: float) -> void:
 	if delta <= 0.0:
 		return
@@ -94,11 +97,10 @@ func step(board: Transform3D, frame: RiderStanceScript.Frame, delta: float) -> v
 	var riding := frame.recovery_phase == &"riding"
 	var target_weight := 1.0 if riding and not frame.trick_active else 0.0
 	weight = move_toward(weight, target_weight, delta / 0.18)
-	# The landing dip shows as a trick lands; only recovery hands it over.
+	# The landing dip shows as a trick lands, and only recovery hands it over.
 	heave_weight = move_toward(heave_weight, 1.0 if riding else 0.0, delta / 0.18)
-	var g := GameConfig.GRAVITY
 	# Lean into the turn: centripetal acceleration points at its centre.
-	var lean_target := clampf(atan2(acceleration.x, g) * CARVE_LEAN_GAIN, -CARVE_LEAN_MAX, CARVE_LEAN_MAX) if riding else 0.0
+	var lean_target := clampf(atan2(acceleration.x, GameConfig.GRAVITY) * CARVE_LEAN_GAIN, -CARVE_LEAN_MAX, CARVE_LEAN_MAX) if riding else 0.0
 	var lean_step := _spring(lean, lean_rate, lean_target, LEAN_OMEGA, LEAN_DAMPING, 0.0, delta)
 	lean = clampf(lean_step.x, -LEAN_LIMIT, LEAN_LIMIT)
 	lean_rate = lean_step.y
@@ -110,18 +112,14 @@ func step(board: Transform3D, frame: RiderStanceScript.Frame, delta: float) -> v
 	var heave_step := _spring(heave, heave_rate, 0.0, HEAVE_OMEGA, HEAVE_DAMPING, 0.0, delta)
 	heave = clampf(heave_step.x, HEAVE_MIN, HEAVE_MAX)
 	heave_rate = heave_step.y if heave == heave_step.x else 0.0
-	var surge := -acceleration.z
-	var pitch_force := surge * TORSO_SURGE_GAIN
+	var pitch_force := -acceleration.z * TORSO_SURGE_GAIN if riding else 0.0
 	# A jolt to starboard leaves the torso behind, to port.
-	var roll_force := acceleration.x * TORSO_SIDE_GAIN
-	if not riding:
-		pitch_force = 0.0
-		roll_force = 0.0
+	var roll_force := acceleration.x * TORSO_SIDE_GAIN if riding else 0.0
 	var pitch_step := _spring(torso.x, torso_rate.x, 0.0, TORSO_OMEGA, TORSO_DAMPING, pitch_force, delta)
 	var roll_step := _spring(torso.y, torso_rate.y, 0.0, TORSO_OMEGA, TORSO_DAMPING, roll_force, delta)
 	torso = Vector2(clampf(pitch_step.x, -TORSO_MAX, TORSO_MAX), clampf(roll_step.x, -TORSO_MAX, TORSO_MAX))
 	torso_rate = Vector2(pitch_step.y, roll_step.y)
-	# Pumping and recovering wind the rider; planing hard keeps them working.
+	# Pumping and recovering wind the rider, and planing hard keeps them working.
 	var effort := 0.0
 	if frame.recovery_phase in [&"treading", &"climbing"]:
 		effort = 1.0
@@ -133,7 +131,7 @@ func step(board: Transform3D, frame: RiderStanceScript.Frame, delta: float) -> v
 	breath_phase = fmod(breath_phase + delta * lerpf(BREATH_REST_HZ, BREATH_SPENT_HZ, exertion), 1.0)
 
 
-## Body offset in the board's space: a roll about the feet plus the heave,
+## Returns the body offset in board space: a roll about the feet plus heave,
 ## scaled down by `limit` when the arms cannot follow it.
 func body_offset(pivot: Vector3, limit := 1.0) -> Transform3D:
 	var scale := _scale() * limit
@@ -143,13 +141,14 @@ func body_offset(pivot: Vector3, limit := 1.0) -> Transform3D:
 	return offset
 
 
-## Torso rotation in the board's space, about the waist.
+## Returns the waist torso rotation in board space.
 func torso_rotation() -> Basis:
 	var scale := _scale() * weight
 	return Basis(Vector3.RIGHT, torso.x * scale) * Basis(Vector3.FORWARD, -torso.y * scale)
 
 
-## Chest lift (rad) this tick; breathing carries on through tricks.
+## Returns the chest lift angle in radians for this tick. Breathing continues
+## through tricks.
 func breath() -> float:
 	return sin(breath_phase * TAU) * BREATH_LIFT * (1.0 + exertion) * _scale()
 
@@ -174,8 +173,8 @@ func _track_board(board: Transform3D, delta: float) -> void:
 	_history = mini(_history + 1, 2)
 
 
-## One semi-implicit step of a damped spring pulled toward `target` and pushed
-## by `force` (per unit mass). Returns the new value and rate.
+# One semi-implicit step of a damped spring pulled toward target and pushed by
+# force (per unit mass). Returns the new value and rate.
 static func _spring(value: float, rate: float, target: float, omega: float, damping: float, force: float, delta: float) -> Vector2:
 	var steps := maxi(1, ceili(delta * omega / 0.2))
 	var dt := delta / steps

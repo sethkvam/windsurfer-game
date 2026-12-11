@@ -13,8 +13,8 @@ const TutorialControllerScript := preload("res://ui/tutorial_controller.gd")
 var _tutorial: TutorialController
 var _activity_id := "freeride"
 var _activity_phase := "play"
-## A first ride is running. True until the activity director says otherwise,
-## so a HUD shown without one (tests, captures) keeps the card.
+# True while a first ride is running, and by default until the activity
+# director says otherwise so tests and captures keep the card visible.
 var _first_ride := true
 var _title: Label
 var _progress: ProgressBar
@@ -71,52 +71,68 @@ func _ready() -> void:
 	_listen(&"gate_cleared", _on_gate_cleared)
 	_listen(&"trick_landed", _on_trick_landed)
 
+## Returns a detached copy of the current tutorial state snapshot.
 func snapshot() -> Dictionary:
 	return _tutorial.snapshot()
 
+## Resets tutorial progress back to the opening lesson.
 func reset() -> void:
 	_tutorial.reset()
 
-## Skip or Dismiss: the first ride is over, so its owner ends gate practice too.
+## Hides the tutorial card and notifies the owner to end gate practice too.
 func skip() -> void:
 	_tutorial.skip()
 	dismissed.emit()
 
+## Forwards live sailing telemetry to the tutorial progression controller.
 func show_telemetry(data: Dictionary) -> void:
 	_tutorial.observe_telemetry(data)
 
+## Updates tack coaching copy when sailing realism changes.
 func apply_settings(snapshot: Dictionary) -> void:
 	_tutorial.set_realism(str(snapshot.sailing_realism_name))
 
+## Refreshes keyboard/mouse and controller prompt labels for the active device.
 func refresh_prompts(device: String) -> void:
-	_tutorial.set_control_labels("keyboard_mouse", {
-		"sail_away": InputBindingsScript.primary_prompt("sail_out", "keyboard_mouse", "W"),
-		"sail_toward": InputBindingsScript.primary_prompt("sail_in", "keyboard_mouse", "S"),
-		"trim": "%s / %s" % [InputBindingsScript.primary_prompt("sail_out", "keyboard_mouse", "W"), InputBindingsScript.primary_prompt("sail_in", "keyboard_mouse", "S")],
-		"pivot_left": InputBindingsScript.primary_prompt("steer_left", "keyboard_mouse", "A"),
-		"pivot_right": InputBindingsScript.primary_prompt("steer_right", "keyboard_mouse", "D"),
-		"steer": "%s / %s" % [InputBindingsScript.primary_prompt("steer_left", "keyboard_mouse", "A"), InputBindingsScript.primary_prompt("steer_right", "keyboard_mouse", "D")],
-		"jump": InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "SPACE"),
-	})
-	_tutorial.set_control_labels("controller", {
-		"sail_away": InputBindingsScript.primary_prompt("sail_out", "controller", "RIGHT STICK ↑"),
-		"sail_toward": InputBindingsScript.primary_prompt("sail_in", "controller", "RIGHT STICK ↓"),
-		"trim": "%s / %s" % [InputBindingsScript.primary_prompt("sail_out", "controller", "RIGHT STICK ↑"), InputBindingsScript.primary_prompt("sail_in", "controller", "RIGHT STICK ↓")],
-		"pivot_left": InputBindingsScript.primary_prompt("steer_left", "controller", "LEFT STICK ←"),
-		"pivot_right": InputBindingsScript.primary_prompt("steer_right", "controller", "LEFT STICK →"),
-		"steer": "%s / %s" % [InputBindingsScript.primary_prompt("steer_left", "controller", "LEFT STICK ←"), InputBindingsScript.primary_prompt("steer_right", "controller", "LEFT STICK →")],
-		"jump": InputBindingsScript.primary_prompt("jump", "controller", "A"),
-	})
+	_tutorial.set_control_labels("keyboard_mouse", _device_labels("keyboard_mouse", {
+		"sail_out": "W",
+		"sail_in": "S",
+		"steer_left": "A",
+		"steer_right": "D",
+		"jump": "SPACE",
+	}))
+	_tutorial.set_control_labels("controller", _device_labels("controller", {
+		"sail_out": "RIGHT STICK ↑",
+		"sail_in": "RIGHT STICK ↓",
+		"steer_left": "LEFT STICK ←",
+		"steer_right": "LEFT STICK →",
+		"jump": "A",
+	}))
 	_tutorial.set_device(device)
 
-## The card shows only during a first ride, which the activity director owns
-## together with its gate practice course: plain Freeride shows no lesson it
+## Shows the card only during a first ride, which the activity director owns
+## together with its gate practice course. Plain Freeride shows no lesson it
 ## cannot finish.
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
 	_activity_id = activity_id
 	_activity_phase = phase
 	_first_ride = tutorial_course_active
 	_render(_tutorial.snapshot())
+
+func _device_labels(device: String, defaults: Dictionary) -> Dictionary:
+	var sail_away := InputBindingsScript.primary_prompt("sail_out", device, str(defaults.sail_out))
+	var sail_toward := InputBindingsScript.primary_prompt("sail_in", device, str(defaults.sail_in))
+	var pivot_left := InputBindingsScript.primary_prompt("steer_left", device, str(defaults.steer_left))
+	var pivot_right := InputBindingsScript.primary_prompt("steer_right", device, str(defaults.steer_right))
+	return {
+		"sail_away": sail_away,
+		"sail_toward": sail_toward,
+		"trim": "%s / %s" % [sail_away, sail_toward],
+		"pivot_left": pivot_left,
+		"pivot_right": pivot_right,
+		"steer": "%s / %s" % [pivot_left, pivot_right],
+		"jump": InputBindingsScript.primary_prompt("jump", device, str(defaults.jump)),
+	}
 
 func _on_maneuver_completed(kind: String, _to_tack: String) -> void:
 	_tutorial.observe_maneuver_completed(kind)

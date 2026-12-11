@@ -19,21 +19,12 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = preload("res://core/game_events.gd").new()
-		events.name = "GameEvents"
-		root.add_child(events)
+	var events := root.get_node("GameEvents")
 	events.gate_cleared.connect(_on_gate_cleared)
 	events.lap_completed.connect(_on_lap_completed)
 	events.course_updated.connect(_on_course_updated)
 
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = preload("res://core/game_settings.gd").new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var original_settings: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
 
 	_check_windward_circuit_data()
 
@@ -150,8 +141,6 @@ func _run() -> void:
 	settings.set_reduced_motion(false)
 	_director._process(0.20)
 	_expect(beacon != null and not beacon.scale.is_equal_approx(Vector3.ONE), "standard motion gives the active beacon a restrained pulse")
-	settings.set_graphics_quality(int(original_settings.graphics_quality))
-	settings.set_reduced_motion(bool(original_settings.reduced_motion))
 
 	# Exercise the live completion's comparison, including its existing unchecked
 	# input contract. Persistence separately rejects these invalid lap times.

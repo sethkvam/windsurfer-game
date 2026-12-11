@@ -4,9 +4,12 @@ extends CanvasLayer
 ## Presentation-only local progress overlay. Callers provide detached profile
 ## snapshots and remain solely responsible for persistence and reset behavior.
 
+## Emitted when the player closes the progress overlay.
 signal close_requested()
+## Emitted after the player confirms resetting all local progress.
 signal reset_requested()
 
+const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
 const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const PauseScript := preload("res://core/pause.gd")
 const MODAL_ID := &"progress"
@@ -21,25 +24,26 @@ var _close_button: Button
 var _reset_button: Button
 var _reset_confirmation: VBoxContainer
 var _confirm_reset_button: Button
-var _cancel_reset_button: Button
 var _interface_built := false
-var _has_progress := false
+
+
+func _init() -> void:
+	visible = false
 
 
 func _ready() -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_interface()
-	visible = _has_progress
 
 
-## Renders a deep copy so later caller mutations cannot alter what is shown.
+## Opens the overlay and renders a deep copy of snapshot so later caller
+## mutations cannot alter what is shown.
 func show_progress(snapshot: Dictionary) -> void:
 	var detached: Dictionary = snapshot.duplicate(true)
 	_ensure_interface()
 	_render_progress(detached)
 	_disarm_reset()
-	_has_progress = true
 	var pause := PauseScript.of(self)
 	if pause != null:
 		pause.open_modal(MODAL_ID, _on_close_pressed)
@@ -79,7 +83,7 @@ func _build_interface() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "ProfilePanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _panel_style(Color("173044"), 0.98, 14, 22))
+	panel.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(Color("173044"), 0.98), 14, 22.0, 22.0, 0))
 	safe_margin.add_child(panel)
 
 	var layout := VBoxContainer.new()
@@ -210,12 +214,12 @@ func _build_interface() -> void:
 	confirmation_actions.alignment = BoxContainer.ALIGNMENT_END
 	confirmation_actions.add_theme_constant_override("separation", 10)
 	_reset_confirmation.add_child(confirmation_actions)
-	_cancel_reset_button = Button.new()
-	_cancel_reset_button.name = "CancelReset"
-	_cancel_reset_button.text = "Keep progress"
-	_cancel_reset_button.focus_mode = Control.FOCUS_ALL
-	_cancel_reset_button.pressed.connect(_disarm_reset)
-	confirmation_actions.add_child(_cancel_reset_button)
+	var cancel_reset_button := Button.new()
+	cancel_reset_button.name = "CancelReset"
+	cancel_reset_button.text = "Keep progress"
+	cancel_reset_button.focus_mode = Control.FOCUS_ALL
+	cancel_reset_button.pressed.connect(_disarm_reset)
+	confirmation_actions.add_child(cancel_reset_button)
 	_confirm_reset_button = Button.new()
 	_confirm_reset_button.name = "ConfirmReset"
 	_confirm_reset_button.text = "Confirm permanent reset"
@@ -263,8 +267,8 @@ func _render_challenges(challenges: Array) -> void:
 		if not value is Dictionary:
 			continue
 		var challenge: Dictionary = (value as Dictionary).duplicate(true)
-		var name := str(challenge.get("name", challenge.get("title", "Challenge")))
-		var key := _node_key(str(challenge.get("id", name)))
+		var challenge_title := str(challenge.get("name", challenge.get("title", "Challenge")))
+		var key := _node_key(str(challenge.get("id", challenge_title)))
 		var card := _make_card("Challenge_%s_Card" % key)
 		_challenge_list.add_child(card)
 		var content := card.get_child(0) as VBoxContainer
@@ -273,7 +277,7 @@ func _render_challenges(challenges: Array) -> void:
 		content.add_child(top)
 		var challenge_name := Label.new()
 		challenge_name.name = "Challenge_%s_Name" % key
-		challenge_name.text = name
+		challenge_name.text = challenge_title
 		challenge_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		challenge_name.add_theme_font_size_override("font_size", 18)
 		challenge_name.add_theme_color_override("font_color", Color("d8f8ff"))
@@ -329,12 +333,12 @@ func _render_cosmetics(cosmetics: Array) -> void:
 	_clear_children(_cosmetics_list)
 	var rendered := 0
 	for value in cosmetics:
-		var name := _display_value(value)
-		if name.is_empty():
+		var cosmetic_name := _display_value(value)
+		if cosmetic_name.is_empty():
 			continue
 		var cosmetic := Label.new()
-		cosmetic.name = "Cosmetic_%s" % _node_key(name)
-		cosmetic.text = "• %s" % name
+		cosmetic.name = "Cosmetic_%s" % _node_key(cosmetic_name)
+		cosmetic.text = "• %s" % cosmetic_name
 		cosmetic.add_theme_font_size_override("font_size", 16)
 		cosmetic.add_theme_color_override("font_color", Color("d8f8ff"))
 		_cosmetics_list.add_child(cosmetic)
@@ -381,7 +385,7 @@ func _confirm_reset() -> void:
 func _make_card(node_name: String) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = node_name
-	card.add_theme_stylebox_override("panel", _panel_style(Color("102536"), 0.96, 9, 13))
+	card.add_theme_stylebox_override("panel", HudPanelScript.panel_style(Color(Color("102536"), 0.96), 9, 13.0, 13.0, 0))
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 7)
 	card.add_child(content)
@@ -395,20 +399,6 @@ func _section_title(text: String, node_name: String) -> Label:
 	title.add_theme_font_size_override("font_size", 14)
 	title.add_theme_color_override("font_color", Color("88ecff"))
 	return title
-
-
-func _panel_style(color: Color, alpha: float, radius: int, margin: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(color.r, color.g, color.b, alpha)
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
-	style.content_margin_left = margin
-	style.content_margin_top = margin
-	style.content_margin_right = margin
-	style.content_margin_bottom = margin
-	return style
 
 
 func _clear_children(parent: Node) -> void:

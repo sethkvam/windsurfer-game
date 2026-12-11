@@ -2,7 +2,7 @@ class_name MastWindsock
 extends Node3D
 
 ## World-space apparent-wind cue mounted above the masthead. WindSurfer supplies
-## the same apparent airflow used by sailing physics; this node is presentation-only.
+## the same apparent airflow used by sailing physics, and this node is presentation-only.
 
 # Like an aviation sock: limp below ~3 kt, standing straight out by ~15 kt.
 const CALM_THRESHOLD_MPS := 1.5
@@ -11,8 +11,11 @@ const LIMP_DROOP_RADIANS := deg_to_rad(88.0)
 const TAUT_DROOP_RADIANS := deg_to_rad(3.0)
 const SOCK_LENGTH_METERS := 1.35
 
+## Smoothed world-space unit direction in which the windsock trails.
 var display_direction := Vector3.DOWN
+## Smoothed extension strength in the 0 to 1 range derived from wind speed.
 var display_strength := 0.0
+## Smoothed gust factor in the 0 to 1 range driving shader flutter.
 var display_gust := 0.0
 
 var _direction_pivot: Node3D
@@ -25,6 +28,8 @@ func _ready() -> void:
 	_build_visuals()
 
 
+## Updates the windsock orientation, inflation, and shader flutter from the
+## world-space apparent wind velocity and gust factor.
 func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) -> void:
 	if _direction_pivot == null:
 		return
@@ -43,8 +48,6 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 		yaw = lerp_angle(yaw, atan2(flat_wind.x, flat_wind.z), response)
 	var pitch := lerpf(asin(clampf(display_direction.y, -1.0, 1.0)), asin(clampf(target_direction.y, -1.0, 1.0)), response)
 	display_direction = Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	if display_direction.length_squared() < 0.5:
-		display_direction = target_direction
 
 	# Convert the truthful world-space trail direction into the rotating sail
 	# rig's local space so the sock remains independent of sail trim and heel.
@@ -53,7 +56,7 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 	if absf(local_direction.dot(local_up)) > 0.92:
 		local_up = (global_transform.basis.inverse() * Vector3.FORWARD).normalized()
 	_direction_pivot.basis = Basis.looking_at(local_direction, local_up)
-	# A limp sock hangs near full length but collapses flat; wind fills it out.
+	# A limp sock hangs near full length but collapses flat, and wind fills it out.
 	var extension := lerpf(0.78, 1.0, display_strength)
 	var inflation := lerpf(0.28, 1.0, display_strength)
 	_sock_body.scale = Vector3(inflation, inflation, extension)
@@ -61,21 +64,26 @@ func update_from_wind(wind_velocity: Vector3, gust_factor: float, delta: float) 
 	_sock_material.set_shader_parameter("gust_strength", display_gust)
 
 
+## Scales sock flutter motion down when reduced motion is enabled.
 func set_reduced_motion(enabled: bool) -> void:
 	_reduced_motion = enabled
 	if _sock_material != null:
 		_sock_material.set_shader_parameter("motion_scale", 0.18 if enabled else 1.0)
 
 
+## Returns whether reduced motion is currently applied to the windsock.
 func is_reduced_motion() -> bool:
 	return _reduced_motion
 
 
+## Freezes shader flutter at `seconds` for authoring previews, or restores live
+## time when negative.
 func set_preview_time(seconds: float) -> void:
 	if _sock_material != null:
 		_sock_material.set_shader_parameter("preview_time", seconds)
 
 
+## Resets the displayed direction, strength, and gust state for a fresh preview.
 func reset_preview() -> void:
 	display_direction = Vector3.DOWN
 	display_strength = 0.0

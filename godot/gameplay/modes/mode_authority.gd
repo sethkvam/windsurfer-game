@@ -1,13 +1,14 @@
 class_name ModeAuthority
 extends RefCounted
 
-## Lead-consumable façade for deterministic gameplay-mode state. The host
-## supplies canonical players, sanitized commands, and monotonic time.
+## Host-side facade for deterministic competitive mode state. The host supplies
+## canonical players, sanitized commands, and monotonic time.
 
 const GaleRun := preload("res://gameplay/modes/gale_run_authority.gd")
 const StormCrown := preload("res://gameplay/modes/storm_crown_authority.gd")
 const Warboard := preload("res://gameplay/modes/warboard_authority.gd")
 const Contract := preload("res://network/network_contract.gd")
+## Countdown duration in milliseconds before Warboard moves open.
 const WARBOARD_COUNTDOWN_MS := 3000
 
 var _options: Dictionary = {}
@@ -17,7 +18,7 @@ var _warboard: WarboardAuthority
 var _active_mode := ""
 var _warboard_started_at_ms := -1
 var _warboard_ended_at_ms := -1
-## When the room's results began, or -1 outside results.
+# When the room's results began, or -1 outside results.
 var _results_since_ms := -1
 var _match := {
 	"mode": "open-world",
@@ -35,23 +36,19 @@ func _init(options: Dictionary = {}) -> void:
 	_storm_crown = StormCrown.new(_options.get("storm_crown", {}))
 
 
+## Starts `mode` (`gale-run`, `storm-crown`, or `warboard`) for the room.
 func start(mode: String, players: Dictionary, now_ms: int) -> Dictionary:
 	match mode:
-		"gale-run":
+		"gale-run", "storm-crown":
 			_active_mode = mode
 			_warboard = null
 			_warboard_started_at_ms = -1
-			return _activity_result(_gale_run.start(players, now_ms))
-		"storm-crown":
-			_active_mode = mode
-			_warboard = null
-			_warboard_started_at_ms = -1
-			return _activity_result(_storm_crown.start(players, now_ms))
+			return _mode_result(_gale_run.start(players, now_ms) if mode == "gale-run" else _storm_crown.start(players, now_ms))
 		"warboard":
 			if _active_mode == "warboard" and _warboard != null:
 				var changed := _seat_waiting_human(players)
 				_sync_warboard_match(now_ms)
-				return _warboard_result({"ok": true, "changed": changed, "events": [{"type": "mode", "match": match_snapshot()}]})
+				return _mode_result({"ok": true, "changed": changed, "events": [{"type": "mode", "match": match_snapshot()}]})
 			var seats := _warboard_seats(players)
 			var warboard_options: Dictionary = (_options.get("warboard", {}) as Dictionary).duplicate(true)
 			warboard_options.sun = seats.sun
@@ -62,16 +59,17 @@ func start(mode: String, players: Dictionary, now_ms: int) -> Dictionary:
 			_active_mode = mode
 			_warboard_started_at_ms = starts_at_ms
 			_sync_warboard_match(now_ms)
-			return _warboard_result({"ok": true, "changed": true, "events": [{"type": "mode", "match": match_snapshot()}]})
+			return _mode_result({"ok": true, "changed": true, "events": [{"type": "mode", "match": match_snapshot()}]})
 	return _failure("invalid-mode", "ModeAuthority supports Gale Run, Storm Crown, and Warboard.")
 
 
+## Restarts the active competitive mode after a finished round.
 func rematch(players: Dictionary, now_ms: int) -> Dictionary:
 	match _active_mode:
 		"gale-run":
-			return _activity_result(_gale_run.rematch(players, now_ms))
+			return _mode_result(_gale_run.rematch(players, now_ms))
 		"storm-crown":
-			return _activity_result(_storm_crown.rematch(players, now_ms))
+			return _mode_result(_storm_crown.rematch(players, now_ms))
 		"warboard":
 			if _warboard == null:
 				return _failure("mode-not-ready", "Warboard is not active.")
@@ -81,12 +79,14 @@ func rematch(players: Dictionary, now_ms: int) -> Dictionary:
 			var update := _warboard.restart(starts_at_ms)
 			_warboard_started_at_ms = starts_at_ms
 			_sync_warboard_match(now_ms)
-			return _warboard_result(update)
+			return _mode_result(update)
 	return _failure("rematch-unavailable", "There is no active gameplay mode to replay.")
 
 
+## Routes a sanitized mode command (`rematch`, `warboard-move`, or `warboard-duel-input`).
 func handle_command(player_id: String, command: Dictionary, players: Dictionary, now_ms: int) -> Dictionary:
-	match str(command.get("type", "")):
+	var kind := str(command.get("type", ""))
+	match kind:
 		"rematch":
 			if _active_mode == "warboard" and _warboard != null:
 				var starts_at_ms := now_ms + WARBOARD_COUNTDOWN_MS
@@ -94,35 +94,31 @@ func handle_command(player_id: String, command: Dictionary, players: Dictionary,
 				if bool(update.ok):
 					_warboard_started_at_ms = starts_at_ms
 					_sync_warboard_match(now_ms)
-				return _warboard_result(update)
+				return _mode_result(update)
 			return rematch(players, now_ms)
-		"warboard-move":
+		"warboard-move", "warboard-duel-input":
 			if _active_mode != "warboard" or _warboard == null:
 				return _failure("mode-not-ready", "Warboard messages require an active Warboard match.")
 			if str(_match.get("phase", "")) == "countdown":
 				return _failure("match-countdown", "Wait for the Warboard countdown to finish.")
-			var move_update := _warboard.handle_move(player_id, {"piece_id": command.get("piece_id", ""), "to": command.get("to", null)}, now_ms)
-			if bool(move_update.ok):
+			var update := (
+				_warboard.handle_move(player_id, {"piece_id": command.get("piece_id", ""), "to": command.get("to", null)}, now_ms)
+				if kind == "warboard-move"
+				else _warboard.handle_duel_input(player_id, command, now_ms)
+			)
+			if bool(update.ok):
 				_sync_warboard_match(now_ms)
-			return _warboard_result(move_update)
-		"warboard-duel-input":
-			if _active_mode != "warboard" or _warboard == null:
-				return _failure("mode-not-ready", "Warboard messages require an active Warboard match.")
-			if str(_match.get("phase", "")) == "countdown":
-				return _failure("match-countdown", "Wait for the Warboard countdown to finish.")
-			var duel_update := _warboard.handle_duel_input(player_id, command, now_ms)
-			if bool(duel_update.ok):
-				_sync_warboard_match(now_ms)
-			return _warboard_result(duel_update)
+			return _mode_result(update)
 	return _failure("invalid-mode-command", "The active gameplay mode does not accept this command.")
 
 
-## Results have been up for Contract.RESULTS_HOLD_MS: the room starts the
-## next round (NativeGameServer.step calls rematch).
+## Returns true once results have been displayed for `Contract.RESULTS_HOLD_MS`
+## and the room should start the next round.
 func results_due(now_ms: int) -> bool:
 	return str(_match.get("phase", "")) == "results" and _results_since_ms >= 0 and now_ms - _results_since_ms >= Contract.RESULTS_HOLD_MS
 
 
+## Advances the active mode and tracks how long results have been shown.
 func step(players: Dictionary, now_ms: int) -> Dictionary:
 	var result := _step_mode(players, now_ms)
 	if str(_match.get("phase", "")) == "results":
@@ -136,31 +132,31 @@ func step(players: Dictionary, now_ms: int) -> Dictionary:
 func _step_mode(players: Dictionary, now_ms: int) -> Dictionary:
 	match _active_mode:
 		"gale-run":
-			return _activity_result(_gale_run.step(players, now_ms))
+			return _mode_result(_gale_run.step(players, now_ms))
 		"storm-crown":
-			return _activity_result(_storm_crown.step(players, now_ms))
+			return _mode_result(_storm_crown.step(players, now_ms))
 		"warboard":
 			if _warboard == null:
 				return _failure("mode-not-ready", "Warboard is not active.")
 			if now_ms < _warboard_started_at_ms:
 				_sync_warboard_match(now_ms)
-				return _warboard_result({"ok": true, "changed": false, "events": []})
+				return _mode_result({"ok": true, "changed": false, "events": []})
 			var update := _warboard.tick(now_ms)
 			_sync_warboard_match(now_ms)
-			return _warboard_result(update)
+			return _mode_result(update)
 	return _success(false, [], [])
 
 
-## A human joining the room takes the Warboard's Storm seat while a bot holds
-## it, even mid-match; otherwise they wait without a seat.
+## Seats a newly joined human in the Warboard's Storm seat while a bot holds
+## it, even mid-match. Otherwise they wait without a seat.
 func add_player(players: Dictionary, now_ms: int) -> void:
 	if _active_mode == "warboard" and _warboard != null and _seat_waiting_human(players):
 		_sync_warboard_match(now_ms)
 
 
-## `now_ms` is the room's time. A Warboard's phase is worked out from it, so
-## a stale time (its end time, -1 mid-match) read as a countdown and flipped
-## clients back into one.
+## Removes `player_id` from all mode authorities using the room clock `now_ms`.
+## Passing the current room time keeps Warboard's phase consistent instead of
+## reverting to a countdown.
 func remove_player(player_id: String, now_ms: int) -> void:
 	_gale_run.remove_player(player_id)
 	_storm_crown.remove_player(player_id)
@@ -171,9 +167,8 @@ func remove_player(player_id: String, now_ms: int) -> void:
 		(_match.scores as Dictionary).erase(player_id)
 
 
-## Where a bot riding this activity heads: {"position", "hold_radius"} for the
-## next Gale Run checkpoint (hold 0, pass through it) or the Storm Crown zone
-## (stay inside it). Empty when the activity sets no destination.
+## Returns a bot's destination as `{"position", "hold_radius"}` for the next
+## Gale Run checkpoint or the Storm Crown zone, or empty when none applies.
 func bot_objective(player_id: String, now_ms: int) -> Dictionary:
 	match _active_mode:
 		"gale-run":
@@ -187,34 +182,26 @@ func bot_objective(player_id: String, now_ms: int) -> Dictionary:
 	return {}
 
 
+## Returns a detached snapshot of the active match header and scores.
 func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
 
+## Returns a detached snapshot of the active Warboard state, or empty outside Warboard.
 func warboard_snapshot() -> Dictionary:
 	return {} if _warboard == null else _warboard.state_snapshot()
 
 
-func _activity_result(update: Dictionary) -> Dictionary:
-	_match = (update.get("match", _match) as Dictionary).duplicate(true)
-	return {
-		"ok": bool(update.get("ok", true)),
-		"changed": bool(update.get("changed", false)),
-		"match": match_snapshot(),
-		"warboard": {},
-		"events": (update.get("events", []) as Array).duplicate(true),
-		"knockbacks": (update.get("knockbacks", []) as Array).duplicate(true),
-	}
-
-
-func _warboard_result(update: Dictionary) -> Dictionary:
+func _mode_result(update: Dictionary) -> Dictionary:
+	if update.has("match"):
+		_match = (update.match as Dictionary).duplicate(true)
 	var result := {
 		"ok": bool(update.get("ok", true)),
 		"changed": bool(update.get("changed", false)),
 		"match": match_snapshot(),
 		"warboard": warboard_snapshot(),
 		"events": (update.get("events", []) as Array).duplicate(true),
-		"knockbacks": [],
+		"knockbacks": (update.get("knockbacks", []) as Array).duplicate(true),
 	}
 	if update.has("error"):
 		result.error = (update.error as Dictionary).duplicate(true)
@@ -273,12 +260,12 @@ static func _warboard_seats(players: Dictionary) -> Dictionary:
 	for player: Dictionary in players.values():
 		if not bool((player.get("identity", {}) as Dictionary).get("is_bot", false)):
 			humans.append(player)
-	var sun := _seat_from_player(humans[0], "sun") if humans.size() >= 1 else {"player_id": "warboard-bot-sun", "is_bot": true}
-	var storm := _seat_from_player(humans[1], "storm") if humans.size() >= 2 else {"player_id": "warboard-bot-storm", "is_bot": true}
+	var sun := _seat_from_player(humans[0]) if humans.size() >= 1 else {"player_id": "warboard-bot-sun", "is_bot": true}
+	var storm := _seat_from_player(humans[1]) if humans.size() >= 2 else {"player_id": "warboard-bot-storm", "is_bot": true}
 	return {"sun": sun, "storm": storm}
 
 
-static func _seat_from_player(player: Dictionary, _team: String) -> Dictionary:
+static func _seat_from_player(player: Dictionary) -> Dictionary:
 	var identity: Dictionary = player.get("identity", {})
 	return {"player_id": str(identity.get("id", "")), "is_bot": bool(identity.get("is_bot", false)), "identity": identity.duplicate(true)}
 

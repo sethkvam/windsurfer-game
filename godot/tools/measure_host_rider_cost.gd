@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Measures what the host spends simulating riders in a full room (A27).
+## Measures what the host spends simulating riders in a full room.
 ## Loads the main scene, so islands, ramps, grind rails and the live wind field
 ## are present, then steps a NativeGameServer holding one peer and seven bots
 ## once per engine physics frame for 20 s and prints the step cost.

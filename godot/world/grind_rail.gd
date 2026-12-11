@@ -1,9 +1,9 @@
 class_name GrindRail
 extends Node3D
 
-## One deterministic, independently grindable rail segment. Callers provide
-## parent-local endpoints; this module owns the metadata contract, bounded art,
-## semantic style hooks, and quality-aware direction markers.
+## One deterministic, independently grindable rail segment. Callers supply
+## parent-local endpoints, and this node builds the rail geometry, styling
+## metadata, and quality-aware direction markers.
 
 const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
 
@@ -18,6 +18,7 @@ var _marker_roots: Array[Node3D] = []
 var _secondary_markers: Array[Node3D] = []
 
 
+## Initializes this rail segment once from parent-local endpoints and builds its visual mesh.
 func configure(
 	label: String,
 	parent_start: Vector3,
@@ -47,9 +48,9 @@ func configure(
 	set_meta("rail_label", label)
 	set_meta("rail_start", Vector3.ZERO)
 	set_meta("rail_end", local_end)
-	set_meta("snap_radius", float(snap_radius))
-	set_meta("ride_height", float(ride_height))
-	set_meta("score_multiplier", float(score_multiplier))
+	set_meta("snap_radius", snap_radius)
+	set_meta("ride_height", ride_height)
+	set_meta("score_multiplier", score_multiplier)
 	set_meta("difficulty", difficulty)
 	set_meta("line_name", line_name)
 
@@ -60,9 +61,8 @@ func configure(
 func _ready() -> void:
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null:
-		var callback := Callable(self, "_on_settings_changed")
-		if not settings.settings_changed.is_connected(callback):
-			settings.settings_changed.connect(callback)
+		if not settings.settings_changed.is_connected(apply_visual_settings):
+			settings.settings_changed.connect(apply_visual_settings)
 		apply_visual_settings(settings.snapshot())
 
 
@@ -77,6 +77,7 @@ func _process(delta: float) -> void:
 			marker.scale = Vector3.ONE * pulse_scale
 
 
+## Applies graphics quality and reduced-motion settings to the rail's direction markers.
 func apply_visual_settings(snapshot: Dictionary) -> void:
 	var performance_mode := int(snapshot.get("graphics_quality", 1)) == 0
 	for marker in _secondary_markers:
@@ -90,17 +91,13 @@ func apply_visual_settings(snapshot: Dictionary) -> void:
 	set_process(not _reduced_motion)
 
 
-func _on_settings_changed(snapshot: Dictionary) -> void:
-	apply_visual_settings(snapshot)
-
-
 func _build_geometry(start: Vector3, end: Vector3, radius: float, accent_color: Color) -> void:
 	var direction := end - start
 	var length := direction.length()
-	var ink_material := _surface_material(CourseFeatureMaterialScript.INK, 0.5, 0.0)
-	var float_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.46, 0.0)
-	var lens_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.24, 0.0, true)
-	var chevron_material := _surface_material(accent_color, 0.3, 0.0, true)
+	var ink_material := _surface_material(CourseFeatureMaterialScript.INK, 0.5)
+	var float_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.46)
+	var lens_material := _surface_material(CourseFeatureMaterialScript.TRIM, 0.24, true)
+	var chevron_material := _surface_material(accent_color, 0.3, true)
 	chevron_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var tube := MeshInstance3D.new()
@@ -154,8 +151,8 @@ func _add_end_cap(label: String, local_position: Vector3, radius: float, materia
 	add_child(cap)
 
 
-## Each support is a slim navy post standing on a pontoon float that rides the
-## waterline, so rails read as moored race kit rather than piers.
+# Each support is a slim navy post standing on a pontoon float that rides the
+# waterline, so rails read as moored course fixtures rather than piers.
 func _add_support(
 	rail_point: Vector3,
 	direction: Vector3,
@@ -226,7 +223,7 @@ func _add_direction_marker(
 	marker_root.add_child(arrow)
 
 
-## A flat extruded chevron pointing along +Z.
+# Builds a flat extruded chevron pointing along +Z.
 static func _chevron_mesh(scale: float, material: Material) -> ArrayMesh:
 	var outline := PackedVector2Array([
 		Vector2(0.0, 0.30), Vector2(0.40, -0.10), Vector2(0.40, -0.28),
@@ -261,13 +258,11 @@ static func _chevron_mesh(scale: float, material: Material) -> ArrayMesh:
 func _surface_material(
 	color: Color,
 	roughness: float,
-	metallic: float,
 	emissive := false
 ) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
-	material.metallic = metallic
 	if emissive:
 		material.emission_enabled = true
 		material.emission = color

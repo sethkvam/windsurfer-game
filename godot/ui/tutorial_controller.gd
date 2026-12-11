@@ -2,8 +2,9 @@ class_name TutorialController
 extends RefCounted
 
 ## Pure first-session tutorial progression. The HUD supplies observed gameplay
-## facts and renders detached snapshots; this class never reads Input or a tree.
+## facts and renders detached snapshots. This class never reads Input or a tree.
 
+## Emitted whenever the observable tutorial snapshot changes.
 signal changed(snapshot: Dictionary)
 
 const SPEED_THRESHOLD_MPS := 2.5
@@ -32,12 +33,14 @@ func _init() -> void:
 	_last_emitted_snapshot = snapshot()
 
 
+## Resets progress to the opening lesson and makes the tutorial visible.
 func reset() -> void:
 	_clear_progress()
 	_visible = true
 	_emit_if_changed()
 
 
+## Hides the tutorial card without altering observed progress.
 func skip() -> void:
 	if not _visible:
 		return
@@ -45,18 +48,18 @@ func skip() -> void:
 	_emit_if_changed()
 
 
+## Switches prompt formatting between keyboard/mouse and controller.
 func set_device(device: String) -> void:
-	var normalized := device.strip_edges().to_lower()
-	var next_device := "controller" if normalized in ["controller", "gamepad", "joypad", "pad"] else "keyboard_mouse"
+	var next_device := _normalize_device(device)
 	if _device == next_device:
 		return
 	_device = next_device
 	_emit_if_changed()
 
 
+## Overrides the prompt labels shown for the given input device.
 func set_control_labels(device: String, labels: Dictionary) -> void:
-	var normalized := device.strip_edges().to_lower()
-	var target := "controller" if normalized in ["controller", "gamepad", "joypad", "pad"] else "keyboard_mouse"
+	var target := _normalize_device(device)
 	var detached := labels.duplicate(true)
 	if _control_labels.get(target, {}) == detached:
 		return
@@ -64,6 +67,7 @@ func set_control_labels(device: String, labels: Dictionary) -> void:
 	_emit_if_changed()
 
 
+## Sets the active sailing realism name so tack guidance matches handling.
 func set_realism(realism: String) -> void:
 	var normalized := realism.strip_edges().to_lower()
 	var next_realism := "Balanced"
@@ -77,6 +81,7 @@ func set_realism(realism: String) -> void:
 	_emit_if_changed()
 
 
+## Shows or hides the extra technique detail line on the current step.
 func set_advanced(enabled: bool) -> void:
 	if _advanced == enabled:
 		return
@@ -84,6 +89,7 @@ func set_advanced(enabled: bool) -> void:
 	_emit_if_changed()
 
 
+## Evaluates live sailing telemetry to record acceleration, trim, and turn facts.
 func observe_telemetry(data: Dictionary) -> void:
 	var changed_facts := false
 	var speed := _number(data, ["speed_mps", "board_speed_mps", "speed"])
@@ -112,6 +118,7 @@ func observe_telemetry(data: Dictionary) -> void:
 		_emit_if_changed()
 
 
+## Records a completed maneuver, advancing the tack lesson when kind is a tack.
 func observe_maneuver_completed(kind: String) -> void:
 	var changed_facts := false
 	if kind.strip_edges().to_lower().contains("tack"):
@@ -120,28 +127,31 @@ func observe_maneuver_completed(kind: String) -> void:
 		_emit_if_changed()
 
 
-## The automatic Recovery finished. A reset during a wipeout does not count.
+## Records an automatic Recovery finish. A manual reset during a wipeout does not count.
 func observe_recovery_completed() -> void:
 	var changed_facts := _record_fact("recover")
 	if _advance_from_cached_facts() or changed_facts:
 		_emit_if_changed()
 
 
+## Records that the rider cleared a highlighted course gate.
 func observe_gate_cleared() -> void:
 	var changed_facts := _record_fact("gate")
 	if _advance_from_cached_facts() or changed_facts:
 		_emit_if_changed()
 
 
+## Records that the rider landed a trick cleanly.
 func observe_trick_landed() -> void:
 	var changed_facts := _record_fact("trick")
 	if _advance_from_cached_facts() or changed_facts:
 		_emit_if_changed()
 
 
+## Returns a detached dictionary describing the active tutorial step and copy.
 func snapshot() -> Dictionary:
 	var step_id := _current_step_id()
-	var copy := {
+	return {
 		"step_index": _step_index,
 		"step_id": step_id,
 		"title": _title_for(step_id),
@@ -156,7 +166,11 @@ func snapshot() -> Dictionary:
 		"device": _device,
 		"realism": _realism,
 	}
-	return copy.duplicate(true)
+
+
+func _normalize_device(device: String) -> String:
+	var normalized := device.strip_edges().to_lower()
+	return "controller" if normalized in ["controller", "gamepad", "joypad", "pad"] else "keyboard_mouse"
 
 
 func _clear_progress() -> void:
@@ -279,7 +293,7 @@ func _number(data: Dictionary, keys: Array[String]) -> float:
 		var value: Variant = data.get(key)
 		if value is float or value is int:
 			var number := float(value)
-			if not is_nan(number) and not is_inf(number):
+			if is_finite(number):
 				return number
 	return 0.0
 
@@ -299,4 +313,4 @@ func _emit_if_changed() -> void:
 	if next_snapshot == _last_emitted_snapshot:
 		return
 	_last_emitted_snapshot = next_snapshot.duplicate(true)
-	changed.emit(next_snapshot.duplicate(true))
+	changed.emit(next_snapshot)

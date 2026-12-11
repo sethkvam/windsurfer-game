@@ -10,17 +10,8 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = preload("res://core/game_settings.gd").new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = preload("res://core/game_events.gd").new()
-		events.name = "GameEvents"
-		root.add_child(events)
-	var original: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
+	var events := root.get_node("GameEvents")
 	settings.set_controller_rumble(true)
 	events.planing_changed.connect(func(is_planing: bool): _transitions.append(is_planing))
 
@@ -64,7 +55,6 @@ func _run() -> void:
 	events.wipeout_started.emit("test", 900.0)
 	_check(haptics.last_request.is_empty(), "the rumble setting suppresses all pulses")
 
-	settings.apply_persisted(original)
 	haptics.active_device = -1
 	haptics.queue_free()
 	surfer.queue_free()

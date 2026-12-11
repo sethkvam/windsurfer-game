@@ -1,22 +1,25 @@
 class_name CombatAuthority
 extends RefCounted
 
-## Deterministic host-side combat rules. Callers own `players`; this module may
-## mutate only the registered command source, a server-selected hit target, and
-## its private projectile/authority state. Commands never supply damage, hits,
-## scores, respawn results, or projectile identities.
+## Deterministic host-side combat rules. Callers own `players`, and this module
+## mutates only the registered command source, a server-selected hit target,
+## and its private projectile and authority state. Commands never supply
+## damage, hits, scores, respawn results, or projectile identities.
 
-const WEAPONS: Array[String] = ["zephyr-rifle", "coral-scatter", "gale-orb"]
+## Radius in metres around the arena origin where combat is disabled.
 const SANCTUARY_RADIUS := 52.0
+## Maximum health restored on spawn and respawn.
 const MAX_HEALTH := 100
+## Delay in milliseconds before an eliminated rider respawns.
 const RESPAWN_MS := 3000
+## Maximum allowed distance in metres between a reported shot origin and the
+## authoritative player position.
 const FIRE_ORIGIN_TOLERANCE := 8.0
 
+## Authoritative weapon parameters keyed by weapon id.
 const WEAPON_TUNING := {
 	"zephyr-rifle": {
 		"magazine": 8,
-		"starting_ammo": 8,
-		"starting_reserve": 16,
 		"damage": 34,
 		"cooldown_ms": 360,
 		"reload_ms": 1250,
@@ -26,8 +29,6 @@ const WEAPON_TUNING := {
 	},
 	"coral-scatter": {
 		"magazine": 4,
-		"starting_ammo": 0,
-		"starting_reserve": 0,
 		"damage": 58,
 		"cooldown_ms": 760,
 		"reload_ms": 1600,
@@ -37,8 +38,6 @@ const WEAPON_TUNING := {
 	},
 	"gale-orb": {
 		"magazine": 3,
-		"starting_ammo": 0,
-		"starting_reserve": 0,
 		"damage": 20,
 		"cooldown_ms": 900,
 		"reload_ms": 1850,
@@ -55,6 +54,7 @@ var _projectile_id_prefix := "projectile"
 var _next_projectile_id := 0
 
 
+## Applies optional authority configuration such as `projectile_id_prefix`.
 func configure(options: Dictionary = {}) -> void:
 	_projectile_id_prefix = str(options.get("projectile_id_prefix", "projectile"))
 	if _projectile_id_prefix.is_empty():
@@ -68,8 +68,8 @@ func register_player(player_id: String, respawn_position: Vector3 = Vector3.ZERO
 	_respawn_positions[player_id] = respawn_position if _is_in_sanctuary(respawn_position) else Vector3.ZERO
 
 
-## Removes only internal authority/spawn state and projectiles owned by this ID;
-## the caller remains responsible for removing its host-owned player entry.
+## Removes only internal authority state, spawn state, and projectiles owned by
+## this ID. The caller remains responsible for removing its host-owned player entry.
 func unregister_player(player_id: String) -> void:
 	_fire_authority.erase(player_id)
 	_respawn_positions.erase(player_id)
@@ -78,14 +78,6 @@ func unregister_player(player_id: String) -> void:
 		if str(projectile.owner_id) != player_id:
 			survivors.append(projectile)
 	_projectiles = survivors
-
-
-## Clears only internal state. It never mutates the caller-owned player map.
-func reset() -> void:
-	_fire_authority.clear()
-	_respawn_positions.clear()
-	_projectiles.clear()
-	_next_projectile_id = 0
 
 
 ## Processes one sanitized-or-raw combat intent against the mutable host player
@@ -149,7 +141,7 @@ func clear_projectiles() -> void:
 
 
 ## Brings an eliminated rider back at once, as a round starts.
-func revive(player_id: String, player: Dictionary, _now_ms: int) -> void:
+func revive(player_id: String, player: Dictionary) -> void:
 	if _fire_authority.has(player_id) and _player_has_combat_shape(player) and bool(player.health.eliminated):
 		_respawn(player_id, player)
 
@@ -190,12 +182,8 @@ func _handle_fire(
 			"velocity": direction * float(WEAPON_TUNING[weapon_id].projectile_speed),
 			"expires_at_ms": now_ms + 4500,
 		})
-	elif weapon_id == "zephyr-rifle":
-		var target := _find_rifle_target(player_id, origin, direction, players)
-		if not target.is_empty():
-			events.append_array(_apply_damage(player_id, str(target.player_id), weapon_id, direction, players, now_ms))
-	elif weapon_id == "coral-scatter":
-		var target := _find_scatter_target(player_id, origin, direction, players)
+	elif weapon_id == "zephyr-rifle" or weapon_id == "coral-scatter":
+		var target := _find_hitscan_target(player_id, origin, direction, weapon_id, players)
 		if not target.is_empty():
 			events.append_array(_apply_damage(
 				player_id,
@@ -211,7 +199,7 @@ func _handle_fire(
 
 func _select_weapon(player_id: String, command: Dictionary, players: Dictionary) -> Dictionary:
 	var weapon_id := str(command.get("weapon", ""))
-	if weapon_id not in WEAPONS:
+	if weapon_id not in NetworkContract.WEAPONS:
 		return _denied("invalid-weapon", "Unknown weapon.")
 	var player: Dictionary = players[player_id]
 	if not _player_has_combat_shape(player):
@@ -243,7 +231,7 @@ func _start_reload(player_id: String, players: Dictionary, now_ms: int) -> Dicti
 func _finish_reloads(player: Dictionary, now_ms: int) -> void:
 	if not _player_has_combat_shape(player):
 		return
-	for weapon_id in WEAPONS:
+	for weapon_id in NetworkContract.WEAPONS:
 		var weapon: Dictionary = player.inventory.weapons[weapon_id]
 		var deadline := int(weapon.reload_ends_at_ms)
 		if deadline < 0 or now_ms < deadline:
@@ -290,17 +278,15 @@ func _validate_fire(
 
 
 func _fire_command_has_valid_shape(command: Dictionary) -> bool:
-	if str(command.get("type", "")) != "fire":
-		return false
 	if not command.has("sequence") or not command.has("client_time_ms"):
 		return false
 	if int(command.get("sequence", -1)) < 0 or int(command.get("client_time_ms", -1)) < 0:
 		return false
-	if str(command.get("weapon", "")) not in WEAPONS:
+	if str(command.get("weapon", "")) not in NetworkContract.WEAPONS:
 		return false
 	var origin: Variant = command.get("origin", null)
 	var direction: Variant = command.get("direction", null)
-	return origin is Vector3 and direction is Vector3 and _finite_vector(origin) and _finite_vector(direction)
+	return origin is Vector3 and direction is Vector3 and (origin as Vector3).is_finite() and (direction as Vector3).is_finite()
 
 
 func _player_has_combat_shape(player: Dictionary) -> bool:
@@ -313,20 +299,22 @@ func _player_has_combat_shape(player: Dictionary) -> bool:
 	if not player.inventory.get("weapons", null) is Dictionary:
 		return false
 	var selected := str(player.inventory.get("selected", ""))
-	if selected not in WEAPONS or not player.inventory.weapons.has(selected):
+	if selected not in NetworkContract.WEAPONS or not player.inventory.weapons.has(selected):
 		return false
-	for weapon_id in WEAPONS:
+	for weapon_id in NetworkContract.WEAPONS:
 		if not player.inventory.weapons.has(weapon_id):
 			return false
 	return true
 
 
-func _find_rifle_target(
+func _find_hitscan_target(
 	source_id: String,
 	origin: Vector3,
 	direction: Vector3,
+	weapon_id: String,
 	players: Dictionary
 ) -> Dictionary:
+	var max_range := float(WEAPON_TUNING[weapon_id].range)
 	var nearest := {}
 	var player_ids: Array = players.keys()
 	player_ids.sort()
@@ -338,39 +326,14 @@ func _find_rifle_target(
 		var target_point := target.transform.position as Vector3 + Vector3(0.0, 1.2, 0.0)
 		var offset := target_point - origin
 		var target_distance := offset.length()
-		if target_distance > float(WEAPON_TUNING["zephyr-rifle"].range) or target_distance < 0.001:
+		if target_distance > max_range or target_distance < 0.001:
 			continue
-		var along := offset.dot(direction)
-		var closest := origin + direction * maxf(0.0, along)
-		if along < 0.0 or along > float(WEAPON_TUNING["zephyr-rifle"].range):
-			continue
-		if closest.distance_squared_to(target_point) > 2.4 * 2.4:
-			continue
-		if nearest.is_empty() or target_distance < float(nearest.distance):
-			nearest = {"player_id": target_id, "distance": target_distance}
-	return nearest
-
-
-func _find_scatter_target(
-	source_id: String,
-	origin: Vector3,
-	direction: Vector3,
-	players: Dictionary
-) -> Dictionary:
-	var nearest := {}
-	var player_ids: Array = players.keys()
-	player_ids.sort()
-	for target_id_value in player_ids:
-		var target_id := str(target_id_value)
-		if not _can_damage(source_id, target_id, players):
-			continue
-		var target: Dictionary = players[target_id_value]
-		var target_point := target.transform.position as Vector3 + Vector3(0.0, 1.2, 0.0)
-		var offset := target_point - origin
-		var target_distance := offset.length()
-		if target_distance > float(WEAPON_TUNING["coral-scatter"].range) or target_distance < 0.001:
-			continue
-		if offset.normalized().dot(direction) < cos(0.24):
+		if weapon_id == "zephyr-rifle":
+			var along := offset.dot(direction)
+			var closest := origin + direction * maxf(0.0, along)
+			if along < 0.0 or along > max_range or closest.distance_squared_to(target_point) > 2.4 * 2.4:
+				continue
+		elif offset.normalized().dot(direction) < cos(0.24):
 			continue
 		if nearest.is_empty() or target_distance < float(nearest.distance):
 			nearest = {"player_id": target_id, "distance": target_distance}
@@ -455,7 +418,7 @@ func _respawn(player_id: String, player: Dictionary) -> void:
 	player.transform.yaw = 0.0
 	player.transform.velocity = Vector3.ZERO
 	player.last_processed_input = -1
-	for weapon_id in WEAPONS:
+	for weapon_id in NetworkContract.WEAPONS:
 		var weapon: Dictionary = player.inventory.weapons[weapon_id]
 		weapon.reload_ends_at_ms = -1
 
@@ -530,10 +493,6 @@ func _next_projectile_identity() -> String:
 
 func _is_in_sanctuary(position: Vector3) -> bool:
 	return Vector2(position.x, position.z).length_squared() <= SANCTUARY_RADIUS * SANCTUARY_RADIUS
-
-
-func _finite_vector(value: Vector3) -> bool:
-	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
 
 
 func _denied(code: String, message: String) -> Dictionary:

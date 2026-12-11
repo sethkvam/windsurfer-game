@@ -17,22 +17,35 @@ const PLANING_RESPONSE := 1.4
 # A small, fixed comfort offset keeps the boom below the horizon during the
 # supported transfer crouch, without adding a side-switch or a moving zoom.
 const FIRST_PERSON_EYE_LIFT := 0.30
+## Whether the player has selected first-person rider-eye view.
 var first_person := false
+## Whether first-person view is currently active (temporarily false during recovery).
 var first_person_active := false
 
+## Scene node tracked by the camera rig.
 var target: Node3D
+## Nominal chase distance behind the target in metres.
 var follow_distance := 10.5
+## Nominal chase height above the target in metres.
 var follow_height := 4.6
+## Forward look-ahead distance past the target in metres.
 var look_ahead := 5.5
+## Exponential follow rate for chase camera position.
 var position_response := 7.0
+## Exponential follow rate for chase camera look point.
 var look_response := 9.0
 
-## Readable presentation diagnostics for focused tests and tuning.
+## Target field of view in degrees before smoothing.
 var target_fov := REST_FOV
+## Active camera impact shake amplitude in the 0 to 1 range.
 var current_impulse_magnitude := 0.0
+## Blend factor in 0..0.48 aligning chase framing with horizontal travel velocity.
 var velocity_look_blend := 0.0
+## Normalized lateral framing offset driven by sideways drift speed.
 var lateral_framing := 0.0
+## Smoothed chase roll bank angle in degrees.
 var bank_degrees := 0.0
+## Smoothed 0..1 blend representing chase pullback and FOV bonus while planing.
 var planing_blend := 0.0
 
 var _look_point := Vector3.ZERO
@@ -41,10 +54,10 @@ var _settings: Node
 var _events: Node
 var _reduced_motion := false
 var _camera_shake_enabled := true
-var _bank_degrees := 0.0
 var _impulse_time := 0.0
 var _planing := false
 
+## Assigns the target node that this camera rig follows.
 func configure(target_node: Node3D) -> void:
 	target = target_node
 
@@ -66,7 +79,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_settings) and _settings.is_connected("settings_changed", _on_settings_changed):
 		_settings.disconnect("settings_changed", _on_settings_changed)
 	if is_instance_valid(_events):
-		_disconnect_event_signals()
+		_set_event_connections(false)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(target):
@@ -93,8 +106,7 @@ func _process(delta: float) -> void:
 	var lateral_ratio := clampf(lateral_speed / 11.0, -1.0, 1.0)
 	lateral_framing = lateral_ratio * (0.45 if _reduced_motion else 1.0)
 	var desired_bank := -lateral_framing * MAX_BANK_DEGREES
-	_bank_degrees = lerpf(_bank_degrees, desired_bank, _response_weight(8.0, delta))
-	bank_degrees = _bank_degrees
+	bank_degrees = lerpf(bank_degrees, desired_bank, _response_weight(8.0, delta))
 
 	planing_blend = lerpf(planing_blend, 1.0 if _planing else 0.0, _response_weight(PLANING_RESPONSE, delta))
 	var speed_pullback := clampf(speed * 0.055, 0.0, 1.8)
@@ -109,7 +121,7 @@ func _process(delta: float) -> void:
 	_keep_above_water()
 	_look_point = _look_point.lerp(desired_look, _response_weight(look_response, delta))
 	look_at(_look_point, Vector3.UP)
-	rotate_object_local(Vector3.FORWARD, deg_to_rad(_bank_degrees))
+	rotate_object_local(Vector3.FORWARD, deg_to_rad(bank_degrees))
 
 	var max_fov := REDUCED_MOTION_MAX_FOV if _reduced_motion else MAX_FOV
 	target_fov = minf(lerpf(REST_FOV, max_fov, speed_ratio * speed_ratio) + planing_blend * PLANING_FOV_BONUS, max_fov)
@@ -134,7 +146,7 @@ func _process_first_person(delta: float) -> void:
 	global_position.x = desired.x
 	global_position.z = desired.z
 	global_position.y = lerpf(global_position.y, desired.y, _response_weight(7.0 if _reduced_motion else 16.0, delta))
-	if target is WindSurfer:
+	if target is WindSurfer and is_instance_valid(target.wind_field):
 		var sea: Dictionary = target.wind_field.waves.sample_at(global_position, target.simulation_time)
 		global_position.y = maxf(global_position.y, float(sea.height) + 0.40)
 	var pitch: float = target.contact.pitch * 0.22 if target is WindSurfer and not _reduced_motion else 0.0
@@ -142,7 +154,6 @@ func _process_first_person(delta: float) -> void:
 	look_at(_look_point, Vector3.UP)
 	# A stable horizon is deliberate. Board/rider roll remains visible below it.
 	bank_degrees = 0.0
-	_bank_degrees = 0.0
 	velocity_look_blend = 0.0
 	lateral_framing = 0.0
 	_camera.position = _update_impulse(delta) * 0.25
@@ -199,44 +210,33 @@ func _connect_runtime_services() -> void:
 	var events := root.get_node_or_null("GameEvents")
 	if events != _events:
 		if is_instance_valid(_events):
-			_disconnect_event_signals()
+			_set_event_connections(false)
 		_events = events
 		if is_instance_valid(_events):
-			_connect_event_signals()
+			_set_event_connections(true)
 
-func _connect_event_signals() -> void:
-	_connect_event("planing_changed", _on_planing_changed)
-	_connect_event("wipeout_started", _on_wipeout_started)
-	_connect_event("water_impact", _on_water_impact)
-	_connect_event("trick_landed", _on_trick_landed)
-	_connect_event("trick_bailed", _on_trick_bailed)
-	_connect_event("grind_started", _on_grind_started)
-	_connect_event("grind_ended", _on_grind_ended)
-	_connect_event("signature_trick_started", _on_signature_trick_started)
-	_connect_event("gate_cleared", _on_gate_cleared)
-	_connect_event("lap_completed", _on_lap_completed)
-	_connect_event("run_reset", _on_run_reset)
-
-func _disconnect_event_signals() -> void:
-	_disconnect_event("planing_changed", _on_planing_changed)
-	_disconnect_event("wipeout_started", _on_wipeout_started)
-	_disconnect_event("water_impact", _on_water_impact)
-	_disconnect_event("trick_landed", _on_trick_landed)
-	_disconnect_event("trick_bailed", _on_trick_bailed)
-	_disconnect_event("grind_started", _on_grind_started)
-	_disconnect_event("grind_ended", _on_grind_ended)
-	_disconnect_event("signature_trick_started", _on_signature_trick_started)
-	_disconnect_event("gate_cleared", _on_gate_cleared)
-	_disconnect_event("lap_completed", _on_lap_completed)
-	_disconnect_event("run_reset", _on_run_reset)
-
-func _connect_event(signal_name: StringName, callback: Callable) -> void:
-	if _events.has_signal(signal_name) and not _events.is_connected(signal_name, callback):
-		_events.connect(signal_name, callback)
-
-func _disconnect_event(signal_name: StringName, callback: Callable) -> void:
-	if _events.has_signal(signal_name) and _events.is_connected(signal_name, callback):
-		_events.disconnect(signal_name, callback)
+func _set_event_connections(connect_signals: bool) -> void:
+	for pair in [
+		[&"planing_changed", _on_planing_changed],
+		[&"wipeout_started", _on_wipeout_started],
+		[&"water_impact", _on_water_impact],
+		[&"trick_landed", _on_trick_landed],
+		[&"trick_bailed", _on_trick_bailed],
+		[&"grind_started", _on_grind_started],
+		[&"grind_ended", _on_grind_ended],
+		[&"signature_trick_started", _on_signature_trick_started],
+		[&"gate_cleared", _on_gate_cleared],
+		[&"lap_completed", _on_lap_completed],
+		[&"run_reset", _on_run_reset],
+	]:
+		var signal_name: StringName = pair[0]
+		var callback: Callable = pair[1]
+		if not _events.has_signal(signal_name):
+			continue
+		if connect_signals and not _events.is_connected(signal_name, callback):
+			_events.connect(signal_name, callback)
+		elif not connect_signals and _events.is_connected(signal_name, callback):
+			_events.disconnect(signal_name, callback)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
 	first_person = int(snapshot.get("camera_view", 0)) == 1
@@ -299,7 +299,6 @@ func _snap_to_target() -> void:
 	global_position = target.global_position - forward * follow_distance + Vector3.UP * follow_height
 	_keep_above_water()
 	_look_point = target.global_position + forward * look_ahead + Vector3.UP * 0.8
-	_bank_degrees = 0.0
 	bank_degrees = 0.0
 	planing_blend = 0.0
 	current_impulse_magnitude = 0.0

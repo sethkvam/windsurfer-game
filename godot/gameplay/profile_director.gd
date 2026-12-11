@@ -9,18 +9,22 @@ const PlayerProfileScript := preload("res://core/player_profile.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
 const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.gd")
 
+## Cosmetic unlock identifiers in display order for each Rider Lab slot.
 const COSMETIC_OPTIONS := {
 	"outfit": ["outfit:ocean-pro", "outfit:sunset-heat", "outfit:storm-tech", "outfit:retro-wave"],
 	"board": ["board:pearl-current", "board:coral-flash", "board:aqua-circuit", "board:night-voltage"],
 	"sail": ["sail:signal-coral", "sail:pacific-blue", "sail:solar-gold", "sail:ultraviolet"],
 }
+## GameSettings property names corresponding to each cosmetic slot.
 const SETTING_KEYS := {"outfit": "outfit_style", "board": "board_livery", "sail": "sail_livery"}
+## Display titles for profile challenge identifiers.
 const CHALLENGE_TITLES := {
 	"first-three-laps": "Circuit Regular",
 	"freestyle-1500": "Flow Builder",
 	"recover-three-times": "Back On Board",
 }
 
+## Local profile store holding settings, records, challenges, and unlocks.
 var profile: RefCounted
 
 var _profile_hud: Node
@@ -30,6 +34,7 @@ var _persistence_enabled := true
 var _restoring := false
 
 
+## Binds the progress HUD, activity HUD, and course director, then restores saved profile state.
 func configure(
 	profile_hud: Node,
 	activity_hud: Node,
@@ -51,10 +56,12 @@ func configure(
 	_refresh_activity_notes(profile.snapshot())
 
 
+## Returns a detached snapshot of the current local profile state.
 func snapshot() -> Dictionary:
 	return profile.snapshot() if profile != null else {}
 
 
+## Advances the cosmetic slot `kind` (`outfit`, `board`, or `sail`) to the next unlocked option.
 func cycle_cosmetic(kind: String) -> bool:
 	if profile == null or not COSMETIC_OPTIONS.has(kind):
 		return false
@@ -68,12 +75,15 @@ func cycle_cosmetic(kind: String) -> bool:
 	for offset in range(1, options.size() + 1):
 		var next := wrapi(current + offset, 0, options.size())
 		if str(options[next]) in unlocked:
-			_set_cosmetic_index(settings, kind, next)
+			match kind:
+				"outfit": settings.set_outfit_style(next)
+				"board": settings.set_board_livery(next)
+				"sail": settings.set_sail_livery(next)
 			return true
 	return false
 
 
-## Saves a passed Skill trial's score; true when it is a new best.
+## Saves a passed Skill trial's score and returns true when it sets a new best.
 func observe_skill_trial(trial_id: String, score: float) -> bool:
 	if profile == null:
 		return false
@@ -81,13 +91,14 @@ func observe_skill_trial(trial_id: String, score: float) -> bool:
 	return profile.observe_skill_trial(trial_id, score, higher_is_better)
 
 
-## The best passing score for a Skill trial, or 0 before its first pass.
+## Returns the best passing score for a Skill trial, or 0 before its first pass.
 func skill_trial_best(trial_id: String) -> float:
 	if profile == null:
 		return 0.0
 	return float(profile.snapshot().records.skill_trial_bests.get(trial_id, 0.0))
 
 
+## Opens the progress HUD with the latest profile records and challenges.
 func show_progress() -> void:
 	if profile != null:
 		_profile_hud.show_progress(_presentation_snapshot(profile.snapshot()))
@@ -101,7 +112,7 @@ func _connect_runtime() -> void:
 	var settings := _settings()
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
-	if _course_director != null and _course_director.has_signal("record_changed") and not _course_director.record_changed.is_connected(_restore_course_best):
+	if _course_director != null and not _course_director.record_changed.is_connected(_restore_course_best):
 		_course_director.record_changed.connect(_restore_course_best)
 	var events := get_node_or_null("/root/GameEvents")
 	if events == null:
@@ -133,8 +144,8 @@ func _restore_runtime(profile_snapshot: Dictionary) -> void:
 	_restore_course_best()
 
 
-## The course's live best follows whichever record it times: the course's own
-## or a Daily Circuit day.
+# The course's live best follows whichever record it times: the course's own
+# or a Daily Circuit day.
 func _restore_course_best(_record_id: String = "") -> void:
 	if _course_director == null or profile == null:
 		return
@@ -157,7 +168,7 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 		profile.observe_trick_score(int(data.get("total_score", data.get("score", 0))))
 
 
-## Only an automatic Recovery counts; a reset mid-wipeout aborts it.
+# Only an automatic recovery counts, since a reset mid-wipeout aborts it.
 func _on_recovery_completed() -> void:
 	if profile != null:
 		profile.observe_recovery()
@@ -177,9 +188,9 @@ func _on_profile_changed(next: Dictionary) -> void:
 	_refresh_activity_notes(next)
 
 
-## Activity selection shows today's Daily Circuit best and each Skill trial's.
+# Activity selection shows today's Daily Circuit best and each Skill trial's.
 func _refresh_activity_notes(source: Dictionary) -> void:
-	if _activity_hud == null or not _activity_hud.has_method("set_activity_note"):
+	if _activity_hud == null:
 		return
 	var bests: Dictionary = source.records.course_best_seconds
 	var today_best := float(bests.get(DailyCircuitScript.record_id(DailyCircuitScript.today()), 0.0))
@@ -230,15 +241,8 @@ func _cosmetic_label(cosmetic_id: String) -> String:
 	if parts.size() != 2:
 		return cosmetic_id
 	var category := str(parts[0]).replace("-", " ").capitalize()
-	var name := str(parts[1]).replace("-", " ").capitalize()
-	return "%s %s" % [name, category]
-
-
-func _set_cosmetic_index(settings: Node, kind: String, index: int) -> void:
-	match kind:
-		"outfit": settings.set_outfit_style(index)
-		"board": settings.set_board_livery(index)
-		"sail": settings.set_sail_livery(index)
+	var item_name := str(parts[1]).replace("-", " ").capitalize()
+	return "%s %s" % [item_name, category]
 
 
 func _settings() -> Node:

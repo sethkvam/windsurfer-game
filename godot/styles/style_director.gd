@@ -1,47 +1,36 @@
 class_name StyleDirector
 extends Node
 
-## Applies art direction and graphics cost to an already-built world. This
-## deliberately never reads or writes sailing_realism.
+## Applies art direction, time of day, weather presentation, equipment wear,
+## and graphics budgets to a built scene without touching sailing physics.
 
-const VisualProfileData := preload("res://styles/visual_profiles.gd")
 const GameSettingsData := preload("res://core/game_settings.gd")
-const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
-const BoardSurfaceMaterialScript := preload("res://player/board_surface_material.gd")
-const RiderCustomizationScript := preload("res://player/rider_customization.gd")
-const ModelSurfaceMaterialScript := preload("res://styles/model_surface_material.gd")
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
-const SkyMaterialScript := preload("res://world/sky_material.gd")
-const IslandSurfaceMaterialScript := preload("res://world/island_surface_material.gd")
-const CourseFeatureMaterialScript := preload("res://world/course_feature_material.gd")
 const COURSE_KIT_MAPS := {
 	"basecolor": "res://assets/textures/models/baked/course_kit_basecolor.png",
 	"customization": "res://assets/textures/models/baked/course_kit_customization.png",
 }
-const WeatherContractScript := preload("res://world/weather_contract.gd")
-const TimeOfDayScript := preload("res://world/time_of_day.gd")
-
-var _world_root: Node
-var _outline_shader: Shader
-var _weather_presentation: Node
-var _weather_snapshot: Dictionary = WeatherContractScript.default_weather()
-var _condition_snapshot: Dictionary = WeatherContractScript.new_condition()
-var _applied_condition_snapshot: Dictionary = WeatherContractScript.new_condition()
-var _environment_node: WorldEnvironment
-var _directional_lights: Array[DirectionalLight3D] = []
-## A Daily Circuit's time of day, over the player's setting; -1 for none.
-var _time_of_day_override := -1
-## Ocean shaders styled so far, for sunlight-driven caustics and glitter.
-var _water_materials: Array[ShaderMaterial] = []
-
 const CONDITION_VISUAL_STEP := 0.01
-## The settings a restyle reads. Any other change (volume, camera view, HUD
-## options) leaves the styled scene as it is.
+## Settings keys that trigger a scene restyle. Other changes leave the scene untouched.
 const STYLE_SETTINGS := [
 	"art_style", "graphics_quality", "reduced_motion", "time_of_day",
 	"outfit_style", "helmet_style", "skin_tone", "board_livery", "sail_livery",
 ]
-## STYLE_SETTINGS as the scene was last styled.
+## Prop roles that also update in place when equipment condition changes.
+const CONDITIONED_PROP_ROLES := ["landmark", "land"]
+
+var _world_root: Node
+var _outline_shader: Shader
+var _weather_presentation: Node
+var _weather_snapshot: Dictionary = WeatherContract.default_weather()
+var _condition_snapshot: Dictionary = WeatherContract.new_condition()
+var _applied_condition_snapshot: Dictionary = WeatherContract.new_condition()
+var _environment_node: WorldEnvironment
+var _directional_lights: Array[DirectionalLight3D] = []
+# A Daily Circuit's time of day overriding the player's setting, or -1 for none.
+var _time_of_day_override := -1
+# Ocean shaders styled so far, updated for sunlight-driven caustics and glitter.
+var _water_materials: Array[ShaderMaterial] = []
+# STYLE_SETTINGS values as the scene was last styled.
 var _styled_settings: Dictionary = {}
 
 func _ready() -> void:
@@ -50,18 +39,20 @@ func _ready() -> void:
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
 
+## Binds world_root and applies the current GameSettings snapshot across its hierarchy.
 func apply_current_style(world_root: Node) -> void:
 	if not is_instance_valid(world_root):
 		return
 	_world_root = world_root
 	_environment_node = null
 	_directional_lights.clear()
+	_water_materials.clear()
 	var settings := _settings()
 	if settings != null:
 		_apply_snapshot(settings.snapshot())
 
-## Styles a subtree added to a styled scene since its last restyle (a remote
-## rider as it joins, a hydrofoil as it is built) to match the scene around it.
+## Styles a subtree added after the last full restyle (such as a joining remote
+## rider or a newly built hydrofoil) to match the enclosing styled scene.
 static func style_subtree(root: Node) -> void:
 	if root == null or not root.is_inside_tree():
 		return
@@ -71,41 +62,43 @@ static func style_subtree(root: Node) -> void:
 		if settings != null and is_instance_valid(world) and (world == root or world.is_ancestor_of(root)):
 			director._style_subtree(root, settings.snapshot(), director._applied_condition_snapshot)
 
-## Styles the geometry under root for snapshot. A remote rider takes the art
-## direction without the local player's Rider Lab choices.
+# Styles the geometry under root for snapshot. A remote rider receives the art
+# direction without the local player's Rider Lab choices.
 func _style_subtree(root: Node, snapshot: Dictionary, condition: Dictionary) -> void:
 	var node := root
-	while node != null and not node.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+	while node != null and not node.is_in_group(RiderCustomization.REMOTE_RIDER_GROUP):
 		node = node.get_parent()
 	if node != null:
 		snapshot = snapshot.duplicate()
-		for key in RiderCustomizationScript.RIDER_LAB_SETTINGS:
+		for key in RiderCustomization.RIDER_LAB_SETTINGS:
 			snapshot.erase(key)
 	_apply_meshes(root, _profile_for(snapshot), bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, condition)
 
+## Registers the weather presentation node updated during style and weather passes.
 func configure_weather(weather_presentation: Node = null) -> void:
 	_weather_presentation = weather_presentation
 
-## The art style and Rider Lab profile, lit for the session's time of day.
+# Builds the art style and Rider Lab profile lit for the session's time of day.
 func _profile_for(snapshot: Dictionary) -> Dictionary:
-	var profile := RiderCustomizationScript.customize_profile(
-		VisualProfileData.get_profile(int(snapshot.get("art_style", 0))),
+	var profile := RiderCustomization.customize_profile(
+		VisualProfiles.get_profile(int(snapshot.get("art_style", 0))),
 		snapshot
 	)
-	return TimeOfDayScript.tint_profile(profile, time_of_day(snapshot))
+	return TimeOfDay.tint_profile(profile, time_of_day(snapshot))
 
-## The time of day in effect: a Daily Circuit's, else the player's setting.
+## Returns the active time-of-day preset index (Daily Circuit override if set,
+## otherwise the player's setting).
 func time_of_day(snapshot: Dictionary = {}) -> int:
 	if _time_of_day_override >= 0:
 		return _time_of_day_override
 	if snapshot.is_empty() and _settings() != null:
 		snapshot = _settings().snapshot()
-	return TimeOfDayScript.clamp_preset(int(snapshot.get("time_of_day", 0)))
+	return TimeOfDay.clamp_preset(int(snapshot.get("time_of_day", 0)))
 
-## A Daily Circuit lights its session with the day's time of day; -1 returns
-## to the player's setting.
+## Overrides the session time of day (for example, for a Daily Circuit).
+## Pass a negative value to return to the player's saved setting.
 func set_time_of_day_override(index: int) -> void:
-	var next := -1 if index < 0 else TimeOfDayScript.clamp_preset(index)
+	var next := -1 if index < 0 else TimeOfDay.clamp_preset(index)
 	if next == _time_of_day_override:
 		return
 	_time_of_day_override = next
@@ -123,6 +116,8 @@ func _style_settings(snapshot: Dictionary) -> Dictionary:
 		values[key] = snapshot.get(key)
 	return values
 
+## Stores sanitized weather and equipment condition snapshots and refreshes lighting,
+## atmosphere, water shaders, and material wear when a world is bound.
 func apply_weather(weather: Dictionary, condition: Dictionary) -> void:
 	_weather_snapshot = weather.duplicate(true)
 	_condition_snapshot = condition.duplicate(true)
@@ -138,10 +133,10 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_apply_lights(_world_root, profile, int(snapshot.get("graphics_quality", 1)), _weather_snapshot)
 	_apply_meshes(_world_root, profile, bool(snapshot.get("reduced_motion", false)), int(snapshot.get("art_style", 0)), snapshot, _condition_snapshot)
 	if _world_root.is_inside_tree():
-		for remote in _world_root.get_tree().get_nodes_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP):
+		for remote in _world_root.get_tree().get_nodes_in_group(RiderCustomization.REMOTE_RIDER_GROUP):
 			if _world_root.is_ancestor_of(remote):
 				_style_subtree(remote, snapshot, _condition_snapshot)
-	RiderCustomizationScript.apply_to_root(_world_root, snapshot, _condition_snapshot)
+	RiderCustomization.apply_to_root(_world_root, snapshot, _condition_snapshot)
 	var settings := _settings()
 	var graphics_budget := {"wind_streaks": 62, "spray_particles": 96}
 	if settings != null:
@@ -149,7 +144,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_apply_graphics_budget(_world_root, graphics_budget, int(snapshot.get("graphics_quality", 1)), bool(snapshot.get("reduced_motion", false)))
 	_applied_condition_snapshot = _condition_snapshot.duplicate(true)
 	_apply_weather_presentation(profile, snapshot)
-	var events := _events()
+	var events := get_node_or_null("/root/GameEvents")
 	if events != null:
 		events.style_applied.emit(snapshot)
 
@@ -175,41 +170,37 @@ func _apply_weather_presentation(profile: Dictionary, snapshot: Dictionary) -> v
 		bool(snapshot.get("reduced_motion", false))
 	)
 
-## Caustics on the sand need direct sun: cloud, rain and a sun on the horizon
-## all dim them. Glitter fades with cloud and rain.
+# Caustics on the sand need direct sun: cloud, rain, and a low horizon sun all
+# dim them, while glitter fades with cloud and rain.
 func _apply_water_weather() -> void:
 	var sunlight := clampf(float(_weather_snapshot.get("sunlight", 0.78)), 0.0, 1.0)
 	var precipitation := clampf(float(_weather_snapshot.get("precipitation", 0.0)), 0.0, 1.0)
-	var elevation := float(TimeOfDayScript.preset(time_of_day()).elevation)
+	var elevation := float(TimeOfDay.preset(time_of_day()).elevation)
 	var direct_sun := smoothstep(0.3, 0.85, sunlight) * (1.0 - precipitation) * smoothstep(2.0, 20.0, elevation)
-	# Glitter needs only a sun to mirror; a low sun lays the longest path.
+	# Glitter needs only a sun to mirror, and a low sun lays the longest path.
 	var glitter := smoothstep(0.25, 0.8, sunlight) * (1.0 - precipitation)
 	for material in _water_materials:
 		material.set_shader_parameter("caustic_strength", direct_sun)
 		material.set_shader_parameter("glitter_strength", glitter)
 
-## Wear and wetness change only colour and roughness, so a condition step
-## updates the board, sail and rider materials already in place.
+# Wear and wetness change only color and roughness, so a condition step updates
+# the board, sail, prop, and rider materials already in place.
 func _apply_equipment_condition(root: Node) -> void:
 	for node in _walk(root):
 		if node is MultiMeshInstance3D:
 			# Batched course props carry the condition their style pass gave them.
 			if _presentation_role(node) in CONDITIONED_PROP_ROLES:
-				ModelSurfaceMaterialScript.update_condition((node as MultiMeshInstance3D).material_override as StandardMaterial3D, _condition_snapshot)
+				ModelSurfaceMaterial.update_condition((node as MultiMeshInstance3D).material_override as StandardMaterial3D, _condition_snapshot)
 			continue
 		if not node is MeshInstance3D:
 			continue
 		var mesh_instance := node as MeshInstance3D
 		var role := _presentation_role(mesh_instance)
 		if role == "sail" and mesh_instance.has_meta("wind_deformed_sail"):
-			SailSurfaceMaterialScript.apply_equipment_condition(mesh_instance.material_override as ShaderMaterial, _condition_snapshot)
+			SailSurfaceMaterial.apply_equipment_condition(mesh_instance.material_override as ShaderMaterial, _condition_snapshot)
 		elif role == "board" or role == "sail" or role in CONDITIONED_PROP_ROLES:
-			ModelSurfaceMaterialScript.update_mesh_condition(mesh_instance, _condition_snapshot)
-	RiderCustomizationScript.update_condition(root, _condition_snapshot)
-
-## Course trim and reef are styled from the equipment condition too, so a
-## condition step updates them in place along with the rig.
-const CONDITIONED_PROP_ROLES := ["landmark", "land"]
+			ModelSurfaceMaterial.update_mesh_condition(mesh_instance, _condition_snapshot)
+	RiderCustomization.update_condition(root, _condition_snapshot)
 
 func _condition_distance(left: Dictionary, right: Dictionary) -> float:
 	var distance := 0.0
@@ -244,7 +235,7 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	if environment.sky != null and environment.sky.sky_material is ShaderMaterial:
 		var zenith: Color = profile.get("sky_zenith", profile.sky.darkened(0.22))
 		var horizon: Color = profile.get("sky_horizon", profile.sky.lightened(0.30))
-		SkyMaterialScript.apply_colors(
+		SkyMaterial.apply_colors(
 			environment.sky.sky_material as ShaderMaterial,
 			zenith.darkened(cloud_dim * 0.46),
 			horizon.darkened(cloud_dim * 0.30),
@@ -252,7 +243,7 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 			0.32 + cloud_dim * 0.9,
 			precipitation
 		)
-		SkyMaterialScript.apply_glow(
+		SkyMaterial.apply_glow(
 			environment.sky.sky_material as ShaderMaterial,
 			profile.get("sky_glow", Color.BLACK),
 			float(profile.get("glow_strength", 0.0)) * (1.0 - cloud_dim)
@@ -276,8 +267,7 @@ func _apply_environment(profile: Dictionary, weather: Dictionary) -> void:
 	environment.ambient_light_energy = lerpf(0.48, 0.82, sunlight) * (1.0 - precipitation * 0.12) * float(profile.get("ambient_energy", 1.0))
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	# Headroom for sunlit white gear and glints: a white point of 1.0 clips
-	# bright colours to pale cream instead of rolling them off.
+	# Headroom for sunlit white kit and water glints so bright highlights roll off cleanly.
 	environment.tonemap_white = 5.0
 	environment.tonemap_exposure = 1.25
 	environment.fog_enabled = true
@@ -308,7 +298,7 @@ func _apply_lights(root: Node, profile: Dictionary, quality: int, weather: Dicti
 		if not is_instance_valid(light):
 			continue
 		if light.get_meta("style_role", "") == "sun":
-			light.rotation_degrees = TimeOfDayScript.sun_rotation_degrees(time_of_day())
+			light.rotation_degrees = TimeOfDay.sun_rotation_degrees(time_of_day())
 		light.light_color = profile.sun.lerp(profile.fog, precipitation * 0.24)
 		light.light_energy = float(profile.sun_energy) * lerpf(0.46, 1.04, sunlight) * (1.0 - precipitation * 0.24)
 		light.shadow_enabled = quality != GameSettingsData.GraphicsQuality.PERFORMANCE
@@ -335,17 +325,17 @@ func _apply_meshes(
 		var role := _presentation_role(geometry)
 		if role.is_empty():
 			continue
-		if role == "water" and geometry is MeshInstance3D and _style_water_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style):
+		if role == "water" and geometry is MeshInstance3D and _style_water_shader(geometry as MeshInstance3D, profile, art_style):
 			continue
 		if role == "sail" and geometry is MeshInstance3D and _style_sail_shader(geometry as MeshInstance3D, profile, reduced_motion, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			continue
 		if geometry.has_meta("authored_palette"):
 			if geometry.get_meta("authored_palette") == "landmark" and geometry.material_override is ShaderMaterial:
-				CourseFeatureMaterialScript.apply_accent(geometry.material_override as ShaderMaterial, profile.landmark)
+				CourseFeatureMaterial.apply_accent(geometry.material_override as ShaderMaterial, profile.landmark)
 		elif role == "island" and geometry.material_override is ShaderMaterial:
-			IslandSurfaceMaterialScript.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
+			IslandSurfaceMaterial.apply_colors(geometry.material_override as ShaderMaterial, profile.land, profile.foliage)
 		elif role == "board" and geometry is MeshInstance3D:
-			BoardSurfaceMaterialScript.apply_style(geometry as MeshInstance3D, profile, condition)
+			BoardSurfaceMaterial.apply_style(geometry as MeshInstance3D, profile, condition)
 		elif _apply_textured_geometry(geometry, role, profile, art_style, int(snapshot.get("graphics_quality", 1)), condition):
 			pass
 		else:
@@ -357,7 +347,7 @@ func _apply_meshes(
 			else:
 				mesh_instance.material_overlay = null
 
-func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, reduced_motion: bool, art_style: int) -> bool:
+func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, art_style: int) -> bool:
 	var shader_material: ShaderMaterial
 	if mesh_instance.material_override is ShaderMaterial:
 		shader_material = mesh_instance.material_override as ShaderMaterial
@@ -367,8 +357,8 @@ func _style_water_shader(mesh_instance: MeshInstance3D, profile: Dictionary, red
 			shader_material = surface_material as ShaderMaterial
 	if shader_material == null:
 		return false
-	# WorldBuilder's water shader deliberately exposes these semantic knobs.
-	# Unknown parameters are harmless, allowing authored water shaders to opt in.
+	# WorldBuilder's water shader exposes these semantic uniforms, and unknown
+	# parameters are harmless so authored shaders can opt in.
 	var water_color: Color = profile.water
 	shader_material.set_shader_parameter("shallow_color", water_color.darkened(0.22))
 	shader_material.set_shader_parameter("deep_color", water_color.darkened(0.83))
@@ -406,15 +396,15 @@ func _style_sail_shader(
 	var material := mesh_instance.material_override as ShaderMaterial
 	if material == null:
 		return false
-	SailSurfaceMaterialScript.apply_style(
+	SailSurfaceMaterial.apply_style(
 		material,
 		profile.sail,
 		float(profile.roughness),
 		float(profile.metallic)
 	)
-	SailSurfaceMaterialScript.apply_style_texture_pack(material, art_style, graphics_quality)
-	SailSurfaceMaterialScript.apply_equipment_condition(material, condition)
-	SailSurfaceMaterialScript.apply_reduced_motion(material, reduced_motion)
+	SailSurfaceMaterial.apply_style_texture_pack(material, art_style, graphics_quality)
+	SailSurfaceMaterial.apply_equipment_condition(material, condition)
+	SailSurfaceMaterial.apply_reduced_motion(material, reduced_motion)
 	# An inverted hull covers the back of a thin, deforming sail with ink.
 	# The authored luff and battens already supply its readable edge treatment.
 	mesh_instance.material_overlay = null
@@ -441,18 +431,19 @@ func _apply_textured_geometry(
 		atlas = "reef"
 	if atlas.is_empty():
 		return false
-	if role == "landmark" and _is_course_kit(geometry):
-		_apply_course_kit(geometry, profile, condition)
-		return true
+	if role == "landmark":
+		var course_source := _geometry_source_material(geometry)
+		if course_source != null and course_source.resource_name.begins_with("CourseKit"):
+			_apply_course_kit(geometry, course_source, profile, condition)
+			return true
 	var tint_strength := 0.54
 	var pack := {}
 	if atlas == "hero_sail":
-		# Carbon mast, alloy boom and dark battens frame the colour-blocked
-		# canopy; they keep their authored finish and maps instead of the
-		# livery tint and the analytic atlas art.
+		# Carbon mast, alloy boom, and dark battens frame the color-blocked
+		# canopy and keep their authored finish instead of livery tinting.
 		tint_strength = 0.0
 	else:
-		pack = ModelTextureLibraryScript.get_pack(art_style, atlas, graphics_quality, ModelSurfaceMaterialScript.DRAWN_MAPS)
+		pack = ModelTextureLibrary.get_pack(art_style, atlas, graphics_quality, ModelSurfaceMaterial.DRAWN_MAPS)
 	if geometry is MeshInstance3D:
 		var mesh_instance := geometry as MeshInstance3D
 		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
@@ -460,13 +451,13 @@ func _apply_textured_geometry(
 		mesh_instance.material_override = null
 		if mesh_instance.mesh.get_surface_count() == 1:
 			var source := mesh_instance.mesh.surface_get_material(0)
-			mesh_instance.material_override = ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
+			mesh_instance.material_override = ModelSurfaceMaterial.create(source, pack, tint, condition, tint_strength)
 			return true
 		for surface_index in mesh_instance.mesh.get_surface_count():
 			var source := mesh_instance.mesh.surface_get_material(surface_index)
 			mesh_instance.set_surface_override_material(
 				surface_index,
-				ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
+				ModelSurfaceMaterial.create(source, pack, tint, condition, tint_strength)
 			)
 		return true
 	if geometry is MultiMeshInstance3D:
@@ -474,16 +465,9 @@ func _apply_textured_geometry(
 		if batch.multimesh == null or batch.multimesh.mesh == null or batch.multimesh.mesh.get_surface_count() == 0:
 			return false
 		var source := batch.multimesh.mesh.surface_get_material(0)
-		batch.material_override = ModelSurfaceMaterialScript.create(source, pack, tint, condition, tint_strength)
+		batch.material_override = ModelSurfaceMaterial.create(source, pack, tint, condition, tint_strength)
 		return true
 	return false
-
-## Inflatable race-kit meshes (gate pylons, banner, pennants, buoys) share a
-## baked, UV-mapped graphics atlas: grayscale navy ink multiplies the style's
-## landmark colour and the accent mask paints white checkers and stripes.
-func _is_course_kit(geometry: GeometryInstance3D) -> bool:
-	var source := _geometry_source_material(geometry)
-	return source != null and source.resource_name.begins_with("CourseKit")
 
 func _geometry_source_material(geometry: GeometryInstance3D) -> Material:
 	var mesh: Mesh = null
@@ -495,24 +479,30 @@ func _geometry_source_material(geometry: GeometryInstance3D) -> Material:
 		return null
 	return mesh.surface_get_material(0)
 
-func _apply_course_kit(geometry: GeometryInstance3D, profile: Dictionary, condition: Dictionary) -> void:
-	var source := _geometry_source_material(geometry)
-	var response: StandardMaterial3D = (source as StandardMaterial3D).duplicate(false) if source is StandardMaterial3D else StandardMaterial3D.new()
-	var primary: Color = profile.get("landmark", Color("e94e64"))
-	response.albedo_color = Color(primary.r, primary.g, primary.b, 1.0)
-	response.metallic = 0.0
-	response.roughness = 0.42
+# Inflatable race-course meshes (gate pylons, banner, pennants, buoys) share a
+# baked UV graphics atlas where navy ink multiplies the landmark color and the
+# accent mask paints white checkers and stripes.
+func _apply_course_kit(geometry: GeometryInstance3D, source: Material, profile: Dictionary, condition: Dictionary) -> void:
 	var textures := {}
 	for role in COURSE_KIT_MAPS:
 		var path: String = COURSE_KIT_MAPS[role]
 		if ResourceLoader.exists(path):
 			textures[role] = load(path)
 	var pack := {"availability": "complete" if textures.size() == COURSE_KIT_MAPS.size() else "partial", "textures": textures}
-	var material := ModelSurfaceMaterialScript.create(response, pack, Color("f4f1e8"), condition, 0.0, 1.0)
-	if geometry is MeshInstance3D:
-		(geometry as MeshInstance3D).material_override = material
-	else:
-		geometry.material_override = material
+	var material := ModelSurfaceMaterial.create(source, pack, Color("f4f1e8"), {}, 0.0, 1.0)
+	var primary: Color = profile.get("landmark", Color("e94e64"))
+	material.albedo_color = Color(
+		clampf(primary.r, 0.025, 0.97),
+		clampf(primary.g, 0.025, 0.97),
+		clampf(primary.b, 0.025, 0.97),
+		1.0
+	)
+	material.metallic = 0.0
+	material.roughness = 0.42
+	material.set_meta(ModelSurfaceMaterial.PRISTINE_COLOR_META, material.albedo_color)
+	material.set_meta(ModelSurfaceMaterial.PRISTINE_ROUGHNESS_META, material.roughness)
+	ModelSurfaceMaterial.update_condition(material, condition)
+	geometry.material_override = material
 
 func _presentation_role(node: Node) -> String:
 	if node.has_meta("presentation_effect"):
@@ -574,8 +564,8 @@ func _make_outline_material(profile: Dictionary) -> ShaderMaterial:
 	material.set_shader_parameter("width", float(profile.outline_width))
 	return material
 
-## RecoveryFeedback sizes its own splashes from the spray budget and reduced
-## motion, so they are left as it set them.
+# RecoveryFeedback sizes its own splashes from the spray budget and reduced
+# motion, so they are left as it set them.
 func _apply_graphics_budget(root: Node, budget: Dictionary, quality: int, reduced_motion: bool) -> void:
 	for node in _walk(root):
 		# Recovery splashes and board spray size themselves from this budget,
@@ -605,18 +595,15 @@ func _apply_graphics_budget(root: Node, budget: Dictionary, quality: int, reduce
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")
 
-func _events() -> Node:
-	return get_node_or_null("/root/GameEvents")
-
-## root and every node below it. skip_remote_riders leaves out remote riders'
-## presentations below root, which _style_subtree styles on their own.
+# Collects root and every descendant node. When skip_remote_riders is true,
+# remote rider presentations are skipped so _style_subtree styles them separately.
 func _walk(root: Node, skip_remote_riders := false) -> Array[Node]:
 	var result: Array[Node] = [root]
 	var cursor := 0
 	while cursor < result.size():
 		var current := result[cursor]
 		for child in current.get_children():
-			if not (skip_remote_riders and child.is_in_group(RiderCustomizationScript.REMOTE_RIDER_GROUP)):
+			if not (skip_remote_riders and child.is_in_group(RiderCustomization.REMOTE_RIDER_GROUP)):
 				result.append(child)
 		cursor += 1
 	return result

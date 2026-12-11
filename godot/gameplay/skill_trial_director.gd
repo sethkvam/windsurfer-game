@@ -6,17 +6,18 @@ extends Node
 ## applies a trial's conditions and spawn, starts it when play begins and turns
 ## `finished` into the activity result. A board reset restarts the attempt.
 
+## Emitted when the active Skill trial passes, fails, or runs out of time.
 signal finished(result: Dictionary)
 
 const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const GameEventsScript := preload("res://core/game_events.gd")
 
-## The first set, in list order. `conditions` has DailyCircuit.conditions'
-## shape: a weather seed and start time, `weather` fields pinned over that
-## seed, and a sea. `spawn` is x, y, z and yaw in degrees; `start_speed_mps`
-## launches the board along it. `goal` picks the pass condition below; `score`
-## is "exit_speed" (higher is better) or "seconds" (lower is better). An
-## optional `board` (a BoardTypes index) rides that board for the trial.
+## Authored Skill trials in selector order. `conditions` uses DailyCircuit's
+## shape (weather seed, start time, pinned weather fields, and sea condition).
+## `spawn` is x, y, z, and yaw in degrees, and `start_speed_mps` launches the
+## board along it. `goal` picks the pass condition, `score` is `"exit_speed"`
+## (higher is better) or `"seconds"` (lower is better), and an optional `board`
+## index lends that board for the trial.
 const TRIALS := [
 	{
 		"id": "trial-carve-gybe",
@@ -29,7 +30,7 @@ const TRIALS := [
 		# the South Islet.
 		"spawn": Vector4(30.0, 0.12, -30.0, 150.0),
 		"start_speed_mps": 9.0,
-		# 10 m/s keeps a committed carve on the plane; a slow one drops off.
+		# 10 m/s keeps a committed carve on the plane while a slow one drops off.
 		"conditions": {
 			"weather_seed": 3101,
 			"weather_start_seconds": 0.0,
@@ -44,10 +45,10 @@ const TRIALS := [
 		"goal": "gates",
 		"gates": 3,
 		"score": "seconds",
-		# A simple steer-at-the-gate autopilot needs 34–45 s.
+		# A simple steer-at-the-gate autopilot needs 34 to 45 s.
 		"limit_seconds": 60.0,
-		# The world start, turned 10° off the dead run so the sail starts on a
-		# definite side; straight downwind the leeward side is a coin toss.
+		# The world start, turned 10 degrees off the dead run so the sail starts
+		# on a definite side rather than flipping randomly straight downwind.
 		"spawn": Vector4(0.0, 0.12, 18.0, 190.0),
 		"conditions": {
 			"weather_seed": 2202,
@@ -65,8 +66,8 @@ const TRIALS := [
 		"limit_seconds": 20.0,
 		"spawn": Vector4(30.0, 0.12, -30.0, 180.0),
 		"start_speed_mps": 0.0,
-		# Game-feel 04's marginal case: 7.5 m/s alone never planes this beam
-		# reach; a broad reach has too little drive to plane even when pumped.
+		# Marginal light-wind beam reach: 7.5 m/s alone never planes here, while
+		# a broad reach has too little drive to plane even when pumped.
 		"conditions": {
 			"weather_seed": 1301,
 			"weather_start_seconds": 0.0,
@@ -96,7 +97,9 @@ const TRIALS := [
 	},
 ]
 
+## Active trial definition dictionary, or empty when no Skill trial is running.
 var active: Dictionary = {}
+## Elapsed time in seconds during the active Skill trial attempt.
 var elapsed_seconds := 0.0
 
 var _player: Node
@@ -107,6 +110,7 @@ var _gates_cleared := 0
 var _flight_seconds := 0.0
 
 
+## Returns a detached copy of the trial definition for `activity_id`, or empty.
 static func trial(activity_id: String) -> Dictionary:
 	for entry: Dictionary in TRIALS:
 		if entry.id == activity_id:
@@ -114,20 +118,24 @@ static func trial(activity_id: String) -> Dictionary:
 	return {}
 
 
+## Formats `score` in knots or seconds according to `trial_id`'s scoring rule.
 static func format_score(trial_id: String, score: float) -> String:
 	if higher_is_better(trial_id):
 		return "%.1f kn" % (score * GameEventsScript.KNOTS_PER_MPS)
 	return PersonalRecordsScript.format_seconds(score)
 
 
+## Returns true when `score` beats `old_score` for `trial_id`.
 static func is_better(trial_id: String, score: float, old_score: float) -> bool:
 	return PersonalRecordsScript.is_better(score, old_score, higher_is_better(trial_id))
 
 
+## Returns true when higher scores are better for `trial_id` (exit speed).
 static func higher_is_better(trial_id: String) -> bool:
 	return trial(trial_id).get("score", "") == "exit_speed"
 
 
+## Binds the local rider observed by Skill trial pass and fail conditions.
 func configure(player: Node) -> void:
 	_player = player
 
@@ -144,13 +152,14 @@ func _ready() -> void:
 	events.run_reset.connect(_on_run_reset)
 
 
-## Starts `activity_id`'s attempt; `best_label` shows on the trial panel.
+## Starts an attempt for `activity_id` and displays `best_label` on the HUD.
 func start(activity_id: String, best_label: String = "") -> void:
 	active = trial(activity_id)
 	_best_label = best_label
 	_begin()
 
 
+## Stops the active Skill trial and clears its HUD state.
 func stop() -> void:
 	if active.is_empty():
 		return

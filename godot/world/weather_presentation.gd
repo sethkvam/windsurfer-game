@@ -1,9 +1,9 @@
 class_name WeatherPresentation
 extends Node3D
 
-## Camera-local precipitation. The weather provider owns state; this node only
-## turns its bounded snapshot into quality-aware visual feedback. Performance
-## draws the rain as one shader-scattered mesh instead of particles.
+## Camera-local precipitation effects. The weather provider owns state, and
+## this node turns its bounded snapshot into quality-aware visual feedback.
+## Performance draws the rain as one shader-scattered mesh instead of particles.
 
 const ShaderScatterScript := preload("res://world/shader_scatter.gd")
 const RAIN_AMOUNTS := [150, 300, 520]
@@ -22,6 +22,7 @@ func _ready() -> void:
 	_ensure_rain()
 
 
+## Updates rain particles and shader-scattered streaks from `weather`, `profile`, `quality`, and `reduced_motion`.
 func apply_weather(weather: Dictionary, profile: Dictionary, quality: int, reduced_motion: bool) -> void:
 	_ensure_rain()
 	_quality = clampi(quality, 0, RAIN_AMOUNTS.size() - 1)
@@ -44,7 +45,7 @@ func apply_weather(weather: Dictionary, profile: Dictionary, quality: int, reduc
 		quad.size.y = streak_length
 	_rain_scatter.visible = scattered and density > 4
 	var scatter := _rain_scatter.material_override as ShaderMaterial
-	# A squall uses every streak; reduced motion keeps its lighter cap.
+	# A squall uses every streak, while reduced motion keeps a lighter cap.
 	scatter.set_shader_parameter("amount", _precipitation * (0.5 if _reduced_motion else 1.0))
 	scatter.set_shader_parameter("tint", rain_color)
 	scatter.set_shader_parameter("streak_length", streak_length)
@@ -54,6 +55,7 @@ func apply_weather(weather: Dictionary, profile: Dictionary, quality: int, reduc
 	scatter.set_shader_parameter("wind", downwind * float(weather.get("wind_mps", 0.0)) * 0.3)
 
 
+## Returns a summary of the current precipitation presentation state.
 func get_state() -> Dictionary:
 	return {
 		"precipitation": _precipitation,

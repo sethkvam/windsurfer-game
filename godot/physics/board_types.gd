@@ -1,25 +1,25 @@
 class_name BoardTypes
 extends RefCounted
 
-## The board quiver. Each board is a set of hull, fin and pop numbers that the
+## The board quiver. Each board is a set of hull, fin, and pop numbers that the
 ## shared sailing model (SailingDynamics) and rider (RiderSim) read in place of
-## a single fixed board, so the host, bots and replays sail a rider's chosen
-## board identically. Like the sail size, the choice is the rider's own and
-## travels with their input.
+## a single fixed board, so the host, bots, and replays sail a rider's chosen
+## board identically. Like the sail size, the choice is part of the rider's kit
+## and travels with their input.
 ##
 ## - `planing_mps`: board speed at the middle of the planing transition (the
 ##   drag hump). Lower planes earlier.
-## - `planing_drag`: hull drag coefficient once planing; lower is a higher top
-##   speed.
-## - `displacement_wetted`: share of the planform wetted before planing; a
+## - `planing_drag`: hull drag coefficient once planing. Lower yields a higher
+##   top speed.
+## - `displacement_wetted`: share of the planform wetted before planing. A
 ##   low-volume board sits deeper and drags more.
 ## - `turn`: how hard a pivot turns the board, and its fastest yaw rate.
-## - `grip`: fin grip against sideslip; more points higher and holds the line.
+## - `grip`: fin grip against sideslip. More points higher and holds the line.
 ## - `pop`: jump impulse.
 ## - `spin`: how fast spins and flips rotate in the air.
 ## - `length`, `width`, `fin`: the shown hull and fin, relative to the freeride.
-## - `foil`: the board flies on a hydrofoil (see Hydrofoil) instead of a fin;
-##   its hull numbers apply only while it sits on the water.
+## - `foil`: whether the board flies on a hydrofoil (see Hydrofoil) instead of a
+##   fin. Its hull numbers apply only while it sits on the water.
 
 const FREERIDE := 0
 const SLALOM := 1
@@ -68,9 +68,11 @@ const BOARDS: Array[Dictionary] = [
 ]
 
 
+## Returns the specification dictionary for `board`, clamping out-of-range indices.
 static func spec(board: int) -> Dictionary:
 	return BOARDS[clampi(board, 0, BOARDS.size() - 1)]
 
 
+## Returns the display name for `board`, clamping out-of-range indices.
 static func board_name(board: int) -> String:
 	return str(spec(board).name)

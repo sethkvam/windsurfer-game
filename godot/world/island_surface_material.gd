@@ -1,13 +1,14 @@
 class_name IslandSurfaceMaterial
 extends RefCounted
 
-## Sculpted island terrain. The baked mask places grass (R), wet sand (G) and
-## tonal detail (B); StyleDirector supplies the sand and foliage colours so
-## every art style recolours the islands without new textures.
+## Sculpted island terrain shader. The baked mask places grass (R), wet sand
+## (G), and tonal detail (B), while StyleDirector supplies the sand and foliage
+## colours so every art style recolours the islands without new textures.
 
 const MASK_PATH := "res://assets/textures/models/baked/islands_mask.png"
 const ORM_PATH := "res://assets/textures/models/baked/islands_orm.png"
 
+## Creates an island terrain shader material with baked mask and occlusion textures.
 static func create() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = _shader_code()
@@ -20,6 +21,7 @@ static func create() -> ShaderMaterial:
 	apply_colors(material, Color("d9bb78"), Color("2f7663"))
 	return material
 
+## Updates the sand and foliage palette colours on an island terrain material.
 static func apply_colors(material: ShaderMaterial, sand: Color, foliage: Color) -> void:
 	if material == null:
 		return

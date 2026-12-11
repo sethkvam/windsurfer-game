@@ -1,22 +1,22 @@
 class_name GameHUD
 extends CanvasLayer
 
-## Responsive in-play HUD shell. The simulation only publishes data; this layer
-## owns no gameplay state. Each concern lives in its own panel under ui/hud/,
-## and the shell feeds every panel the same telemetry snapshot, settings
-## snapshot, input device and activity context.
+## Responsive in-play HUD shell. The simulation only publishes data, and this
+## layer owns no gameplay state. Each concern lives in its own panel under
+## ui/hud/, and the shell feeds every panel the same telemetry snapshot,
+## settings snapshot, input device, and activity context.
 ##
 ## To add a panel, extend res://ui/hud/hud_panel.gd, override the hooks it needs
 ## and add it in _build_interface(). The HUD is one CanvasLayer, so setting
-## `visible = false` hides all of it at once.
+## visible = false hides all of it at once.
 
+## Emitted when Settings opens the Controls remap overlay.
 signal controls_requested()
-## Settings asked to restart the first-ride tutorial; the activity director
-## starts a first ride (Freeride with gate practice).
+## Emitted when Settings asks to restart the first-ride tutorial so the activity
+## director starts Freeride with gate practice.
 signal first_ride_requested()
-## The player skipped or dismissed the first-ride tutorial.
+## Emitted when the player skips or dismisses the first-ride tutorial.
 signal first_ride_dismissed()
-signal instrumented_hud_changed(enabled: bool)
 
 const HudPanelScript := preload("res://ui/hud/hud_panel.gd")
 const SailingTelemetryPanel := preload("res://ui/hud/sailing_telemetry_panel.gd")
@@ -49,7 +49,7 @@ func _ready() -> void:
 	layer = HUD_LAYER
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
-	var events := _events()
+	var events := get_node_or_null("/root/GameEvents")
 	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
 		events.telemetry_updated.connect(_on_telemetry)
 	if events != null and not events.style_applied.is_connected(_on_settings_changed):
@@ -88,7 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_settings_visible(not _settings_panel.visible)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("toggle_customization"):
-		# Controls or Progress on top owns the keys; the Rider Lab would open
+		# Controls or Progress on top owns the keys, or the Rider Lab would open
 		# underneath it.
 		var pause := PauseScript.of(self)
 		if pause == null or pause.top_modal() in [&"", PauseScript.SETTINGS, PauseScript.RIDER_LAB]:
@@ -101,17 +101,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cycle_realism"):
 		_settings_panel.cycle_realism()
 
+## Connects the Rider Lab panel to profile_director so cosmetic choices persist.
 func set_profile_director(profile_director: Node) -> void:
 	_rider_lab.profile_director = profile_director
 
+## Shows or hides diagnostic telemetry rows and updates the Settings toggle label.
 func set_instrumented_hud(enabled: bool) -> void:
 	_instrumented_hud = enabled
 	_telemetry.set_instrumented(enabled)
 	_settings_panel.show_instrumented_hud(enabled)
 
+## Returns true when Instrumented HUD diagnostic rows are currently shown.
 func is_instrumented_hud_enabled() -> bool:
 	return _instrumented_hud
 
+## Broadcasts the active activity, phase, and first-ride state to every HUD panel.
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool = false) -> void:
 	# The activity strip owns the top-center landmark during play. Style and
 	# quality remain inspectable in Settings without duplicating that space.
@@ -119,18 +123,21 @@ func set_activity_context(activity_id: String, phase: String, tutorial_course_ac
 	for panel in _panels:
 		panel.set_activity_context(activity_id, phase, tutorial_course_active)
 
+## Resets the first-ride tutorial and closes Settings if it is open.
 func restart_tutorial() -> void:
 	_tutorial.reset()
 	if _settings_panel.visible:
 		_set_settings_visible(false)
 
+## Skips the first-ride tutorial card and notifies listeners.
 func skip_tutorial() -> void:
 	_tutorial.skip()
 
+## Returns a detached snapshot of the current first-ride tutorial state.
 func tutorial_snapshot() -> Dictionary:
 	return _tutorial.snapshot()
 
-## Re-reads input bindings for the active device; call after a remap.
+## Re-reads input bindings for the active device. Call after a remap.
 func refresh_input_labels() -> void:
 	for panel in _panels:
 		panel.refresh_prompts(_device)
@@ -149,7 +156,7 @@ func _build_interface() -> void:
 
 	_telemetry = SailingTelemetryPanel.new()
 	_tutorial = TutorialCard.new()
-	_tutorial.dismissed.connect(func() -> void: first_ride_dismissed.emit())
+	_tutorial.dismissed.connect(first_ride_dismissed.emit)
 	_settings_panel = SettingsPanel.new()
 	_rider_lab = RiderLabPanel.new()
 	_add_panel(safe_area, _telemetry)
@@ -173,7 +180,7 @@ func _build_interface() -> void:
 
 	_add_panel(safe_area, _settings_panel)
 	_settings_panel.close_requested.connect(_set_settings_visible.bind(false))
-	_settings_panel.controls_requested.connect(func() -> void: controls_requested.emit())
+	_settings_panel.controls_requested.connect(controls_requested.emit)
 	_settings_panel.rider_lab_requested.connect(_set_customization_visible.bind(true))
 	_settings_panel.tutorial_restart_requested.connect(func() -> void:
 		restart_tutorial()
@@ -201,11 +208,10 @@ func _on_settings_changed(snapshot: Dictionary) -> void:
 func _toggle_instrumented_hud() -> void:
 	var next := not _instrumented_hud
 	var settings := _settings()
-	if settings != null and settings.has_method("set_instrumented_hud"):
+	if settings != null:
 		settings.set_instrumented_hud(next)
 	else:
 		set_instrumented_hud(next)
-	instrumented_hud_changed.emit(next)
 
 func _set_settings_visible(enabled: bool) -> void:
 	if enabled and _rider_lab.visible:
@@ -219,13 +225,16 @@ func _set_customization_visible(enabled: bool) -> void:
 	_rider_lab.set_open(enabled)
 	_set_overlay(PauseScript.RIDER_LAB, enabled, _set_customization_visible.bind(false))
 
-## Settings and the Rider Lab are overlays: they pause the game where the room
-## can pause (solo), open over the live game online, and sit above the
-## activity selector and progress screens so they are never hidden under them.
+# Settings and the Rider Lab are overlays: they pause the game where the room
+# can pause (solo), open over the live game online, and sit above the activity
+# selector and progress screens so they are never hidden under them.
 func _set_overlay(reason: StringName, open: bool, close: Callable) -> void:
 	var pause := PauseScript.of(self)
 	if pause == null:
-		get_tree().paused = open
+		if open:
+			PauseScript.hold_for(self, reason)
+		else:
+			PauseScript.release_for(self, reason)
 	elif open:
 		pause.open_modal(reason, close)
 		if pause.can_pause_room():
@@ -244,6 +253,3 @@ func _exit_tree() -> void:
 
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")
-
-func _events() -> Node:
-	return get_node_or_null("/root/GameEvents")

@@ -1,15 +1,14 @@
 class_name AdaptiveMusic
 extends Node
 
-## Layered score on Godot's AudioStreamInteractive. The three clips share one
-## tempo and song position and differ only in which stems they mix:
-##   drift    pad and gust swell: off the plane, crashed or recovering
-##   planing  adds bass and drums: on the plane
-##   combo    adds the lead: for a while after a landed trick combo
-## A change waits for the next beat (the next bar when calming to drift) and
-## cross-fades at the same song position, so layers enter in time. The gust
-## stem follows the live gust factor on every clip, so gusts swell the music
-## without a clip change. Stem levels come from AudioTuning.
+## Layered score built on Godot's AudioStreamInteractive. The three clips share
+## one tempo and song position and differ only in which stems they mix:
+##   drift    pad and gust swell while off the plane, crashed, or recovering
+##   planing  adds bass and drums while on the plane
+##   combo    adds the lead after a landed trick combo
+## Transitions wait for the next beat (or next bar when calming to drift) and
+## crossfade at the same song position. The gust stem tracks the live gust
+## factor across all clips, and stem levels come from AudioTuning.
 
 const BPM := 100.0
 const BAR_BEATS := 4
@@ -22,24 +21,28 @@ const CLIP_STEMS := {
 	&"planing": ["pad", "bass", "drums", "gust"],
 	&"combo": ["pad", "bass", "drums", "gust", "lead"],
 }
-## Landing a combo of at least this many moves brings in the lead.
+## Minimum landed combo length that brings in the lead stem.
 const COMBO_MIN := 2
 const COMBO_HOLD_SECONDS := 12.0
-## A gust event lifts the swell this far, then lets go over GUST_BUMP_SECONDS.
+## Duration over which a discrete gust bump decays back to zero.
 const GUST_BUMP_SECONDS := 4.0
-## The swell keeps a breath of air even in steady wind.
+## Minimum gust stem multiplier kept even in steady wind.
 const GUST_FLOOR := 0.2
 const GUST_SMOOTHING_PER_SECOND := 1.8
 
+## Shared audio tuning table providing music master and stem levels.
 var tuning: AudioTuning
+## Linear master volume multiplier in 0.0..1.0.
 var master_volume := 0.8
+## Interactive audio stream containing the drift, planing, and combo clips.
 var stream: AudioStreamInteractive
+## Stream player driving the interactive music score.
 var player: AudioStreamPlayer
-## The clip the music is in or heading to.
+## The clip the score is currently playing or transitioning toward.
 var current_clip: StringName = &"drift"
-## Playtest audition: when set, this clip plays regardless of the game state.
+## Playtest audition override. When non-empty, forces this clip regardless of gameplay state.
 var forced_clip: StringName = &""
-## Smoothed 0..1 gust level driving the gust stem.
+## Smoothed gust intensity in 0.0..1.0 driving the gust stem level.
 var gust_level := 0.0
 
 var _planing := false
@@ -77,6 +80,7 @@ func _exit_tree() -> void:
 		player.stop()
 		player.stream = null
 
+## Constructs the AudioStreamInteractive graph and its synchronized stem clips.
 func build_stream() -> AudioStreamInteractive:
 	var stems := {}
 	for stem_name in STEMS:
@@ -95,7 +99,7 @@ func build_stream() -> AudioStreamInteractive:
 		_clip_mixes[clip_name] = mix
 	interactive.initial_clip = 0
 	# Lookup prefers (any -> drift) over (any -> any), so calming down waits for
-	# the bar line and fades over a full bar; building up answers on the beat.
+	# the bar line and fades over a full bar while building up answers on the beat.
 	interactive.add_transition(
 		AudioStreamInteractive.CLIP_ANY, AudioStreamInteractive.CLIP_ANY,
 		AudioStreamInteractive.TRANSITION_FROM_TIME_NEXT_BEAT,
@@ -116,7 +120,7 @@ func _process(delta: float) -> void:
 	apply_levels()
 	_switch_to(forced_clip if not forced_clip.is_empty() else choose_clip())
 
-## The clip the game state asks for, ignoring any playtest audition.
+## Returns the clip name requested by the current gameplay state, ignoring forced_clip.
 func choose_clip() -> StringName:
 	if _wiped_out:
 		return &"drift"
@@ -126,8 +130,9 @@ func choose_clip() -> StringName:
 		return &"planing"
 	return &"drift"
 
+## Updates player and synchronized stem volumes from master_volume, tuning, and gust_level.
 func apply_levels() -> void:
-	player.volume_db = _to_db(master_volume * tuning.level("music.master"))
+	player.volume_db = AudioDirector.to_db(master_volume * tuning.level("music.master"))
 	var gust := lerpf(GUST_FLOOR, 1.0, gust_level)
 	for clip_name in _clip_mixes:
 		var mix: AudioStreamSynchronized = _clip_mixes[clip_name]
@@ -136,8 +141,8 @@ func apply_levels() -> void:
 			var stem_level := tuning.level("music." + names[stem_index])
 			if names[stem_index] == "gust":
 				stem_level *= gust
-			# Synchronized streams read stem volumes while mixing, so this is live.
-			mix.set_sync_stream_volume(stem_index, _to_db(stem_level))
+			# Synchronized streams read stem volumes while mixing, so updates apply live.
+			mix.set_sync_stream_volume(stem_index, AudioDirector.to_db(stem_level))
 
 func _switch_to(clip_name: StringName) -> void:
 	if clip_name == current_clip:
@@ -183,6 +188,3 @@ func _on_run_reset() -> void:
 	_wiped_out = false
 	_combo_seconds_left = 0.0
 	_gust_bump = 0.0
-
-func _to_db(value: float) -> float:
-	return linear_to_db(maxf(value, 0.0001))

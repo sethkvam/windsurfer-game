@@ -1,32 +1,27 @@
 class_name ModelSurfaceMaterial
 extends RefCounted
 
-## Reusable StandardMaterial3D seam for textured boards, riders, course props,
-## landmarks, and reefs. The returned material is always runtime-owned: an
-## authored source is shallow-copied and its Texture resources remain shared.
+## Builds and updates runtime-owned StandardMaterial3D instances for textured
+## boards, riders, course props, landmarks, and reefs. Authored source materials
+## are shallow-copied so Texture resources stay shared while scalar and color
+## writes stay runtime-local.
 ##
-## create(source, pack, tint, condition, tint_strength) is the main API.
-## update_condition(material, condition) and update_mesh_condition(mesh,
-## condition) update runtime materials in place without accumulating colour or
-## roughness drift. None of them touches the scene tree, weather providers,
-## imported resources, transforms, or collisions.
-
-const WeatherContractScript := preload("res://world/weather_contract.gd")
-const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
+## create() constructs a conditioned material, while update_condition() and
+## update_mesh_condition() update existing runtime materials in place without
+## accumulating color or roughness drift.
 
 const PRISTINE_COLOR_META := &"_model_pristine_albedo_v1"
 const PRISTINE_ROUGHNESS_META := &"_model_pristine_roughness_v1"
 const TEXTURE_AVAILABILITY_META := &"model_texture_availability"
 const TEXTURE_TIER_META := &"model_texture_tier"
-## The pack maps a StandardMaterial3D draws. Equipment condition shifts colour
-## and roughness uniformly, so the condition mask is left unloaded here.
+## Texture maps sampled by StandardMaterial3D. Equipment condition shifts color
+## and roughness uniformly, so the condition mask stays unloaded here.
 const DRAWN_MAPS := ["basecolor", "normal", "orm", "customization"]
 
 static var _solid_tint_cache: Dictionary = {}
 
-## Direct course/reef/landmark seam for StyleDirector and PropBatcher callers.
-## atlas_name should be ModelTextureContract course_trim or reef; unsupported
-## names simply produce the same authored/procedural fallback as create().
+## Convenience helper for StyleDirector and PropBatcher callers that loads the
+## style texture pack for atlas_name and builds a conditioned StandardMaterial3D.
 static func create_for_style(
 	source: Material,
 	art_style: int,
@@ -38,12 +33,15 @@ static func create_for_style(
 ) -> StandardMaterial3D:
 	return create(
 		source,
-		ModelTextureLibraryScript.get_pack(art_style, atlas_name, graphics_quality, DRAWN_MAPS),
+		ModelTextureLibrary.get_pack(art_style, atlas_name, graphics_quality, DRAWN_MAPS),
 		tint,
 		condition,
 		tint_strength
 	)
 
+## Builds a runtime-owned StandardMaterial3D from source, applies maps from
+## texture_pack and livery tinting, records pristine color/roughness metadata,
+## and applies the initial equipment condition.
 static func create(
 	source: Material,
 	texture_pack: Dictionary,
@@ -54,8 +52,8 @@ static func create(
 ) -> StandardMaterial3D:
 	var material: StandardMaterial3D
 	if source is StandardMaterial3D:
-		# Shallow duplication preserves importer settings and texture identity,
-		# while ensuring all scalar and colour writes remain runtime-local.
+		# Shallow duplication preserves importer settings and texture identity
+		# while keeping all scalar and color writes runtime-local.
 		material = (source as StandardMaterial3D).duplicate(false) as StandardMaterial3D
 	else:
 		material = _fallback_material()
@@ -79,9 +77,8 @@ static func create(
 		material.metallic_texture = orm
 		material.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 	if customization != null:
-		# StandardMaterial3D's detail mask is the renderer-native customization
-		# seam: white mask texels receive the caller's livery tint, while black
-		# texels retain the style-specific base colour art.
+		# White mask texels receive the caller's livery tint while black texels
+		# retain the style-specific base color art.
 		material.detail_enabled = true
 		material.detail_mask = customization
 		material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
@@ -91,8 +88,7 @@ static func create(
 
 	var authored := material.albedo_color
 	var target := Color(tint.r, tint.g, tint.b, authored.a)
-	var amount := clampf(float(tint_strength), 0.0, 1.0)
-	var tinted := Color(authored.r, authored.g, authored.b, authored.a).lerp(target, amount)
+	var tinted := authored.lerp(target, clampf(tint_strength, 0.0, 1.0))
 	material.albedo_color = Color(
 		clampf(tinted.r, 0.025, 0.97),
 		clampf(tinted.g, 0.025, 0.97),
@@ -106,28 +102,28 @@ static func create(
 	update_condition(material, condition)
 	return material
 
-## Updates a material made by create() in place; any other material, such as
-## an authored one on a mesh no style pass has reached yet, is left alone.
+## Updates a material created by create() in place from its stored pristine base.
+## Materials without pristine metadata are left untouched.
 static func update_condition(material: StandardMaterial3D, condition: Dictionary) -> void:
 	if material == null or not material.has_meta(PRISTINE_COLOR_META):
 		return
-	var pristine_color: Color = material.get_meta(PRISTINE_COLOR_META, material.albedo_color)
-	var pristine_roughness := float(material.get_meta(PRISTINE_ROUGHNESS_META, material.roughness))
-	var state := WeatherContractScript.sanitize_condition(condition)
+	var pristine_color: Color = material.get_meta(PRISTINE_COLOR_META)
+	var pristine_roughness := float(material.get_meta(PRISTINE_ROUGHNESS_META))
+	var state := WeatherContract.sanitize_condition(condition)
 	var color := pristine_color
-	# Wet laminate/fabric is slightly darker and optically smoother.
+	# Wet laminate and fabric are slightly darker and optically smoother.
 	color = color.darkened(0.18 * float(state.wetness))
 	var roughness := pristine_roughness - 0.16 * float(state.wetness)
-	# Salt is a restrained pale film, not a white paint replacement.
+	# Salt adds a restrained pale film rather than opaque white paint.
 	var residue := Color(0.91, 0.93, 0.88, color.a)
 	color = color.lerp(residue, 0.16 * float(state.salt))
 	roughness += 0.15 * float(state.salt)
-	# UV exposure removes chroma before it lifts the value.
+	# UV exposure removes chroma before lifting brightness.
 	var luminance := color.get_luminance()
 	var neutral := Color(luminance, luminance, luminance, color.a)
 	color = color.lerp(neutral, 0.30 * float(state.sun_fade))
 	color = color.lightened(0.12 * float(state.sun_fade))
-	# Abrasion remains modest so worn equipment does not read as chalk.
+	# Abrasion stays modest so worn surfaces do not read as chalk.
 	roughness += 0.10 * float(state.abrasion)
 	material.albedo_color = Color(
 		clampf(color.r, 0.018, 0.98),
@@ -138,8 +134,8 @@ static func update_condition(material: StandardMaterial3D, condition: Dictionary
 	material.roughness = clampf(roughness, 0.08, 0.96)
 	material.set_meta("equipment_condition", state)
 
-## Updates every material create() made for a mesh, whether it is the mesh's
-## override or one per surface.
+## Updates every material created by create() on mesh_instance, covering both
+## material_override and per-surface override slots.
 static func update_mesh_condition(mesh_instance: MeshInstance3D, condition: Dictionary) -> void:
 	update_condition(mesh_instance.material_override as StandardMaterial3D, condition)
 	for surface_index in mesh_instance.get_surface_override_material_count():

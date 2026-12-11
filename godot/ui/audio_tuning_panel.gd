@@ -2,10 +2,10 @@ extends CanvasLayer
 
 ## Playtest sound-mapping panel, toggled with F8. One row per game event shows
 ## an audition button, the readable event, its GameEvents trigger, a sound
-## design note, the mapped cue and volume and pitch multipliers. Below them sit
+## design note, the mapped cue, and volume and pitch multipliers. Below them sit
 ## the music stem and ambience levels and the live music state. Edits apply at
 ## once and the game keeps running. Save writes user://audio_tuning.json, which
-## the next launch loads; Copy JSON puts the mapping on the clipboard to paste
+## the next launch loads. Copy JSON puts the mapping on the clipboard to paste
 ## into AudioTuning's defaults.
 
 const HudPanel := preload("res://ui/hud/hud_panel.gd")
@@ -13,40 +13,44 @@ const TOGGLE_KEY := KEY_F8
 const NO_CUE := "(none)"
 const COLUMNS := {"play": 34, "index": 34, "sound": 220, "trigger": 220, "cue": 150, "slider": 120, "value": 52}
 
-var director: AudioDirector
-var panel: PanelContainer
+## Displays how many sound events currently have a mapped cue.
 var mapped_label: Label
-var status_label: Label
-var message_label: Label
-var filter_edit: LineEdit
+## OptionButton used to audition individual adaptive music clips.
 var clip_option: OptionButton
-## event or mix id -> {"cue": OptionButton, "volume"/"pitch"/"level": HSlider}
+## Event or mix id mapped to its cue, volume, pitch, or level widgets.
 var controls: Dictionary = {}
-## {"node": Control, "text": String (lower case, for the filter), "section": Control}
+
+var _director: AudioDirector
+var _panel: PanelContainer
+var _status_label: Label
+var _message_label: Label
+# Entries shaped as {node: Control, text: String, section: Control} for filtering.
 var _rows: Array[Dictionary] = []
 var _sections: Array[Control] = []
 
 func _ready() -> void:
 	layer = 90
 	visible = false
-	# Menus, countdowns and results pause the tree; the panel stays usable.
+	# Menus, countdowns, and results pause the tree, so keep this panel usable.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
+## Binds the panel to audio_director and builds its sound-mapping controls.
 func configure(audio_director: AudioDirector) -> void:
-	director = audio_director
+	_director = audio_director
 	_build()
-	director.tuning.changed.connect(_on_tuning_changed)
+	_director.tuning.changed.connect(_on_tuning_changed)
 	_on_tuning_changed()
 	_sync_from_tuning()
 
+## Toggles panel visibility, syncing values on open and clearing music auditions on close.
 func toggle() -> void:
 	visible = not visible
 	if visible:
 		_sync_from_tuning()
-	elif director != null and director.music != null:
-		# An audition belongs to the open panel; closed, the score follows the
-		# game again, since nothing on screen says the music is held.
-		director.music.forced_clip = &""
+	elif _director != null and _director.music != null:
+		# An audition belongs to the open panel. When closed, the score follows
+		# the game again since nothing on screen says the music is held.
+		_director.music.forced_clip = &""
 		if clip_option != null:
 			clip_option.select(0)
 
@@ -57,31 +61,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
-	if not visible or director == null or director.music == null:
+	if not visible or _director == null or _director.music == null:
 		return
-	var whistle := director.ambience.whistle_level if director.ambience != null else 0.0
-	status_label.text = "Music: %s%s · gust swell %d%% · rig whistle %d%%" % [
-		director.music.current_clip,
-		" (auditioning)" if not director.music.forced_clip.is_empty() else "",
-		roundi(director.music.gust_level * 100.0),
+	var whistle := _director.ambience.whistle_level if _director.ambience != null else 0.0
+	_status_label.text = "Music: %s%s · gust swell %d%% · rig whistle %d%%" % [
+		_director.music.current_clip,
+		" (auditioning)" if not _director.music.forced_clip.is_empty() else "",
+		roundi(_director.music.gust_level * 100.0),
 		roundi(whistle * 100.0),
 	]
 
 func _build() -> void:
-	panel = PanelContainer.new()
-	panel.name = "AudioTuningPanel"
-	panel.theme = HudPanel.make_theme()
-	panel.theme.default_font_size = 14
-	panel.add_theme_stylebox_override("panel", HudPanel.panel_style(Color(0.015, 0.035, 0.06, 0.94), 12))
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.offset_left = 32.0
-	panel.offset_top = 32.0
-	panel.offset_right = -32.0
-	panel.offset_bottom = -32.0
-	add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.name = "AudioTuningPanel"
+	_panel.theme = HudPanel.make_theme(14)
+	_panel.add_theme_stylebox_override("panel", HudPanel.panel_style(Color(0.015, 0.035, 0.06, 0.94), 12))
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panel.offset_left = 32.0
+	_panel.offset_top = 32.0
+	_panel.offset_right = -32.0
+	_panel.offset_bottom = -32.0
+	add_child(_panel)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 8)
-	panel.add_child(body)
+	_panel.add_child(body)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
@@ -93,7 +96,7 @@ func _build() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	filter_edit = LineEdit.new()
+	var filter_edit := LineEdit.new()
 	filter_edit.name = "Filter"
 	filter_edit.placeholder_text = "Filter sounds…"
 	filter_edit.custom_minimum_size.x = 220.0
@@ -108,10 +111,10 @@ func _build() -> void:
 	var status_row := HBoxContainer.new()
 	status_row.add_theme_constant_override("separation", 10)
 	body.add_child(status_row)
-	status_label = HudPanel.caption_label("", 14, Color("#f3fbff"))
-	status_label.name = "MusicStatus"
-	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status_row.add_child(status_label)
+	_status_label = HudPanel.caption_label("", 14, Color("#f3fbff"))
+	_status_label.name = "MusicStatus"
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(_status_label)
 	status_row.add_child(HudPanel.caption_label("Music clip", 14, Color("#b9cbd1")))
 	clip_option = OptionButton.new()
 	clip_option.name = "MusicClip"
@@ -120,9 +123,9 @@ func _build() -> void:
 		clip_option.add_item("Audition " + String(clip_name))
 	clip_option.item_selected.connect(_on_clip_selected)
 	status_row.add_child(clip_option)
-	message_label = HudPanel.help_label("Each event plays its cue at the game's own emphasis × Vol and × Pitch; ▶ auditions at mid emphasis. Save writes user://audio_tuning.json, which loads at launch.")
-	message_label.name = "Message"
-	body.add_child(message_label)
+	_message_label = HudPanel.help_label("Each event plays its cue at the game's own emphasis × Vol and × Pitch; ▶ auditions at mid emphasis. Save writes user://audio_tuning.json, which loads at launch.")
+	_message_label.name = "Message"
+	body.add_child(_message_label)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -201,7 +204,7 @@ func _event_row(number: int, row_data: Dictionary) -> HBoxContainer:
 	play.tooltip_text = "Audition"
 	play.custom_minimum_size.x = COLUMNS.play
 	play.focus_mode = Control.FOCUS_NONE
-	play.pressed.connect(func(): director.audition(id))
+	play.pressed.connect(func(): _director.audition(id))
 	row.add_child(play)
 	row.add_child(_cell(str(number), COLUMNS.index, Color("#8fa7ae")))
 	var sound := VBoxContainer.new()
@@ -216,13 +219,13 @@ func _event_row(number: int, row_data: Dictionary) -> HBoxContainer:
 	cue.custom_minimum_size.x = COLUMNS.cue
 	cue.focus_mode = Control.FOCUS_NONE
 	cue.add_item(NO_CUE)
-	for cue_name in director.cue_names():
+	for cue_name in _director.cue_names():
 		cue.add_item(cue_name)
 	cue.item_selected.connect(func(item: int):
-		director.tuning.set_event(id, "cue", "" if item == 0 else cue.get_item_text(item)))
+		_director.tuning.set_event(id, "cue", "" if item == 0 else cue.get_item_text(item)))
 	row.add_child(cue)
-	var volume := _slider(row, "Volume", 0.0, 200.0, func(value: float): director.tuning.set_event(id, "volume", value / 100.0))
-	var pitch := _slider(row, "Pitch", 50.0, 200.0, func(value: float): director.tuning.set_event(id, "pitch", value / 100.0))
+	var volume := _slider(row, "Volume", 0.0, 200.0, func(value: float): _director.tuning.set_event(id, "volume", value / 100.0))
+	var pitch := _slider(row, "Pitch", 50.0, 200.0, func(value: float): _director.tuning.set_event(id, "pitch", value / 100.0))
 	controls[id] = {"cue": cue, "volume": volume, "pitch": pitch}
 	return row
 
@@ -234,7 +237,7 @@ func _mix_row(row_data: Dictionary) -> HBoxContainer:
 	var label := _cell(row_data.label, COLUMNS.sound + COLUMNS.trigger)
 	row.add_child(label)
 	row.add_child(_cell(id, 120, Color("#8fa7ae"), true))
-	var level := _slider(row, "Level", 0.0, 200.0, func(value: float): director.tuning.set_level(id, value / 100.0))
+	var level := _slider(row, "Level", 0.0, 200.0, func(value: float): _director.tuning.set_level(id, value / 100.0))
 	controls[id] = {"level": level}
 	return row
 
@@ -257,6 +260,7 @@ func _slider(row: HBoxContainer, slider_name: String, min_percent: float, max_pe
 	row.add_child(readout)
 	return slider
 
+## Filters event and mix rows to those matching text, hiding empty sections.
 func apply_filter(text: String) -> void:
 	var needle := text.strip_edges().to_lower()
 	var visible_sections := {}
@@ -269,7 +273,7 @@ func apply_filter(text: String) -> void:
 		section.visible = visible_sections.has(section)
 
 func _sync_from_tuning() -> void:
-	var tuning := director.tuning
+	var tuning := _director.tuning
 	for id in tuning.events:
 		var row: Dictionary = tuning.events[id]
 		var widgets: Dictionary = controls[id]
@@ -288,26 +292,26 @@ func _set_slider(slider: HSlider, percent: float) -> void:
 	(slider.get_meta("readout") as Label).text = "%d%%" % roundi(slider.value)
 
 func _on_tuning_changed() -> void:
-	mapped_label.text = "%d / %d mapped" % [director.tuning.mapped_count(), AudioTuning.EVENTS.size()]
+	mapped_label.text = "%d / %d mapped" % [_director.tuning.mapped_count(), AudioTuning.EVENTS.size()]
 
 func _on_clip_selected(item: int) -> void:
-	director.music.forced_clip = &"" if item == 0 else AdaptiveMusic.CLIP_NAMES[item - 1]
+	_director.music.forced_clip = &"" if item == 0 else AdaptiveMusic.CLIP_NAMES[item - 1]
 
 func _on_save() -> void:
-	var error := director.tuning.save_file()
-	message_label.text = "Saved to %s." % AudioTuning.SAVE_PATH if error == OK else "Could not save: %s." % error_string(error)
+	var error := _director.tuning.save_file()
+	_message_label.text = "Saved to %s." % AudioTuning.SAVE_PATH if error == OK else "Could not save: %s." % error_string(error)
 
 func _on_revert() -> void:
-	director.tuning.reset()
-	var loaded := director.tuning.load_file()
+	_director.tuning.reset()
+	var loaded := _director.tuning.load_file()
 	_sync_from_tuning()
-	message_label.text = "Reverted to the saved tuning." if loaded else "No saved tuning yet; showing the defaults."
+	_message_label.text = "Reverted to the saved tuning." if loaded else "No saved tuning yet; showing the defaults."
 
 func _on_copy() -> void:
-	DisplayServer.clipboard_set(director.tuning.to_json())
-	message_label.text = "Copied the mapping as JSON."
+	DisplayServer.clipboard_set(_director.tuning.to_json())
+	_message_label.text = "Copied the mapping as JSON."
 
 func _on_defaults() -> void:
-	director.tuning.reset()
+	_director.tuning.reset()
 	_sync_from_tuning()
-	message_label.text = "Defaults restored. Save to keep them."
+	_message_label.text = "Defaults restored. Save to keep them."
