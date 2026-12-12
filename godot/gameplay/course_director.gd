@@ -5,27 +5,35 @@ extends Node3D
 ## for the gate the rider should cross next. Gates, order and trigger size come
 ## from the configured CourseDefinition.
 
-## The personal best and ghost now key to a different record id.
+## Emitted when personal bests and ghosts switch to a different record id.
 signal record_changed(record_id: String)
-## Laps are now timed on a different course; WorldBuilder shows its gates.
+## Emitted when laps switch to a different course so WorldBuilder updates gates.
 signal course_changed(course: CourseDefinition)
 
 const PersonalRecordsScript := preload("res://core/personal_records.gd")
 
+## Active gate course currently being timed.
 var course: CourseDefinition
-## Keys this course's personal best and saved ghost: the course's own id, or a
-## record set with set_record_id, such as a Daily Circuit date.
+## Record key for this course's personal best and saved ghost: the course's
+## own id, or an override set via `set_record_id`, such as a Daily Circuit date.
 var course_id: String:
 	get:
 		if not _record_id.is_empty():
 			return _record_id
 		return course.id if course != null else ""
+## Number of ordered gates on the active course.
 var gate_count := 0
+## Zero-based index of the gate the rider must cross next.
 var next_gate_index := 0
+## Current one-based lap counter for the active session.
 var lap_number := 1
+## True once Gate 1 has been crossed and the lap clock is running.
 var lap_active := false
+## Elapsed seconds on the active lap.
 var elapsed_seconds := 0.0
+## Best recorded lap time in seconds for `course_id`, or 0 when unset.
 var best_seconds := 0.0
+## Whether course gate detection and guidance are active for the current activity.
 var activity_enabled := true
 
 var _player: Node3D
@@ -34,7 +42,6 @@ var _gates: Array[Transform3D] = []
 var _was_inside_next_gate := false
 var _active_beacon: Node3D
 var _beacon_material: StandardMaterial3D
-var _beacon_beam: MeshInstance3D
 var _beacon_chevrons: Node3D
 var _beacon_light: OmniLight3D
 var _pulse_time := 0.0
@@ -42,6 +49,7 @@ var _reduced_motion := false
 var _graphics_quality := 1
 
 
+## Binds the tracked rider and initializes gate transforms for `course_definition`.
 func configure(player_node: Node3D, course_definition: CourseDefinition) -> void:
 	_player = player_node
 	course = course_definition
@@ -50,10 +58,8 @@ func configure(player_node: Node3D, course_definition: CourseDefinition) -> void
 		for index in course.gate_count():
 			_gates.append(course.gate_transform(index))
 	gate_count = _gates.size()
-	next_gate_index = 0
 	lap_number = 1
-	lap_active = false
-	elapsed_seconds = 0.0
+	_reset_lap_state()
 	_was_inside_next_gate = _player_inside_next_gate()
 	_ensure_guidance()
 	_sync_active_guidance()
@@ -128,13 +134,15 @@ func _player_inside_next_gate() -> bool:
 
 
 func _clear_expected_gate() -> void:
-	if gate_count <= 0 or next_gate_index < 0 or next_gate_index >= gate_count:
+	if not _has_next_gate():
 		return
 	var cleared_index := next_gate_index
 	if cleared_index == 0 and not lap_active:
 		lap_active = true
 		elapsed_seconds = 0.0
-	_emit_event("gate_cleared", [cleared_index + 1, gate_count, elapsed_seconds])
+	var events := _events()
+	if events != null:
+		events.gate_cleared.emit(cleared_index + 1, gate_count, elapsed_seconds)
 
 	if cleared_index == gate_count - 1:
 		_complete_lap()
@@ -149,23 +157,27 @@ func _complete_lap() -> void:
 	var is_personal_best := PersonalRecordsScript.is_better(lap_seconds, best_seconds)
 	if is_personal_best:
 		best_seconds = lap_seconds
-	_emit_event("lap_completed", [completed_lap, lap_seconds, best_seconds, is_personal_best])
+	var events := _events()
+	if events != null:
+		events.lap_completed.emit(completed_lap, lap_seconds, best_seconds, is_personal_best)
 	lap_number += 1
-	next_gate_index = 0
-	lap_active = false
-	elapsed_seconds = 0.0
+	_reset_lap_state()
 	_sync_active_guidance()
 
 
 func _on_run_reset() -> void:
 	if not activity_enabled:
 		return
-	next_gate_index = 0
-	lap_active = false
-	elapsed_seconds = 0.0
+	_reset_lap_state()
 	_was_inside_next_gate = _player_inside_next_gate()
 	_sync_active_guidance()
 	_emit_course_update()
+
+
+func _reset_lap_state() -> void:
+	next_gate_index = 0
+	lap_active = false
+	elapsed_seconds = 0.0
 
 
 func _has_next_gate() -> bool:
@@ -209,8 +221,8 @@ func get_checkpoint_route() -> Array[Dictionary]:
 
 
 ## Times the same gates against another record, such as
-## `windward-circuit@2026-10-05`; an empty id returns to the course's own. The
-## best clears until its owner (ProfileDirector) supplies the record's best.
+## `windward-circuit@2026-10-05`. An empty id returns to the course's own. The
+## best clears until ProfileDirector supplies the record's best.
 func set_record_id(record_id: String) -> void:
 	if record_id == _record_id:
 		return
@@ -219,16 +231,15 @@ func set_record_id(record_id: String) -> void:
 	record_changed.emit(course_id)
 
 
+## Enables or disables course timing and gate guidance for the active session.
 func set_activity_enabled(enabled: bool) -> void:
 	if activity_enabled == enabled:
 		return
 	activity_enabled = enabled
 	# The activity is over: the next one numbers its laps from one.
 	if not enabled:
-		next_gate_index = 0
 		lap_number = 1
-		lap_active = false
-		elapsed_seconds = 0.0
+		_reset_lap_state()
 		_was_inside_next_gate = false
 	elif _player != null and is_instance_valid(_player):
 		_was_inside_next_gate = _player_inside_next_gate()
@@ -245,29 +256,25 @@ func _objective_text() -> String:
 
 
 func _emit_course_update() -> void:
-	_emit_event("course_updated", [_course_snapshot()])
+	var events := _events()
+	if events != null:
+		events.course_updated.emit(_course_snapshot())
 
 
-func _emit_event(signal_name: StringName, arguments: Array = []) -> void:
-	if not is_inside_tree():
-		return
-	var events := get_node_or_null("/root/GameEvents")
-	if events != null and events.has_signal(signal_name):
-		events.callv("emit_signal", [signal_name] + arguments)
+func _events() -> Node:
+	return get_node_or_null("/root/GameEvents") if is_inside_tree() else null
 
 
 func _connect_runtime_signals() -> void:
 	if not is_inside_tree():
 		return
-	var events := get_node_or_null("/root/GameEvents")
-	var reset_callback := Callable(self, "_on_run_reset")
-	if events != null and events.has_signal("run_reset") and not events.is_connected("run_reset", reset_callback):
-		events.connect("run_reset", reset_callback)
+	var events := _events()
+	if events != null and not events.run_reset.is_connected(_on_run_reset):
+		events.run_reset.connect(_on_run_reset)
 	var settings := get_node_or_null("/root/GameSettings")
-	var settings_callback := Callable(self, "_on_settings_changed")
-	if settings != null and settings.has_signal("settings_changed"):
-		if not settings.is_connected("settings_changed", settings_callback):
-			settings.connect("settings_changed", settings_callback)
+	if settings != null:
+		if not settings.settings_changed.is_connected(_on_settings_changed):
+			settings.settings_changed.connect(_on_settings_changed)
 		_on_settings_changed(settings.snapshot())
 
 
@@ -296,19 +303,19 @@ func _ensure_guidance() -> void:
 	_beacon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_beacon_material.no_depth_test = true
 
-	_beacon_beam = MeshInstance3D.new()
-	_beacon_beam.name = "ActiveGateBeam"
+	var beacon_beam := MeshInstance3D.new()
+	beacon_beam.name = "ActiveGateBeam"
 	var beam_mesh := CylinderMesh.new()
 	beam_mesh.top_radius = 0.20
 	beam_mesh.bottom_radius = 0.34
 	beam_mesh.height = 14.0
 	beam_mesh.radial_segments = 12
 	beam_mesh.material = _beacon_material
-	_beacon_beam.mesh = beam_mesh
-	_beacon_beam.position.y = 7.0
-	_beacon_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_beacon_beam.set_meta("presentation_effect", "course_guidance")
-	_active_beacon.add_child(_beacon_beam)
+	beacon_beam.mesh = beam_mesh
+	beacon_beam.position.y = 7.0
+	beacon_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beacon_beam.set_meta("presentation_effect", "course_guidance")
+	_active_beacon.add_child(beacon_beam)
 
 	var orb := MeshInstance3D.new()
 	orb.name = "ActiveGateOrb"
@@ -357,8 +364,6 @@ func _apply_guidance_budget() -> void:
 		return
 	_active_beacon.set_meta("reduced_motion", _reduced_motion)
 	_active_beacon.set_meta("graphics_quality", _graphics_quality)
-	if _beacon_beam != null:
-		_beacon_beam.visible = true
 	if _beacon_chevrons != null:
 		_beacon_chevrons.visible = _graphics_quality >= 1
 	if _beacon_light != null:

@@ -1,10 +1,10 @@
 extends Node
 
 ## Runs the full game with a task panel for the open playtest issues in
-## `.scratch/playtests/issues/`. Approve, deny, score or comment on the current
-## step; each answer is written to its issue file at once (see
-## playtest_plan.gd), so quitting at any point loses nothing.
-## `-- --issues-dir=<dir>` reads another directory of playtest issues.
+## .scratch/playtests/issues/. Approve, deny, score, or comment on the current
+## step. Each answer is written to its issue file at once (see playtest_plan.gd)
+## so quitting at any point loses nothing. Pass -- --issues-dir=<dir> to read
+## another directory of playtest issues.
 
 const PlaytestPlan := preload("res://tools/playtest_studio/playtest_plan.gd")
 const GameView := preload("res://tools/playtest_studio/game_view.gd")
@@ -18,14 +18,18 @@ const APPROVED := Color("2f7d5b")
 const DENIED := Color("9a3b3b")
 const SAVE := "save"
 
+## Directory scanned for open playtest markdown issues.
 var issues_dir := ProjectSettings.globalize_path("res://").path_join("../.scratch/playtests/issues").simplify_path()
+## Loaded open PlaytestPlan instances shown in the issue picker.
 var plans: Array = []
+## Currently active PlaytestPlan, or null when no open issues exist.
 var plan: RefCounted
+## Zero-based index of the active step within plan.steps.
 var step_index := 0
+## Live MainScene instance running inside the embedded game viewport.
 var game: Node
 
 var _game_view: Control
-var _layer: CanvasLayer
 var _panel: PanelContainer
 var _hidden_hint: Label
 var _issue_picker: OptionButton
@@ -62,6 +66,7 @@ func _ready() -> void:
 	load_plans()
 
 
+## Scans issues_dir for open playtest issues and populates the issue picker.
 func load_plans() -> void:
 	plans.clear()
 	_issue_picker.clear()
@@ -80,6 +85,7 @@ func load_plans() -> void:
 	select_plan(0)
 
 
+## Switches to plans[plan_index] and jumps to its first unanswered step.
 func select_plan(plan_index: int) -> void:
 	_store_note()
 	plan = plans[plan_index]
@@ -91,6 +97,7 @@ func select_plan(plan_index: int) -> void:
 	show_step(first_open)
 
 
+## Displays step index of the active playtest plan and its recorded answer.
 func show_step(index: int) -> void:
 	if plan == null:
 		return
@@ -167,7 +174,7 @@ func _input(event: InputEvent) -> void:
 					respond(PlaytestPlan.DENY)
 			KEY_F4:
 				_set_panel_visible(true)
-				# With no open issue the note is hidden; focusing it would pause
+				# With no open issue the note is hidden, so focusing it would pause
 				# the game behind an editor nobody can see.
 				if _note.visible:
 					_note.grab_focus()
@@ -184,7 +191,7 @@ func _input(event: InputEvent) -> void:
 			_note.release_focus()
 
 
-## Hiding the panel gives the game the whole window.
+# Hiding the panel gives the game the whole window.
 func _set_panel_visible(value: bool) -> void:
 	_panel.visible = value
 	_hidden_hint.visible = not value
@@ -265,18 +272,18 @@ func _on_note_focus(entered: bool) -> void:
 
 
 func _build_ui() -> void:
-	_layer = CanvasLayer.new()
-	_layer.name = "PlaytestStudio"
+	var layer := CanvasLayer.new()
+	layer.name = "PlaytestStudio"
 	# Photos come from the game's own viewport, so they never show the panel.
-	_layer.layer = 110
-	add_child(_layer)
+	layer.layer = 110
+	add_child(layer)
 	var theme := _build_theme()
 
 	_hidden_hint = _label("F1  Playtest Studio", 13, MUTED)
 	_hidden_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_hidden_hint.position += Vector2(-170, 10)
 	_hidden_hint.visible = false
-	_layer.add_child(_hidden_hint)
+	layer.add_child(_hidden_hint)
 
 	_panel = PanelContainer.new()
 	_panel.theme = theme
@@ -285,7 +292,7 @@ func _build_ui() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = -PANEL_WIDTH
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_layer.add_child(_panel)
+	layer.add_child(_panel)
 	var margin := MarginContainer.new()
 	for edge in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + edge, 14)
@@ -353,7 +360,7 @@ func _build_ui() -> void:
 	_deny = _button(actions, "Deny  (F3)", func(): respond(PlaytestPlan.DENY))
 	_deny.toggle_mode = true
 	_tint(_deny, DENIED)
-	_save_comment = _button(actions, "Save comment", func(): _store_note())
+	_save_comment = _button(actions, "Save comment", _store_note)
 	var navigation := HBoxContainer.new()
 	navigation.name = "StepNavigation"
 	_navigation = navigation
@@ -391,7 +398,7 @@ func _build_theme() -> Theme:
 	return theme
 
 
-## Pressed toggle buttons show their answer's colour.
+# Applies color to the pressed states of a toggle button.
 func _tint(button: Button, color: Color) -> void:
 	for state in ["pressed", "hover_pressed"]:
 		var box := StyleBoxFlat.new()
@@ -419,7 +426,7 @@ func _wrapped(font_size: int, color: Color) -> Label:
 	return label
 
 
-## Buttons never take keyboard focus, so Space and the arrows keep sailing.
+# Creates a button that never takes keyboard focus so sailing keys keep working.
 func _button(parent: Node, value: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = value

@@ -7,15 +7,15 @@ extends SceneTree
 ##     [--variants=a.tres,b.tres] [--ticks=90] [--views=Side,Front,Close] \
 ##     [--rig=fallback] --out=/tmp/sail-grab.png
 ## Without --ticks, every phase midpoint is used. The reference defaults to the
-## runtime profile. One tick puts profiles in columns; several put ticks there.
+## runtime profile. One tick puts profiles in columns, while several put ticks there.
 const Catalog := preload("res://tools/animation_lab/catalog.gd")
 const Studio := preload("res://tools/animation_lab/studio.gd")
 const Tuning := preload("res://player/rider_animation_tuning.gd")
 
 func _initialize() -> void:
-	call_deferred("run")
+	call_deferred("_run")
 
-func run() -> void:
+func _run() -> void:
 	var started := Time.get_ticks_msec()
 	var options := {"clip": "sail_grab", "tack": "port", "views": "Side,Front,Close", "rig": "authored", "out": OS.get_temp_dir().path_join("animation-lab-sheet.png")}
 	for arg in OS.get_cmdline_user_args():

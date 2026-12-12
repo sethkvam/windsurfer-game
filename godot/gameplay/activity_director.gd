@@ -12,41 +12,42 @@ const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 const PauseScript := preload("res://core/pause.gd")
 
+## Pure activity phase controller that tracks selection, countdown, play, and results.
 var controller: RefCounted
+## Child director that runs Skill trial objectives during play.
 var skill_trials: SkillTrialDirectorScript
 
 var _player: Node
 var _course_director: Node
 var _game_hud: Node
 var _activity_hud: Node
-var _multiplayer_hud: Node
 var _network_bridge: Node
 var _previous_activity_id := ""
 var _previous_phase := ""
 var _connection_setup := false
 var _tutorial_session := false
-var _tutorial_starting := false
-## The activity whose session overrides (wind, sea, light, board, spawn and
-## record) are in place, if any.
+# The activity whose session overrides (wind, sea, light, board, spawn and
+# record) are in place, if any.
 var _conditions_activity_id := ""
-## The selected activity's ActivityCatalog.session, fixed at its countdown.
+# The selected activity's ActivityCatalog.session, fixed at its countdown.
 var _session: Dictionary = {}
 var _home_spawn := Transform3D.IDENTITY
 var _profile_director: Node
-## Session bests when no profile is attached.
+# Session bests when no profile is attached.
 var _session_trial_bests: Dictionary = {}
-## This director is resetting the rider itself, so its run_reset is not R.
+# This director is resetting the rider itself, so its run_reset is not R.
 var _resetting := false
-## The activity card carrying the last connection message.
+# The activity card carrying the last connection message.
 var _message_activity_id := ""
 
 
+## Binds the player, course director, HUDs, and network bridge, and initializes
+## the activity controller and Skill trial director.
 func configure(
 	player: Node,
 	course_director: Node,
 	game_hud: Node,
 	activity_hud: Node,
-	multiplayer_hud: Node,
 	network_bridge: Node
 ) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -54,7 +55,6 @@ func configure(
 	_course_director = course_director
 	_game_hud = game_hud
 	_activity_hud = activity_hud
-	_multiplayer_hud = multiplayer_hud
 	_network_bridge = network_bridge
 	_home_spawn = _player.sim.spawn_transform
 	if skill_trials == null:
@@ -65,7 +65,7 @@ func configure(
 		skill_trials.finished.connect(_on_skill_trial_finished)
 	skill_trials.configure(player)
 	controller = ActivityControllerScript.new()
-	controller.changed.connect(_on_activity_changed)
+	controller.changed.connect(_apply_snapshot)
 	_connect_hud()
 	_connect_runtime()
 	_apply_snapshot(controller.snapshot())
@@ -84,26 +84,28 @@ func _process(_delta: float) -> void:
 	controller.tick(now_ms)
 
 
+## Returns a detached snapshot of the current activity controller state.
 func snapshot() -> Dictionary:
 	return controller.snapshot() if controller != null else {}
 
 
-## Skill trial bests come from, and are saved to, the player's profile.
+## Connects the local profile director so Skill trial bests load from and save
+## to the player's profile.
 func set_profile_director(profile_director: Node) -> void:
 	_profile_director = profile_director
 
 
 ## Starts a first ride: Freeride with the tutorial and its gate practice,
 ## leaving whatever activity is running. Used by the selector, Settings'
-## restart and the observed-playtest flow.
+## restart, and the observed-playtest flow.
 func start_first_ride() -> void:
 	if str(controller.snapshot().get("phase", "selection")) != "selection":
 		_on_exit_requested()
 	_on_tutorial_requested()
 
 
-## Skip or Dismiss ends the first ride: the card hides and gate practice
-## stops, while the rider sails on in Freeride.
+# Skip or Dismiss ends the first ride: the card hides and gate practice
+# stops, while the rider sails on in Freeride.
 func _on_first_ride_dismissed() -> void:
 	if not _tutorial_session:
 		return
@@ -124,9 +126,9 @@ func _connect_hud() -> void:
 		_activity_hud.finish_requested.connect(_on_finish_requested)
 	if not _activity_hud.tutorial_requested.is_connected(_on_tutorial_requested):
 		_activity_hud.tutorial_requested.connect(_on_tutorial_requested)
-	if _game_hud.has_signal("first_ride_requested") and not _game_hud.first_ride_requested.is_connected(start_first_ride):
+	if not _game_hud.first_ride_requested.is_connected(start_first_ride):
 		_game_hud.first_ride_requested.connect(start_first_ride)
-	if _game_hud.has_signal("first_ride_dismissed") and not _game_hud.first_ride_dismissed.is_connected(_on_first_ride_dismissed):
+	if not _game_hud.first_ride_dismissed.is_connected(_on_first_ride_dismissed):
 		_game_hud.first_ride_dismissed.connect(_on_first_ride_dismissed)
 
 
@@ -142,9 +144,8 @@ func _connect_runtime() -> void:
 		_network_bridge.activity_status_changed.connect(_on_activity_status_changed)
 
 
-func _on_solo_requested(activity_id: String) -> void:
-	if not _tutorial_starting:
-		_tutorial_session = false
+func _on_solo_requested(activity_id: String, tutorial: bool = false) -> void:
+	_tutorial_session = tutorial
 	if not controller.select(activity_id):
 		return
 	if not controller.start_selected("solo", Time.get_ticks_msec()):
@@ -197,19 +198,16 @@ func _on_finish_requested() -> void:
 
 
 func _on_tutorial_requested() -> void:
-	_tutorial_session = true
-	_tutorial_starting = true
 	_game_hud.restart_tutorial()
-	_on_solo_requested("freeride")
-	_tutorial_starting = false
+	_on_solo_requested("freeride", true)
 
 
 func _on_lap_completed(_lap_number: int, lap_seconds: float, best_seconds: float, personal_best: bool) -> void:
 	controller.observe_local_lap(lap_seconds, best_seconds, personal_best)
 
 
-func _on_match_updated(match: Dictionary, snapshot: Dictionary) -> void:
-	controller.observe_match(match, int(snapshot.get("server_time_ms", Time.get_ticks_msec())))
+func _on_match_updated(match_state: Dictionary, room_snapshot: Dictionary) -> void:
+	controller.observe_match(match_state, int(room_snapshot.get("server_time_ms", Time.get_ticks_msec())))
 
 
 func _on_activity_status_changed(status: String, detail: String) -> void:
@@ -232,9 +230,9 @@ func _on_activity_status_changed(status: String, detail: String) -> void:
 		_activity_hud.visible = true
 
 
-## One card carries the last connection message. A message for another card
-## clears it there: a client switched to the host's activity leaves its first
-## choice's card behind, and starting an activity clears the last attempt's.
+# One card carries the last connection message. A message for another card
+# clears it there: a client switched to the host's activity leaves its first
+# choice's card behind, and starting an activity clears the last attempt's.
 func _set_connection_message(activity_id: String, message: String) -> void:
 	if not _message_activity_id.is_empty() and _message_activity_id != activity_id:
 		_activity_hud.set_connection_message(_message_activity_id, "")
@@ -242,24 +240,20 @@ func _set_connection_message(activity_id: String, message: String) -> void:
 	_activity_hud.set_connection_message(activity_id, message)
 
 
-func _on_activity_changed(next: Dictionary) -> void:
-	_apply_snapshot(next)
-
-
-## The activity lifecycle: each phase has declared entry actions, run once
-## when the phase (or the selected activity) changes, and every snapshot
-## re-syncs the rules and HUD that follow from the phase.
-##
-## | Phase     | On entry                                                     |
-## | --------- | ------------------------------------------------------------ |
-## | selection | leave overrides, Windward Circuit, steady wind, Daily label  |
-## | countdown | fix the session, its course, then start the attempt          |
-## | play      | reset to the start, then start a Skill trial                 |
-## | results   | stop a Skill trial                                           |
-##
-## Starting an attempt (a countdown, or R in a local activity) is one path,
-## _start_attempt: the same pinned weather, sea, light and shift pattern each
-## time.
+# The activity lifecycle: each phase has declared entry actions, run once
+# when the phase (or the selected activity) changes, and every snapshot
+# re-syncs the rules and HUD that follow from the phase.
+#
+# | Phase     | On entry                                                     |
+# | --------- | ------------------------------------------------------------ |
+# | selection | leave overrides, Windward Circuit, steady wind, Daily label  |
+# | countdown | fix the session, its course, then start the attempt          |
+# | play      | reset to the start, then start a Skill trial                 |
+# | results   | stop a Skill trial                                           |
+#
+# Starting an attempt (a countdown, or R in a local activity) is one path,
+# _start_attempt: the same pinned weather, sea, light and shift pattern each
+# time.
 func _apply_snapshot(next: Dictionary) -> void:
 	_activity_hud.apply_snapshot(next)
 	var activity_id := str(next.get("selected_activity_id", ""))
@@ -288,16 +282,15 @@ func _enter_selection() -> void:
 	_session = {}
 	_select_course(CourseCatalogScript.WINDWARD_CIRCUIT)
 	_player.wind_field.set_shift_pattern(WindField.SHIFT_NONE)
-	if _activity_hud.has_method("set_daily_label"):
-		var today := DailyCircuitScript.today()
-		var conditions := DailyCircuitScript.conditions(today)
-		var light: String = TimeOfDay.NAMES[int(conditions.time_of_day)]
-		var shifts := WindField.shift_pattern_title(int(conditions.shift_pattern))
-		_activity_hud.set_daily_label("Daily · %s · %s · %s wind" % [DailyCircuitScript.course(today).title, light.to_lower(), shifts])
+	var today := DailyCircuitScript.today()
+	var conditions := DailyCircuitScript.conditions(today)
+	var light: String = TimeOfDay.NAMES[int(conditions.time_of_day)]
+	var shifts := WindField.shift_pattern_title(int(conditions.shift_pattern))
+	_activity_hud.set_daily_label("Daily · %s · %s · %s wind" % [DailyCircuitScript.course(today).title, light.to_lower(), shifts])
 
 
-## Each countdown fixes the session, so a rematch after midnight UTC sails
-## the new day's Daily.
+# Each countdown fixes the session, so a rematch after midnight UTC sails
+# the new day's Daily Circuit.
 func _enter_countdown(activity_id: String) -> void:
 	skill_trials.stop()
 	_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
@@ -320,7 +313,7 @@ func _enter_play(activity_id: String, activity: Dictionary) -> void:
 		skill_trials.start(activity_id, _trial_best_label(activity_id))
 
 
-## The rules that follow from the phase, re-applied on every snapshot.
+# The rules that follow from the phase, re-applied on every snapshot.
 func _sync_rules(activity_id: String, activity: Dictionary, phase: String) -> void:
 	var gameplay_active := phase == "play"
 	var freestyle := bool(activity.get("freestyle", false))
@@ -334,9 +327,9 @@ func _sync_rules(activity_id: String, activity: Dictionary, phase: String) -> vo
 		PauseScript.hold_for(self, PauseScript.ACTIVITY)
 
 
-## Pins what every attempt at this session starts from: the fixed weather,
-## sea and light of a Daily Circuit or Skill trial, and the shift pattern
-## from its start.
+# Pins what every attempt at this session starts from: the fixed weather,
+# sea and light of a Daily Circuit or Skill trial, and the shift pattern
+# from its start.
 func _start_attempt() -> void:
 	var conditions: Dictionary = _session.get("conditions", {})
 	if not conditions.is_empty():
@@ -355,9 +348,9 @@ func _start_attempt() -> void:
 	_player.wind_field.set_shift_pattern(int(_session.get("shift_pattern", WindField.SHIFT_NONE)))
 
 
-## R in a local activity restarts the attempt as a rematch would: the lap and
-## Skill trial restart on run_reset, and the conditions restart here. Resets
-## this director makes itself, and an authority match's respawns, do not.
+# Pressing R in a local activity restarts the attempt as a rematch would: the
+# lap and Skill trial restart on run_reset, and the conditions restart here.
+# Resets this director makes itself, and an authority match's respawns, do not.
 func _on_run_reset() -> void:
 	if _resetting or controller == null:
 		return
@@ -367,14 +360,14 @@ func _on_run_reset() -> void:
 	if bool(ActivityCatalogScript.find(str(state.get("selected_activity_id", ""))).get("authority_backed", false)):
 		return
 	_start_attempt()
-	# The reset placed the rider on the old clock's sea; place them again on
+	# The reset placed the rider on the old clock's sea. Place them again on
 	# the restarted one, as the countdown does. The lap and Skill trial simply
 	# restart once more on this reset's run_reset.
 	_reset_player()
 
 
-## The session's course is timed and shown from its own start; the menu shows
-## the Windward Circuit.
+# The session's course is timed and shown from its own start. The menu shows
+# the Windward Circuit.
 func _select_course(next: CourseDefinition) -> void:
 	if next == _course_director.course:
 		return
@@ -383,9 +376,9 @@ func _select_course(next: CourseDefinition) -> void:
 	_reset_player()
 
 
-## Applies the session's player overrides while its countdown holds the world
-## paused: a borrowed board, its own start and its own record. The pinned
-## weather, sea and light are part of each attempt (_start_attempt).
+# Applies the session's player overrides while its countdown holds the world
+# paused: a borrowed board, its own start and its own record. The pinned
+# weather, sea and light are part of each attempt (_start_attempt).
 func _apply_overrides(activity_id: String) -> void:
 	if not ActivityCatalogScript.overrides_player(_session):
 		return
@@ -401,9 +394,9 @@ func _apply_overrides(activity_id: String) -> void:
 	_course_director.set_record_id(str(_session.record_id))
 
 
-## Leaving a session with overrides returns the player's own weather, where
-## their provider paused, their sea setting, light, board, the course start and
-## the course's own record.
+# Leaving a session with overrides returns the player's own weather, where
+# their provider paused, their sea setting, light, board, the course start and
+# the course's own record.
 func _restore_conditions() -> void:
 	_conditions_activity_id = ""
 	var weather := _weather_director()
@@ -452,7 +445,7 @@ func _style_director() -> StyleDirector:
 
 
 func _reset_player() -> void:
-	if _player != null and is_instance_valid(_player) and _player.has_method("reset_to_spawn"):
+	if _player != null and is_instance_valid(_player):
 		_resetting = true
 		_player.reset_to_spawn()
 		_resetting = false

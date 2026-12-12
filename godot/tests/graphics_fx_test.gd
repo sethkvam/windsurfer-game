@@ -11,12 +11,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = GameSettingsScript.new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var original: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
 
 	var player := Node3D.new()
 	player.name = "VFXTestPlayer"
@@ -122,10 +117,6 @@ func _run() -> void:
 	_check(is_zero_approx(float(ocean.get_shader_parameter("wave_gain"))), "reduced motion preserves physical displacement")
 	_check(is_equal_approx(float(ocean.get_shader_parameter("shore_flow_speed")), 0.10), "reduced motion slows shoreline foam flow")
 
-	settings.set_art_style(int(original.art_style))
-	settings.set_graphics_quality(int(original.graphics_quality))
-	settings.set_kit(Kit.from_dict(original))
-	settings.set_reduced_motion(bool(original.reduced_motion))
 	ocean_mesh.queue_free()
 	player.queue_free()
 	await process_frame

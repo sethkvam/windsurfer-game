@@ -2,11 +2,11 @@ extends RefCounted
 
 ## Every activity, declared once: what the selector shows, which play modes it
 ## supports, which local rules it runs, and the session conditions it brings.
-## ActivityController, ActivityDirector, the network bridge and the HUD read
+## ActivityController, ActivityDirector, the network bridge, and the HUD read
 ## activities from here instead of keeping their own lists.
 ##
 ## Capabilities on each declaration:
-## - `authority_backed`: a host-owned match; everything else runs locally solo.
+## - `authority_backed`: a host-owned match, while everything else runs solo.
 ## - `match_mode`: the host match mode it follows online, when it has one.
 ## - `times_course`: CourseDirector times gates during play.
 ## - `lap_records`: a lap ends the attempt in results, under the course card.
@@ -63,18 +63,19 @@ static func find(activity_id: String) -> Dictionary:
 	return {}
 
 
+## Returns the display title for `activity_id`, falling back to its capitalized id.
 static func title(activity_id: String) -> String:
 	var activity := find(activity_id)
 	return str(activity.title) if not activity.is_empty() else activity_id.capitalize()
 
 
-## What a session of `activity_id` sails on `date` (the UTC day, YYYY-MM-DD):
-## - `course`: the course timed and shown (the Windward Circuit otherwise);
-## - `record_id`: its record and ghost key, empty for the course's own;
-## - `conditions`: fixed weather, sea and time of day in DailyCircuit's shape,
-##   empty to keep the player's own;
-## - `board`: a BoardTypes index lent for the session, or -1 for their own;
-## - `spawn`: x, y, z and yaw in degrees, not finite for the course's start;
+## Returns the session configuration for `activity_id` on `date` (UTC YYYY-MM-DD):
+## - `course`: the course timed and shown (Windward Circuit by default).
+## - `record_id`: its record and ghost key, or empty for the course's own.
+## - `conditions`: fixed weather, sea, and time of day in DailyCircuit's shape,
+##   or empty to keep the player's own.
+## - `board`: a BoardTypes index lent for the session, or -1 for the player's kit.
+## - `spawn`: x, y, z, and yaw in degrees, or Vector4.INF for the course's start.
 ## - `shift_pattern`: the WindField shift pattern from each countdown.
 static func session(activity_id: String, date: String) -> Dictionary:
 	var activity := find(activity_id)

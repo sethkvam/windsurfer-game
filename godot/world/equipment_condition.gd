@@ -1,6 +1,10 @@
 class_name EquipmentCondition
 extends RefCounted
 
+## Tracks gradual board and rig wear across four bounded channels: wetness,
+## salt, sun fade, and abrasion. Persists only equipment condition values
+## without location or weather-provider data.
+
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const DEFAULT_SAVE_PATH := "user://equipment_condition.json"
 const TEMP_SUFFIX := ".tmp"
@@ -16,25 +20,28 @@ const SUN_FADE_BASE_PER_SECOND := 0.000004
 const ABRASION_BASE_PER_SECOND := 0.000004
 
 var _condition := WeatherContractScript.new_condition()
-## The save on disk could not be read or copied aside; do not overwrite it.
+# The save on disk could not be read or copied aside, so avoid overwriting it.
 var _saves_blocked := false
 
 
+## Returns a detached copy of the current equipment condition snapshot.
 func get_snapshot() -> Dictionary:
 	return _condition.duplicate(true)
 
 
+## Restores all wear channels to pristine zero values and returns the snapshot.
 func reset() -> Dictionary:
 	_condition = WeatherContractScript.new_condition()
 	return get_snapshot()
 
 
+## Advances wetness, salt, sun fade, and abrasion from `weather` and `activity` over `delta_seconds`.
 func update(weather: Dictionary, activity: float, delta_seconds: float) -> Dictionary:
-	var delta := 0.0 if is_nan(delta_seconds) or is_inf(delta_seconds) else maxf(delta_seconds, 0.0)
+	var delta := maxf(delta_seconds, 0.0) if is_finite(delta_seconds) else 0.0
 	if is_zero_approx(delta):
 		return get_snapshot()
 	var current_weather := WeatherContractScript.sanitize_weather(weather)
-	var bounded_activity := 0.0 if is_nan(activity) or is_inf(activity) else clampf(activity, 0.0, 1.0)
+	var bounded_activity := clampf(activity, 0.0, 1.0) if is_finite(activity) else 0.0
 	var precipitation := float(current_weather.precipitation)
 	var humidity := float(current_weather.humidity)
 	var sunlight := float(current_weather.sunlight)
@@ -72,19 +79,18 @@ func update(weather: Dictionary, activity: float, delta_seconds: float) -> Dicti
 	salt = clampf(salt + (deposition_rate - wash_rate) * delta, 0.0, 1.0)
 
 	# UV fading and abrasion are cumulative long-term history. Production rates
-	# become noticeable across sessions; tests can safely accelerate supplied time.
+	# become noticeable across sessions, and tests can safely accelerate supplied time.
 	var dryness := 1.0 - wetness
 	var sun_fade_rate := sunlight * uv_ratio * (SUN_FADE_BASE_PER_SECOND + bounded_activity * 0.000004) * (0.5 + dryness * 0.5)
 	var abrasion_rate := bounded_activity * (ABRASION_BASE_PER_SECOND + dryness * 0.000004 + salt * 0.000002)
-	_condition = WeatherContractScript.sanitize_condition({
-		"wetness": wetness,
-		"salt": salt,
-		"sun_fade": float(_condition.sun_fade) + sun_fade_rate * delta,
-		"abrasion": float(_condition.abrasion) + abrasion_rate * delta,
-	})
+	_condition["wetness"] = wetness
+	_condition["salt"] = salt
+	_condition["sun_fade"] = clampf(float(_condition.sun_fade) + sun_fade_rate * delta, 0.0, 1.0)
+	_condition["abrasion"] = clampf(float(_condition.abrasion) + abrasion_rate * delta, 0.0, 1.0)
 	return get_snapshot()
 
 
+## Atomically writes the sanitized equipment condition to `path`.
 func save(path: String = DEFAULT_SAVE_PATH) -> bool:
 	if path.is_empty() or _saves_blocked:
 		return false
@@ -130,6 +136,7 @@ func save(path: String = DEFAULT_SAVE_PATH) -> bool:
 	return true
 
 
+## Loads equipment condition from `path`, resetting to pristine and setting aside unreadable saves.
 func load(path: String = DEFAULT_SAVE_PATH) -> bool:
 	reset()
 	_saves_blocked = false
@@ -167,7 +174,7 @@ func _load_existing(path: String) -> bool:
 	return true
 
 
-## A save's schema number, read without trusting its type.
+# Reads a save schema number without trusting its JSON value type.
 static func _is_schema(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and int(value) == WeatherContractScript.CONDITION_SCHEMA_VERSION
 
@@ -178,7 +185,6 @@ func _is_valid_condition(candidate: Dictionary) -> bool:
 	for key in ["wetness", "salt", "sun_fade", "abrasion"]:
 		if not candidate.has(key) or typeof(candidate[key]) not in [TYPE_INT, TYPE_FLOAT]:
 			return false
-		var value := float(candidate[key])
-		if is_nan(value) or is_inf(value):
+		if not is_finite(float(candidate[key])):
 			return false
 	return true

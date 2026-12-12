@@ -1,9 +1,10 @@
 class_name SimulatedWeatherProvider
 extends Node
 
-## Deterministic offline weather. It consumes only an explicit seed and
-## caller-supplied time; the wind volume owns all local physical variation.
+## Deterministic offline weather provider. It consumes only an explicit seed
+## and caller-supplied time, while WindField owns all local physical variation.
 
+## Emitted with a sanitized weather snapshot whenever the provider resets or advances.
 signal weather_changed(snapshot: Dictionary)
 
 const WeatherContractScript := preload("res://world/weather_contract.gd")
@@ -13,6 +14,7 @@ const PHASE_NAMES: Array[String] = ["clear", "overcast", "rain", "squall", "rain
 const PHASE_DURATIONS: Array[float] = [180.0, 120.0, 140.0, 70.0, 100.0, 110.0]
 const CYCLE_SECONDS := 720.0
 
+## Elapsed simulated weather clock in seconds.
 var simulation_time_seconds := 0.0
 var _seed := DEFAULT_SEED
 var _snapshot := WeatherContractScript.default_weather()
@@ -22,14 +24,13 @@ func _init() -> void:
 	_rebuild_snapshot()
 
 
-func configure(seed: int, start_time_seconds: float = 0.0) -> Dictionary:
-	_seed = seed
-	simulation_time_seconds = _bounded_time(start_time_seconds)
-	_rebuild_snapshot()
-	weather_changed.emit(get_snapshot())
-	return get_snapshot()
+## Sets `weather_seed` and resets the weather clock to `start_time_seconds`.
+func configure(weather_seed: int, start_time_seconds: float = 0.0) -> Dictionary:
+	_seed = weather_seed
+	return reset(start_time_seconds)
 
 
+## Resets the weather clock to `start_time_seconds`, emits the snapshot, and returns it.
 func reset(start_time_seconds: float = 0.0) -> Dictionary:
 	simulation_time_seconds = _bounded_time(start_time_seconds)
 	_rebuild_snapshot()
@@ -37,14 +38,16 @@ func reset(start_time_seconds: float = 0.0) -> Dictionary:
 	return get_snapshot()
 
 
+## Advances the weather clock by `delta_seconds`, emitting and returning the new snapshot.
 func advance(delta_seconds: float) -> Dictionary:
-	if not is_nan(delta_seconds) and not is_inf(delta_seconds) and delta_seconds > 0.0:
+	if is_finite(delta_seconds) and delta_seconds > 0.0:
 		simulation_time_seconds += delta_seconds
 		_rebuild_snapshot()
 		weather_changed.emit(get_snapshot())
 	return get_snapshot()
 
 
+## Returns a detached copy of the current sanitized weather snapshot.
 func get_snapshot() -> Dictionary:
 	return _snapshot.duplicate(true)
 
@@ -95,6 +98,4 @@ func _seed_value(channel: int) -> float:
 
 
 func _bounded_time(value: float) -> float:
-	if is_nan(value) or is_inf(value):
-		return 0.0
-	return maxf(value, 0.0)
+	return maxf(value, 0.0) if is_finite(value) else 0.0

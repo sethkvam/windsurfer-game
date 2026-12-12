@@ -15,9 +15,9 @@ const SHELL_GRAPHICS_MAPS := {
 }
 
 ## Styles each board surface from its authored baseline. Board parts keep their
-## authored maps (hero gear reads as clean colour blocks, so the analytic atlas
-## art is never printed on it); only the shell adds its baked graphics.
-## condition is a provider-neutral WeatherContract condition dictionary.
+## authored maps (the hero kit reads as clean colour blocks, so the analytic
+## atlas art is never printed on it), and only the shell adds its baked graphics.
+## `condition` is a provider-neutral WeatherContract condition dictionary.
 static func apply_style(
 	mesh_instance: MeshInstance3D,
 	profile: Dictionary,
@@ -63,6 +63,8 @@ static func _shell_graphics_pack() -> Dictionary:
 			textures[role] = load(path)
 	return {"textures": textures}
 
+## Classifies a board mesh surface into a material subtype from its node and
+## material names so each part receives an appropriate finish.
 static func classify_surface(mesh_instance: MeshInstance3D, source: Material = null) -> String:
 	var hint := mesh_instance.name.to_lower()
 	if source != null:
@@ -80,7 +82,7 @@ static func classify_surface(mesh_instance: MeshInstance3D, source: Material = n
 	return "composite_shell"
 
 static func _baseline_materials(mesh_instance: MeshInstance3D, surface_count: int) -> Array:
-	var cached: Variant = mesh_instance.get_meta(BASELINE_META) if mesh_instance.has_meta(BASELINE_META) else null
+	var cached: Variant = mesh_instance.get_meta(BASELINE_META, [])
 	if cached is Array and cached.size() == surface_count:
 		return cached
 	var baselines: Array = []
@@ -113,7 +115,7 @@ static func _make_styled_material(baseline: Material, subtype: String, profile: 
 
 	match subtype:
 		"eva_deck_pad":
-			styled.roughness = maxf(0.76, minf(0.94, maxf(styled.roughness, profile_roughness + 0.22)))
+			styled.roughness = clampf(maxf(styled.roughness, profile_roughness + 0.22), 0.76, 0.94)
 			styled.metallic = 0.0
 			styled.clearcoat_enabled = false
 			styled.metallic_specular = 0.28
@@ -125,7 +127,7 @@ static func _make_styled_material(baseline: Material, subtype: String, profile: 
 			styled.clearcoat_roughness = 0.22
 			styled.metallic_specular = 0.58
 		"padded_strap":
-			styled.roughness = maxf(0.70, minf(0.92, maxf(styled.roughness, profile_roughness + 0.16)))
+			styled.roughness = clampf(maxf(styled.roughness, profile_roughness + 0.16), 0.70, 0.92)
 			styled.metallic = 0.0
 			styled.clearcoat_enabled = false
 			styled.metallic_specular = 0.30
@@ -155,24 +157,22 @@ static func _make_styled_material(baseline: Material, subtype: String, profile: 
 	return styled
 
 static func _profile_tint(authored_color: Color, board_color: Color, subtype: String, accent_color := Color.WHITE) -> Color:
-	var base := Color(authored_color.r, authored_color.g, authored_color.b, 1.0)
-	var target := Color(board_color.r, board_color.g, board_color.b, 1.0)
-	# Dark contact surfaces frame a clean shell; the accent inlays pick up the
-	# sail livery so board and rig read as one design.
+	# Dark contact surfaces frame a clean shell. Accent inlays pick up the sail
+	# livery so board and rig read as one design.
 	var charcoal := Color("1b2228")
 	match subtype:
 		"eva_deck_pad":
-			return _bounded_color(charcoal.lerp(target, 0.10))
+			return _bounded_color(charcoal.lerp(board_color, 0.10))
 		"carbon_fin":
 			return _bounded_color(Color(0.045, 0.060, 0.075, 1.0))
 		"padded_strap":
-			return _bounded_color(charcoal.darkened(0.2).lerp(Color(accent_color.r, accent_color.g, accent_color.b), 0.12))
+			return _bounded_color(charcoal.darkened(0.2).lerp(accent_color, 0.12))
 		"metal_hardware":
 			return _bounded_color(Color(0.34, 0.37, 0.40, 1.0))
 		"accent_decal":
-			return _bounded_color(Color(accent_color.r, accent_color.g, accent_color.b, 1.0))
+			return _bounded_color(accent_color)
 		_:
-			return _bounded_color(base.lerp(target, 0.90))
+			return _bounded_color(authored_color.lerp(board_color, 0.90))
 
 static func _bounded_color(color: Color) -> Color:
 	return Color(

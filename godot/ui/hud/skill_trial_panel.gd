@@ -55,6 +55,7 @@ func _init() -> void:
 func _ready() -> void:
 	_listen(&"skill_trial_updated", _on_skill_trial_updated)
 
+## Shows the card and initializes its labels when a Skill trial is active.
 func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
 	var trial := SkillTrialDirectorScript.trial(activity_id)
 	visible = phase in ["countdown", "play"] and not trial.is_empty()

@@ -11,8 +11,6 @@ extends Node
 ## pause for one rider, so photo mode stays unavailable while a session is
 ## online.
 
-signal active_changed(active: bool)
-
 const InputBindingsScript := preload("res://core/input_bindings.gd")
 const PauseScript := preload("res://core/pause.gd")
 
@@ -28,7 +26,9 @@ const MOUSE_ORBIT_RAD_PER_PX := 0.006
 const WHEEL_ZOOM_STEP := 1.12
 const TOAST_SECONDS := 2.5
 
+## Destination directory for saved PNG screenshots.
 var screenshot_dir := "user://screenshots"
+## True while photo mode is active and holding the pause.
 var active := false
 ## Path of the last saved photo, empty when the last capture failed.
 var last_photo_path := ""
@@ -65,16 +65,15 @@ func _ready() -> void:
 	_overlay.add_child(_toast)
 
 
-## `target` is the rider to orbit; `is_online` returns true while an online
-## session is active.
+## Configures the target rider to orbit and an optional callable returning true
+## while an online session is active.
 func configure(target: Node3D, is_online: Callable = Callable()) -> void:
 	_target = target
 	_is_online = is_online
 
 
-## Only while an activity is in play: its selection, countdown and results
-## screens hold the pause.
-func can_enter() -> bool:
+# Only allowed while an activity is in play, since menus hold the pause.
+func _can_enter() -> bool:
 	if active or get_tree().paused or not is_instance_valid(_target):
 		return false
 	# Not over Settings, Controls or progress, which can be open unpaused online.
@@ -86,8 +85,10 @@ func can_enter() -> bool:
 	return get_viewport().get_camera_3d() != null
 
 
+## Enters photo mode, pausing the simulation, hiding HUD layers, and switching
+## to the free orbit camera. Returns false when unavailable.
 func enter() -> bool:
-	if not can_enter():
+	if not _can_enter():
 		return false
 	_previous_camera = get_viewport().get_camera_3d()
 	_camera.fov = _previous_camera.fov
@@ -104,18 +105,20 @@ func enter() -> bool:
 		if layer.visible and layer != _overlay:
 			layer.visible = false
 			_hidden_layers.append(layer)
-	_hint.text ="PHOTO MODE   ·   drag or steer/sail to orbit   ·   wheel or grabs to zoom   ·   %s / %s save   ·   %s / %s exit" % [
-		_prompt("jump", "keyboard_mouse", "SPACE"), _prompt("jump", "controller", "A"),
-		_prompt("photo_mode", "keyboard_mouse", "H"), _prompt("photo_mode", "controller", "DPAD →"),
+	_hint.text = "PHOTO MODE   ·   drag or steer/sail to orbit   ·   wheel or grabs to zoom   ·   %s / %s save   ·   %s / %s exit" % [
+		InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "SPACE"),
+		InputBindingsScript.primary_prompt("jump", "controller", "A"),
+		InputBindingsScript.primary_prompt("photo_mode", "keyboard_mouse", "H"),
+		InputBindingsScript.primary_prompt("photo_mode", "controller", "DPAD →"),
 	]
 	_toast.visible = false
 	PauseScript.hold_for(self, PauseScript.PHOTO)
 	active = true
 	_refresh_overlay()
-	active_changed.emit(true)
 	return true
 
 
+## Exits photo mode, restoring the previous camera, HUD layers, and pause hold.
 func exit() -> void:
 	if not active:
 		return
@@ -131,7 +134,6 @@ func exit() -> void:
 	_toast.visible = false
 	_refresh_overlay()
 	PauseScript.release_for(self, PauseScript.PHOTO)
-	active_changed.emit(false)
 
 
 ## Saves the next rendered frame without the photo-mode overlay, then confirms.
@@ -181,8 +183,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_toast("Photo mode is unavailable online: the room cannot pause")
 
 
-## While active, photo mode owns every press so menus and gameplay shortcuts
-## stay closed behind the hidden HUD.
+# While active, photo mode owns every press so menus and gameplay shortcuts
+# stay closed behind the hidden HUD.
 func _input(event: InputEvent) -> void:
 	if not active:
 		return
@@ -237,15 +239,11 @@ func _show_toast(text: String) -> void:
 	_refresh_overlay()
 
 
-## The hint shows only in photo mode, and nothing of the overlay is drawn while
-## a frame is being captured.
+# The hint shows only in photo mode, and nothing of the overlay is drawn while
+# a frame is being captured.
 func _refresh_overlay() -> void:
 	_hint.visible = active
 	_overlay.visible = not _capturing and (active or _toast.visible)
-
-
-func _prompt(action: StringName, device: String, fallback: String) -> String:
-	return InputBindingsScript.primary_prompt(action, device, fallback)
 
 
 func _label(preset: Control.LayoutPreset, font_size: int) -> Label:

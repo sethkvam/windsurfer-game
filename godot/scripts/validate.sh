@@ -51,6 +51,7 @@ if [[ "$workers" -le 1 ]]; then
 else
   echo "==> suite tests ($workers workers)"
   workers_dir="$(mktemp -d "${TMPDIR:-/tmp}/windfall-suite.XXXXXX")"
+  trap 'rm -rf "$workers_dir"' EXIT
   pids=()
   for worker in $(seq 1 "$workers"); do
     "$godot_bin" --headless --audio-driver Dummy --fixed-fps 60 --path "$project_dir" \

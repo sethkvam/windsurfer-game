@@ -1,7 +1,8 @@
 class_name VisualProfiles
 extends RefCounted
 
-## Pure presentation data. Physics code must never read these profiles.
+## Pure presentation color and material profiles for each art direction.
+## Physics code never reads these profiles.
 
 const GameSettingsData := preload("res://core/game_settings.gd")
 
@@ -25,7 +26,6 @@ const COASTAL_INK := {
 	"outline": true,
 	"outline_color": Color("#102f3a"),
 	"outline_width": 0.035,
-	"contrast": 1.12,
 }
 
 const NATURAL_REALISM := {
@@ -48,7 +48,6 @@ const NATURAL_REALISM := {
 	"outline": false,
 	"outline_color": Color.TRANSPARENT,
 	"outline_width": 0.0,
-	"contrast": 1.0,
 }
 
 const STORMGLASS := {
@@ -71,9 +70,9 @@ const STORMGLASS := {
 	"outline": false,
 	"outline_color": Color.TRANSPARENT,
 	"outline_width": 0.0,
-	"contrast": 1.38,
 }
 
+## Returns the palette and material profile Dictionary for the given ArtStyle index.
 static func get_profile(style: int) -> Dictionary:
 	match style:
 		GameSettingsData.ArtStyle.NATURAL_REALISM:

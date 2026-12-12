@@ -1,11 +1,12 @@
 class_name OceanSurfaceMaterial
 extends RefCounted
 
-## Texture-free ocean shading. WaveSurface exclusively supplies displacement;
-## StyleDirector and accessibility settings control only color and decoration.
+## Texture-free ocean shading. WaveSurface supplies all wave displacement, while
+## StyleDirector and accessibility settings control only color and surface detail.
 
 const RENDER_PRIORITY := -1
 
+## Creates the ocean shader material initialized with default palette and wave state.
 static func create(reduced_motion := false) -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = _shader_code()
@@ -13,7 +14,7 @@ static func create(reduced_motion := false) -> ShaderMaterial:
 	material.shader = shader
 	# Reading the depth texture makes the ocean a transparent draw, sorted by
 	# its AABB centre at the world origin. Draw it before every other
-	# transparent surface so it never paints over the sail canopy (A22).
+	# transparent surface so it never paints over the sail canopy.
 	material.render_priority = RENDER_PRIORITY
 	material.set_shader_parameter("shallow_color", Color(0.09, 0.52, 0.62, 1.0))
 	material.set_shader_parameter("deep_color", Color(0.012, 0.12, 0.24, 1.0))
@@ -28,6 +29,7 @@ static func create(reduced_motion := false) -> ShaderMaterial:
 	apply_reduced_motion(material, reduced_motion)
 	return material
 
+## Slows shoreline flow, caustics, and sun glitter when `reduced_motion` is enabled.
 static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool) -> void:
 	if material == null:
 		return
@@ -66,14 +68,14 @@ uniform float gust_strength = 0.0;
 uniform int shadow_count = 0;
 uniform vec4 shadow_casters[8];
 uniform vec4 shadow_shapes[8];
-// A low sun barely lights flat water; this much of the sky shows in it as
-// reflection regardless (TimeOfDay).
+// A low sun barely lights flat water, so TimeOfDay blends this share of sky
+// reflection regardless of direct lighting.
 uniform float sky_fill : hint_range(0.0, 1.0) = 0.0;
 // Sand seen through shallow water, and the caustics sunlight throws on it.
 uniform vec4 shelf_color : source_color = vec4(0.79, 0.70, 0.48, 1.0);
 uniform float caustic_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float caustic_speed : hint_range(0.0, 2.0) = 1.0;
-// Sun glitter on the sun's reflection path; weather dims it.
+// Sun glitter on the sun's reflection path, dimmed by overcast weather.
 uniform float glitter_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float glitter_speed : hint_range(0.0, 2.0) = 1.0;
 
@@ -91,8 +93,8 @@ float noise(vec2 p) {
 }
 
 // Sun glitter: tiny facets that flash for a moment where the sea mirrors the
-// sun. `lobe` widens the sun's reflection path; cells shrinking below a pixel
-// fade out so the horizon does not shimmer.
+// sun. `lobe` widens the sun's reflection path, and cells shrinking below a
+// pixel fade out so the horizon does not shimmer.
 float glitter(vec2 p, float t, float lobe) {
     vec2 g = p * 3.4;
     vec2 cell = floor(g);
@@ -140,7 +142,7 @@ float caustic(vec2 p, float t) {
 
 // The same phase and envelope as WindField.sample_at. Noise wobbles the band
 // edges by up to 8 m and thins it into patches, so the gust reads as cat's paws
-// rather than a ruled stripe; it never shades water outside the band.
+// rather than a ruled stripe, and it never shades water outside the band.
 float gust_presence(vec2 p) {
     float edge = (noise(p * 0.02) - 0.5) * 0.12;
     float wave = 0.5 + 0.5 * sin(TAU * (gust_cycles - dot(p, gust_along) / gust_wavelength + edge));

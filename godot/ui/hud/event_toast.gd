@@ -52,16 +52,18 @@ func _process(delta: float) -> void:
 	else:
 		modulate.a = move_toward(modulate.a, 0.0, delta * 2.8)
 	# Telemetry arrives below the frame rate, so the stall is timed here in
-	# frame time; a paused tree freezes it just as it freezes the rider.
+	# frame time. A paused tree freezes it just as it freezes the rider.
 	if not _pump_hint_shown and not get_tree().paused:
 		_advance_pump_hint(delta)
 
+## Displays message in color for duration seconds, replacing any active toast.
 func show_message(message: String, duration: float, color: Color) -> void:
 	_label.text = message
 	_label.add_theme_color_override("font_color", color)
 	_remaining = maxf(duration, 0.1)
 	modulate.a = 1.0
 
+## Tracks marginal light-wind speed to trigger the one-time pumping hint.
 func show_telemetry(data: Dictionary) -> void:
 	_pump_marginal = (
 		float(data.get("planing_factor", 0.0)) < PUMP_HINT_MAX_PLANING
@@ -71,11 +73,12 @@ func show_telemetry(data: Dictionary) -> void:
 		and not bool(data.get("wiped_out", false))
 	)
 
+## Stores the active input device for formatting the pumping hint prompt.
 func refresh_prompts(device: String) -> void:
 	_device = device
 
-## Shows one session hint when the rider is stuck just short of planing in light
-## wind, where pumping is the skill that gets them going.
+# Shows one session hint when the rider is stuck just short of planing in light
+# wind, where pumping is the skill that gets them going.
 func _advance_pump_hint(delta: float) -> void:
 	_pump_hint_seconds = _pump_hint_seconds + delta if _pump_marginal else 0.0
 	if _pump_hint_seconds < PUMP_HINT_DELAY_SECONDS:

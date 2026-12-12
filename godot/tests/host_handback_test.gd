@@ -20,8 +20,7 @@ func _run() -> void:
 	_test_respawn_is_handed_back()
 	_test_knockback_is_handed_back()
 	await _test_remote_rider_snaps_on_respawn()
-	await _test_solo_rider_respawns_at_its_spawn()
-	await _test_host_rider_reports_its_sail()
+	await _test_solo_rider_respawn_and_sail_state()
 	if _failures.is_empty():
 		print("PASS host_handback_test: the room's respawn and knockback reach the locally simulated host rider; remote riders snap on respawn; the room reports the host rider's sail")
 		quit(0)
@@ -76,8 +75,9 @@ func _test_remote_rider_snaps_on_respawn() -> void:
 
 
 ## In the running game: a solo player eliminated far out on the water comes
-## back at the room's respawn point, not where they fell.
-func _test_solo_rider_respawns_at_its_spawn() -> void:
+## back at the room's respawn point, and the room's snapshot reports its sail
+## down while wiped out so clients stop casting its wind shadow.
+func _test_solo_rider_respawn_and_sail_state() -> void:
 	var game: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	await process_frame
@@ -104,25 +104,6 @@ func _test_solo_rider_respawns_at_its_spawn() -> void:
 	_expect(resets[0] == 1, "the respawn resets the rider once, not twice (%d)" % resets[0])
 	_expect(absf(angle_difference(player.global_rotation.y, spawn_yaw)) < 0.05, "facing its spawn heading, which its sail is sheeted for")
 	_expect(Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(spawn.x, spawn.z)) < 20.0, "the local rider is back near its spawn, not 113 m away where it fell (%.1f m)" % Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(spawn.x, spawn.z)))
-	bridge.go_offline()
-	game.queue_free()
-	await process_frame
-
-
-## In the running game: the room's snapshot of the host's own rider says its
-## sail is down while it is wiped out, so clients stop casting its wind shadow.
-func _test_host_rider_reports_its_sail() -> void:
-	var game: Node = (load("res://main.tscn") as PackedScene).instantiate()
-	root.add_child(game)
-	await process_frame
-	var bridge := game.get_node("NetworkGameplayBridge")
-	var player: WindSurfer = game.get_node("WindSurfer")
-	_expect(bool(bridge.start_solo_activity("storm-crown")), "a solo Storm Crown starts")
-	paused = false
-	await physics_frame
-	await physics_frame
-	var server: NativeGameServer = bridge.get("_server")
-	var local_id := str(bridge.get("_local_activity_player_id"))
 	var sailing := server.snapshot(0).players[local_id] as Dictionary
 	_expect(not player.is_wiped_out and bool(sailing.get("sail_up", false)), "the host's sailing rider has its sail up (%s)" % [sailing.get("sail_up")])
 	player.sim.begin_wipeout(Vector3.RIGHT * 10.0, 400.0)

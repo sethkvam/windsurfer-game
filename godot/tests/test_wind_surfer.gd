@@ -13,16 +13,8 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = preload("res://core/game_settings.gd").new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = preload("res://core/game_events.gd").new()
-		events.name = "GameEvents"
-		root.add_child(events)
+	var settings := root.get_node("GameSettings")
+	var events := root.get_node("GameEvents")
 	var field := WindField.new()
 	field.name = "TestWindField"
 	root.add_child(field)

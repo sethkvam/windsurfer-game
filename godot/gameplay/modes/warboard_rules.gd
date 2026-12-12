@@ -4,10 +4,13 @@ extends RefCounted
 ## Pure 5x5 Warboard movement rules. All returned dictionaries and arrays are
 ## detached so callers cannot mutate authoritative state through a query.
 
+## Side length of the square Warboard grid in tiles.
 const BOARD_SIZE := 5
+## Canonical team identifiers in turn order.
 const TEAMS: Array[String] = ["sun", "storm"]
 
 
+## Returns the starting array of ten Sun and Storm pieces on the 5x5 grid.
 static func create_initial_pieces() -> Array:
 	return [
 		_piece("storm-rider", "storm", "rider", 0, 0),
@@ -23,6 +26,7 @@ static func create_initial_pieces() -> Array:
 	]
 
 
+## Creates a fresh initial board state with Sun moving first.
 static func create_initial_state(now_ms: int, turn_duration_ms: int) -> Dictionary:
 	return {
 		"pieces": create_initial_pieces(),
@@ -35,6 +39,7 @@ static func create_initial_state(now_ms: int, turn_duration_ms: int) -> Dictiona
 	}
 
 
+## Returns all legal destination squares for `piece_to_move` given `pieces`.
 static func legal_moves_for_piece(piece_to_move: Dictionary, pieces: Array) -> Array:
 	if not bool(piece_to_move.get("alive", false)):
 		return []
@@ -47,9 +52,10 @@ static func legal_moves_for_piece(piece_to_move: Dictionary, pieces: Array) -> A
 			continue
 		if _path_is_clear(piece_to_move, square, pieces):
 			legal.append(square)
-	return legal.duplicate(true)
+	return legal
 
 
+## Validates whether `team` can execute `move` against `state`.
 static func validate_move(state: Dictionary, team: String, move: Dictionary) -> Dictionary:
 	if not str(state.get("winner", "")).is_empty():
 		return {"ok": false, "code": "match-complete"}
@@ -57,8 +63,9 @@ static func validate_move(state: Dictionary, team: String, move: Dictionary) -> 
 		return {"ok": false, "code": "duel-active"}
 	if str(state.get("turn", "")) != team:
 		return {"ok": false, "code": "not-your-turn"}
+	var pieces: Array = state.get("pieces", []) as Array
 	var piece_id := str(move.get("piece_id", ""))
-	var selected := _find_piece(state.get("pieces", []) as Array, piece_id)
+	var selected := _find_piece(pieces, piece_id)
 	if selected.is_empty() or not bool(selected.get("alive", false)):
 		return {"ok": false, "code": "piece-unavailable"}
 	if str(selected.get("team", "")) != team:
@@ -67,30 +74,28 @@ static func validate_move(state: Dictionary, team: String, move: Dictionary) -> 
 	if not target is Vector2i:
 		return {"ok": false, "code": "illegal-move"}
 	var target_square: Vector2i = target
-	var legal := false
-	for square: Vector2i in legal_moves_for_piece(selected, state.get("pieces", []) as Array):
-		if square == target_square:
-			legal = true
-			break
-	if not legal:
+	if target_square not in legal_moves_for_piece(selected, pieces):
 		return {"ok": false, "code": "illegal-move"}
 	return {
 		"ok": true,
 		"piece_id": piece_id,
-		"occupant_id": str(piece_at(state.get("pieces", []) as Array, target_square).get("id", "")),
+		"occupant_id": str(piece_at(pieces, target_square).get("id", "")),
 	}
 
 
+## Returns all legal `{piece_id, to}` moves available to `team` in `state`.
 static func all_legal_moves(state: Dictionary, team: String) -> Array:
+	var pieces: Array = state.get("pieces", []) as Array
 	var moves: Array = []
-	for candidate: Dictionary in state.get("pieces", []) as Array:
+	for candidate: Dictionary in pieces:
 		if not bool(candidate.get("alive", false)) or str(candidate.get("team", "")) != team:
 			continue
-		for square: Vector2i in legal_moves_for_piece(candidate, state.get("pieces", []) as Array):
+		for square: Vector2i in legal_moves_for_piece(candidate, pieces):
 			moves.append({"piece_id": str(candidate.id), "to": square})
-	return moves.duplicate(true)
+	return moves
 
 
+## Returns the living piece occupying `square`, or an empty dictionary.
 static func piece_at(pieces: Array, square: Vector2i) -> Dictionary:
 	for candidate: Dictionary in pieces:
 		if bool(candidate.get("alive", false)) and candidate.get("square", Vector2i(-1, -1)) == square:
@@ -98,10 +103,12 @@ static func piece_at(pieces: Array, square: Vector2i) -> Dictionary:
 	return {}
 
 
+## Returns the opposing team name for `team`.
 static func opposing_team(team: String) -> String:
 	return "storm" if team == "sun" else "sun"
 
 
+## Returns the Manhattan grid distance between `left` and `right`.
 static func manhattan(left: Vector2i, right: Vector2i) -> int:
 	return absi(left.x - right.x) + absi(left.y - right.y)
 

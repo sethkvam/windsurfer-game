@@ -75,6 +75,20 @@ func _test_shortest_arc_transition_and_continuity() -> void:
 	_expect(before.gust_velocity.is_equal_approx(at_change.gust_velocity), "weather update cannot jump gust wind at its application time")
 	_expect(before.turbulence_velocity.is_equal_approx(at_change.turbulence_velocity), "weather update cannot jump turbulence at its application time")
 
+	# The first fixed physics step after a sharp weather change must not create a sail-force spike.
+	var step_input := SailingDynamics.StepInput.new()
+	step_input.delta_seconds = 1.0 / 60.0
+	step_input.board_forward = Vector3.FORWARD
+	step_input.sail_chord = Vector3(-0.9659258, 0.0, -0.2588190)
+	step_input.on_water = true
+	var before_force := SailingDynamics.StepOutput.new()
+	step_input.effective_true_wind = SailingDynamics.resolve_true_wind(before)
+	SailingDynamics.step(step_input, before_force)
+	var next_force := SailingDynamics.StepOutput.new()
+	step_input.effective_true_wind = SailingDynamics.resolve_true_wind(field.sample_at(point, 60.0 + 1.0 / 60.0))
+	SailingDynamics.step(step_input, next_force)
+	_expect(absf(next_force.sail_force_n - before_force.sail_force_n) < maxf(before_force.sail_force_n * 0.05, 5.0), "first fixed step after a weather update stays bounded")
+
 	var halfway := field.sample_at(point, 60.0 + WindField.WEATHER_RESPONSE_TAU_SECONDS * log(2.0))
 	var halfway_from := _wind_from_degrees(halfway.base_velocity)
 	_expect(_angle_distance_degrees(halfway_from, 0.0) < 0.05, "direction interpolation takes the short arc through north")

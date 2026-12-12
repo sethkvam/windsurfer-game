@@ -21,30 +21,34 @@ const REMOTE_RIDER_GROUP := "remote_rider"
 ## The settings the Rider Lab owns.
 const RIDER_LAB_SETTINGS := ["outfit_style", "helmet_style", "skin_tone", "board_livery", "sail_livery"]
 
+const _HELMET_COLORS: Array[Color] = [Color("ffb33d"), Color("35c9d2"), Color("1d2432"), Color("1d2432")]
+const _SKIN_TONES: Array[Color] = [Color("5b382b"), Color("87533a"), Color("b87951"), Color("e0b189")]
+const _BOARD_LIVERIES: Array[Color] = [Color("d7f3e9"), Color("ff7567"), Color("37d8e0"), Color("34477b")]
+const _SAIL_LIVERIES: Array[Color] = [Color("ff6256"), Color("2e9ee3"), Color("f6ba3b"), Color("a36fe5")]
+
 # Kept outside scene metadata so cosmetics never alter asset metadata, groups,
 # ownership, collision, or transforms.
 static var _baseline_cache: Dictionary = {}
 
+## Returns a copy of `base_profile` with the Rider Lab board and sail liveries
+## blended into its palette.
 static func customize_profile(base_profile: Dictionary, snapshot: Dictionary) -> Dictionary:
 	var customized: Dictionary = base_profile.duplicate(true)
 	var board_base: Color = base_profile.get("board", Color.WHITE)
 	var sail_base: Color = base_profile.get("sail", Color.WHITE)
+	var sail_livery := _SAIL_LIVERIES[_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())]
 	customized["board"] = _livery_blend(
 		board_base,
-		_board_livery(_selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size())),
+		_BOARD_LIVERIES[_selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size())],
 		0.68
 	)
 	# Graphic accents (board art, rail inlays) use the pure sail livery so they
 	# stay saturated even where an art style mutes the sail itself.
-	customized["sail_accent"] = _sail_livery(_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size()))
-	customized["sail"] = _livery_blend(
-		sail_base,
-		_sail_livery(_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())),
-		0.70
-	)
+	customized["sail_accent"] = sail_livery
+	customized["sail"] = _livery_blend(sail_base, sail_livery, 0.70)
 	return customized
 
-## Styles the rider meshes under root. The optional provider-neutral condition
+## Styles the rider meshes under `root`. The optional provider-neutral `condition`
 ## affects only rider materials. Classification remains rider-only and this
 ## function never mutates transforms, collision nodes, groups, imported
 ## resources, or non-rider materials.
@@ -54,11 +58,13 @@ static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionar
 	var outfit_index := _selection(snapshot, "outfit_style", OUTFIT_NAMES.size())
 	var helmet_index := _selection(snapshot, "helmet_style", HELMET_NAMES.size())
 	var skin_index := _selection(snapshot, "skin_tone", SKIN_TONE_NAMES.size())
+	var board_index := _selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size())
+	var sail_index := _selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())
 	var outfit := _outfit_palette(outfit_index)
-	var helmet_color := _helmet_color(helmet_index)
-	var skin_color := _skin_tone(skin_index)
-	var board_livery := _board_livery(_selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size()))
-	var sail_livery := _sail_livery(_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size()))
+	var helmet_color := _HELMET_COLORS[helmet_index]
+	var skin_color := _SKIN_TONES[skin_index]
+	var board_livery := _BOARD_LIVERIES[board_index]
+	var sail_livery := _SAIL_LIVERIES[sail_index]
 	var rider_meshes_styled := 0
 	var helmet_meshes := 0
 	if root != null:
@@ -83,11 +89,11 @@ static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionar
 				_apply_role_materials(mesh_instance, role, outfit.get(role, outfit.wetsuit_primary), helmet_index, detail_pack, condition, outfit, skin_color)
 			rider_meshes_styled += 1
 	return {
-		"outfit_name": _display_name(snapshot, "outfit_name", OUTFIT_NAMES[outfit_index]),
-		"helmet_name": _display_name(snapshot, "helmet_name", HELMET_NAMES[helmet_index]),
-		"skin_tone_name": _display_name(snapshot, "skin_tone_name", SKIN_TONE_NAMES[skin_index]),
-		"board_livery_name": _display_name(snapshot, "board_livery_name", BOARD_LIVERY_NAMES[_selection(snapshot, "board_livery", BOARD_LIVERY_NAMES.size())]),
-		"sail_livery_name": _display_name(snapshot, "sail_livery_name", SAIL_LIVERY_NAMES[_selection(snapshot, "sail_livery", SAIL_LIVERY_NAMES.size())]),
+		"outfit_name": str(snapshot.get("outfit_name", OUTFIT_NAMES[outfit_index])),
+		"helmet_name": str(snapshot.get("helmet_name", HELMET_NAMES[helmet_index])),
+		"skin_tone_name": str(snapshot.get("skin_tone_name", SKIN_TONE_NAMES[skin_index])),
+		"board_livery_name": str(snapshot.get("board_livery_name", BOARD_LIVERY_NAMES[board_index])),
+		"sail_livery_name": str(snapshot.get("sail_livery_name", SAIL_LIVERY_NAMES[sail_index])),
 		"rider_meshes_styled": rider_meshes_styled,
 		"helmet_meshes": helmet_meshes,
 		"colors": {
@@ -102,6 +108,9 @@ static func apply_to_root(root: Node, snapshot: Dictionary, condition: Dictionar
 		},
 	}
 
+## Classifies `mesh_instance` into a rider cosmetic role (such as "helmet",
+## "vest", "skin", "glove", "wetsuit_primary", or "wetsuit_secondary"), or
+## returns an empty string for non-rider meshes.
 static func classify_rider_mesh(mesh_instance: MeshInstance3D) -> String:
 	if mesh_instance == null:
 		return ""
@@ -109,23 +118,23 @@ static func classify_rider_mesh(mesh_instance: MeshInstance3D) -> String:
 	var source := _source_material(mesh_instance, 0)
 	if source != null:
 		hint += " " + source.resource_name.to_lower()
-	# The presentation tree also contains board/sail hardware. Their dedicated
-	# systems own those meshes even if an imported name happens to contain a body
-	# word such as "head".
+	# The rider presentation tree also contains board/sail hardware. Their
+	# dedicated systems own those meshes even if an imported name happens to
+	# contain a body word such as "head".
 	if _contains_any(hint, ["board", "sail", "mast", "boom", "batten", "canopy", "fin"]):
 		return ""
 	var rider_context := "rider" in hint or _has_rider_context(mesh_instance)
 	if not rider_context:
 		return ""
-	if "riderhelmet" in hint or "helmet" in hint:
+	if "helmet" in hint:
 		return "helmet"
-	if "riderimpactvest" in hint or "impactvest" in hint or "impact_vest" in hint or "lifevest" in hint:
+	if "impactvest" in hint or "impact_vest" in hint or "lifevest" in hint:
 		return "vest"
-	if "riderskin" in hint or "skin" in hint or "riderhead" in hint or "head" in hint or "neck" in hint or "hand" in hint:
+	if "skin" in hint or "head" in hint or "neck" in hint or "hand" in hint:
 		return "skin"
 	if "glove" in hint:
 		return "glove"
-	if "riderwetsuit" in hint or "wetsuit" in hint:
+	if "wetsuit" in hint:
 		return "wetsuit_secondary" if _contains_any(hint, ["leg", "thigh", "shin", "calf", "boot"]) else "wetsuit_primary"
 	if _contains_any(hint, ["torso", "chest", "upperarm", "forearm", "arm"]):
 		return "wetsuit_primary"
@@ -165,8 +174,8 @@ static func _apply_role_materials(
 		styled.ao_light_affect = 0.45
 		mesh_instance.set_surface_override_material(surface_index, styled)
 
-## Updates the wear on styled rider gear in place, as apply_to_root would set
-## it; skin keeps its tone.
+## Updates weathering on styled rider apparel in place, matching apply_to_root
+## while leaving skin tones unchanged.
 static func update_condition(root: Node, condition: Dictionary) -> void:
 	for node in _walk(root):
 		var mesh_instance := node as MeshInstance3D
@@ -181,19 +190,19 @@ static func update_condition(root: Node, condition: Dictionary) -> void:
 			if _wears(_surface_role(role, baselines[surface_index])):
 				ModelSurfaceMaterialScript.update_condition(mesh_instance.get_surface_override_material(surface_index) as StandardMaterial3D, condition)
 
-## Multi-material garments (shorts over leggings, vest side panels) keep a
-## distinct colour role per surface; a helmet is one role throughout.
+# Multi-material garments (shorts over leggings, vest side panels) keep a
+# distinct colour role per surface, while a helmet is one role throughout.
 static func _surface_role(role: String, baseline: Material) -> String:
 	var garment := _garment_role(baseline)
 	return garment if not garment.is_empty() and role != "helmet" else role
 
-## Weathering represents equipment wear; selected skin tones remain skin tones.
+# Weathering represents apparel wear, so selected skin tones remain untouched.
 static func _wears(surface_role: String) -> bool:
 	return surface_role not in ["skin", "lips"]
 
-## Clothing reads as clean colour blocks: colour stays material-driven, and
-## surface detail comes from the rider's baked, UV-mapped normal and occlusion
-## maps shared by every art style.
+# Clothing reads as clean colour blocks: colour stays material-driven, and
+# surface detail comes from the rider's baked, UV-mapped normal and occlusion
+# maps shared by every art style.
 static func _rider_detail_pack() -> Dictionary:
 	var textures := {}
 	for role in RIDER_DETAIL_MAPS:
@@ -202,7 +211,7 @@ static func _rider_detail_pack() -> Dictionary:
 			textures[role] = load(path)
 	return {"textures": textures}
 
-## Garment role named by an authored rider material, or empty for legacy assets.
+# Garment role named by an authored rider material, or empty for legacy assets.
 static func _garment_role(material: Material) -> String:
 	if material == null:
 		return ""
@@ -221,7 +230,7 @@ static func _garment_role(material: Material) -> String:
 		"riderwetsuit": return "wetsuit_secondary"
 	return ""
 
-## Lips follow the selected skin tone, slightly deeper and warmer.
+# Lips follow the selected skin tone, slightly deeper and warmer.
 static func _skin_garment_color(garment: String, skin_color: Color) -> Color:
 	if garment == "lips":
 		return skin_color.darkened(0.22).lerp(Color("8c3f3a"), 0.28)
@@ -345,27 +354,12 @@ static func _outfit_palette(index: int) -> Dictionary:
 		_: # Ocean Pro: white rash vest, aqua flanks, deep-teal shorts.
 			return {"wetsuit_primary": Color("165a78"), "wetsuit_secondary": Color("13222f"), "vest": Color("eef3f2"), "accent": Color("2ec4cf"), "shorts": Color("0f5d7a"), "glove": Color("13222f"), "bootie": Color("13222f")}
 
-static func _helmet_color(index: int) -> Color:
-	return [Color("ffb33d"), Color("35c9d2"), Color("1d2432"), Color("1d2432")][index]
-
-static func _skin_tone(index: int) -> Color:
-	return [Color("5b382b"), Color("87533a"), Color("b87951"), Color("e0b189")][index]
-
-static func _board_livery(index: int) -> Color:
-	return [Color("d7f3e9"), Color("ff7567"), Color("37d8e0"), Color("34477b")][index]
-
-static func _sail_livery(index: int) -> Color:
-	return [Color("ff6256"), Color("2e9ee3"), Color("f6ba3b"), Color("a36fe5")][index]
-
 static func _livery_blend(base: Color, livery: Color, amount: float) -> Color:
 	var blended := Color(base.r, base.g, base.b, 1.0).lerp(Color(livery.r, livery.g, livery.b, 1.0), amount)
 	return Color(blended.r, blended.g, blended.b, base.a)
 
 static func _selection(snapshot: Dictionary, key: String, size: int) -> int:
 	return posmod(int(snapshot.get(key, 0)), size)
-
-static func _display_name(snapshot: Dictionary, key: String, fallback: String) -> String:
-	return str(snapshot.get(key, fallback))
 
 static func _has_rider_context(node: Node) -> bool:
 	var current: Node = node
@@ -381,7 +375,7 @@ static func _contains_any(hint: String, terms: Array[String]) -> bool:
 			return true
 	return false
 
-## root and the nodes below it, leaving out remote riders' presentations.
+# Traverses root and its descendants, skipping remote riders' presentations.
 static func _walk(root: Node) -> Array[Node]:
 	var nodes: Array[Node] = [root]
 	var cursor := 0

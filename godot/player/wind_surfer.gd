@@ -1,6 +1,11 @@
 class_name WindSurfer
 extends CharacterBody3D
 
+## Scene-tree adapter for one rider. `RiderSim` owns the rider state machine and
+## advances this body from one `RiderIntent` per physics tick. This node
+## supplies collisions, grind rails, and tuning, and turns each step into rider
+## presentation, VFX, camera, telemetry, and GameEvents.
+
 const RiderPresentationScript := preload("res://player/rider_presentation.gd")
 const BoardVFXScript := preload("res://player/board_vfx.gd")
 const RiderIntentScript := preload("res://player/rider_intent.gd")
@@ -8,11 +13,6 @@ const RiderSimScript := preload("res://player/rider_sim.gd")
 const BoardContactScript := preload("res://physics/board_contact.gd")
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
 const PauseScript := preload("res://core/pause.gd")
-
-## Scene-tree adapter for one rider. `RiderSim` owns the rider state machine and
-## advances this body from one `RiderIntent` per physics tick; this node
-## supplies collisions, grind rails and tuning, and turns each step into
-## presentation, VFX, camera, telemetry and GameEvents.
 
 const Maneuver := RiderSimScript.Maneuver
 const RecoveryPhase := RiderSimScript.RecoveryPhase
@@ -23,79 +23,97 @@ const CATAPULT_DURATION_SECONDS := RiderSimScript.CATAPULT_DURATION_SECONDS
 const TREADING_DURATION_SECONDS := RiderSimScript.TREADING_DURATION_SECONDS
 const CLIMB_DURATION_SECONDS := RiderSimScript.CLIMB_DURATION_SECONDS
 
+## Headless rider simulation stepped each physics tick.
 var sim: RiderSimScript = RiderSimScript.new()
 ## Control for the next physics tick. When `reads_local_input` is false the
-## owner (bot, replay, network authority) fills it before each tick; one-shot
-## presses are cleared once the tick consumes them.
+## owner (bot, replay, or network authority) fills it before each tick, and
+## one-shot presses are cleared once the tick consumes them.
 var intent: RiderIntentScript = RiderIntentScript.new()
+## Whether this node samples Godot Input each physics tick.
 var reads_local_input := true
 ## Combat is live for this player (LocalInputSource sets it from the room's
 ## phase), so a gamepad button shared with a combat action neither resets the
 ## board nor fires the signature (see RiderIntent.COMBAT_SHARED).
 var combat_live := false
+## Visual rider presentation child displaying the board, sail, and rider rig.
 var presentation: RiderPresentationScript
 
 var _camera_rig: SpringFollowCamera
 var _board_vfx: Node3D
 var _last_gust_factor := 0.0
-## Presentation's on-the-plane state. Hysteresis keeps a rider hovering at the
-## threshold from flickering cues; a jump holds the state until touchdown.
+## Rider presentation's on-the-plane state. Hysteresis keeps a rider hovering at
+## the threshold from flickering cues, and a jump holds the state until touchdown.
 var is_planing := false
 const PLANING_ENTER_FACTOR := 0.6
 const PLANING_EXIT_FACTOR := 0.35
-## Telemetry feeds the HUD, audio and tutorial, which read fine at 30 Hz, so the
-## observation is built every other physics tick. A recovery phase change
-## publishes at once so the reported phase never trails the rider; gusts,
-## planing, pumps and landings are their own per-tick GameEvents signals.
+## Telemetry feeds the HUD, audio, and tutorial, which read fine at 30 Hz, so
+## the observation is built every other physics tick. A recovery phase change
+## publishes at once so the reported phase never trails the rider, while gusts,
+## planing, pumps, and landings are their own per-tick GameEvents signals.
 const TELEMETRY_HZ := 30.0
 const TELEMETRY_STRIDE_TICKS := int(GameConfig.PHYSICS_HZ / TELEMETRY_HZ)
 var _ticks_since_telemetry := TELEMETRY_STRIDE_TICKS
 var _published_recovery_phase := ""
 
-# Rider state lives in `sim`; these keep the node's long-standing surface.
+# Rider state lives in sim, and these properties keep the node's typed surface.
+## Active spatial wind field sampled by the rider simulation.
 var wind_field: WindField:
 	get: return sim.wind_field
 	set(value): sim.wind_field = value
+## Water contact solver tracking wave height, pitch, and buoyancy.
 var contact: BoardContactScript:
 	get: return sim.contact
 	set(value): sim.contact = value
+## Swept rig/body contact solver limiting sail swing against the rider.
 var rig_contact: RigBodyContactScript:
 	get: return sim.rig_contact
 	set(value): sim.rig_contact = value
+## Freestyle trick and rail grind controller owned by the simulation.
 var trick_controller: TrickController:
 	get: return sim.trick_controller
 	set(value): sim.trick_controller = value
+## Authoritative simulation clock in seconds from the active wind field.
 var simulation_time: float:
 	get: return sim.simulation_time
 	set(value): sim.simulation_time = value
+## Current unsigned sail sheet angle in radians.
 var sail_sheet_angle: float:
 	get: return sim.sail_sheet_angle
 	set(value): sim.sail_sheet_angle = value
+## Current signed sail rig rotation angle in radians.
 var sail_rotation_angle: float:
 	get: return sim.sail_rotation_angle
 	set(value): sim.sail_rotation_angle = value
+## Remaining boost energy in the 0 to 1 range.
 var boost_charge: float:
 	get: return sim.boost_charge
 	set(value): sim.boost_charge = value
+## Current board roll heel angle in radians.
 var heel_angle: float:
 	get: return sim.heel_angle
 	set(value): sim.heel_angle = value
+## Whether the board is currently clear of the water surface.
 var is_airborne: bool:
 	get: return sim.is_airborne
 	set(value): sim.is_airborne = value
+## Whether the rider is currently in the automatic recovery sequence.
 var is_wiped_out: bool:
 	get: return sim.is_wiped_out
 	set(value): sim.is_wiped_out = value
+## Active turn maneuver enum value (NONE, TACK, or GYBE).
 var maneuver: int:
 	get: return sim.maneuver
 	set(value): sim.maneuver = value
+## Active recovery phase enum value (NONE, CATAPULT, TREADING, or CLIMBING).
 var recovery_phase: int:
 	get: return sim.recovery_phase
 	set(value): sim.recovery_phase = value
+## Whether freestyle tricks and rail grinds are enabled for this rider.
 var freestyle_enabled: bool:
 	get: return sim.freestyle_enabled
 	set(value): sim.freestyle_enabled = value
 
+## Assigns the shared WindField used by the rider simulation.
 func configure(source_wind_field: WindField) -> void:
 	sim.wind_field = source_wind_field
 
@@ -110,7 +128,7 @@ func _ready() -> void:
 		fallback.name = "FallbackWindField"
 		add_child(fallback)
 		sim.wind_field = fallback
-	_build_collision()
+	add_child(make_board_collision())
 	presentation = RiderPresentationScript.new()
 	presentation.bind_stance(sim.stance)
 	presentation.name = "VisualRig"
@@ -143,23 +161,28 @@ func _grind_rails() -> Array:
 
 # --- RiderSim presenter -------------------------------------------------------
 
+## Updates the rider presentation and silhouette from this tick's stance frame.
 func present_rider(frame: RiderPresentationScript.Frame, delta: float) -> void:
 	presentation.advance(frame, delta)
 	# Only the rider you sail keeps an outline through waves and the sail.
 	presentation.update_silhouette(reads_local_input, wind_field.waves if wind_field != null else null, simulation_time)
 
+## Clears trick presentation offsets on landing, activity exit, or recovery.
 func clear_trick_pose(pose_heel_angle: float, preserve_rider_pose := false) -> void:
 	presentation.clear_trick_pose(pose_heel_angle, preserve_rider_pose)
 
+## Preserves visual continuity when the physical board snaps onto a grind rail.
 func smooth_snap(local_offset: Vector3, yaw_offset: float) -> void:
 	presentation.smooth_snap(local_offset, yaw_offset)
 
+## Resets the rider presentation pose and lifts the board wake after a teleport.
 func reset_presentation() -> void:
 	presentation.reset_pose(sim.heel_angle, sim.sail_rotation_angle)
 	presentation.rotation.x = sim.contact.pitch
 	if _board_vfx != null:
 		_board_vfx.teleported()
 
+## Publishes board VFX, gust and planing cues, and throttled telemetry for the step.
 func publish_rider_step(
 	delta: float,
 	wind_sample: WindSample,
@@ -266,18 +289,23 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 	if events != null:
 		events.publish_telemetry(data)
 
+## Resets the rider simulation and presentation immediately to the spawn transform.
 func reset_to_spawn() -> void:
 	sim.reset_to_spawn()
 
+## Sets the spawn transform used by future calls to `reset_to_spawn()`.
 func set_spawn_transform(value: Transform3D) -> void:
 	sim.spawn_transform = value
 
+## Enables or disables freestyle trick and grind handling on the simulation.
 func set_freestyle_enabled(enabled: bool) -> void:
 	sim.set_freestyle_enabled(enabled)
 
+## Returns whether the rider presentation loaded the authored GLB hero rig.
 func uses_authored_visuals() -> bool:
 	return presentation.uses_authored_visuals()
 
+## Returns the sail canopy's reactive ShaderMaterial.
 func get_sail_surface_material() -> ShaderMaterial:
 	return presentation.get_sail_surface_material()
 
@@ -286,25 +314,24 @@ func get_sail_surface_material() -> ShaderMaterial:
 var kit: Kit:
 	get:
 		var settings := get_node_or_null("/root/GameSettings")
-		var chosen: Kit = settings.kit if settings != null else sim.kit
-		if _lent_board < 0 or chosen.board_type == _lent_board:
-			return chosen.copy()
-		var lent := chosen.copy()
-		lent.board_type = _lent_board
-		return lent
+		var chosen: Kit = (settings.kit if settings != null else sim.kit).copy()
+		if _lent_board >= 0:
+			chosen.board_type = _lent_board
+		return chosen
 var _lent_board := -1
 
-## Sails `board` in place of the rider's own until return_board(), as a Skill
+## Sails `board` in place of the rider's own until `return_board()`, as a Skill
 ## trial requires.
 func lend_board(board: int) -> void:
 	_lent_board = board
 	_wear_kit()
 
+## Ends a lent-board override and restores the rider's saved kit board.
 func return_board() -> void:
 	_lent_board = -1
 	_wear_kit()
 
-## Simulates and shows the kit whenever it changes.
+# Simulates and shows the kit whenever it changes.
 func _wear_kit() -> void:
 	var next := kit
 	if next.equals(sim.kit) and next.equals(presentation.kit):
@@ -322,11 +349,8 @@ func _emit_event(signal_name: StringName, arguments: Array = []) -> void:
 	var runtime_signal: Signal = events.get(signal_name)
 	runtime_signal.emit.callv(arguments)
 
-func _build_collision() -> void:
-	add_child(make_board_collision())
-
-## The board's collider, shared with the host's bodies for remote riders so
-## they meet islands and ramps exactly as the local rider does.
+## Creates the board's collider, shared with host bodies for remote riders so
+## they meet islands and ramps identically to the local rider.
 static func make_board_collision() -> CollisionShape3D:
 	var collision := CollisionShape3D.new()
 	collision.name = "BoardCollision"

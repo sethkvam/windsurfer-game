@@ -14,7 +14,7 @@ class StubWindField:
 var _failures: Array[String] = []
 
 
-func _init() -> void:
+func _initialize() -> void:
 	call_deferred("_run")
 
 

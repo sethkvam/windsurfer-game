@@ -2,7 +2,7 @@ class_name Hydrofoil
 extends RefCounted
 
 ## The hydrofoil board's wing under the water and how high it flies. RiderSim
-## steps it every tick on a foil board; the ride height it returns lifts the
+## steps it every tick on a foil board. The ride height it returns lifts the
 ## board off the surface, and while flying SailingDynamics swaps the hull's
 ## drag for the foil's.
 ##
@@ -14,7 +14,7 @@ extends RefCounted
 ## a lull makes it sink. The rider's feet change the lift: back foot to lift
 ## the nose (Q, +1), front foot to press it down (E, -1), at RIDER_LIFT_RATE of
 ## the rider's weight per second at any speed. Lift above weight climbs, below
-## it sinks; the mast bottoms out on the hull at zero.
+## it sinks, and the mast bottoms out on the hull at zero.
 ##
 ## Ride height is the skill. Climb past BREACH_HEIGHT_M and the wing breaks the
 ## surface: it ventilates and keeps only VENTED_LIFT until the board is back
@@ -44,28 +44,30 @@ const FLYING_HEIGHT_M := 0.05
 const CRASH_SINK_MPS := 1.0
 const CRASH_SPEED_MPS := 6.0
 
+## Current ride height of the hull bottom above the water surface in metres.
 var height := 0.0
+## Current vertical climb or sink rate of the foil in m/s.
 var rate := 0.0
+## Wing angle-of-attack trim offset, where 0 is nominal and +1 doubles lift.
 var trim := 0.0
-## The wing is ventilated after a breach, until it drops back into the water.
+## Whether the wing is ventilated after a breach, until it drops back into the water.
 var vented := false
-## The wing breached and the board has not yet landed.
+## Whether the wing breached and the board has not yet touched down.
 var breached := false
-## Lift over weight this tick.
-var lift_ratio := 0.0
 
 
+## Returns true when the hull is flying clear of the water surface.
 func is_flying() -> bool:
 	return height > FLYING_HEIGHT_M
 
 
+## Resets the foil to rest on the water with zero height, rate, and trim.
 func reset() -> void:
 	height = 0.0
 	rate = 0.0
 	trim = 0.0
 	vented = false
 	breached = false
-	lift_ratio = 0.0
 
 
 ## Advances the foil one tick at board `speed` (m/s forward through the water)
@@ -85,7 +87,7 @@ func step(delta: float, speed: float, pitch_input: float, stability_assist: floa
 	# smaller the faster the wing flies.
 	trim += ((level - trim) / settle + RIDER_LIFT_RATE * command / maxf(squared, 1.0)) * delta
 	trim = clampf(trim, MIN_TRIM, MAX_TRIM)
-	lift_ratio = maxf(squared * (1.0 + trim), 0.0)
+	var lift_ratio := maxf(squared * (1.0 + trim), 0.0)
 	if vented:
 		vented = height > VENT_RECOVER_HEIGHT_M
 		lift_ratio *= VENTED_LIFT

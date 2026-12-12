@@ -6,18 +6,25 @@ extends RefCounted
 
 const Rules := preload("res://gameplay/modes/warboard_rules.gd")
 
+## Default time limit in milliseconds for one board turn.
 const DEFAULT_TURN_DURATION_MS := 20000
+## Default time limit in milliseconds for one capture duel.
 const DEFAULT_DUEL_DURATION_MS := 15000
+## Default delay in milliseconds before a seated bot takes its turn.
 const DEFAULT_BOT_THINK_MS := 450
+## Half-extent in metres of the square duel arena.
 const ARENA_RADIUS := 7.0
+## Duration in milliseconds that resolved duel feedback remains visible.
 const RESOLVED_FEEDBACK_MS := 1800
+## Idle timeout in milliseconds after which stale duel movement input clears.
 const INPUT_TIMEOUT_MS := 280
 
+## Combat stats for each Warboard piece kind during capture duels.
 const DUEL_PROFILES := {
-	"crown": {"health": 110, "speed": 4.8, "weapon": "zephyr-rifle", "damage": 24.0, "range": 20.0, "cooldown_ms": 650, "aim_cone": 0.16, "knockback": 0.25, "projectile_speed": 24.0, "projectile_lifetime_ms": 1050},
-	"rider": {"health": 90, "speed": 7.2, "weapon": "coral-scatter", "damage": 34.0, "range": 6.2, "cooldown_ms": 760, "aim_cone": 0.52, "knockback": 0.7, "projectile_speed": 28.0, "projectile_lifetime_ms": 350},
-	"gust": {"health": 78, "speed": 6.2, "weapon": "gale-orb", "damage": 21.0, "range": 16.0, "cooldown_ms": 920, "aim_cone": 0.24, "knockback": 1.5, "projectile_speed": 15.0, "projectile_lifetime_ms": 1150},
-	"reef": {"health": 145, "speed": 3.8, "weapon": "zephyr-rifle", "damage": 18.0, "range": 18.0, "cooldown_ms": 720, "aim_cone": 0.19, "knockback": 0.2, "projectile_speed": 22.0, "projectile_lifetime_ms": 1050},
+	"crown": {"health": 110, "speed": 4.8, "weapon": "zephyr-rifle", "damage": 24.0, "range": 20.0, "cooldown_ms": 650, "knockback": 0.25, "projectile_speed": 24.0, "projectile_lifetime_ms": 1050},
+	"rider": {"health": 90, "speed": 7.2, "weapon": "coral-scatter", "damage": 34.0, "range": 6.2, "cooldown_ms": 760, "knockback": 0.7, "projectile_speed": 28.0, "projectile_lifetime_ms": 350},
+	"gust": {"health": 78, "speed": 6.2, "weapon": "gale-orb", "damage": 21.0, "range": 16.0, "cooldown_ms": 920, "knockback": 1.5, "projectile_speed": 15.0, "projectile_lifetime_ms": 1150},
+	"reef": {"health": 145, "speed": 3.8, "weapon": "zephyr-rifle", "damage": 18.0, "range": 18.0, "cooldown_ms": 720, "knockback": 0.2, "projectile_speed": 22.0, "projectile_lifetime_ms": 1050},
 }
 
 var _participants: Dictionary = {}
@@ -51,14 +58,17 @@ func _init(options: Dictionary = {}) -> void:
 	_bot_action_at_ms = now_ms + _bot_think_ms
 
 
+## Returns a detached snapshot of the current board, turn, and duel state.
 func state_snapshot() -> Dictionary:
 	return _state.duplicate(true)
 
 
+## Returns detached copies of the Sun and Storm seat descriptors in order.
 func participants_snapshot() -> Array:
 	return [_participants.sun.duplicate(true), _participants.storm.duplicate(true)]
 
 
+## Assigns a human or bot controller to `team` (`sun` or `storm`).
 func seat(team: String, player_id: String, is_bot: bool = false, identity: Dictionary = {}) -> void:
 	if team not in Rules.TEAMS:
 		return
@@ -69,6 +79,7 @@ func seat(team: String, player_id: String, is_bot: bool = false, identity: Dicti
 		_sync_duel_snapshot(int(_duel_runtime.last_step_at_ms))
 
 
+## Replaces a disconnected player's seat with a deterministic bot and returns its team.
 func replace_disconnected_player(player_id: String) -> String:
 	var participant := _participant_for(player_id)
 	if participant.is_empty():
@@ -78,16 +89,19 @@ func replace_disconnected_player(player_id: String) -> String:
 	return team
 
 
+## Returns the team assigned to `player_id`, or empty if not seated.
 func team_for_player(player_id: String) -> String:
 	var participant := _participant_for(player_id)
 	return "" if participant.is_empty() else str(participant.team)
 
 
+## Returns the player id holding the winning team's seat, or empty while active.
 func winner_player_id() -> String:
 	var winner := str(_state.get("winner", ""))
 	return "" if winner.is_empty() else str((_participants[winner] as Dictionary).player_id)
 
 
+## Validates and applies a seated player's board move, starting a duel on capture.
 func handle_move(player_id: String, move: Dictionary, now_ms: int) -> Dictionary:
 	var participant := _participant_for(player_id)
 	if participant.is_empty():
@@ -99,6 +113,7 @@ func handle_move(player_id: String, move: Dictionary, now_ms: int) -> Dictionary
 	return _apply_move(str(participant.team), move, now_ms)
 
 
+## Validates and stores a seated player's movement and fire input during an active duel.
 func handle_duel_input(player_id: String, input: Dictionary, now_ms: int) -> Dictionary:
 	if _duel_runtime.is_empty() or (_state.duel as Dictionary).is_empty():
 		return _failure("no-duel", "There is no active Warboard duel.")
@@ -124,7 +139,7 @@ func handle_duel_input(player_id: String, input: Dictionary, now_ms: int) -> Dic
 		return _failure("invalid-duel-input", "The duel input was outside the authoritative input contract.")
 	var delta := float(delta_value)
 	var move_axis := move_value as Vector2
-	if int(sequence_value) < 0 or not _finite(delta) or delta < 0.0 or delta > 0.1 or not _finite(move_axis.x) or not _finite(move_axis.y) or move_axis.length() > 1.001:
+	if int(sequence_value) < 0 or not is_finite(delta) or delta < 0.0 or delta > 0.1 or not move_axis.is_finite() or move_axis.length() > 1.001:
 		return _failure("invalid-duel-input", "The duel input was outside the authoritative input contract.")
 	if int(sequence_value) <= int(fighter.last_processed_input):
 		return _failure("stale-duel-input", "The duel input was already processed or arrived out of order.")
@@ -138,22 +153,25 @@ func handle_duel_input(player_id: String, input: Dictionary, now_ms: int) -> Dic
 	return _success(true)
 
 
+## Advances resolved feedback timers, active duels, bot turns, and turn timeouts.
 func tick(now_ms: int) -> Dictionary:
 	var cleared_feedback := _clear_resolved_feedback(now_ms)
 	if not str(_state.get("winner", "")).is_empty():
 		return _success(cleared_feedback)
 	if not _duel_runtime.is_empty() and not (_state.duel as Dictionary).is_empty():
 		return _step_duel(now_ms)
-	var participant: Dictionary = _participants[str(_state.turn)]
-	if bool(participant.is_bot) and now_ms >= _bot_action_at_ms:
-		var bot_move := choose_bot_move(_state, str(participant.team))
-		return _pass_turn(str(participant.team), now_ms) if bot_move.is_empty() else _apply_move(str(participant.team), bot_move, now_ms)
-	if now_ms >= int(_state.turn_ends_at_ms):
-		var timeout_move := choose_bot_move(_state, str(_state.turn))
-		return _pass_turn(str(_state.turn), now_ms) if timeout_move.is_empty() else _apply_move(str(_state.turn), timeout_move, now_ms)
+	var team := str(_state.turn)
+	var participant: Dictionary = _participants[team]
+	if (bool(participant.is_bot) and now_ms >= _bot_action_at_ms) or now_ms >= int(_state.turn_ends_at_ms):
+		var move := choose_bot_move(_state, team)
+		if move.is_empty():
+			_advance_turn(team, now_ms)
+			return _success(true)
+		return _apply_move(team, move, now_ms)
 	return _success(cleared_feedback)
 
 
+## Restarts a completed match when requested by a seated player.
 func rematch(player_id: String, now_ms: int) -> Dictionary:
 	if _participant_for(player_id).is_empty():
 		return _failure("not-a-player", "Only seated players can request a rematch.")
@@ -162,6 +180,7 @@ func rematch(player_id: String, now_ms: int) -> Dictionary:
 	return restart(now_ms)
 
 
+## Resets the board and duel state to a fresh match starting at `now_ms`.
 func restart(now_ms: int) -> Dictionary:
 	_state = Rules.create_initial_state(now_ms, _turn_duration_ms)
 	_duel_runtime.clear()
@@ -170,6 +189,7 @@ func restart(now_ms: int) -> Dictionary:
 	return _success(true)
 
 
+## Resolves the active duel immediately in favor of `winner_piece_id`.
 func resolve_active_duel(winner_piece_id: String, now_ms: int) -> Dictionary:
 	if _duel_runtime.is_empty() or (_state.duel as Dictionary).is_empty():
 		return _failure("no-duel", "There is no active duel to resolve.")
@@ -331,16 +351,14 @@ func _prepare_bot_input(fighter: Dictionary, target: Dictionary, now_ms: int) ->
 	fighter.last_input_at_ms = now_ms
 
 
-## The host aims each fighter at its opponent where it stands now, for bots
-## and humans alike: the skill in a duel is dodging.
+# The host aims each fighter at its opponent where it stands now, for bots
+# and humans alike: the skill in a duel is dodging.
 static func _face(fighter: Dictionary, opponent: Dictionary) -> void:
 	var offset: Vector2 = (opponent.position as Vector2) - (fighter.position as Vector2)
 	fighter.aim_yaw = atan2(offset.x, offset.y)
 
 
 func _finish_duel(winner_piece_id: String, now_ms: int) -> Dictionary:
-	if _duel_runtime.is_empty() or (_state.duel as Dictionary).is_empty():
-		return _failure("no-duel", "There is no active duel to resolve.")
 	var loser_piece_id := str(_state.duel.defender_piece_id) if winner_piece_id == str(_state.duel.attacker_piece_id) else str(_state.duel.attacker_piece_id)
 	var winner_piece := _piece(winner_piece_id)
 	var loser_piece := _piece(loser_piece_id)
@@ -409,7 +427,7 @@ func _sync_duel_snapshot(now_ms: int) -> void:
 
 
 func _fighter_snapshot(fighter: Dictionary, now_ms: int) -> Dictionary:
-	var piece := _piece_any(str(fighter.piece_id))
+	var piece := _piece(str(fighter.piece_id), false)
 	assert(not piece.is_empty(), "An active Warboard fighter is missing.")
 	var participant: Dictionary = _participants[str(fighter.team)]
 	var profile: Dictionary = DUEL_PROFILES[str(piece.kind)]
@@ -452,11 +470,6 @@ func _advance_turn(completed_team: String, now_ms: int) -> void:
 	_bot_action_at_ms = now_ms + _bot_think_ms
 
 
-func _pass_turn(team: String, now_ms: int) -> Dictionary:
-	_advance_turn(team, now_ms)
-	return _success(true)
-
-
 func _participant_for(player_id: String) -> Dictionary:
 	for participant: Dictionary in _participants.values():
 		if str(participant.player_id) == player_id:
@@ -464,20 +477,11 @@ func _participant_for(player_id: String) -> Dictionary:
 	return {}
 
 
-func _piece(piece_id: String) -> Dictionary:
+func _piece(piece_id: String, alive_only := true) -> Dictionary:
 	if piece_id.is_empty():
 		return {}
 	for candidate: Dictionary in _state.pieces as Array:
-		if str(candidate.id) == piece_id and bool(candidate.alive):
-			return candidate
-	return {}
-
-
-func _piece_any(piece_id: String) -> Dictionary:
-	if piece_id.is_empty():
-		return {}
-	for candidate: Dictionary in _state.pieces as Array:
-		if str(candidate.id) == piece_id:
+		if str(candidate.id) == piece_id and (not alive_only or bool(candidate.alive)):
 			return candidate
 	return {}
 
@@ -490,6 +494,7 @@ func _failure(code: String, message: String) -> Dictionary:
 	return {"ok": false, "changed": false, "warboard": state_snapshot(), "events": [], "error": {"code": code, "message": message}}
 
 
+## Deterministically selects the highest-scoring legal move for `team`, or empty if none exist.
 static func choose_bot_move(state: Dictionary, team: String) -> Dictionary:
 	var enemy_crown: Dictionary = {}
 	for candidate: Dictionary in state.get("pieces", []) as Array:
@@ -578,7 +583,3 @@ static func _segment_distance(start: Vector2, finish: Vector2, point: Vector2) -
 	var length_squared := segment.length_squared()
 	var weight := 0.0 if is_zero_approx(length_squared) else clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
 	return point.distance_to(start + segment * weight)
-
-
-static func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)

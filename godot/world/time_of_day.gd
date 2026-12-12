@@ -1,11 +1,12 @@
 class_name TimeOfDay
 extends RefCounted
 
-## Session lighting: where the sun sits and how it colours the sky, sea and
-## fog. Presentation only; the wind and sea never read it. Each preset tints
-## the art style's profile rather than replacing it, so Coastal Ink at dusk
-## still reads as Coastal Ink.
+## Session lighting presets controlling sun position and sky, sea, and fog
+## tinting. Presentation only, so the wind and sea never read it. Each preset
+## tints the art style's profile rather than replacing it, so Coastal Ink at
+## dusk still reads as Coastal Ink.
 
+## Available time-of-day lighting presets.
 enum Preset { MIDDAY, DAWN, GOLDEN_HOUR, DUSK }
 
 const NAMES := ["Midday", "Dawn", "Golden hour", "Dusk"]
@@ -13,8 +14,8 @@ const NAMES := ["Midday", "Dawn", "Golden hour", "Dusk"]
 ## How far a preset pulls the style's sky, sun, fog and ambient toward its own.
 const TINT_WEIGHT := 0.68
 
-## elevation/azimuth in degrees place the sun (azimuth is the light's yaw).
-## Colours are what the tint pulls toward; the multipliers scale the style.
+## Sun elevation and azimuth in degrees for each preset. Colour fields set the
+## target tint, and numeric multipliers scale the active art style.
 const PRESETS := {
 	Preset.MIDDAY: {
 		"elevation": 52.0, "azimuth": -38.0,
@@ -39,7 +40,7 @@ const PRESETS := {
 		"glow": Color("ffad55"), "glow_strength": 0.5,
 		"water": Color("1f7488"), "lamp": 1.2,
 	},
-	# The sun sits on the western horizon under an indigo sky; the beacon
+	# The sun sits on the western horizon under an indigo sky as the beacon
 	# lamp starts to matter.
 	Preset.DUSK: {
 		"elevation": 3.5, "azimuth": -36.0,
@@ -53,10 +54,12 @@ const PRESETS := {
 }
 
 
+## Clamps a preset `index` into the valid `Preset` range.
 static func clamp_preset(index: int) -> int:
 	return clampi(index, 0, NAMES.size() - 1)
 
 
+## Returns the lighting parameter table for preset `index`.
 static func preset(index: int) -> Dictionary:
 	return PRESETS[clamp_preset(index)]
 

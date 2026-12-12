@@ -20,17 +20,25 @@ const DOWNWIND_DEGREES := 110.0
 const LIFT_COLOR := Color("#7dff9a")
 const HEADER_COLOR := Color("#ff9a5c")
 
+## Smoothed horizontal true wind vector in world X/Z space (m/s).
 var true_wind := Vector2.ZERO
+## Smoothed horizontal apparent wind vector in world X/Z space (m/s).
 var apparent_wind := Vector2.ZERO
+## Smoothed board heading angle in radians.
 var heading_radians := 0.0
+## Whether opaque high-readability backing is enabled.
 var high_readability := true
+## Smoothed normalized gust factor in [0, 1].
 var gust_factor := 0.0
+## Smoothed sail rotation angle in radians.
 var sail_rotation_radians := 0.0
+## Smoothed forward sail drive force in newtons.
 var drive_force_n := 0.0
+## Smoothed yaw moment acting on the board in newton-meters.
 var yaw_moment_nm := 0.0
-## The wind's swing off its mean in compass degrees (positive veered), and
-## whether the course has shifts at all.
+## Smoothed wind swing off the course mean in compass degrees (positive veered).
 var shift_degrees := 0.0
+## Whether the current course has active wind shifts.
 var shifts_active := false
 
 var _target_true_wind := Vector2.ZERO
@@ -47,8 +55,8 @@ var _initialized := false
 func _ready() -> void:
 	custom_minimum_size = Vector2(204.0, 204.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(true)
 
+## Updates the target true/apparent wind vectors, board heading, and gust factor.
 func set_wind(true_vector: Variant, apparent_vector: Variant, heading: float, gust: float = 0.0) -> void:
 	_target_true_wind = _flatten(true_vector, _target_true_wind)
 	_target_apparent_wind = _flatten(apparent_vector, _target_apparent_wind)
@@ -75,23 +83,21 @@ func set_control_state(sail_angle_degrees: float, drive_n: float, yaw_nm: float)
 		yaw_moment_nm = _target_yaw_moment_nm
 	queue_redraw()
 
-## The wind's swing off the course's mean wind; `active` is false where the
-## wind holds steady.
+## Sets the wind's swing off the course mean. Pass active = false for steady wind.
 func set_shift(degrees: float, active: bool) -> void:
 	_target_shift_degrees = clampf(degrees, -45.0, 45.0) if active else 0.0
 	shifts_active = active
 	queue_redraw()
 
 
-## Degrees the shift has lifted (positive) or headed (negative) the rider's
-## current heading: how far the wind has moved aft or forward of where the
-## mean wind would be. Reads the latest facts, not the smoothed drawing.
+## Returns degrees the shift has lifted (positive) or headed (negative) the
+## rider's current heading from the mean wind, using the latest unsmoothed facts.
 func lift_degrees() -> float:
 	return _lift(-_target_true_wind, _target_shift_degrees, _target_heading)
 
 
-## The tactic the shift suggests: tack on a header upwind, gybe on a lift
-## downwind. Empty with no shift worth reading.
+## Returns the tactic suggested by the current shift, such as tacking on an
+## upwind header or gybing on a downwind lift, or empty when no shift applies.
 func shift_advice() -> String:
 	var lift := lift_degrees()
 	var source := -_target_true_wind
@@ -107,8 +113,8 @@ func shift_advice() -> String:
 	return "%s %d°%s" % [word, roundi(absf(lift)), advice]
 
 
-## How far a shift of `shift` degrees has moved the wind from `source` aft
-## (positive) of the bow at `heading`.
+# Computes how far a shift of shift degrees has moved the wind from source aft
+# (positive) of the bow at heading.
 func _lift(source: Vector2, shift: float, heading: float) -> float:
 	if not shifts_active or source.length() < CALM_THRESHOLD_MPS:
 		return 0.0
@@ -130,6 +136,7 @@ func _process(delta: float) -> void:
 	_animation_phase = fposmod(_animation_phase + delta * (0.55 + true_wind.length() * 0.035), 1.0)
 	queue_redraw()
 
+## Toggles opaque high-readability compass backing and schedules a redraw.
 func set_high_readability(enabled: bool) -> void:
 	high_readability = enabled
 	queue_redraw()
@@ -172,7 +179,7 @@ func _draw() -> void:
 	]), Color.WHITE)
 
 
-## The mean wind's diamond on the rim and the arc the wind has swung from it.
+# Draws the mean wind's diamond on the rim and the arc the wind has swung from it.
 func _draw_shift(center: Vector2, radius: float) -> void:
 	var source := -true_wind
 	if not shifts_active or source.length() < CALM_THRESHOLD_MPS:
@@ -225,14 +232,16 @@ func _draw_result_tendency(center: Vector2, radius: float) -> void:
 		return
 	var drive_ratio := clampf(drive_force_n / STRONG_DRIVE_N, 0.0, 1.0)
 	var turn_ratio := clampf(yaw_moment_nm / STRONG_YAW_MOMENT_NM, -1.0, 1.0)
-	# Positive Godot yaw turns board-forward left; screen X is therefore negated.
+	# Positive Godot yaw turns board-forward left, so screen X is negated.
 	var direction := Vector2(-turn_ratio * 0.72, -1.0).normalized()
 	var length := radius * lerpf(0.28, 0.72, drive_ratio)
 	_draw_arrow(center, direction, length, Color("#ffe985"), lerpf(2.5, 4.5, drive_ratio), fposmod(_animation_phase + 0.67, 1.0))
 
+## Returns true when the latest true wind speed is below CALM_THRESHOLD_MPS.
 func is_calm() -> bool:
 	return _target_true_wind.length() < CALM_THRESHOLD_MPS
 
+## Rotates a world X/Z vector into player-up compass space where board-forward is up.
 func to_player_view(world_direction: Vector2) -> Vector2:
 	# Player yaw is positive clockwise in the x/z projection used by the HUD.
 	# Rotating the world vector by that yaw maps board-forward to screen-up.

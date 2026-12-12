@@ -26,6 +26,7 @@ const CONTROL_FALLBACKS := {
 ## Another sail's wind shadow this much slower names the air dirty.
 const DIRTY_AIR_NOTICE := 0.06
 
+## Embedded player-up wind compass control.
 var compass: WindCompass
 var _wind_label: Label
 var _effect_label: Label
@@ -92,6 +93,7 @@ func _process(_delta: float) -> void:
 		key.add_theme_stylebox_override("normal", _key_style(active))
 		key.add_theme_color_override("font_color", Color("#071116") if active else Color("#f3fbff"))
 
+## Updates wind state, compass vectors, shift cues, and drive coaching from telemetry.
 func show_telemetry(data: Dictionary) -> void:
 	var wind := float(data.get("true_wind_mps", 0.0))
 	var drive := float(data.get("drive_force_n", 0.0))
@@ -108,10 +110,11 @@ func show_telemetry(data: Dictionary) -> void:
 		_coach_foil(bool(data.get("foiling", false)), float(data.get("foil_height", 0.0)), float(data.get("speed_mps", 0.0)))
 	_update_shift_label(str(data.get("wind_shift_pattern", "")))
 
+## Applies high-readability styling to the embedded wind compass.
 func apply_settings(snapshot: Dictionary) -> void:
 	compass.set_high_readability(bool(snapshot.get("high_readability", true)))
 
-## Coaches ride height on a foil board in place of the drive line.
+# Coaches ride height on a foil board in place of the drive line.
 func _coach_foil(flying: bool, height: float, speed_mps: float) -> void:
 	var lift := InputBindingsScript.primary_prompt("trick_grab_left", _device, "Q" if _device == "keyboard_mouse" else "LB")
 	var press := InputBindingsScript.primary_prompt("trick_grab_right", _device, "E" if _device == "keyboard_mouse" else "RB")
@@ -126,12 +129,14 @@ func _coach_foil(flying: bool, height: float, speed_mps: float) -> void:
 	else:
 		_effect_label.text = "FLYING %.2f m • %s LIFT  •  %s PRESS" % [height, lift, press]
 
+## Updates control hint badges for the active input device.
 func refresh_prompts(device: String) -> void:
 	_device = device
 	var fallbacks: Dictionary = CONTROL_FALLBACKS[device]
 	for action_id in _key_labels:
 		(_key_labels[action_id] as Label).text = InputBindingsScript.primary_prompt(action_id, device, str(fallbacks[action_id]))
 
+## Shows the wind panel during active sailing phases outside Warboard.
 func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
 	visible = phase in ["countdown", "play"] and activity_id != "warboard"
 

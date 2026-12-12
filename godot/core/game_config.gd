@@ -1,7 +1,8 @@
 class_name GameConfig
 extends RefCounted
 
-## SI units where practical. One world unit is one meter.
+## Shared physical and arena constants in SI units where practical.
+## One world unit equals one meter.
 
 const PHYSICS_HZ := 60.0
 const AIR_DENSITY := 1.225
@@ -29,8 +30,8 @@ const LATERAL_RESISTANCE := 7.8
 
 const WORLD_RADIUS := 175.0
 const WATER_LEVEL := 0.0
-## Name, collision centre, waterline radius and height. WorldBuilder builds
-## them; WaveSurface shoals the long swells to calm water around them.
+## Island descriptors: name, collision center, waterline radius, and height.
+## WorldBuilder constructs them and WaveSurface shoals long swells around them.
 const ISLANDS := [
 	["HomeIsland", Vector3(-68.0, -1.0, -20.0), 28.0, 5.8],
 	["NorthIslet", Vector3(48.0, -1.4, -100.0), 17.0, 4.1],

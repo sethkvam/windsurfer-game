@@ -2,7 +2,7 @@ class_name SailSurfaceMaterial
 extends RefCounted
 
 ## Presentation-only sail camber and flutter. Runtime force calculations remain
-## authoritative; this shader only visualizes already-computed wind state.
+## authoritative, and this shader only visualizes already-computed wind state.
 
 const ModelTextureLibraryScript := preload("res://styles/model_texture_library.gd")
 const WeatherContractScript := preload("res://world/weather_contract.gd")
@@ -10,15 +10,20 @@ const WeatherContractScript := preload("res://world/weather_contract.gd")
 const NORMAL_MOTION_SCALE := 1.0
 const REDUCED_MOTION_SCALE := 0.24
 
+static var _shader: Shader
+
+## Creates a new sail ShaderMaterial using the cached sail shader and optional
+## reduced-motion flag, texture pack, and equipment condition state.
 static func create(
 	reduced_motion := false,
 	texture_pack: Dictionary = {},
 	condition: Dictionary = {}
 ) -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = _shader_code()
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = _shader_code()
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = _shader
 	material.set_shader_parameter("sail_color", Color(0.95, 0.27, 0.16, 1.0))
 	material.set_shader_parameter("accent_color", Color(1.0, 0.72, 0.30, 1.0))
 	material.set_shader_parameter("wind_pressure", 0.25)
@@ -34,6 +39,8 @@ static func create(
 	apply_equipment_condition(material, condition)
 	return material
 
+## Updates the live wind pressure, gust strength, and sheet tension parameters
+## on `material`.
 static func update_state(
 	material: ShaderMaterial,
 	wind_pressure: float,
@@ -46,6 +53,7 @@ static func update_state(
 	material.set_shader_parameter("gust_strength", clampf(gust_strength, 0.0, 1.0))
 	material.set_shader_parameter("sheet_tension", clampf(sheet_tension, 0.0, 1.0))
 
+## Applies base sail colour, roughness, and metallic values from the active art style.
 static func apply_style(material: ShaderMaterial, sail_color: Color, roughness: float, metallic: float) -> void:
 	if material == null:
 		return
@@ -56,12 +64,13 @@ static func apply_style(material: ShaderMaterial, sail_color: Color, roughness: 
 	material.set_shader_parameter("surface_roughness", clampf(roughness, 0.12, 0.92))
 	material.set_shader_parameter("surface_metallic", clampf(metallic, 0.0, 0.35))
 
+## Scales sail camber and flutter deformation down when reduced motion is enabled.
 static func apply_reduced_motion(material: ShaderMaterial, reduced_motion: bool) -> void:
 	if material != null:
 		material.set_shader_parameter("motion_scale", REDUCED_MOTION_SCALE if reduced_motion else NORMAL_MOTION_SCALE)
 
 ## Applies a nullable hero_sail pack after material creation. The sail draws its
-## own panel design, so it samples only the condition mask; without one, wear
+## own panel design, so it samples only the condition mask. Without one, wear
 ## covers the whole sail evenly.
 static func apply_texture_pack(material: ShaderMaterial, texture_pack: Dictionary) -> void:
 	if material == null:

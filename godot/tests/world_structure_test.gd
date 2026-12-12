@@ -26,7 +26,7 @@ class CalmWindField:
 		return sample
 
 
-func _init() -> void:
+func _initialize() -> void:
 	call_deferred("_run")
 
 

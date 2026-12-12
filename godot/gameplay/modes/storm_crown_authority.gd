@@ -1,27 +1,37 @@
 class_name StormCrownAuthority
 extends RefCounted
 
-## Supplied-time Storm Crown authority. It emits impulses for the integration
-## owner to apply; it never mutates player transforms itself.
+## Supplied-time Storm Crown zone-control authority. It returns hazard
+## impulses for the host room to apply and never mutates player transforms directly.
 
+## Default countdown duration in milliseconds before scoring begins.
 const DEFAULT_COUNTDOWN_MS := 3000
+## Default active round duration in milliseconds.
 const DEFAULT_DURATION_MS := 45000
+## Default scoring rate per second inside the crown zone.
 const DEFAULT_POINTS_PER_SECOND := 10.0
+## Default radius of the moving crown zone in metres.
 const DEFAULT_ZONE_RADIUS := 34.0
-## The zone drifts over open water south-east of the spawn, between East Islet,
-## the South Launch Ramp and the windward circuit's first two gates. Every
-## point of it stays outside the 52 m sanctuary and inside the 145 m that bots
-## sail to, a band only 25 m wide for its centre, so it sways ±24 m along that
-## band and only ±3.6 m across it.
+## Base center of the moving zone over open water south-east of the spawn,
+## outside the sanctuary and inside the bots' sailing radius.
 const ZONE_BASE := Vector3(57.0, 0.5, 87.0)
+## Primary sway vector along the open-water band.
 const ZONE_SWAY_ALONG := Vector3(-20.0, 0.0, 13.0)
+## Secondary sway vector across the open-water band.
 const ZONE_SWAY_ACROSS := Vector3(2.0, 0.0, 3.0)
+## Full sway period of the crown zone in milliseconds.
 const ZONE_PERIOD_MS := 13000
+## Interval in milliseconds between deterministic storm gusts.
 const GUST_PERIOD_MS := 5000
+## Warning lead time in milliseconds before each storm gust hits.
 const GUST_WARNING_MS := 1000
+## Interval in milliseconds between deterministic storm waves.
 const WAVE_PERIOD_MS := 7500
+## Warning lead time in milliseconds before each storm wave hits.
 const WAVE_WARNING_MS := 1200
+## Velocity impulse magnitude applied by a storm gust in metres per second.
 const GUST_IMPULSE := 17.0
+## Velocity impulse magnitude applied by a storm wave in metres per second.
 const WAVE_IMPULSE := 12.0
 
 var _countdown_ms := DEFAULT_COUNTDOWN_MS
@@ -42,6 +52,7 @@ func _init(options: Dictionary = {}) -> void:
 	_zone_radius = float(options.get("zone_radius", DEFAULT_ZONE_RADIUS))
 
 
+## Starts a new Storm Crown countdown for all riders currently in the room.
 func start(players: Dictionary, now_ms: int) -> Dictionary:
 	var started_at_ms := now_ms + _countdown_ms
 	_participants.clear()
@@ -66,18 +77,18 @@ func start(players: Dictionary, now_ms: int) -> Dictionary:
 	return _update(true, [], true)
 
 
+## Starts another round once the previous round has reached `results`.
 func rematch(players: Dictionary, now_ms: int) -> Dictionary:
 	if str(_match.phase) != "results":
 		return _update(false, [], false)
 	return start(players, now_ms)
 
 
+## Advances countdown, zone scoring, deterministic hazards, and round completion.
 func step(players: Dictionary, now_ms: int) -> Dictionary:
 	if str(_match.phase) in ["idle", "results"]:
 		return _update(false, [], false)
-	var started_at_ms := int(_match.get("started_at_ms", -1))
-	if started_at_ms < 0:
-		return _update(false, [], false)
+	var started_at_ms := int(_match.started_at_ms)
 	var changed := false
 	var lifecycle_changed := false
 	if str(_match.phase) == "countdown":
@@ -107,6 +118,7 @@ func step(players: Dictionary, now_ms: int) -> Dictionary:
 	return _update(changed or not knockbacks.is_empty(), knockbacks, lifecycle_changed)
 
 
+## Removes a disconnected rider from active participants and scores.
 func remove_player(player_id: String) -> void:
 	_participants.erase(player_id)
 	(_match.get("scores", {}) as Dictionary).erase(player_id)
@@ -114,12 +126,13 @@ func remove_player(player_id: String) -> void:
 		_match.winner_id = ""
 
 
+## Returns a detached snapshot of the current Storm Crown match state.
 func match_snapshot() -> Dictionary:
 	return _match.duplicate(true)
 
 
-## Where the crown zone is for `player_id` while a round counts down or is
-## under way, as {"position", "radius"}; empty for non-participants.
+## Returns the crown zone for `player_id` while a round counts down or is under
+## way, as `{"position", "radius"}`, or empty for non-participants.
 func zone_for(player_id: String, now_ms: int) -> Dictionary:
 	if not str(_match.phase) in ["countdown", "active"] or not _participants.has(player_id):
 		return {}
@@ -127,6 +140,7 @@ func zone_for(player_id: String, now_ms: int) -> Dictionary:
 	return {"position": zone_at(started_at_ms, maxi(now_ms, started_at_ms)), "radius": _zone_radius}
 
 
+## Returns the world center of the crown zone at `now_ms` for a round starting at `started_at_ms`.
 static func zone_at(started_at_ms: int, now_ms: int) -> Vector3:
 	var phase := (float(now_ms - started_at_ms) / float(ZONE_PERIOD_MS)) * TAU
 	return ZONE_BASE + ZONE_SWAY_ALONG * sin(phase) + ZONE_SWAY_ACROSS * sin(phase * 0.7 + 0.8)

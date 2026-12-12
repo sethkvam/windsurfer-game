@@ -14,37 +14,60 @@ const INK := Color("e2eaf1")
 const MUTED := Color("95a9ba")
 const ACCENT := Color("7cddc7")
 const GHOST := Color(1.0, 0.62, 0.30, 0.34)
-## Handle colours per end point; trails reuse them.
+## Handle colours per end point, also reused for limb trails.
 const END_COLORS := {"left_hand": Color("5cc8ff"), "right_hand": Color("ffc35c"), "left_foot": Color("7be08a"), "right_foot": Color("ff7fb0")}
 const END_JOINTS := {"left_hand": "LeftHand", "right_hand": "RightHand", "left_foot": "LeftFoot", "right_foot": "RightFoot"}
 const HANDLE_PICK_PX := 18.0
 
+## All available motion clips from the Animation Lab catalog.
 var catalog := Catalog.clips()
+## Index of the currently selected clip in catalog.
 var selected := 14
+## Pinned reference animation tuning displayed in the left lane.
 var reference: Tuning = preload("res://player/rider_animation_defaults.tres").duplicate(true)
+## Editable working-copy animation tuning displayed in the right lane.
 var edited: Tuning = reference.duplicate(true)
+## Whether timeline playback is currently advancing.
 var playing := true
+## Whether playback wraps back to tick 0 at the end of a clip.
 var looping := true
+## Playback speed multiplier applied to frame delta.
 var speed := 1.0
+## Current timeline position in seconds.
 var playhead := 0.0
+## Whether the lanes render the authored rider GLB (true) or procedural fallback.
 var authored := true
+## Whether the reference lane is visible alongside the working copy.
 var compare := true
+## Whether the orbit cameras follow board and trick transforms.
 var track_rig := true
-## +1 stages direction-free motions on port (sail to +X), -1 on starboard.
+## Stages direction-free motions on port (+1, sail to +X) or starboard (-1).
 var tack_side := 1.0
+## Whether the translucent reference ghost overlays the working copy.
 var ghost_enabled := false
+## Whether limb endpoint trails are drawn over the clip duration.
 var trails_enabled := false
+## Current orbit camera yaw angle in radians.
 var camera_yaw := -0.65
+## Current orbit camera pitch angle in radians.
 var camera_pitch := 0.18
+## Current orbit camera distance from camera_target in meters.
 var camera_distance := 10.5
+## Local focus point targeted by the orbit cameras.
 var camera_target := Vector3(0.0, 1.8, 0.0)
+## Reference (index 0) and working-copy (index 1) Replay instances.
 var lanes: Array = []
 ## Reference replay drawn translucently inside the working-copy view.
 var ghost: Replay
+## Offscreen Studio renderer used for captures, filmstrips, and trails.
 var studio: Studio
+## Orbit cameras for the reference and working-copy subviewports.
 var cameras: Array[Camera3D] = []
+## Container panels for the reference and working-copy lanes.
 var lane_panels: Array[Control] = []
+## Telemetry readout labels beneath the reference and working-copy lanes.
 var lane_readouts: Array[Label] = []
+## Draggable 3D endpoint handle meshes keyed by limb target name.
 var handles: Dictionary = {}
 var _catalog_list: ItemList
 var _rig_choice: OptionButton
@@ -306,7 +329,7 @@ func _build_lane(parent: Control, index: int) -> void:
 	lane_readouts.append(readout)
 	_update_cameras()
 
-## Draggable spheres for the working copy's hands and feet, and their trails.
+# Builds draggable spheres for the working copy's hands and feet, plus trails.
 func _build_handles(world: Node3D) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.055
@@ -357,13 +380,15 @@ func _filter_catalog(query: String) -> void:
 			_catalog_list.select(item)
 	_catalog_list.ensure_current_is_visible()
 
-## The selected motion, staged on the chosen tack when it has no direction.
+## Returns the selected motion staged on the chosen tack when direction-free.
 func active_clip() -> Dictionary:
 	return Catalog.on_tack(catalog[selected], tack_side)
 
+## Returns "port" or "starboard" for the current tack_side.
 func tack_name() -> String:
 	return "port" if tack_side > 0.0 else "starboard"
 
+## Switches tack staging (+1 port, -1 starboard) and rebuilds the replays.
 func set_tack(side: float) -> void:
 	tack_side = side
 	_tack_choice.select(0 if side > 0.0 else 1)
@@ -418,8 +443,8 @@ func _rebuild_replays() -> void:
 func _replays() -> Array:
 	return lanes + [ghost] if ghost_enabled else lanes
 
-## Tints the reference rider and rig; its board matches the working copy's
-## exactly, so it is hidden rather than drawn over it.
+# Tints the reference rider and rig. Its board matches the working copy's
+# exactly, so it is hidden rather than drawn over it.
 func _apply_ghost_look(node: Node, rig_part := false) -> void:
 	var visual: Node = ghost.visual
 	rig_part = rig_part or node == visual._rider_rig or node == visual._sail_pivot
@@ -495,7 +520,7 @@ func _rebuild_inspector() -> void:
 	_button(_inspector, "Reset copy to reference", reset_edited)
 	_inspector.add_child(_wrapped("Tuning is shared across related motions. Export a .tres to reuse it in the game.", MUTED))
 
-## Seconds, Tween curve and easing for one phase, with a sketch of the curve.
+# Adds seconds, Tween curve, and easing controls for one phase with a preview curve.
 func _add_phase_control(pose: String, phase_name: String) -> void:
 	var shape := edited.phase(pose, phase_name)
 	var toggle := CheckBox.new()
@@ -555,9 +580,9 @@ func _add_phase_control(pose: String, phase_name: String) -> void:
 func _add_target_control(pose: String, end: String) -> void:
 	var row := HBoxContainer.new()
 	_inspector.add_child(row)
-	var name := _label(end.capitalize(), 13, END_COLORS[end])
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name)
+	var end_label := _label(end.capitalize(), 13, END_COLORS[end])
+	end_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(end_label)
 	if not edited.has_target(pose, end):
 		_button(row, "Pin", func(): pin_target(pose, end))
 		return
@@ -577,15 +602,15 @@ func _add_target_control(pose: String, end: String) -> void:
 		spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		spin.tooltip_text = "%s %s (m)" % [end, ["X", "Y", "Z"][axis]]
 		spin.value_changed.connect(func(value: float):
-			var position := edited.target(pose, end)
-			position[axis] = value
-			edited.set_target(pose, end, position)
+			var target_pos := edited.target(pose, end)
+			target_pos[axis] = value
+			edited.set_target(pose, end, target_pos)
 			_tuning_changed())
 		values.add_child(spin)
 
 ## Holds an end point where the working copy shows it now. Outside the pose,
 ## this is the limb's rest reach, which still makes a sensible start. Targets
-## are stored on port tack; starboard shows them mirrored on the other limb.
+## are stored on port tack, and starboard shows them mirrored on the other limb.
 func pin_target(pose: String, end: String) -> void:
 	var stance: RiderStance = lanes[1].visual.stance
 	edited.set_target(pose, end, stance.mirror_trick_point(stance.limb_endpoint(stance.trick_end_joint(end))))
@@ -620,17 +645,20 @@ func _tuning_changed() -> void:
 	if _dragging.is_empty():
 		_refresh_trails()
 
+## Promotes the working copy to the pinned reference tuning.
 func pin_reference() -> void:
 	reference = edited.duplicate(true)
 	_rebuild_replays()
 	_status.text = "Reference updated from working copy · Both lanes now begin with identical tuning"
 
+## Resets the working copy back to the pinned reference tuning.
 func reset_edited() -> void:
 	edited = reference.duplicate(true)
 	_rebuild_inspector()
 	_rebuild_replays()
 	_status.text = "Working copy reset to reference · Save to replace your local draft"
 
+## Seeks every active replay lane to tick and refreshes transport readouts.
 func seek_tick(value: int) -> void:
 	_pending_seek = -1
 	var tick := clampi(value, 0, int(_scrubber.max_value))
@@ -639,10 +667,12 @@ func seek_tick(value: int) -> void:
 		lane.seek(tick)
 	_sync_transport()
 
+## Pauses playback and advances or rewinds by direction frames.
 func step_frame(direction: int) -> void:
 	playing = false
 	seek_tick(roundi(playhead * Catalog.FPS) + direction)
 
+## Toggles playback, restarting from tick 0 if already at the end of the clip.
 func toggle_playback() -> void:
 	playing = not playing
 	if playing and playhead >= float(catalog[selected].duration):
@@ -690,8 +720,8 @@ func _sync_transport() -> void:
 	_update_cameras()
 	_update_handles()
 
-## Handles appear while a trick pose is showing; a set target draws at the
-## target itself, so a reach the limb cannot complete stays visible.
+# Shows handles while a trick pose is active. A set target draws at the target
+# itself so a reach the limb cannot complete stays visible.
 func _update_handles() -> void:
 	var replay: Replay = lanes[1]
 	var pose: String = replay.visual.stance.active_pose if is_instance_valid(replay.visual) else ""
@@ -704,29 +734,29 @@ func _update_handles() -> void:
 		var point := stance.mirror_trick_point(edited.target(pose, end)) if edited.has_target(pose, end) else stance.limb_endpoint(stance.trick_end_joint(end))
 		handle.global_position = replay.visual.to_global(point)
 
-func _pick_handle(position: Vector2) -> String:
+func _pick_handle(screen_pos: Vector2) -> String:
 	var best := ""
 	var nearest := HANDLE_PICK_PX
 	for end in handles:
 		var handle: MeshInstance3D = handles[end]
 		if not handle.visible or cameras[1].is_position_behind(handle.global_position):
 			continue
-		var distance := cameras[1].unproject_position(handle.global_position).distance_to(position)
+		var distance := cameras[1].unproject_position(handle.global_position).distance_to(screen_pos)
 		if distance < nearest:
 			nearest = distance
 			best = end
 	return best
 
-func _drag_handle(position: Vector2) -> void:
+func _drag_handle(screen_pos: Vector2) -> void:
 	var camera := cameras[1]
-	var hit: Variant = _drag_plane.intersects_ray(camera.project_ray_origin(position), camera.project_ray_normal(position))
+	var hit: Variant = _drag_plane.intersects_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
 	if hit == null:
 		return
 	handles[_dragging].global_position = hit
 	edited.set_target(_drag_pose, _dragging, lanes[1].visual.stance.mirror_trick_point(lanes[1].visual.to_local(hit)))
 	_drag_dirty = true
 
-## Hand and foot paths over the whole clip, replayed offscreen in the studio.
+# Rebuilds hand and foot paths over the whole clip using the offscreen studio.
 func _refresh_trails() -> void:
 	if _trails == null:
 		return
@@ -761,6 +791,7 @@ func _refresh_trails() -> void:
 				mesh.surface_add_vertex(point)
 			mesh.surface_end()
 
+## Moves both orbit cameras to a named preset from Studio.VIEWS.
 func set_camera(view: String) -> void:
 	var preset := Studio.camera_preset(view)
 	camera_yaw = preset.yaw
@@ -769,6 +800,7 @@ func set_camera(view: String) -> void:
 	camera_target = preset.target
 	_update_cameras()
 
+## Returns the current orbit camera parameters as a view dictionary.
 func current_view() -> Dictionary:
 	return {"yaw": camera_yaw, "pitch": camera_pitch, "distance": camera_distance, "target": camera_target}
 
@@ -844,7 +876,7 @@ func _open_file_dialog(action: String) -> void:
 	}[action]
 	_file_dialog.popup_centered_ratio(0.7)
 
-## Metadata shared by every capture bundle; `open_capture` reads it back.
+## Builds metadata shared by every capture bundle, read back by open_capture.
 func capture_details(path: String) -> Dictionary:
 	return {
 		"schema": CAPTURE_SCHEMA,
@@ -993,15 +1025,13 @@ func play_freely() -> Error:
 	var profile := _save_play_profile()
 	if profile.is_empty():
 		return ERR_FILE_CANT_WRITE
-	var pid := OS.create_process(OS.get_executable_path(), free_play_arguments(profile))
+	var args := PackedStringArray(["--path", ProjectSettings.globalize_path("res://"), "--", "--animation-profile=" + profile])
+	var pid := OS.create_process(OS.get_executable_path(), args)
 	_status.text = ("Playing freely with the working copy (%s)" % profile.get_file()) if pid > 0 else "Play freely could not start Godot"
 	return OK if pid > 0 else ERR_CANT_FORK
 
-static func free_play_arguments(profile: String) -> PackedStringArray:
-	return PackedStringArray(["--path", ProjectSettings.globalize_path("res://"), "--", "--animation-profile=" + profile])
-
-## Saves the working copy where the game launches read it, apart from both the
-## runtime profile and the author's drafts. Returns "" when it cannot.
+# Saves the working copy where game launches read it, apart from both the
+# runtime profile and the author's drafts. Returns "" on failure.
 func _save_play_profile() -> String:
 	DirAccess.make_dir_recursive_absolute(PLAY_DIR)
 	var profile := ProjectSettings.globalize_path(PLAY_DIR.path_join("working-copy.tres"))
@@ -1024,6 +1054,7 @@ func _poll_play_in_game() -> void:
 		row.case, "PASS" if report.failures.is_empty() else "FAIL", row.trick_label, row.max_roll_moment_nm,
 		"" if report.failures.is_empty() else " · " + "; ".join(report.failures), ProjectSettings.globalize_path(PLAY_DIR)]
 
+## Validates and saves the working-copy tuning resource to path.
 func save_profile(path: String) -> Error:
 	if not edited.is_valid():
 		_status.text = "Could not save: tuning contains an invalid value"
@@ -1035,6 +1066,7 @@ func save_profile(path: String) -> Error:
 		_status.text = "Could not save: " + error_string(error)
 	return error
 
+## Loads a tuning resource from path into the working copy and refreshes lanes.
 func load_profile(path: String) -> Error:
 	var loaded := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as Tuning
 	if loaded == null or not loaded.is_valid():

@@ -1,13 +1,15 @@
 class_name RecoveryFeedback
 extends Node3D
 
-## Presentation-only water-contact feedback for the wipeout recovery sequence.
-## The node is intended to be parented to the player, so all anchors remain
-## player-local and do not participate in movement or collision.
+## Presentation-only water contact feedback for the recovery sequence.
+## Parent this node to the player so all anchors remain player-local and do not
+## participate in movement or collision.
 
 const MAX_EFFECT_IMPULSES := 64
 
+## Current normalized recovery phase name ("riding", "catapult", "treading", or "climbing").
 var active_phase := "riding"
+## Cumulative count of burst and ring impulses triggered since creation, capped at MAX_EFFECT_IMPULSES.
 var effect_impulse_count := 0
 
 var _water_contact: Callable
@@ -25,12 +27,11 @@ var _ring_loops := false
 func _ready() -> void:
 	_build_effects()
 	_connect_events()
-	var events := get_node_or_null("/root/GameEvents")
-	if events != null:
-		events.water_impact.connect(_on_water_impact)
 	_connect_settings()
 	_refresh_settings()
 
+## Registers the callable returning the player-local water contact anchor for
+## recovery splashes, foam, and rings.
 func configure(water_contact: Callable) -> void:
 	_water_contact = water_contact
 	if is_inside_tree():
@@ -43,11 +44,18 @@ func _process(delta: float) -> void:
 	# and otherwise expands and fades out, climbing included.
 	if _water_ring == null or not _water_ring.visible:
 		return
+	var step := maxf(delta, 0.0)
 	if _ring_loops:
-		_update_treading_ring(delta)
+		_ring_age = fmod(_ring_age + step, _ring_duration)
+		_apply_ring_state(_ring_age / maxf(_ring_duration, 0.01), true)
 	else:
-		_update_temporary_ring(delta)
+		_ring_age += step
+		if _ring_age >= _ring_duration:
+			_water_ring.visible = false
+			return
+		_apply_ring_state(_ring_age / maxf(_ring_duration, 0.01), false)
 
+## Returns how many recovery particle emitters and rings are currently active.
 func active_effect_count() -> int:
 	var count := 0
 	for effect in [_impact_spray, _entry_splash, _climb_spray, _treading_foam]:
@@ -244,17 +252,6 @@ func _start_ring(strength: float) -> void:
 		material.set_shader_parameter("ring_alpha", strength * (0.56 if _reduced_motion else 1.0))
 	effect_impulse_count = mini(effect_impulse_count + 1, MAX_EFFECT_IMPULSES)
 
-func _update_treading_ring(delta: float) -> void:
-	_ring_age = fmod(_ring_age + maxf(delta, 0.0), _ring_duration)
-	_apply_ring_state(_ring_age / maxf(_ring_duration, 0.01), true)
-
-func _update_temporary_ring(delta: float) -> void:
-	_ring_age += maxf(delta, 0.0)
-	if _ring_age >= _ring_duration:
-		_water_ring.visible = false
-		return
-	_apply_ring_state(_ring_age / maxf(_ring_duration, 0.01), false)
-
 func _apply_ring_state(progress: float, looping: bool) -> void:
 	if not is_instance_valid(_water_ring):
 		return
@@ -271,26 +268,29 @@ func _refresh_anchor() -> void:
 		position = _water_contact.call()
 
 func _connect_events() -> void:
-	var events := _events()
+	var events := get_node_or_null("/root/GameEvents")
 	if events == null:
 		return
 	if not events.wipeout_started.is_connected(_on_wipeout_started):
 		events.wipeout_started.connect(_on_wipeout_started)
 	if not events.recovery_phase_changed.is_connected(_on_recovery_phase_changed):
 		events.recovery_phase_changed.connect(_on_recovery_phase_changed)
+	if not events.water_impact.is_connected(_on_water_impact):
+		events.water_impact.connect(_on_water_impact)
 
 func _connect_settings() -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
 		settings.settings_changed.connect(_on_settings_changed)
 
 func _refresh_settings() -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	if settings == null:
 		apply_visual_settings({"reduced_motion": false}, {"spray_particles": 96})
 		return
 	apply_visual_settings(settings.snapshot(), settings.get_graphics_budget())
 
+## Applies reduced-motion and graphics-budget settings to all recovery emitters.
 func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
 	_spray_budget = maxi(8, int(budget.get("spray_particles", 96)))
@@ -302,15 +302,9 @@ func apply_visual_settings(snapshot: Dictionary, budget: Dictionary) -> void:
 		effect.speed_scale = 0.58 if _reduced_motion else 1.0
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
-	var settings := _settings()
+	var settings := get_node_or_null("/root/GameSettings")
 	var budget: Dictionary = settings.get_graphics_budget() if settings != null else {"spray_particles": 96}
 	apply_visual_settings(snapshot, budget)
-
-func _settings() -> Node:
-	return get_node_or_null("/root/GameSettings")
-
-func _events() -> Node:
-	return get_node_or_null("/root/GameEvents")
 
 func _on_water_impact(speed: float) -> void:
 	_refresh_anchor()

@@ -1,12 +1,13 @@
 extends RefCounted
 
-## Sails a headless RiderSim from one scripted RiderIntent per tick, so the
-## lab's turns, pumping and recovery are gameplay motion, not copies of it
-## (A41). Steady wind on flat water, a fixed spawn and a fixed timestep make
-## every rebuild step through the same ticks, so seeking stays repeatable.
+## Sails a headless RiderSim from one scripted RiderIntent per tick so Animation
+## Lab's turns, pumping, and recovery run real gameplay motion rather than
+## approximations. Steady wind on flat water, a fixed spawn, and a fixed
+## timestep make every rebuild step through the same ticks so seeking stays
+## repeatable.
 ##
-## Gameplay faces the board into the world; the lab keeps it facing -Z so its
-## cameras stay on the board. `lab_frame` turns the sim's world-space wind and
+## Gameplay faces the board into the world, while the lab keeps it facing -Z so
+## its cameras stay on the board. Call lab_frame to turn world-space wind and
 ## force vectors into that frame.
 const Sim := preload("res://player/rider_sim.gd")
 const Intent := preload("res://player/rider_intent.gd")
@@ -19,9 +20,8 @@ const WIND_CLOCK_SECONDS := 1200.0
 ## When the scripted steer, pump or wipeout begins (each clip's first phase).
 const ACTION_SECONDS := 0.65
 const STEER_LIMIT := 0.7
-## Per kind: true wind (m/s) and the headings steered, as [from seconds,
-## degrees off the wind]; negative degrees are on the other tack. Turns follow
-## `tools/maneuver_probe.gd`'s matrix. A cancelled tack bears away again
+## Per kind: true wind (m/s) and steered headings as [from_seconds, degrees_off_wind],
+## with negative degrees on the opposite tack. A cancelled tack bears away again
 ## before the bow crosses the wind.
 const SCRIPTS := {
 	"tack": {"wind": 11.0, "headings": [[-INF, 50.0], [ACTION_SECONDS, -60.0]]},
@@ -31,9 +31,11 @@ const SCRIPTS := {
 	"recovery": {"wind": 11.0, "headings": [[-INF, 90.0]]},
 }
 
+## Headless RiderSim instance sailing the active clip.
 var sim: Sim
+## Clip metadata dictionary currently being simulated.
 var clip: Dictionary
-## Clip tick of the last step; -1 before the clip starts.
+## Clip tick of the last step, or -1 before the clip starts.
 var tick := -1
 var _intent := Intent.new()
 var _field: WindField
@@ -42,12 +44,14 @@ var _headings: Array = []
 var _spawn_height := 0.0
 var _lab_frame := Stance.Frame.new()
 
+## Returns true when this driver handles the given clip dictionary's kind.
 static func simulates(value: Dictionary) -> bool:
 	return SCRIPTS.has(value.get("kind", ""))
 
-## A still field for every lab rider. `rebuild` clears the last rider's wind
-## shadow, so one field serves every replay of a lane. Kept out of the scene
-## tree, it never advances its own clock; the owner frees it.
+## Creates a steady flat-water WindField for lab riders. Calling rebuild clears
+## the previous rider's wind shadow so one field serves every replay of a lane.
+## Kept out of the scene tree, it never advances its own clock and must be freed
+## by its owner.
 static func make_field() -> WindField:
 	var field := WindField.new()
 	field._weather_target = {}
@@ -58,8 +62,8 @@ static func make_field() -> WindField:
 	field.waves.set_wind_direction(Vector3.RIGHT, WIND_CLOCK_SECONDS, true)
 	return field
 
-## A fresh rider for the clip, not yet spawned: show `sim.stance`, then
-## `start`. Port (side +1) puts the sail to +X, as the fixtures do.
+## Builds a fresh RiderSim for value on field without spawning it yet. Port
+## (side +1) puts the sail to +X, matching the pose fixtures.
 func rebuild(value: Dictionary, field: WindField, tuning: Stance.AnimationTuning, presenter: Object) -> void:
 	if sim != null:
 		field.clear_shadow(sim.get_instance_id())
@@ -77,7 +81,7 @@ func rebuild(value: Dictionary, field: WindField, tuning: Stance.AnimationTuning
 	sim.presenter = presenter
 
 ## Spawns on the entry heading and sails the lead-in. The presenter receives
-## every stance frame, the lead-in's too, so the shown rig settles with it.
+## every stance frame, including lead-in frames, so the shown rig settles.
 func start() -> void:
 	sim.reset_to_spawn()
 	_spawn_height = sim.body.global_transform.origin.y
@@ -86,15 +90,17 @@ func start() -> void:
 	while tick < -1:
 		_step()
 
+## Steps the headless simulation forward until tick reaches target_tick.
 func advance_to(target_tick: int) -> void:
 	while tick < target_tick:
 		_step()
 
+## Returns the board's current vertical offset from its spawn water height.
 func height() -> float:
 	return sim.body.global_transform.origin.y - _spawn_height
 
-## The sim's frame with world vectors turned into the lab's board-facing frame.
-## Reuses one frame; read it before the next tick.
+## Returns frame with world vectors turned into the lab's board-facing frame.
+## Reuses one Frame instance, so read it before the next tick.
 func lab_frame(frame: Stance.Frame) -> Stance.Frame:
 	for property in frame.get_property_list():
 		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
@@ -120,7 +126,7 @@ func _step() -> void:
 	sim.step(DT, _intent)
 	_field.simulation_time_seconds += DT
 
-## Prevailing wind +X: yaw 90° is head to wind.
+# Prevailing wind +X: yaw 90 deg is head to wind.
 func _heading_yaw(seconds: float) -> float:
 	var degrees := 0.0
 	for heading in _headings:

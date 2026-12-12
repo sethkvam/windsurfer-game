@@ -1,16 +1,16 @@
 class_name NativeGameServer
 extends RefCounted
 
-## One-room host authority. The transport authenticates a command to a peer;
-## this module owns state mutation, movement, combat, pickups, bots, modes, and
-## detached snapshots. It never reads local Input or the SceneTree clock.
+## One-room host authority. The transport authenticates each command to a peer,
+## and this module owns state mutation, movement, combat, pickups, bots, modes,
+## and detached snapshots. It never reads local Input or the SceneTree clock.
 ##
 ## Every rider the host does not drive itself (remote peers and bots) sails the
 ## same headless `RiderSim` as the local player, fed one `RiderIntent` per tick
 ## from its latest input command. The optional `body_factory` returns a
 ## collision body (the game passes a `CharacterBody3D` in its world) so these
-## riders meet islands and ramps; without it they use a `FreeBody` with no
-## collisions. Grind rails come from the optional `rail_source`.
+## riders meet islands and ramps, while without it they use a `FreeBody` with
+## no collisions. Grind rails come from the optional `rail_source`.
 
 const Contract := preload("res://network/network_contract.gd")
 const CombatAuthorityScript := preload("res://gameplay/combat/combat_authority.gd")
@@ -19,11 +19,15 @@ const RiderSimScript := preload("res://player/rider_sim.gd")
 const RiderIntentScript := preload("res://player/rider_intent.gd")
 const BotPilotScript := preload("res://gameplay/bot_pilot.gd")
 
-const SANCTUARY_RADIUS := 52.0
+## Horizontal collection radius in metres for world pickups.
 const PICKUP_RADIUS := 7.0
+## Delay in milliseconds before a collected pickup respawns.
 const PICKUP_RESPAWN_MS := 15_000
+## Idle timeout in milliseconds after which stale client axes reset to neutral.
 const INPUT_TIMEOUT_MS := 250
+## Half-extent in metres clamping simulated rider positions inside the arena.
 const WORLD_LIMIT := 340.0
+## Maximum velocity magnitude accepted for externally driven host transforms.
 const MAX_AUTHORITY_SPEED := 66.0
 ## Smallest move or push of a driven rider worth handing back (m, m/s).
 const HANDBACK_EPSILON := 0.01
@@ -31,6 +35,7 @@ const HANDBACK_EPSILON := 0.01
 ## spawn, within about this radius of it.
 const BOT_ROAM_RADIUS := 88.0
 
+## Deterministic spawn offsets around the room's spawn origin.
 const SPAWN_OFFSETS: Array[Vector3] = [
 	Vector3(-8.0, 0.8, -6.0),
 	Vector3(8.0, 0.8, -6.0),
@@ -42,7 +47,9 @@ const SPAWN_OFFSETS: Array[Vector3] = [
 	Vector3(18.0, 0.8, 0.0),
 ]
 
+## Bounded identifier of this authoritative room.
 var room_id := Contract.DEFAULT_ROOM_ID
+## Authoritative player state dictionaries keyed by string player id.
 var players: Dictionary = {}
 
 var _combat: CombatAuthority
@@ -50,8 +57,8 @@ var _modes: ModeAuthority
 var _mode_options: Dictionary = {}
 var _inputs: Dictionary = {}
 var _externally_driven: Dictionary = {}
-## player id -> the pose last written by set_authority_transform (or taken by
-## take_handback), so the room's own moves and pushes can be handed back.
+# player id -> the pose last written by set_authority_transform (or taken by
+# take_handback), so the room's own moves and pushes can be handed back.
 var _driven_poses: Dictionary = {}
 var _bot_fire_sequence: Dictionary = {}
 var _pickups: Array[Dictionary] = []
@@ -64,15 +71,15 @@ var _wind_field: WindField
 var _owns_wind_field := false
 var _rail_source := Callable()
 var _body_factory := Callable()
-## player_id -> RiderSim for every rider the host simulates.
+# player_id -> RiderSim for every rider the host simulates.
 var _riders: Dictionary = {}
-## player_id -> the pose last written from that rider's sim, so combat respawns
-## and mode knockbacks applied to the room state can be fed back into the sim.
+# player_id -> the pose last written from that rider's sim, so combat respawns
+# and mode knockbacks applied to the room state can be fed back into the sim.
 var _written_poses: Dictionary = {}
 var _intent := RiderIntentScript.new()
-## player_id -> BotPilot for every bot.
+# player_id -> BotPilot for every bot.
 var _bot_pilots: Dictionary = {}
-## The world last sent whole, without its clock, and when it is next due.
+# The world last sent whole, without its clock, and when it is next due.
 var _sent_world: Dictionary = {}
 var _world_keyframe_due_ms := -1
 
@@ -107,6 +114,8 @@ func _notification(what: int) -> void:
 		_wind_field.free()
 
 
+## Validates `hello_payload` and admits `peer_id` into the room, returning its
+## player entry and an initial detached snapshot.
 func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	var hello_result := Contract.sanitize_hello(hello_payload)
 	if not bool(hello_result.ok):
@@ -136,14 +145,17 @@ func join_peer(peer_id: int, hello_payload: Variant, now_ms: int) -> Dictionary:
 	return result
 
 
+## Removes `peer_id` and cleans up its rider sim, combat authority, and mode seat.
 func disconnect_peer(peer_id: int) -> void:
 	_remove_player(str(peer_id))
 
 
+## Returns true if `peer_id` currently has a player entry in the room.
 func has_peer(peer_id: int) -> bool:
 	return players.has(str(peer_id))
 
 
+## Sanitizes and executes one client or host command attributed to `peer_id`.
 func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 	var player_id := str(peer_id)
 	if not players.has(player_id):
@@ -182,16 +194,17 @@ func handle_command(peer_id: int, payload: Variant, now_ms: int) -> Dictionary:
 		if str(command.mode) == "open-world":
 			_modes = ModeAuthorityScript.new(_mode_options)
 			return {"events": [{"type": "mode", "match": _modes.match_snapshot()}]}
-		_begin_round(now_ms)
+		_begin_round()
 		return _modes.start(str(command.mode), players, now_ms)
-	# A rematch only restarts a finished round; it revives nobody mid-round.
+	# A rematch only restarts a finished round and revives nobody mid-round.
 	if kind == "rematch" and str(_modes.match_snapshot().get("phase", "")) == "results":
-		_begin_round(now_ms)
+		_begin_round()
 	if kind in ["rematch", "warboard-move", "warboard-duel-input"]:
 		return _modes.handle_command(player_id, command, players, now_ms)
 	return _error("unsupported-command", "The authoritative room does not handle that command.")
 
 
+## Advances simulated riders, bots, pickups, combat, and the active mode by one tick.
 func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 	var delta := requested_delta
 	if delta < 0.0:
@@ -206,7 +219,7 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 	var match_state := _modes.match_snapshot()
 	# Results end on their own: the next round starts after the hold.
 	if str(match_state.get("phase", "")) == "results" and _modes.results_due(now_ms):
-		_begin_round(now_ms)
+		_begin_round()
 		var next_round := _modes.rematch(players, now_ms)
 		if bool(next_round.get("ok", false)):
 			events.append_array(next_round.get("events", []) as Array)
@@ -218,13 +231,13 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 
 	for player_id_value in players.keys():
 		var player_id := str(player_id_value)
+		var player := players[player_id] as Dictionary
 		if not _externally_driven.has(player_id):
-			_simulate_player(player_id, now_ms, delta, riders_frozen)
-		var player := players.get(player_id, {}) as Dictionary
-		if bool(policy.bot_fire) and not player.is_empty() and bool((player.identity as Dictionary).get("is_bot", false)):
+			_simulate_player(player_id, player, now_ms, delta, riders_frozen)
+		if bool(policy.bot_fire) and bool((player.identity as Dictionary).get("is_bot", false)):
 			events.append_array(_maybe_bot_fire(player_id, player, now_ms))
 		if bool(policy.combat):
-			_collect_nearby_pickup(player_id, now_ms, events)
+			_collect_nearby_pickup(player_id, player, now_ms, events)
 
 	if bool(policy.combat):
 		events.append_array(_combat.step(players, now_ms, delta))
@@ -251,12 +264,12 @@ func step(now_ms: int, requested_delta: float = -1.0) -> Array:
 	return events
 
 
-## The composition root may feed the host rider's real native physics into the
-## room, with whether its sail is up (clients cast its wind shadow only then).
-## This seam is never remotely callable; remote peers remain input-only.
+## Feeds the host rider's real native physics pose into the room, along with
+## whether its sail is up so clients cast its wind shadow only then. This method
+## is never remotely callable, and remote peers remain input-only.
 func set_authority_transform(player_id: String, position: Vector3, yaw: float, velocity: Vector3, sail_up: bool = true) -> bool:
 	var player := players.get(player_id, {}) as Dictionary
-	if player.is_empty() or not _finite_vector(position) or not _finite_vector(velocity) or not _finite(yaw):
+	if player.is_empty() or not position.is_finite() or not velocity.is_finite() or not is_finite(yaw):
 		return false
 	if absf(position.x) > WORLD_LIMIT or absf(position.z) > WORLD_LIMIT or position.y < -20.0 or position.y > 80.0:
 		return false
@@ -273,7 +286,7 @@ func set_authority_transform(player_id: String, position: Vector3, yaw: float, v
 	return true
 
 
-## What the room did to an externally driven rider since the composition root
+## What the room did to an externally driven rider since the host scene
 ## last wrote its pose: {"teleport": {position, yaw}} when the room moved it
 ## (a respawn, a round's revive), else {"impulse": Vector3} when it pushed it
 ## (a hit's knockback, a Storm Crown gust or wave), else {}. The host's own
@@ -302,6 +315,7 @@ static func _pose_of(transform_state: Dictionary) -> Dictionary:
 	}
 
 
+## Ensures a one-human room has a Squall bot and removes bots once two humans join.
 func reconcile_solo_bot(now_ms: int) -> void:
 	var humans := _human_count()
 	var bot_ids: Array[String] = []
@@ -317,6 +331,7 @@ func reconcile_solo_bot(now_ms: int) -> void:
 			_remove_player(bot_id)
 
 
+## Builds a detached schema-v1 room snapshot for broadcast or local consumption.
 func snapshot(now_ms: int) -> Dictionary:
 	return Contract.make_snapshot(
 		_tick,
@@ -331,9 +346,9 @@ func snapshot(now_ms: int) -> Dictionary:
 	)
 
 
-## The host's world for a snapshot. The clock goes every time. The weather,
-## sea and shifts, over a kilobyte, go when they change, at least every
-## WORLD_KEYFRAME_MS, and straight after a rider joins.
+# The host's world for a snapshot. The clock goes every time. The weather,
+# sea and shifts, over a kilobyte, go when they change, at least every
+# WORLD_KEYFRAME_MS, and straight after a rider joins.
 func _world_state(now_ms: int) -> Dictionary:
 	var world := _wind_field.host_state()
 	var clock: float = world.time
@@ -346,10 +361,7 @@ func _world_state(now_ms: int) -> Dictionary:
 	return world
 
 
-func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool) -> void:
-	var player := players.get(player_id, {}) as Dictionary
-	if player.is_empty():
-		return
+func _simulate_player(player_id: String, player: Dictionary, now_ms: int, delta: float, frozen: bool) -> void:
 	var rider := _rider_for(player_id, player)
 	var is_bot := bool((player.identity as Dictionary).get("is_bot", false))
 	if bool((player.health as Dictionary).get("eliminated", false)):
@@ -374,9 +386,9 @@ func _simulate_player(player_id: String, now_ms: int, delta: float, frozen: bool
 	_write_pose(player_id, player, rider)
 
 
-## Returns this player's sim, first applying any pose the room changed since the
-## sim last wrote it: a combat respawn or reset moves the rider to the new pose,
-## and a knockback changes only its velocity.
+# Returns this player's sim, first applying any pose the room changed since the
+# sim last wrote it: a combat respawn or reset moves the rider to the new pose,
+# and a knockback changes only its velocity.
 func _rider_for(player_id: String, player: Dictionary) -> RiderSim:
 	var transform_state := player.transform as Dictionary
 	var position := transform_state.get("position", Vector3.ZERO) as Vector3
@@ -410,11 +422,7 @@ func _write_pose(player_id: String, player: Dictionary, rider: RiderSim) -> void
 	transform_state.velocity = rider.body.velocity
 	# Clients cast this rider's wind shadow only while its sail is up.
 	player.sail_up = not rider.is_wiped_out
-	_written_poses[player_id] = {
-		"position": transform_state.position,
-		"yaw": transform_state.yaw,
-		"velocity": transform_state.velocity,
-	}
+	_written_poses[player_id] = _pose_of(transform_state)
 
 
 func _keep_in_world(rider: RiderSim) -> void:
@@ -439,7 +447,7 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 		return {}
 	var command := buffered.command as Dictionary
 	var input := command.duplicate(true)
-	# A press is simulated once; held axes repeat until the next command.
+	# A press is simulated once, while held axes repeat until the next command.
 	for edge in Contract.INPUT_EDGES:
 		command[edge] = false
 	if now_ms - int(buffered.get("received_at_ms", 0)) > INPUT_TIMEOUT_MS:
@@ -448,8 +456,8 @@ func _buffered_input(player_id: String, now_ms: int) -> Dictionary:
 	return input
 
 
-## Sails a bot toward its activity's objective (the next Gale Run checkpoint,
-## the Storm Crown zone) or, with none, the water around the spawn.
+# Sails a bot toward its activity's objective (the next Gale Run checkpoint,
+# the Storm Crown zone) or, with none, the water around the spawn.
 func _bot_input(player_id: String, rider: RiderSim, now_ms: int) -> Dictionary:
 	var objective := _modes.bot_objective(player_id, now_ms)
 	if objective.is_empty():
@@ -468,11 +476,11 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 	var weapons := inventory.weapons as Dictionary
 	var held := weapons[str(inventory.selected)] as Dictionary
 	if int(held.ammo) <= 0 and int(held.reserve) > 0:
-		# An empty magazine refills from reserve; a reload under way carries on.
+		# An empty magazine refills from reserve, while an active reload continues.
 		_combat.handle_command(player_id, {"type": "reload"}, players, now_ms)
 		return []
 	var position := (player.transform as Dictionary).position as Vector3
-	if Vector2(position.x, position.z).length() <= SANCTUARY_RADIUS:
+	if Vector2(position.x, position.z).length() <= CombatAuthorityScript.SANCTUARY_RADIUS:
 		return []
 	var nearest_id := ""
 	var nearest_distance := INF
@@ -485,7 +493,7 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 		if bool((target.identity as Dictionary).get("is_bot", false)) or bool((target.health as Dictionary).get("eliminated", false)):
 			continue
 		var target_position := (target.transform as Dictionary).position as Vector3
-		if Vector2(target_position.x, target_position.z).length() <= SANCTUARY_RADIUS:
+		if Vector2(target_position.x, target_position.z).length() <= CombatAuthorityScript.SANCTUARY_RADIUS:
 			continue
 		var distance := position.distance_to(target_position)
 		if distance < nearest_distance:
@@ -515,10 +523,10 @@ func _maybe_bot_fire(player_id: String, player: Dictionary, now_ms: int) -> Arra
 	return (result.get("events", []) as Array).duplicate(true)
 
 
-## The weapon a bot fires at a target `distance` m away: the one it holds
-## while that has rounds and reaches, else the first that does. A weapon cache
-## selects its weapon for a bot as for a human, so this is how a bot leaves a
-## spent pickup or one too short for its target.
+# The weapon a bot fires at a target `distance` m away: the one it holds
+# while that has rounds and reaches, else the first that does. A weapon cache
+# selects its weapon for a bot as for a human, so this is how a bot leaves a
+# spent pickup or one too short for its target.
 static func _bot_weapon(weapons: Dictionary, selected: String, distance: float) -> String:
 	for weapon_id: String in [selected] + Contract.WEAPONS:
 		var weapon := weapons.get(weapon_id, {}) as Dictionary
@@ -563,18 +571,18 @@ func _remove_player(player_id: String) -> void:
 	_modes.remove_player(player_id, _last_step_ms)
 
 
-## A round starts clean: everyone in the room takes part, even riders
-## eliminated in the open water before it (they rejoin at their spawn), and no
-## shot from before it is still in the air.
-func _begin_round(now_ms: int) -> void:
+# A round starts clean: everyone in the room takes part, even riders
+# eliminated in the open water before it (they rejoin at their spawn), and no
+# shot from before it is still in the air.
+func _begin_round() -> void:
 	_combat.clear_projectiles()
 	for player_id_value in players.keys():
 		var player := players[player_id_value] as Dictionary
 		if bool((player.get("health", {}) as Dictionary).get("eliminated", false)):
-			_combat.revive(str(player_id_value), player, now_ms)
+			_combat.revive(str(player_id_value), player)
 
 
-## Frees a factory-made body when its rider leaves the room.
+# Frees a factory-made body when its rider leaves the room.
 static func _release_body(rider: RiderSim) -> void:
 	if rider != null and is_instance_valid(rider.body) and rider.body is Node:
 		(rider.body as Node).queue_free()
@@ -599,9 +607,8 @@ func _create_pickups() -> Array[Dictionary]:
 	]
 
 
-func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> void:
-	var player := players.get(player_id, {}) as Dictionary
-	if player.is_empty() or bool((player.health as Dictionary).get("eliminated", false)):
+func _collect_nearby_pickup(player_id: String, player: Dictionary, now_ms: int, events: Array) -> void:
+	if bool((player.health as Dictionary).get("eliminated", false)):
 		return
 	var position := (player.transform as Dictionary).get("position", Vector3.ZERO) as Vector3
 	for pickup in _pickups:
@@ -625,7 +632,7 @@ func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> vo
 				weapon_id = Contract.WEAPONS[0]
 			var weapons := inventory.weapons as Dictionary
 			var weapon := weapons[weapon_id] as Dictionary
-			var magazine := {"zephyr-rifle": 8, "coral-scatter": 4, "gale-orb": 3}.get(weapon_id, 1) as int
+			var magazine := int((CombatAuthorityScript.WEAPON_TUNING[weapon_id] as Dictionary).magazine)
 			var amount := {"zephyr-rifle": 12, "coral-scatter": 8, "gale-orb": 6}.get(weapon_id, 6) as int
 			if kind == "weapon":
 				weapon.ammo = maxi(int(weapon.ammo), magazine)
@@ -639,14 +646,6 @@ func _collect_nearby_pickup(player_id: String, now_ms: int, events: Array) -> vo
 
 func _spawn_for_index(index: int) -> Vector3:
 	return _spawn_origin + SPAWN_OFFSETS[index % SPAWN_OFFSETS.size()]
-
-
-func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
-
-
-func _finite_vector(value: Vector3) -> bool:
-	return _finite(value.x) and _finite(value.y) and _finite(value.z)
 
 
 func _error(code: String, message: String) -> Dictionary:

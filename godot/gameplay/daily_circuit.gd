@@ -3,10 +3,11 @@ extends RefCounted
 
 ## The Daily Circuit: one of the courses, sailed in conditions chosen by the
 ## UTC date, so every rider gets the same course, wind and sea on a given day.
-## The courses take turns day by day; the date seeds the weather provider and
-## picks its start time and the sea.
+## The courses take turns day by day, and the date seeds the weather provider
+## and picks its start time and sea condition.
 
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
+## Activity identifier used by ActivityCatalog and ActivityDirector.
 const ACTIVITY_ID := "daily-circuit"
 ## Starts of the clear, overcast and after-squall rain phases of
 ## SimulatedWeatherProvider's cycle, so a lap never runs into the squall.
@@ -18,11 +19,12 @@ const SEA_CONDITIONS: Array[int] = [0, 1, 2]
 const TIMES_OF_DAY: Array[int] = [1, 2, 3]
 
 
-## The UTC date, as YYYY-MM-DD, of a Unix time.
+## Returns the UTC date string (YYYY-MM-DD) for `unix_seconds`.
 static func date_key(unix_seconds: int) -> String:
 	return Time.get_date_string_from_unix_time(unix_seconds)
 
 
+## Returns today's UTC date string (YYYY-MM-DD).
 static func today() -> String:
 	return date_key(int(Time.get_unix_time_from_system()))
 
@@ -38,16 +40,16 @@ static func record_id(date: String) -> String:
 	return "%s@%s" % [course(date).id, date]
 
 
-## The day's weather seed, weather start time, sea condition, time of day and
-## wind-shift pattern (one of WindField.SHIFT_PATTERNS, never the steady one).
+## Returns the day's weather seed, weather start time, sea condition, time of
+## day, and wind-shift pattern (one of WindField.SHIFT_PATTERNS, never steady).
 static func conditions(date: String) -> Dictionary:
-	var seed := int(date.replace("-", ""))
+	var weather_seed := int(date.replace("-", ""))
 	var random := RandomNumberGenerator.new()
-	random.seed = seed
+	random.seed = weather_seed
 	var weather_start: float = WEATHER_START_SECONDS[random.randi_range(0, WEATHER_START_SECONDS.size() - 1)]
 	var sea: int = SEA_CONDITIONS[random.randi_range(0, SEA_CONDITIONS.size() - 1)]
 	var result := {
-		"weather_seed": seed,
+		"weather_seed": weather_seed,
 		"weather_start_seconds": weather_start,
 		"weather": {},
 		"sea_condition": sea,

@@ -4,22 +4,27 @@ extends Node
 ## Deterministic wind volume. All frequencies are analytic, so sampling is
 ## independent of frame rate and remains continuous in both space and time.
 
+## Standalone base wind speed in m/s used when no weather snapshot is active.
 @export_range(1.0, 30.0, 0.1) var base_speed_mps := GameConfig.BASE_WIND_MPS
+## Standalone peak gust speed added above base wind in m/s.
 @export_range(0.0, 12.0, 0.1) var gust_delta_mps := GameConfig.GUST_DELTA_MPS
+## Standalone period of the travelling gust band in seconds.
 @export_range(2.0, 30.0, 0.1) var gust_period_seconds := GameConfig.GUST_PERIOD_SECONDS
+## Spatial wavelength scale of low-frequency wind turbulence in metres.
 @export_range(10.0, 100.0, 1.0) var turbulence_scale_m := GameConfig.TURBULENCE_SCALE_METERS
+## Standalone maximum turbulence velocity magnitude in m/s.
 @export_range(0.0, 4.0, 0.05) var turbulence_limit_mps := 1.85
+## Standalone horizontal wind travel direction used when no weather snapshot is active.
 @export var prevailing_direction := Vector3(0.91, 0.0, 0.42)
 
-const TAU_F := TAU
 const WeatherContractScript := preload("res://world/weather_contract.gd")
 const WEATHER_RESPONSE_TAU_SECONDS := 4.0
 const DEFAULT_DIRECTION_VARIATION_DEGREES := 4.573921
 const GUST_WAVELENGTH_M := 128.0
 ## Gust strength at which the water reaches its darkest gust shade.
 const GUST_SHADE_FULL_MPS := 6.0
-## A client clock this far from the host's jumps to it; closer, it slews by at
-## most CLOCK_SLEW_SECONDS per host update, so it never runs backward.
+## A client clock this far from the host's jumps to it. When closer, it slews by
+## at most CLOCK_SLEW_SECONDS per host update so it never runs backward.
 const CLOCK_SNAP_SECONDS := 0.5
 const CLOCK_SLEW_SECONDS := 0.005
 const PARAMETER_KEYS: Array[String] = ["speed_mps", "direction", "gust_delta_mps", "gust_period_seconds", "direction_variation_degrees", "turbulence_mps"]
@@ -46,7 +51,7 @@ const SHIFT_RAMP_SECONDS := 12.0
 ## Wind shadow: every sail leaves a wake of slowed, disturbed air downwind of
 ## it, along the apparent wind it sails in, so clean air is worth finding and
 ## a rival can be blanketed. Right behind a reference (6.2 m²) sail the air is
-## SHADOW_DEFICIT slower; the wake widens by SHADOW_SPREAD per metre and fades
+## SHADOW_DEFICIT slower. The wake widens by SHADOW_SPREAD per metre and fades
 ## out over SHADOW_LENGTH_M (about seven mast lengths). Length and width scale
 ## with the sail's linear size. Overlapping wakes compound up to
 ## SHADOW_MAX_DEFICIT, and part of the lost speed returns as sideways flutter.
@@ -63,16 +68,19 @@ const SHADOW_STALE_SECONDS := 0.5
 ## full room.
 const MAX_DRAWN_SHADOWS := 8
 
+## Shared wave surface driven by this field's wind direction, sea state, and clock.
 var waves := preload("res://physics/wave_surface.gd").new()
+## Optional ocean shader material updated each physics tick with waves, gusts, and shadows.
 var ocean_material: ShaderMaterial
+## Authoritative simulation clock in seconds shared by wind, waves, and streaks.
 var simulation_time_seconds := 0.0
 ## True on an online client: the host's state (apply_host_state) decides the
 ## wind and sea, so local weather and sea-condition choices wait until offline.
 var follows_host := false
-## The sea a Daily Circuit or Skill trial holds regardless of the player's
-## setting (GameSettings.SEA_NAMES order); -1 follows the setting.
+## Sea condition held by a Daily Circuit or Skill trial regardless of the
+## player's setting (GameSettings.SEA_NAMES order), or -1 to follow the setting.
 var sea_override := -1
-## The weather snapshot behind the current wind; clients present the host's.
+## Weather snapshot behind the current wind. Online clients present the host's snapshot.
 var weather: Dictionary = WeatherContractScript.default_weather()
 var _weather_target: Dictionary = {}
 var _transition_from: Dictionary = {}
@@ -80,12 +88,12 @@ var _transition_start_time := 0.0
 var _latest_sample_time := 0.0
 var _has_sample_time := false
 var _transition_gust_cycles := 0.0
-## Index into SHIFT_PATTERNS; SHIFT_NONE keeps the direction steady.
+## Index into SHIFT_PATTERNS. SHIFT_NONE keeps the wind direction steady.
 var shift_pattern := SHIFT_NONE
 ## Simulation time the shift pattern started from.
 var shift_start_time := 0.0
-## caster id -> [x, z, flow x, flow z, length m, strength, cast time] for each
-## sail casting a wind shadow (see cast_shadow).
+# caster id -> [x, z, flow x, flow z, length m, strength, cast time] for each
+# sail casting a wind shadow (see cast_shadow).
 var _shadow_casters: Dictionary = {}
 
 
@@ -102,6 +110,7 @@ func _physics_process(delta: float) -> void:
 		apply_shadows_to(ocean_material, simulation_time_seconds)
 
 
+## Smoothly transitions the macro wind regime and swell direction toward `snapshot`.
 func set_weather(snapshot: Dictionary) -> void:
 	if follows_host:
 		return
@@ -129,7 +138,7 @@ func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, ti
 	simulation_time_seconds = time
 	_latest_sample_time = time
 	_has_sample_time = false
-	# Wakes are stamped with the old clock; kept, one would count as fresh
+	# Wakes are stamped with the old clock. Kept, one would count as fresh
 	# again when the new clock reaches its stamp. Sails up re-cast next tick.
 	_shadow_casters.clear()
 	weather = WeatherContractScript.sanitize_weather(weather_snapshot)
@@ -145,7 +154,7 @@ func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, ti
 		apply_gusts_to(ocean_material, time)
 
 
-## Returns the sea to the player's setting; the wind follows the next weather.
+## Returns the sea to the player's setting so the wind follows the next weather update.
 func stop_fixed_conditions() -> void:
 	sea_override = -1
 
@@ -160,6 +169,7 @@ func set_shift_pattern(pattern: int, start_time := NAN) -> void:
 	shift_start_time = simulation_time_seconds if is_nan(start_time) else start_time
 
 
+## Returns the display title for a shift `pattern` index in SHIFT_PATTERNS.
 static func shift_pattern_title(pattern: int) -> String:
 	return str(SHIFT_PATTERNS[clampi(pattern, 0, SHIFT_PATTERNS.size() - 1)].title)
 
@@ -175,7 +185,7 @@ func shift_degrees_at(time: float) -> Vector2:
 	var trend := float(pattern.trend_degrees) * smoothstep(0.0, float(pattern.trend_seconds), elapsed)
 	var swing := 0.0
 	for component in pattern.swings:
-		swing += float(component[0]) * sin(TAU_F * elapsed / float(component[1]) + float(component[2]))
+		swing += float(component[0]) * sin(TAU * elapsed / float(component[1]) + float(component[2]))
 	return Vector2(trend, swing * smoothstep(0.0, SHIFT_RAMP_SECONDS, elapsed))
 
 
@@ -247,8 +257,8 @@ func _follow_host_clock(host_time: float) -> void:
 	var clock_error := host_time - simulation_time_seconds
 	if not follows_host or absf(clock_error) > CLOCK_SNAP_SECONDS:
 		simulation_time_seconds = host_time
-		# Samples from the clock before the snap no longer say where time is;
-		# kept, they would start later weather transitions in the future.
+		# Samples from the clock before the snap no longer say where time is.
+		# Kept, they would start later weather transitions in the future.
 		_latest_sample_time = host_time
 		_has_sample_time = false
 		# Wakes stamped with the old clock would read as fresh or stale wrongly.
@@ -262,10 +272,7 @@ func _follow_host_clock(host_time: float) -> void:
 ## water with the same phase and envelope that sample_at applies to riders.
 func apply_gusts_to(material: ShaderMaterial, simulation_time: float) -> void:
 	var parameters := _parameters_at(simulation_time)
-	var direction_3d := Vector3(parameters.direction)
-	var along := Vector2(direction_3d.x, direction_3d.z).normalized()
-	if along.length_squared() < 0.5:
-		along = Vector2.RIGHT
+	var along := _horizontal_direction(Vector3(parameters.direction))
 	# Only the fractional cycle matters, and it keeps shader floats precise in long sessions.
 	material.set_shader_parameter("gust_cycles", fposmod(_gust_cycles_at(simulation_time), 1.0))
 	material.set_shader_parameter("gust_along", along)
@@ -276,7 +283,7 @@ func apply_gusts_to(material: ShaderMaterial, simulation_time: float) -> void:
 ## Publishes a sail's wind shadow for this tick: the rider at `position` sails
 ## in `apparent_wind` with `sail_area_m2` rigged. `caster_id` keeps one wake
 ## per sail and lets that rider's own samples ignore it. Riders cast every
-## tick their sail is up; a wake not refreshed for SHADOW_STALE_SECONDS fades.
+## tick their sail is up, and a wake not refreshed for SHADOW_STALE_SECONDS fades.
 func cast_shadow(caster_id: int, position: Vector3, apparent_wind: Vector3, sail_area_m2: float) -> void:
 	var flow := Vector2(apparent_wind.x, apparent_wind.z)
 	var speed := flow.length()
@@ -294,6 +301,7 @@ func cast_shadow(caster_id: int, position: Vector3, apparent_wind: Vector3, sail
 	])
 
 
+## Removes any active wind shadow published by `caster_id`.
 func clear_shadow(caster_id: int) -> void:
 	_shadow_casters.erase(caster_id)
 
@@ -351,17 +359,14 @@ func apply_shadows_to(material: ShaderMaterial, simulation_time: float) -> void:
 ## shadow out of their own wind.
 func sample_at(world_position: Vector3, simulation_time: float, exclude_caster := 0) -> WindSample:
 	var bounded_time := simulation_time
-	if is_nan(bounded_time) or is_inf(bounded_time):
+	if not is_finite(bounded_time):
 		bounded_time = 0.0
 	if not _has_sample_time or bounded_time > _latest_sample_time:
 		_latest_sample_time = bounded_time
 		_has_sample_time = true
 	var parameters := _parameters_at(bounded_time)
 	var sample := WindSample.new()
-	var direction_3d := Vector3(parameters.direction)
-	var along := Vector2(direction_3d.x, direction_3d.z).normalized()
-	if along.length_squared() < 0.5:
-		along = Vector2.RIGHT
+	var along := _horizontal_direction(Vector3(parameters.direction))
 	var across := Vector2(-along.y, along.x)
 
 	# Open-water logarithmic shear, clamped near the surface for stable play.
@@ -372,7 +377,7 @@ func sample_at(world_position: Vector3, simulation_time: float, exclude_caster :
 
 	# A wide travelling pressure band provides a periodic, spatially coherent gust.
 	var distance_along := Vector2(world_position.x, world_position.z).dot(along)
-	var gust_phase := TAU_F * (_gust_cycles_at(bounded_time) - distance_along / GUST_WAVELENGTH_M)
+	var gust_phase := TAU * (_gust_cycles_at(bounded_time) - distance_along / GUST_WAVELENGTH_M)
 	var gust_wave := 0.5 + 0.5 * sin(gust_phase)
 	# Smooth peaked gusts, while retaining a small coherent lull/veer component.
 	var gust_envelope := gust_wave * gust_wave * (3.0 - 2.0 * gust_wave)
@@ -410,12 +415,17 @@ func sample_at(world_position: Vector3, simulation_time: float, exclude_caster :
 		var deficit := shadow_deficit_at(world_position, bounded_time, exclude_caster)
 		if deficit > 0.0:
 			# Disturbed air: slower, and part of what it lost flutters across it.
-			var flutter := sin(TAU_F * (bounded_time * 0.9 + distance_along / 6.0)) * deficit * SHADOW_FLUTTER
+			var flutter := sin(TAU * (bounded_time * 0.9 + distance_along / 6.0)) * deficit * SHADOW_FLUTTER
 			var across_3d := Vector3(across.x, 0.0, across.y)
 			sample.velocity = sample.velocity * (1.0 - deficit) + across_3d * flutter * sample.velocity.length()
 			sample.gust_factor *= 1.0 - deficit
 			sample.shadow_deficit = deficit
 	return sample
+
+
+static func _horizontal_direction(direction_3d: Vector3) -> Vector2:
+	var along := Vector2(direction_3d.x, direction_3d.z).normalized()
+	return along if along.length_squared() >= 0.5 else Vector2.RIGHT
 
 
 func _gust_cycles_at(time: float) -> float:
@@ -475,20 +485,20 @@ func _standalone_parameters() -> Dictionary:
 	}
 
 
-func _wind_parameters_from_weather(weather: Dictionary) -> Dictionary:
-	var from_angle := deg_to_rad(float(weather.wind_from_degrees))
+func _wind_parameters_from_weather(snapshot: Dictionary) -> Dictionary:
+	var from_angle := deg_to_rad(float(snapshot.wind_from_degrees))
 	var source_direction := Vector3(sin(from_angle), 0.0, -cos(from_angle))
 	return {
-		"speed_mps": float(weather.wind_mps),
+		"speed_mps": float(snapshot.wind_mps),
 		"direction": -source_direction,
-		"gust_delta_mps": float(weather.gust_delta_mps),
-		"gust_period_seconds": float(weather.gust_period_seconds),
-		"direction_variation_degrees": float(weather.direction_variation_degrees),
-		"turbulence_mps": float(weather.turbulence_mps),
+		"gust_delta_mps": float(snapshot.gust_delta_mps),
+		"gust_period_seconds": float(snapshot.gust_period_seconds),
+		"direction_variation_degrees": float(snapshot.direction_variation_degrees),
+		"turbulence_mps": float(snapshot.turbulence_mps),
 	}
 
 
-## A copy of a host's wind parameters, or empty when absent or malformed.
+# A copy of a host's wind parameters, or empty when absent or malformed.
 static func _valid_parameters(value: Variant) -> Dictionary:
 	if not value is Dictionary:
 		return {}

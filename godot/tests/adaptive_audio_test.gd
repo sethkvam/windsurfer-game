@@ -14,11 +14,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = preload("res://core/game_events.gd").new()
-		events.name = "GameEvents"
-		root.add_child(events)
+	var events := root.get_node("GameEvents")
 
 	var rider := Node3D.new()
 	rider.name = "AdaptiveAudioRider"

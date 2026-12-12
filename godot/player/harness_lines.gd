@@ -4,7 +4,7 @@ extends MeshInstance3D
 ## The harness lines: a rope loop under each side of the wishbone boom. A
 ## loop hangs slack until the rider hooks in, then the rider's side pulls
 ## into a V down to the hook at the front of their harness. Built in the
-## presentation's board-rig space from the stance each tick; display only.
+## rider presentation's board-rig space from the stance each tick for display only.
 
 ## Where each loop is tied along the boom, sail-rig z (between the hands).
 const FRONT_TIE_Z := 0.50
@@ -30,30 +30,30 @@ func _init() -> void:
 	material_override = material
 
 
-## Draws both loops for this tick. `load` (0..1) is how far the rider's side
-## has pulled taut to the hook; `rider_rail` is the boom side they hold.
-func update_lines(sail: Transform3D, rider: Transform3D, rider_rail: float, load: float) -> void:
+## Draws both loops for this tick. `harness_load` (0..1) is how far the rider's
+## side has pulled taut to the hook, and `rider_rail` is the boom side they hold.
+func update_lines(sail: Transform3D, rider: Transform3D, rider_rail: float, harness_load: float) -> void:
 	_mesh.clear_surfaces()
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for rail in [1.0, -1.0]:
 		var front := sail * _boom_point(rail, FRONT_TIE_Z)
 		var back := sail * _boom_point(rail, BACK_TIE_Z)
 		var sag := (front + back) * 0.5 + sail.basis * Vector3.DOWN * SLACK_SAG
-		var taut := clampf(load, 0.0, 1.0) if signf(rail) == signf(rider_rail) else 0.0
+		var taut := clampf(harness_load, 0.0, 1.0) if signf(rail) == signf(rider_rail) else 0.0
 		var low := sag.lerp(rider * HOOK, smoothstep(0.0, 1.0, taut))
 		var points := PackedVector3Array()
 		for index in SEGMENTS + 1:
 			var t := float(index) / float(SEGMENTS)
-			# A slack loop curves through its low point; a taut one runs
-			# nearly straight to the hook and back.
+			# A slack loop curves through its low point. A taut one runs nearly
+			# straight to the hook and back.
 			var straight := front.lerp(low, t * 2.0) if t <= 0.5 else low.lerp(back, t * 2.0 - 1.0)
 			points.append(straight.lerp(_bezier(front, low, back, t), 1.0 - taut))
 		_add_rope(points)
 	_mesh.surface_end()
 
 
-## Wishbone boom point at sail-rig `z` on a rail (+1 the port boom, as in
-## RiderStance.rail_target).
+# Wishbone boom point at sail-rig z on a rail (+1 the port boom, as in
+# RiderStance.rail_target).
 static func _boom_point(rail: float, z: float) -> Vector3:
 	var front: Vector3 = RiderStance.GRIPS["PortFront" if rail > 0.0 else "StarboardFront"]
 	var back: Vector3 = RiderStance.GRIPS["PortBack" if rail > 0.0 else "StarboardBack"]
@@ -66,7 +66,7 @@ static func _bezier(a: Vector3, control: Vector3, b: Vector3, t: float) -> Vecto
 	return a.lerp(c, t).lerp(c.lerp(b, t), t)
 
 
-## Two crossed ribbons along the points read as a round rope from any side.
+# Two crossed ribbons along the points read as a round rope from any side.
 func _add_rope(points: PackedVector3Array) -> void:
 	for index in points.size() - 1:
 		var a := points[index]

@@ -1,12 +1,17 @@
 extends "res://ui/hud/hud_panel.gd"
 
-## Pause-menu settings. Writes choices straight to GameSettings and reflects
-## each settings snapshot; GameHUD owns opening, closing and pausing.
+## Pause-menu settings panel. Writes choices straight to GameSettings and
+## reflects each settings snapshot. GameHUD owns opening, closing, and pausing.
 
+## Emitted when the player closes Settings to resume sailing.
 signal close_requested()
+## Emitted when the player opens the Controls remap overlay.
 signal controls_requested()
+## Emitted when the player switches to the Rider Lab overlay.
 signal rider_lab_requested()
+## Emitted when the player asks to restart the first-ride tutorial.
 signal tutorial_restart_requested()
+## Emitted when the player toggles Instrumented HUD diagnostics.
 signal instrumented_hud_toggled()
 
 const InputBindingsScript := preload("res://core/input_bindings.gd")
@@ -71,18 +76,12 @@ func _init() -> void:
 	_board_button.name = "BoardType"
 	_board_help = help_label("")
 	column.add_child(_board_help)
-	_sea_button = option_button(column, "Sea condition", func() -> void:
-		var settings := _settings()
-		settings.set_sea_condition(settings.sea_condition + 1))
+	_sea_button = option_button(column, "Sea condition", _cycle_setting.bind("sea_condition", "set_sea_condition"))
 	column.add_child(help_label("Big Wave Sets brings long, steep swells. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online, everyone sails the host's sea condition."))
-	_time_of_day_button = option_button(column, "Time of day", func() -> void:
-		var settings := _settings()
-		settings.set_time_of_day(settings.time_of_day + 1))
+	_time_of_day_button = option_button(column, "Time of day", _cycle_setting.bind("time_of_day", "set_time_of_day"))
 	_time_of_day_button.name = "TimeOfDay"
 	column.add_child(help_label("Midday, dawn, golden hour or dusk light for your own sessions. The Daily Circuit sails in the day's own light."))
-	_camera_button = option_button(column, "View", func() -> void:
-		var settings := _settings()
-		settings.set_camera_view(settings.camera_view + 1))
+	_camera_button = option_button(column, "View", _cycle_setting.bind("camera_view", "set_camera_view"))
 	_reduced_motion_button = option_button(column, "Reduced motion", _toggle_setting.bind("reduced_motion", "set_reduced_motion"))
 	column.add_child(help_label("Reduces camera and interface motion while preserving readable wind feedback."))
 	_camera_shake_button = option_button(column, "Camera impact feedback", _toggle_setting.bind("camera_shake", "set_camera_shake"))
@@ -93,19 +92,20 @@ func _init() -> void:
 	_build_volume_control(column)
 	_readability_button = option_button(column, "High readability", _toggle_setting.bind("high_readability", "set_high_readability"))
 	column.add_child(help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone."))
-	_instrumented_hud_button = option_button(column, "Instrumented HUD", func() -> void: instrumented_hud_toggled.emit())
+	_instrumented_hud_button = option_button(column, "Instrumented HUD", instrumented_hud_toggled.emit)
 	_instrumented_hud_button.name = "InstrumentedHud"
 	show_instrumented_hud(false)
-	var controls_button := option_button(column, "Remap controls and analog dead zones", func() -> void: controls_requested.emit())
+	var controls_button := option_button(column, "Remap controls and analog dead zones", controls_requested.emit)
 	controls_button.name = "OpenInputRemapping"
-	_rider_lab_button = option_button(column, "Open Rider Lab                                      [C]", func() -> void: rider_lab_requested.emit())
-	var replay_tutorial := option_button(column, "Restart first-ride tutorial", func() -> void: tutorial_restart_requested.emit())
+	_rider_lab_button = option_button(column, "Open Rider Lab                                      [C]", rider_lab_requested.emit)
+	var replay_tutorial := option_button(column, "Restart first-ride tutorial", tutorial_restart_requested.emit)
 	replay_tutorial.name = "ReplayTutorial"
 	var close := Button.new()
 	close.text = "Resume sailing"
-	close.pressed.connect(func() -> void: close_requested.emit())
+	close.pressed.connect(close_requested.emit)
 	column.add_child(close)
 
+## Shows or hides the Settings panel and updates keyboard/gamepad focus.
 func set_open(enabled: bool) -> void:
 	visible = enabled
 	if enabled:
@@ -113,12 +113,15 @@ func set_open(enabled: bool) -> void:
 	else:
 		_art_button.release_focus()
 
+## Updates the Instrumented HUD button label to match enabled.
 func show_instrumented_hud(enabled: bool) -> void:
 	_instrumented_hud_button.text = "Instrumented HUD                            %s" % ("ON" if enabled else "OFF")
 
+## Stores the active input device so shortcut hints stay accurate.
 func refresh_prompts(device: String) -> void:
 	_device = device
 
+## Refreshes every settings control from the active GameSettings snapshot.
 func apply_settings(snapshot: Dictionary) -> void:
 	var keyboard_hints := _device == "keyboard_mouse"
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
@@ -140,22 +143,23 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_rider_lab_button.text = "Open Rider Lab                                      [%s]" % InputBindingsScript.primary_prompt("toggle_customization", _device, "C" if keyboard_hints else "BACK")
 	_realism_help.text = REALISM_EXPLANATIONS[clampi(int(snapshot.sailing_realism), 0, 2)]
 
+## Advances to the next art style preset in GameSettings.
 func cycle_art() -> void:
-	var settings := _settings()
-	if settings != null:
-		settings.set_art_style(int(settings.art_style) + 1)
+	_cycle_setting(&"art_style", &"set_art_style")
 
+## Advances to the next graphics quality preset in GameSettings.
 func cycle_graphics() -> void:
-	var settings := _settings()
-	if settings != null:
-		settings.set_graphics_quality(int(settings.graphics_quality) + 1)
+	_cycle_setting(&"graphics_quality", &"set_graphics_quality")
 
+## Advances the kit's sailing realism level in GameSettings.
 func cycle_realism() -> void:
 	_change_kit(func(kit: Kit) -> void: kit.sailing_realism = wrapi(kit.sailing_realism + 1, 0, Kit.REALISM_TUNING.size()))
 
+## Advances the kit's sail size in GameSettings.
 func cycle_sail_size() -> void:
 	_change_kit(func(kit: Kit) -> void: kit.sail_size = wrapi(kit.sail_size + 1, 0, Kit.SAIL_SIZES_M2.size()))
 
+## Advances the kit's board type in GameSettings.
 func cycle_board() -> void:
 	_change_kit(func(kit: Kit) -> void: kit.board_type = wrapi(kit.board_type + 1, 0, BoardTypes.BOARDS.size()))
 
@@ -165,6 +169,11 @@ func _change_kit(change: Callable) -> void:
 		var kit: Kit = settings.kit.copy()
 		change.call(kit)
 		settings.set_kit(kit)
+
+func _cycle_setting(property: StringName, setter: StringName) -> void:
+	var settings := _settings()
+	if settings != null:
+		settings.call(setter, int(settings.get(property)) + 1)
 
 func _toggle_setting(property: StringName, setter: StringName) -> void:
 	var settings := _settings()

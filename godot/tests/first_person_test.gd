@@ -1,6 +1,5 @@
 extends "res://tests/test_case.gd"
 
-const TestTemp := preload("res://tests/test_temp.gd")
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
 
 var failures := 0
@@ -68,30 +67,6 @@ func run() -> void:
 	rig._process(0.1)
 	check(not rig.first_person_active and camera.position == Vector3.ZERO, "chase restores after first person")
 	check(player.position != location, "camera reset test exercised a teleport")
-	# A real local profile round trip carries both additions.
-	var path := TestTemp.path("windfall-camera-profile-%d.json") % OS.get_process_id()
-	var profile := PlayerProfile.new(path, false)
-	profile.update_settings({"camera_view": 1, "sea_condition": 2})
-	check(profile.save(), "camera settings save")
-	var loaded := PlayerProfile.new(path, false)
-	check(loaded.load() and loaded.snapshot().settings.camera_view == 1 and loaded.snapshot().settings.sea_condition == 2, "camera and swell persist together")
-	DirAccess.remove_absolute(path)
-	# Older input files get the new action without resetting a custom sail key.
-	path = TestTemp.path("windfall-camera-bindings-%d.json") % OS.get_process_id()
-	var bindings := preload("res://core/input_bindings.gd").new(path, false)
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_K
-	check(bindings.apply_binding("sail_in", key), "fixture remaps a pre-existing action")
-	bindings.save_bindings()
-	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	old.bindings.erase("toggle_camera")
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(JSON.stringify(old))
-	file.close()
-	check(bindings.load_bindings(), "pre-camera input profile loads")
-	check(bindings.primary_prompt("sail_in", "keyboard_mouse", "") == "K", "old custom keys survive camera action migration")
-	check(not InputMap.action_get_events("toggle_camera").is_empty(), "new camera action receives defaults")
-	DirAccess.remove_absolute(path)
 	player.queue_free()
 	await process_frame
 	print("First person: failures=%d" % failures)

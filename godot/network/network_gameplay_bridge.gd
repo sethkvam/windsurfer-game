@@ -1,9 +1,9 @@
 class_name NetworkGameplayBridge
 extends Node
 
-## Lead-owned integration seam between explicit transport, host authority, the
-## existing local WindSurfer, presentation-only remote riders, and multiplayer
-## UI. Offline mode is inert and preserves the original local playground.
+## Runtime bridge connecting explicit multiplayer transport, host room
+## authority, the local WindSurfer, presentation-only remote riders, and
+## multiplayer HUD. Offline mode stays inert for local solo play.
 
 const Contract := preload("res://network/network_contract.gd")
 const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
@@ -14,12 +14,17 @@ const NativeGameServerScript := preload("res://gameplay/native_game_server.gd")
 const SEA_NAMES: Array = preload("res://core/game_settings.gd").SEA_NAMES
 const PauseScript := preload("res://core/pause.gd")
 
+## Seconds between host snapshot broadcasts or solo snapshot updates.
 const SNAPSHOT_PERIOD := 1.0 / float(Contract.SNAPSHOT_HZ)
 
-signal match_updated(match: Dictionary, snapshot: Dictionary)
+## Emitted with detached copies of the match header and full snapshot after each update.
+signal match_updated(match_state: Dictionary, snapshot: Dictionary)
+## Emitted when the bridge transitions between offline, setup, local, hosting, or connected states.
 signal activity_status_changed(status: String, detail: String)
 
+## Child transport node managing host and client WebSocket peers.
 var session: MultiplayerSession
+## Child input sampler emitting bounded 30 Hz rider and combat commands.
 var input_source: LocalInputSource
 
 var _server: NativeGameServer
@@ -38,15 +43,17 @@ var _last_local_eliminated := false
 var _solo_activity := false
 var _pending_activity := "freeride"
 var _local_activity_player_id := ""
-## The host's sea condition last shown in a client's status, or -1.
+# The host's sea condition last shown in a client's status, or -1.
 var _host_sea := -1
-## Milliseconds the player has held a solo room (Settings, photo mode), taken
-## off the wall clock so the bot, the match timer and respawns all wait.
+# Milliseconds the player has held a solo room (Settings, photo mode), taken
+# off the wall clock so the bot, the match timer and respawns all wait.
 var _room_held_ms := 0
-## When the current hold began, or -1 while the room runs.
+# When the current hold began, or -1 while the room runs.
 var _room_held_since_ms := -1
 
 
+## Binds the local rider, multiplayer HUD, remote rider container, spawn origin,
+## and Gale Run checkpoint route.
 func configure(
 	player: WindSurfer,
 	hud: MultiplayerHUD,
@@ -100,9 +107,9 @@ func _physics_process(delta: float) -> void:
 			session.broadcast_snapshot(snapshot)
 
 
-## Applies the room's move or push to the locally simulated host (or solo)
-## rider: a teleport places it (and resets it to riding, as a respawn should),
-## an impulse adds to its velocity.
+# Applies the room's move or push to the locally simulated host (or solo)
+# rider: a teleport places it (and resets it to riding, as a respawn should),
+# and an impulse adds to its velocity.
 func _apply_handback(handback: Dictionary) -> void:
 	if handback.is_empty():
 		return
@@ -118,8 +125,8 @@ func _apply_handback(handback: Dictionary) -> void:
 		_player.velocity = (_player.velocity as Vector3) + (handback.impulse as Vector3)
 
 
-## The room's clock: the wall clock, less any time the player held a solo room.
-## Online, nothing local holds the host's clock.
+# The room's clock: the wall clock, less any time the player held a solo room.
+# Online, nothing local holds the host's clock.
 func _room_now_ms() -> int:
 	var now := Time.get_ticks_msec()
 	var held := _room_held_ms
@@ -128,8 +135,8 @@ func _room_now_ms() -> int:
 	return now - held
 
 
-## True while the player holds a solo room; tracks how long, so the room
-## resumes exactly where it stopped.
+# True while the player holds a solo room. Tracks how long, so the room
+# resumes exactly where it stopped.
 func _solo_room_held() -> bool:
 	var held := _solo_activity and PauseScript.held_by_player_for(self)
 	var now := Time.get_ticks_msec()
@@ -141,10 +148,10 @@ func _solo_room_held() -> bool:
 	return held
 
 
-## Pickups and the Storm Crown ring ride the sea every frame, so on Big Wave
-## Sets they stay on the surface instead of hiding under crests or hanging over
-## troughs. A client sails the host's sea (A11), so it draws them where the
-## host's riders meet them.
+# Pickups and the Storm Crown ring ride the sea every frame, so on Big Wave
+# Sets they stay on the surface instead of hiding under crests or hanging over
+# troughs. A client sails the host's sea, so it draws them where the host's
+# riders meet them.
 func _process(_delta: float) -> void:
 	if _player == null or not is_instance_valid(_player) or _player.wind_field == null:
 		return
@@ -160,6 +167,8 @@ func _process(_delta: float) -> void:
 		field.waves.apply_to(_storm_marker.material_override as ShaderMaterial, time)
 
 
+## Closes any active solo or online session, clears remote presentation, and
+## returns the bridge to offline mode.
 func go_offline() -> void:
 	_leave_session()
 	if session != null:
@@ -169,10 +178,10 @@ func go_offline() -> void:
 	activity_status_changed.emit("offline", "Offline")
 
 
-## Everything a session leaves behind is cleared, however it ended: the
-## player choosing to leave, Host or Join replacing it, or the session
-## dropping (the host leaving, a refused join). Remote riders, shots and
-## pickups go, the local rider moves again, and nothing follows the host.
+# Everything a session leaves behind is cleared, however it ended: the
+# player choosing to leave, Host or Join replacing it, or the session
+# dropping (the host leaving, a refused join). Remote riders, shots and
+# pickups go, the local rider moves again, and nothing follows the host.
 func _leave_session() -> void:
 	_stop_following_host()
 	_server = null
@@ -187,16 +196,18 @@ func _leave_session() -> void:
 	_clear_network_presentation()
 
 
+## Opens host/join connection setup for a multiplayer-capable `activity_id`.
 func prepare_multiplayer_activity(activity_id: String) -> bool:
 	if not bool(ActivityCatalogScript.find(activity_id).get("multiplayer_supported", false)):
 		return false
 	_pending_activity = activity_id
-	if _hud != null and _hud.has_method("open_connection_setup"):
-		_hud.call("open_connection_setup", activity_id)
-	activity_status_changed.emit("setup", "Choose Host or Join for %s" % _activity_title(activity_id))
+	if _hud != null:
+		_hud.open_connection_setup(activity_id)
+	activity_status_changed.emit("setup", "Choose Host or Join for %s" % ActivityCatalogScript.title(activity_id))
 	return true
 
 
+## Starts an authority-backed `activity_id` locally with an in-process server and Squall bot.
 func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 	if not bool(ActivityCatalogScript.find(activity_id).get("authority_backed", false)):
 		return false
@@ -225,10 +236,12 @@ func start_solo_activity(activity_id: String, options: Dictionary = {}) -> bool:
 	return true
 
 
+## Submits a rematch command to the active local or hosted authority.
 func request_rematch() -> void:
 	_on_local_command({"type": "rematch"})
 
 
+## Returns true while running an authority-backed activity locally without a socket.
 func is_solo_activity() -> bool:
 	return _solo_activity
 
@@ -274,8 +287,8 @@ func _connect_session() -> void:
 		session.peer_joined.connect(_on_peer_joined)
 	if not session.peer_left.is_connected(_on_peer_left):
 		session.peer_left.connect(_on_peer_left)
-	if not session.snapshot_received.is_connected(_on_snapshot_received):
-		session.snapshot_received.connect(_on_snapshot_received)
+	if not session.snapshot_received.is_connected(_apply_snapshot):
+		session.snapshot_received.connect(_apply_snapshot)
 	if not session.event_received.is_connected(_on_event_received):
 		session.event_received.connect(_on_event_received)
 	if not session.protocol_error.is_connected(_on_protocol_error):
@@ -298,9 +311,9 @@ func _grind_rails() -> Array:
 	return get_tree().get_nodes_in_group("grind_rail") if is_inside_tree() else []
 
 
-## A collision body for a rider the host simulates. It hits islands and ramps
-## (layer 1) like the local rider, but sits on no layer, so riders never block
-## each other. The server frees it when the rider leaves.
+# A collision body for a rider the host simulates. It hits islands and ramps
+# (layer 1) like the local rider, but sits on no layer, so riders never block
+# each other. The server frees it when the rider leaves.
 func _make_host_rider_body() -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.name = "HostRiderBody"
@@ -319,10 +332,6 @@ func _start_pending_mode(peer_id: int) -> void:
 	if result.has("error"):
 		var error := result.error as Dictionary
 		_hud.show_protocol_error(str(error.get("code", "mode-start-failed")), str(error.get("message", "The activity could not start.")))
-
-
-func _activity_title(activity_id: String) -> String:
-	return ActivityCatalogScript.title(activity_id)
 
 
 func _on_host_requested(options: Dictionary) -> void:
@@ -361,8 +370,8 @@ func _on_status_changed(status: String, detail: String) -> void:
 		input_source.set_active(true)
 
 
-## The session asks before accepting a remote rider's hello: the rider joins
-## the room here, or the session refuses and disconnects it.
+# The session asks before accepting a remote rider's hello: the rider joins
+# the room here, or the session refuses and disconnects it.
 func _admit_peer(peer_id: int, hello: Dictionary) -> Dictionary:
 	if _server == null:
 		return {"ok": false, "code": "no-room", "message": "The host has no room open."}
@@ -376,7 +385,7 @@ func _admit_peer(peer_id: int, hello: Dictionary) -> Dictionary:
 func _on_hello_received(peer_id: int, hello: Dictionary) -> void:
 	if not session.is_authority() or _server == null:
 		return
-	# Remote riders already joined through _admit_peer; the host's own does here.
+	# Remote riders already joined through _admit_peer, while the host's own joins here.
 	if not _server.has_peer(peer_id):
 		var result := _server.join_peer(peer_id, hello, _room_now_ms())
 		if not bool(result.get("ok", false)):
@@ -404,7 +413,7 @@ func _on_peer_left(peer_id: int) -> void:
 		return
 	if peer_id == session.get_local_peer_id():
 		input_source.set_active(false)
-	_remove_remote(str(peer_id))
+	_free_presentation_node(_remote_riders, str(peer_id))
 
 
 func _on_command_received(peer_id: int, command: Dictionary) -> void:
@@ -435,10 +444,6 @@ func _on_local_command(command: Dictionary) -> void:
 		session.submit_command(command)
 
 
-func _on_snapshot_received(snapshot: Dictionary) -> void:
-	_apply_snapshot(snapshot)
-
-
 func _apply_snapshot(snapshot: Dictionary) -> void:
 	if not _solo_activity and session.is_online() and not session.is_authority():
 		_follow_host_world(snapshot.get("world", {}) as Dictionary)
@@ -456,12 +461,12 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	match_updated.emit((snapshot.get("match", {}) as Dictionary).duplicate(true), snapshot.duplicate(true))
 
 
-## A client sails the host's clock, wind and sea condition and shows the host's
-## weather, so its predicted rider and the host's copy of it ride the same water.
-## The world's clock is half a round trip old when it arrives, and this
-## client's input reaches the host half a round trip after it is sailed, so
-## the client runs a whole round trip ahead of the received clock: the host
-## then simulates each input on the wind and waves the client predicted it on.
+# A client sails the host's clock, wind and sea condition and shows the host's
+# weather, so its predicted rider and the host's copy of it ride the same water.
+# The world's clock is half a round trip old when it arrives, and this
+# client's input reaches the host half a round trip after it is sailed, so
+# the client runs a whole round trip ahead of the received clock: the host
+# then simulates each input on the wind and waves the client predicted it on.
 func _follow_host_world(world: Dictionary) -> void:
 	if world.is_empty() or _player == null or _player.wind_field == null:
 		return
@@ -476,7 +481,7 @@ func _follow_host_world(world: Dictionary) -> void:
 		_hud.set_network_status(session.get_status(), "%s • Host's sea: %s" % [session.get_status_detail(), SEA_NAMES[sea]])
 
 
-## Offline, the local weather and the player's own sea condition apply again.
+# Offline, the local weather and the player's own sea condition apply again.
 func _stop_following_host() -> void:
 	_host_sea = -1
 	if _player != null and _player.wind_field != null:
@@ -491,7 +496,7 @@ func _weather_director() -> WeatherDirector:
 
 
 func _on_event_received(event: Dictionary) -> void:
-	# Events are immediate feedback; canonical state still arrives in snapshots.
+	# Events are immediate feedback, while canonical state still arrives in snapshots.
 	# Keep the event available for diagnostics without letting presentation mutate
 	# authority or duplicate score/damage logic.
 	set_meta("last_network_event", event.duplicate(true))
@@ -544,6 +549,7 @@ func _reconcile_local(snapshot: Dictionary, local_id: String) -> void:
 func _sync_remote_riders(snapshot: Dictionary, local_id: String) -> void:
 	var players := snapshot.players as Dictionary
 	var present: Dictionary = {}
+	var remote_parent: Node3D = _remote_root if _remote_root != null else _effects_root
 	for player_id_value in players.keys():
 		var player_id := str(player_id_value)
 		if player_id == local_id:
@@ -553,13 +559,13 @@ func _sync_remote_riders(snapshot: Dictionary, local_id: String) -> void:
 		if rider == null or not is_instance_valid(rider):
 			rider = RemoteRiderScript.new()
 			rider.name = "RemoteRider_%s" % player_id.validate_node_name()
-			_remote_parent().add_child(rider)
+			remote_parent.add_child(rider)
 			_remote_riders[player_id] = rider
 		rider.apply_player_snapshot(players[player_id] as Dictionary)
 	for player_id_value in _remote_riders.keys():
 		var player_id := str(player_id_value)
 		if not present.has(player_id):
-			_remove_remote(player_id)
+			_free_presentation_node(_remote_riders, player_id)
 
 
 func _sync_projectiles(snapshot: Dictionary) -> void:
@@ -686,21 +692,10 @@ func _make_pickup(kind: String) -> MeshInstance3D:
 	material.emission = material.albedo_color * 0.55
 	mesh.material = material
 	node.mesh = mesh
-	# Its colour says what it gives; the style pass must not read "tailwind"
+	# Its colour says what it gives, so the style pass must not read "tailwind"
 	# as a wind cue and repaint it.
 	node.set_meta("presentation_effect", "pickup")
 	return node
-
-
-func _remote_parent() -> Node3D:
-	return _remote_root if _remote_root != null else _effects_root
-
-
-func _remove_remote(player_id: String) -> void:
-	var rider := _remote_riders.get(player_id, null) as RemoteRider
-	_remote_riders.erase(player_id)
-	if rider != null and is_instance_valid(rider):
-		rider.queue_free()
 
 
 func _free_presentation_node(registry: Dictionary, item_id: String) -> void:
@@ -712,7 +707,7 @@ func _free_presentation_node(registry: Dictionary, item_id: String) -> void:
 
 func _clear_network_presentation() -> void:
 	for player_id_value in _remote_riders.keys():
-		_remove_remote(str(player_id_value))
+		_free_presentation_node(_remote_riders, str(player_id_value))
 	for item_id_value in _projectile_nodes.keys():
 		_free_presentation_node(_projectile_nodes, str(item_id_value))
 	for item_id_value in _pickup_nodes.keys():

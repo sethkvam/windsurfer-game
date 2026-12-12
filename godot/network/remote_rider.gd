@@ -1,17 +1,19 @@
 class_name RemoteRider
 extends Node3D
 
+## Presentation-only network rider proxy. It never reads Input, creates a
+## camera or audio player, or participates in physics. Authoritative snapshots
+## supply its target world position, yaw, kit, and detached identity/health metadata.
+
 const Contract := preload("res://network/network_contract.gd")
 const HERO_ASSET_PATH := "res://assets/models/windsurfer_hero.glb"
 ## Farther than this from its new sample, a remote rider is placed there at once
 ## (as the local rider is in NetworkGameplayBridge._reconcile_local).
 const SNAP_DISTANCE_M := 15.0
 
-## Presentation-only network proxy. It never reads Input, creates a camera or
-## audio player, or participates in physics. Authoritative snapshots supply its
-## target world position/yaw and detached identity/health metadata.
-
+## Exponential smoothing rate in Hz for remote position and yaw interpolation.
 @export_range(1.0, 30.0, 0.5) var interpolation_rate := 12.0
+## Whether `_ready()` immediately instantiates the remote rider presentation.
 @export var build_on_ready := true
 
 var _visual_root: Node3D
@@ -20,12 +22,11 @@ var _target_yaw := 0.0
 var _target_velocity := Vector3.ZERO
 var _has_target := false
 var _metadata: Dictionary = {}
-## Shows the rider's kit on the hero model.
+# Shows the rider's kit on the hero model.
 var _kit_visuals: KitVisuals
 
 
 func _ready() -> void:
-	set_process(true)
 	if build_on_ready:
 		build_presentation()
 
@@ -34,9 +35,9 @@ func _process(delta: float) -> void:
 	advance_presentation(delta)
 
 
-## Instantiates only the authored render hierarchy. Any camera, audio, or
-## collision node found in a future asset revision is disabled/removed here so
-## a remote rider cannot steal local presentation or affect authority physics.
+## Instantiates only the authored rider presentation hierarchy. Any camera,
+## audio, or collision node found in an asset revision is disabled or removed
+## here so a remote rider cannot steal local presentation or affect physics.
 func build_presentation() -> Node3D:
 	if is_instance_valid(_visual_root):
 		return _visual_root
@@ -57,8 +58,8 @@ func build_presentation() -> Node3D:
 	return _visual_root
 
 
-## Immediately releases optional presentation while leaving the proxy safe to
-## reuse; a later build_presentation() recreates it.
+## Immediately releases optional rider presentation while leaving the proxy
+## safe to reuse. A later `build_presentation()` call recreates it.
 func clear_presentation() -> void:
 	_kit_visuals = null
 	if not is_instance_valid(_visual_root):
@@ -70,12 +71,13 @@ func clear_presentation() -> void:
 	_visual_root = null
 
 
+## Returns true while the authored rider presentation hierarchy is instantiated.
 func has_presentation() -> bool:
 	return is_instance_valid(_visual_root)
 
 
-## Applies the player entry from NetworkContract.make_snapshot(). The first
-## sample snaps to spawn; later samples interpolate with frame-rate-independent
+## Applies a player entry from `NetworkContract.make_snapshot()`. The first
+## sample snaps to spawn, and later samples interpolate with frame-rate-independent
 ## exponential position smoothing and shortest-arc yaw smoothing.
 func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 	var identity: Variant = player_snapshot.get("identity", null)
@@ -85,7 +87,7 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 		return false
 	var position_value: Variant = (transform_state as Dictionary).get("position", null)
 	var yaw := float((transform_state as Dictionary).get("yaw", INF))
-	if not position_value is Vector3 or not _finite_vector(position_value as Vector3) or not _finite(yaw):
+	if not position_value is Vector3 or not (position_value as Vector3).is_finite() or not is_finite(yaw):
 		return false
 	var safe_identity := identity as Dictionary
 	var player_id := str(safe_identity.get("id", "")).strip_edges().substr(0, 64)
@@ -116,7 +118,7 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 		"kit": Kit.from_dict(player_snapshot.get("kit", {}) as Dictionary).to_dict(),
 	}
 	var velocity_value: Variant = (transform_state as Dictionary).get("velocity", Vector3.ZERO)
-	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and _finite_vector(velocity_value as Vector3) else Vector3.ZERO
+	_target_velocity = velocity_value as Vector3 if velocity_value is Vector3 and (velocity_value as Vector3).is_finite() else Vector3.ZERO
 	_target_position = position_value as Vector3
 	_target_yaw = wrapf(yaw, -PI, PI)
 	# A respawn or any other teleport (a new round) places the rider at once
@@ -134,11 +136,12 @@ func apply_player_snapshot(player_snapshot: Dictionary) -> bool:
 	return true
 
 
+## Returns a detached copy of the latest sanitized identity, health, and kit metadata.
 func get_presentation_metadata() -> Dictionary:
 	return _metadata.duplicate(true)
 
 
-## Public deterministic interpolation seam used by _process() and headless QA.
+## Advances deterministic position and yaw interpolation for `_process()` and headless tests.
 func advance_presentation(delta: float) -> void:
 	if not _has_target or delta <= 0.0:
 		return
@@ -149,9 +152,8 @@ func advance_presentation(delta: float) -> void:
 	global_rotation = next_rotation
 
 
-## On an online client, the host simulates this rider's sail; casting its wind
-## shadow into the client's own field lets the local rider feel that wake as
-## the host will. The host's riders cast their own.
+## Casts this remote rider's sail wind shadow into `wind_field` on an online
+## client so the local rider feels the same wake the host simulates.
 func cast_wind_shadow(wind_field: WindField) -> void:
 	var caster := get_instance_id()
 	if not _has_target or _metadata.is_empty() or bool(_metadata.health.eliminated) or not bool(_metadata.sail_up):
@@ -209,11 +211,3 @@ func _remove_and_free(node: Node) -> void:
 	if parent != null:
 		parent.remove_child(node)
 	node.free()
-
-
-func _finite(value: float) -> bool:
-	return not is_nan(value) and not is_inf(value)
-
-
-func _finite_vector(value: Vector3) -> bool:
-	return _finite(value.x) and _finite(value.y) and _finite(value.z)

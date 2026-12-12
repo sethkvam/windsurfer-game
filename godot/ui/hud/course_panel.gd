@@ -56,6 +56,7 @@ func _init() -> void:
 func _ready() -> void:
 	_listen(&"course_updated", _on_course_updated)
 
+## Updates visibility and course heading for the active activity and phase.
 func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
 	_tutorial_course_active = tutorial_course_active
 	var lap_records := bool(ActivityCatalogScript.find(activity_id).get("lap_records", false))

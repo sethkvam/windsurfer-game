@@ -1,9 +1,9 @@
 class_name RiderIntent
 extends RefCounted
 
-## One physics tick of rider control. The player samples local input into it;
-## bots, replays and network authority fill it directly. The rider simulation
-## reads only this record, never Godot `Input`.
+## One physics tick of rider control. The player samples local input into it,
+## while bots, replays, and network authority fill it directly. The rider
+## simulation reads only this record, never Godot `Input`.
 ##
 ## Axes describe the rider's physical choices, not a requested velocity.
 
@@ -12,20 +12,27 @@ extends RefCounted
 ## is live, a press of both counts only as the combat action.
 const COMBAT_SHARED := {&"reset_board": &"cycle_weapon", &"trick_signature": &"combat_reload"}
 
-## Board pivot underfoot: -1 left, +1 right. Also air balance and grind lean.
+## Board pivot underfoot (-1 left, +1 right), plus air spin and grind balance.
 var steer := 0.0
-## Sail distance: +1 pushes the sail away from the rider, -1 pulls it in.
+## Sail distance (+1 pushes the sail away from the rider, -1 pulls it in) and air flip.
 var sail := 0.0
+## Whether the boost action is held this tick.
 var boost := false
+## Whether the left grab or hydrofoil back-foot pitch action is held this tick.
 var grab_left := false
+## Whether the right grab or hydrofoil front-foot pitch action is held this tick.
 var grab_right := false
-## Held to reach the rig out for a pump; letting go pulls it in.
+## Held to reach the rig out for a pump, and released to pull it in.
 var pump := false
-## Edge-triggered controls: true only on the tick they were pressed.
+## One-shot jump or rail-pop request, true only on the tick pressed.
 var jump := false
+## One-shot signature trick request, true only on the tick pressed.
 var signature := false
+## One-shot reset-to-spawn request, true only on the tick pressed.
 var reset := false
 
+## Reads live Godot input actions into this tick's rider intent. When
+## `combat_live` is true, shared gamepad presses resolve to combat actions.
 func sample_local_input(combat_live := false) -> void:
 	steer = Input.get_axis("steer_left", "steer_right")
 	sail = Input.get_axis("sail_in", "sail_out")
@@ -45,12 +52,14 @@ static func just_pressed(action: StringName, combat_live: bool) -> bool:
 		return false
 	return not combat_live or not COMBAT_SHARED.has(action) or not Input.is_action_just_pressed(COMBAT_SHARED[action])
 
-## Called after a tick consumes the intent so a one-shot press is not repeated.
+## Clears edge-triggered inputs after a tick consumes them so one-shot presses
+## do not repeat.
 func clear_edges() -> void:
 	jump = false
 	signature = false
 	reset = false
 
+## Resets all continuous axes, held buttons, and edge-triggered inputs to neutral.
 func clear() -> void:
 	steer = 0.0
 	sail = 0.0
@@ -60,6 +69,7 @@ func clear() -> void:
 	pump = false
 	clear_edges()
 
+## Copies every control axis and button state from `other` into this intent.
 func copy_from(other: RiderIntent) -> void:
 	steer = other.steer
 	sail = other.sail

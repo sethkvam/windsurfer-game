@@ -1,10 +1,10 @@
 class_name CourseFeatureMaterial
 extends RefCounted
 
-## Painted race-kit finishes for freestyle features. Rails carry their
-## difficulty colour with navy banding; launch ramps get a planked slate deck
-## with ivory uphill chevrons and an accent lip. Patterns are computed in model space, so
-## they stay metric on any rail length without UV-mapped art.
+## Painted finishes for freestyle features. Rails carry their difficulty
+## colour with navy banding, and launch ramps get a planked slate deck with
+## ivory uphill chevrons and an accent lip. Patterns are computed in model
+## space, so they stay metric on any rail length without UV-mapped art.
 
 const INK := Color("1b2f3d")
 const TRIM := Color("efeae0")
@@ -13,6 +13,7 @@ static var _rail_shader: Shader
 static var _ramp_shader: Shader
 
 
+## Creates a model-space banded rail material tinted with `accent` for `rail_length` metres.
 static func rail(accent: Color, rail_length: float) -> ShaderMaterial:
 	if _rail_shader == null:
 		_rail_shader = Shader.new()
@@ -26,6 +27,7 @@ static func rail(accent: Color, rail_length: float) -> ShaderMaterial:
 	return material
 
 
+## Creates a planked launch-ramp material sized to `size` with `accent` edge and lip trim.
 static func ramp(accent: Color, size: Vector3) -> ShaderMaterial:
 	if _ramp_shader == null:
 		_ramp_shader = Shader.new()
@@ -39,6 +41,7 @@ static func ramp(accent: Color, size: Vector3) -> ShaderMaterial:
 	return material
 
 
+## Updates the accent colour on an existing rail or ramp material.
 static func apply_accent(material: ShaderMaterial, accent: Color) -> void:
 	if material != null:
 		material.set_shader_parameter("accent_color", accent)
@@ -115,7 +118,7 @@ void fragment() {
 	vec3 color = ink_color.rgb;
 	float roughness = 0.62;
 	if (n.y > 0.5) {
-		// Planks run up the slope; seams and per-plank tone read at a distance.
+		// Planks run up the slope, with seams and per-plank tone readable at a distance.
 		float plank = (p.x + half_size.x) / 0.475;
 		float plank_aa = fwidth(plank);
 		float seam_distance = min(fract(plank), 1.0 - fract(plank));

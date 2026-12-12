@@ -93,9 +93,9 @@ func _run_turns() -> void:
 	for failure in failures:
 		print("  FAIL " + failure)
 
-## Each case starts the field's clock afresh and advances it every tick, so it
-## sails the same moving sea whatever ran before it, and no earlier rider's
-## wind shadow is still fresh.
+# Each case starts the field's clock afresh and advances it every tick, so it
+# sails the same moving sea whatever ran before it, and no earlier rider's
+# wind shadow is still fresh.
 func _sail_turn(field: WindField, turn: Array, realism: int, side: float, limit: float) -> Dictionary:
 	field.simulation_time_seconds = PROBE_START_SECONDS
 	var sim := RiderSimScript.new()
@@ -121,7 +121,7 @@ func _sail_turn(field: WindField, turn: Array, realism: int, side: float, limit:
 		intent.clear()
 		intent.steer = clampf(wrapf(yaw - target, -PI, PI) * 3.0 + sim.yaw_rate_rps * 0.45, -limit, limit)
 		if tick == turn_tick:
-			# A rider overpowered on the entry reach (A32) never turns; that case
+			# A rider overpowered on the entry reach never turns. That case
 			# measures the reach, not the turn.
 			if not reasons.is_empty() or sim.is_wiped_out:
 				field.clear_shadow(sim.get_instance_id())

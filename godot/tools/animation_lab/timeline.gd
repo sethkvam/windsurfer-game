@@ -1,7 +1,13 @@
 extends Control
 
+## Timeline bar for Animation Lab that draws phase bands, second ticks, the
+## fixture board height curve, and the current playhead line.
+
 const Catalog := preload("res://tools/animation_lab/catalog.gd")
+
+## Active clip metadata dictionary whose phases and height curve are drawn.
 var clip: Dictionary
+## Current playhead position in seconds.
 var seconds := 0.0
 
 func _draw() -> void:
@@ -21,7 +27,7 @@ func _draw() -> void:
 		var x := float(second) / duration * size.x
 		draw_line(Vector2(x, 30), Vector2(x, 65), Color("2b3846"))
 		draw_string(font, Vector2(x + 4, 61), "%ds" % second, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("8c9dad"))
-	# Simulated clips stay on flat water; only fixtures supply a height.
+	# Simulated clips stay on flat water, so only fixtures supply a height curve.
 	if not Catalog.simulated(clip):
 		var points := PackedVector2Array()
 		for i in 161:

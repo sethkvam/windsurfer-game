@@ -1,11 +1,13 @@
 class_name WaveSurface
 extends RefCounted
 
-## World XZ metres, seconds, +direction travel: k.dot(xz) - omega*t.
+## Analytic multi-component ocean surface in world XZ metres and seconds,
+## traveling along +direction with phase k.dot(xz) - omega * t.
 ## Swell turns toward sustained weather over minutes, independently of gusts.
 ## The renderer consumes these same component coefficients and clock.
+
 # Long swell, secondary swell, and crossed wind chop. z is deep-water
-# dispersion sqrt(g * |k|); w is amplitude in metres at Rolling Swell.
+# dispersion sqrt(g * |k|), and w is amplitude in metres at Rolling Swell.
 const COMPONENTS := [
 	Vector4(0.145, 0.048, 1.224, 0.56),
 	Vector4(0.225, 0.135, 1.604, 0.29),
@@ -17,7 +19,7 @@ const COMPONENTS := [
 const CREST_SHAPE := 0.18
 ## Closely spaced 96/120 m swells form sets through interference (~74 s
 ## between envelopes at a fixed point). The 170 m swell adds a broad shoulder.
-## Keep short chop at Rolling Swell strength; scaling it makes an unrideable sea.
+## Short chop stays at Rolling Swell strength because scaling it makes an unrideable sea.
 const BIG_COMPONENTS := [
 	Vector4(0.062133895, 0.020568462, 0.801151510, 3.1),
 	Vector4(0.049707116, 0.016454769, 0.716571694, 2.1),
@@ -54,6 +56,7 @@ var _direction_rate := 0.0
 var _direction_target := 0.0
 var _direction_start := 0.0
 
+## Sets the target swell travel direction from horizontal wind `direction` at `time`.
 func set_wind_direction(direction: Vector3, time: float, immediate := false) -> void:
 	if Vector2(direction.x, direction.z).length_squared() < 0.01:
 		return
@@ -69,6 +72,8 @@ func set_wind_direction(direction: Vector3, time: float, immediate := false) -> 
 		_direction_from = _direction_target
 		_direction_rate = 0.0
 
+
+## Returns the swell rotation angle (x, radians) and angular rate (y, rad/s) at `time`.
 func direction_at(time: float) -> Vector2:
 	# Analytic critically damped turn. A new forecast preserves angle AND rate.
 	var elapsed := maxf(time - _direction_start, 0.0)
@@ -78,12 +83,15 @@ func direction_at(time: float) -> Vector2:
 	return Vector2(_direction_target + (offset + coefficient * elapsed) * decay, (_direction_rate - coefficient * elapsed / DIRECTION_TAU_SECONDS) * decay)
 
 
+## Convenience wrapper switching between Flat Water (0) and Gentle Chop (1).
 func set_condition(chop: bool, time: float, immediate := false) -> void:
 	set_sea_state(1 if chop else 0, time, immediate)
 
+
+## Transitions the ocean surface toward sea `condition` (GameSettings.SEA_NAMES order) at `time`.
 func set_sea_state(condition: int, time: float, immediate := false) -> void:
 	sea_condition = clampi(condition, 0, SEA_GAINS.size() - 1)
-	var target: float = SEA_GAINS[clampi(condition, 0, SEA_GAINS.size() - 1)]
+	var target: float = SEA_GAINS[sea_condition]
 	var big_target := 1.0 if condition == BIG_SEA_STATE else 0.0
 	if target == _target and big_target == _big_target and not immediate:
 		return
@@ -103,9 +111,13 @@ func set_sea_state(condition: int, time: float, immediate := false) -> void:
 		_big_from = big_target
 		_big_from_rate = 0.0
 
+
+## Returns the chop and rolling-swell gain (x) and its time derivative (y) at `time`.
 func gain_at(time: float) -> Vector2:
 	return _blend_gain(_from, _from_rate, _target, (time - _start), TRANSITION_SECONDS)
 
+
+## Returns the big-wave swell gain (x) and its time derivative (y) at `time`.
 func big_gain_at(time: float) -> Vector2:
 	return _blend_gain(_big_from, _big_from_rate, _big_target, (time - _big_start), BIG_TRANSITION_SECONDS)
 
@@ -142,6 +154,8 @@ static func _blend_gain(from: float, rate: float, target: float, elapsed: float,
 	var tangent := u * (1.0 - u) * (1.0 - u)
 	return Vector2(lerpf(from, target, blend) + rate * duration * tangent, (target - from) * 6.0 * u * (1.0 - u) / duration + rate * (1.0 - 4.0 * u + 3.0 * u * u))
 
+## Samples water height, surface normal, orbital velocity, vertical elevation
+## rate, and XZ gradient at world `position` and `time`.
 func sample_at(position: Vector3, time: float) -> Dictionary:
 	var small_gain := gain_at(time)
 	var big_gain := big_gain_at(time)
@@ -206,7 +220,8 @@ static func swell_shelter(x: float, z: float) -> Vector3:
 		strength *= fade
 	return Vector3(strength, gradient.x, gradient.y)
 
-## Centre XZ, calm distance and open-water distance; the reef fades outward.
+## Returns shoaling zones as Vector4(center_x, center_z, calm_distance, open_water_distance).
+## The boundary reef fades outward toward open water.
 static func shoals() -> Array[Vector4]:
 	if _shoals.is_empty():
 		for island in GameConfig.ISLANDS:
@@ -215,6 +230,8 @@ static func shoals() -> Array[Vector4]:
 		_shoals.append(Vector4(0.0, 0.0, REEF_CALM_RADIUS, REEF_CALM_RADIUS - SHOAL_DISTANCE))
 	return _shoals
 
+
+## Uploads current wave time, gains, and rotated wave vectors to an ocean `material`.
 func apply_to(material: ShaderMaterial, time: float) -> void:
 	material.set_shader_parameter("wave_time", time)
 	material.set_shader_parameter("wave_gain", gain_at(time).x)

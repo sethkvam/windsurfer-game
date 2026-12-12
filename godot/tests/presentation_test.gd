@@ -5,7 +5,6 @@ const GameHUDScript := preload("res://ui/game_hud.gd")
 const AudioDirectorScript := preload("res://audio/audio_director.gd")
 const SailSurfaceMaterialScript := preload("res://player/sail_surface_material.gd")
 const GameSettingsScript := preload("res://core/game_settings.gd")
-const GameEventsScript := preload("res://core/game_events.gd")
 const Contract := preload("res://network/network_contract.gd")
 const RemoteRiderScript := preload("res://network/remote_rider.gd")
 
@@ -15,17 +14,8 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var settings := root.get_node_or_null("GameSettings")
-	if settings == null:
-		settings = GameSettingsScript.new()
-		settings.name = "GameSettings"
-		root.add_child(settings)
-	var events := root.get_node_or_null("GameEvents")
-	if events == null:
-		events = GameEventsScript.new()
-		events.name = "GameEvents"
-		root.add_child(events)
-	var original: Dictionary = settings.snapshot()
+	var settings := root.get_node("GameSettings")
+	var events := root.get_node("GameEvents")
 	var world := Node3D.new()
 	world.name = "PresentationTestWorld"
 	root.add_child(world)
@@ -436,19 +426,6 @@ func _run() -> void:
 	_check(audio.get_one_shot_stream("trick_land") != null and audio.get_one_shot_stream("grind_lock") != null and audio.get_one_shot_stream("signature") != null, "freestyle events use cached synthesized cues")
 	_check_remote_rider(settings, world)
 
-	settings.set_art_style(int(original.art_style))
-	settings.set_graphics_quality(int(original.graphics_quality))
-	settings.set_kit(Kit.from_dict(original))
-	settings.set_reduced_motion(bool(original.reduced_motion))
-	settings.set_camera_shake(bool(original.camera_shake))
-	settings.set_high_readability(bool(original.high_readability))
-	settings.set_instrumented_hud(bool(original.instrumented_hud))
-	settings.set_master_volume(float(original.master_volume))
-	settings.set_outfit_style(int(original.outfit_style))
-	settings.set_helmet_style(int(original.helmet_style))
-	settings.set_skin_tone(int(original.skin_tone))
-	settings.set_board_livery(int(original.board_livery))
-	settings.set_sail_livery(int(original.sail_livery))
 	# Clear instance overrides before freeing the synthetic mesh resources. The
 	# dummy renderer otherwise reports null-material teardown noise in headless CI.
 	board_shell.set_surface_override_material(0, null)

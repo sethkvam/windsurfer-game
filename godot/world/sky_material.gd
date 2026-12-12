@@ -1,11 +1,12 @@
 class_name SkyMaterial
 extends RefCounted
 
-## Stylised daytime sky: zenith/horizon gradient, sun disc and glow, soft
-## static clouds and a horizon haze that meets the sea. StyleDirector owns the
-## colours and cloud cover; clouds are time-independent so the radiance map
-## never re-renders per frame.
+## Stylised daytime sky with a zenith-to-horizon gradient, sun disc and glow,
+## soft static clouds, and horizon haze that meets the sea. StyleDirector owns
+## the colours and cloud cover, and clouds stay time-independent so the
+## radiance map never re-renders per frame.
 
+## Creates a daytime sky shader material with default coastal colours.
 static func create() -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = _shader_code()
@@ -14,6 +15,7 @@ static func create() -> ShaderMaterial:
 	apply_colors(material, Color("377f9f"), Color("a8d8d2"), Color("24434b"), 0.35, 0.0)
 	return material
 
+## Updates the sky gradient colours, cloud coverage, and storm darkening on `material`.
 static func apply_colors(
 	material: ShaderMaterial,
 	zenith: Color,
@@ -30,7 +32,7 @@ static func apply_colors(
 	material.set_shader_parameter("cloud_coverage", clampf(cloud_coverage, 0.0, 1.0))
 	material.set_shader_parameter("storminess", clampf(storminess, 0.0, 1.0))
 
-## A warm band along the horizon under a low sun (TimeOfDay); zero strength
+## Adds a warm horizon glow under a low sun from TimeOfDay. Zero strength
 ## leaves the midday sky unchanged.
 static func apply_glow(material: ShaderMaterial, glow: Color, strength: float) -> void:
 	if material == null:

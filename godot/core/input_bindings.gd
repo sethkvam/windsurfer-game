@@ -1,7 +1,7 @@
 extends RefCounted
 
-## Small runtime owner for remappable gameplay input.
-## InputMap remains authoritative; this class only curates, validates, and persists it.
+## Runtime manager for remappable gameplay input.
+## InputMap remains authoritative while this class curates, validates, and persists bindings.
 
 
 const SCHEMA_VERSION := 1
@@ -30,17 +30,10 @@ const ACTION_CATALOG := [
 	{"action": &"photo_mode", "label": "Photo Mode", "group": "Menus"},
 ]
 
-const REQUIRED_ACTIONS := [
-	&"steer_left", &"steer_right", &"sail_in", &"sail_out", &"jump", &"boost", &"pump",
-	&"reset_board", &"trick_grab_left", &"trick_grab_right",
-	&"trick_signature", &"combat_fire", &"combat_reload", &"cycle_weapon",
-	&"toggle_settings", &"toggle_customization", &"toggle_camera",
-	&"photo_mode",
-]
-
 const STEERING_ACTIONS := [&"steer_left", &"steer_right"]
 const SAIL_ACTIONS := [&"sail_in", &"sail_out"]
 
+## File path where user input overrides are saved and loaded.
 var save_path: String
 
 
@@ -50,7 +43,7 @@ func _init(path: String = DEFAULT_SAVE_PATH, auto_load: bool = true) -> void:
 		load_bindings()
 
 
-## A fresh description on every call; callers cannot mutate this owner's catalog.
+## Returns a fresh copy of the curated action catalog so callers cannot mutate it.
 func get_action_catalog() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for item in ACTION_CATALOG:
@@ -58,11 +51,15 @@ func get_action_catalog() -> Array[Dictionary]:
 	return result
 
 
+## Returns true if action belongs to the curated remappable action catalog.
 func is_required_action(action: StringName) -> bool:
-	return action in REQUIRED_ACTIONS
+	for item in ACTION_CATALOG:
+		if item.action == action:
+			return true
+	return false
 
 
-## Returns current InputMap state, never cached state, as a detached UI-friendly value.
+## Returns live InputMap state as a detached Dictionary suitable for UI display.
 func snapshot() -> Dictionary:
 	var actions := {}
 	for item in ACTION_CATALOG:
@@ -76,7 +73,7 @@ func snapshot() -> Dictionary:
 		actions[String(action)] = {
 			"label": String(item.label),
 			"group": String(item.group),
-			"required": is_required_action(action),
+			"required": true,
 			"deadzone": InputMap.action_get_deadzone(action) if InputMap.has_action(action) else 0.0,
 			"events": events,
 		}
@@ -85,11 +82,11 @@ func snapshot() -> Dictionary:
 		"steering_deadzone": get_steering_deadzone(),
 		"sail_deadzone": get_sail_deadzone(),
 		"actions": actions,
-	}.duplicate(true)
+	}
 
 
-## Detached prompt facts read directly from InputMap, preserving binding order.
-## Controls displays every label; gameplay chooses the first for its active device.
+## Returns detached prompt labels read directly from InputMap in binding order.
+## Controls screens display every label while gameplay uses the first for its active device.
 static func prompt_snapshot() -> Dictionary:
 	var actions := {}
 	for item in ACTION_CATALOG:
@@ -101,6 +98,7 @@ static func prompt_snapshot() -> Dictionary:
 	}
 
 
+## Returns the primary display label for action on device, or fallback if unbound.
 static func primary_prompt(action: StringName, device: String, fallback: String) -> String:
 	var labels := _prompt_labels(action)
 	var device_key := "gamepad" if device == "controller" else device
@@ -113,7 +111,7 @@ static func _prompt_labels(action: StringName) -> Dictionary:
 	if not InputMap.has_action(action):
 		return labels
 	for event in InputMap.action_get_events(action):
-		var label := _event_label(_event_to_dictionary(event))
+		var label := _event_label(event)
 		if label.is_empty():
 			continue
 		var device := "gamepad" if event is InputEventJoypadButton or event is InputEventJoypadMotion else "keyboard_mouse"
@@ -121,53 +119,57 @@ static func _prompt_labels(action: StringName) -> Dictionary:
 	return labels
 
 
-static func _event_label(event: Dictionary) -> String:
-	match str(event.get("type", "")):
-		"key":
-			var physical := int(event.get("physical_keycode", 0))
-			var code := physical if physical != 0 else int(event.get("keycode", 0))
-			return OS.get_keycode_string(code).to_upper()
-		"mouse_button":
-			var mouse := int(event.get("button_index", 0))
-			return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(mouse, "MOUSE %d" % mouse))
-		"joypad_button":
-			var button := int(event.get("button_index", -1))
-			return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 5: "GUIDE", 6: "START", 7: "LS", 8: "RS", 9: "LB", 10: "RB", 11: "DPAD ↑", 12: "DPAD ↓", 13: "DPAD ←", 14: "DPAD →"}.get(button, "BUTTON %d" % button))
-		"joypad_motion":
-			var axis := int(event.get("axis", -1))
-			var value := float(event.get("axis_value", 0.0))
-			var labels := {
-				0: "LEFT STICK %s" % ("←" if value < 0.0 else "→"),
-				1: "LEFT STICK %s" % ("↑" if value < 0.0 else "↓"),
-				2: "RIGHT STICK %s" % ("←" if value < 0.0 else "→"),
-				3: "RIGHT STICK %s" % ("↑" if value < 0.0 else "↓"),
-				4: "LT",
-				5: "RT",
-			}
-			return str(labels.get(axis, "AXIS %d" % axis))
+static func _event_label(event: InputEvent) -> String:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		var code := key.physical_keycode if key.physical_keycode != 0 else key.keycode
+		return OS.get_keycode_string(code).to_upper()
+	if event is InputEventMouseButton:
+		var mouse := int((event as InputEventMouseButton).button_index)
+		return str({1: "LMB", 2: "RMB", 3: "MMB"}.get(mouse, "MOUSE %d" % mouse))
+	if event is InputEventJoypadButton:
+		var button := int((event as InputEventJoypadButton).button_index)
+		return str({0: "A", 1: "B", 2: "X", 3: "Y", 4: "BACK", 5: "GUIDE", 6: "START", 7: "LS", 8: "RS", 9: "LB", 10: "RB", 11: "DPAD ↑", 12: "DPAD ↓", 13: "DPAD ←", 14: "DPAD →"}.get(button, "BUTTON %d" % button))
+	if event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		var axis := int(motion.axis)
+		var value := motion.axis_value
+		var labels := {
+			0: "LEFT STICK %s" % ("←" if value < 0.0 else "→"),
+			1: "LEFT STICK %s" % ("↑" if value < 0.0 else "↓"),
+			2: "RIGHT STICK %s" % ("←" if value < 0.0 else "→"),
+			3: "RIGHT STICK %s" % ("↑" if value < 0.0 else "↓"),
+			4: "LT",
+			5: "RT",
+		}
+		return str(labels.get(axis, "AXIS %d" % axis))
 	return ""
 
 
+## Returns the active deadzone shared by the steering actions.
 func get_steering_deadzone() -> float:
 	return _paired_deadzone(STEERING_ACTIONS)
 
 
+## Returns the active deadzone shared by the sail trim actions.
 func get_sail_deadzone() -> float:
 	return _paired_deadzone(SAIL_ACTIONS)
 
 
+## Sets the deadzone for both steering actions when value is within bounds.
 func set_steering_deadzone(value: float) -> bool:
 	return _set_paired_deadzone(STEERING_ACTIONS, value)
 
 
+## Sets the deadzone for both sail trim actions when value is within bounds.
 func set_sail_deadzone(value: float) -> bool:
 	return _set_paired_deadzone(SAIL_ACTIONS, value)
 
 
-## Replaces one keyboard/mouse slot or one controller slot. A deliberate stick
-## or trigger movement may replace the authored controller axis for an action.
+## Replaces one keyboard/mouse slot or one controller slot for action.
+## A deliberate stick or trigger movement may replace the authored controller axis.
 func apply_binding(action: StringName, event: InputEvent) -> bool:
-	if not _is_curated_action(action) or not _is_capture_event_valid(event):
+	if not is_required_action(action) or not _is_capture_event_valid(event):
 		return false
 	if _is_duplicate_binding(action, event):
 		return false
@@ -184,12 +186,12 @@ func apply_binding(action: StringName, event: InputEvent) -> bool:
 	return true
 
 
-## Explicit capture-named alias for callers handling an input event prompt.
+## Alias for apply_binding() used by callers handling an interactive capture prompt.
 func capture_binding(action: StringName, event: InputEvent) -> bool:
 	return apply_binding(action, event)
 
 
-## Restores only this curated catalog. Built-in and menu ui_* actions are untouched.
+## Restores only this curated catalog to project defaults without touching ui_* actions.
 func reset_to_defaults() -> void:
 	for item in ACTION_CATALOG:
 		var action: StringName = item.action
@@ -206,6 +208,7 @@ func reset_to_defaults() -> void:
 				InputMap.action_add_event(action, detached)
 
 
+## Writes the current curated bindings and paired deadzones to save_path.
 func save_bindings() -> bool:
 	var bindings := {}
 	for item in ACTION_CATALOG:
@@ -235,7 +238,8 @@ func save_bindings() -> bool:
 	return true
 
 
-## Invalid files never partially mutate InputMap: every failure restores project defaults.
+## Loads saved bindings from save_path into InputMap. Invalid files never
+## partially mutate InputMap and instead restore project defaults.
 func load_bindings() -> bool:
 	if not FileAccess.file_exists(save_path):
 		reset_to_defaults()
@@ -262,7 +266,7 @@ func load_bindings() -> bool:
 		var action: StringName = item.action
 		var action_key := String(action)
 		# A file saved before an action joined the catalog keeps every remap it
-		# has; the new action starts from its project defaults below.
+		# has, and the new action starts from its project defaults below.
 		if not bindings.has(action_key):
 			missing.append(action)
 			continue
@@ -316,8 +320,8 @@ func load_bindings() -> bool:
 	return true
 
 
-## Path a rejected bindings file is copied to before defaults apply, so the
-## next save cannot destroy remaps this build could not read.
+## Returns the path a rejected bindings file is copied to before defaults apply,
+## preventing a subsequent save from overwriting remaps this build could not read.
 func rejected_path() -> String:
 	return save_path + ".rejected"
 
@@ -344,8 +348,8 @@ static func _paired_deadzone(actions: Array) -> float:
 	return 0.2
 
 
-## Whether a value read from the bindings file is a number (JSON numbers parse
-## as floats), so converting it cannot raise a script error.
+# Returns whether a value read from the bindings file is a number (JSON numbers
+# parse as floats), so converting it cannot raise a script error.
 static func _is_number(value: Variant) -> bool:
 	return value is int or value is float
 
@@ -355,13 +359,6 @@ func _is_deadzone_value(value: Variant) -> bool:
 		return false
 	var number := float(value)
 	return is_finite(number) and number >= MIN_DEADZONE and number <= MAX_DEADZONE
-
-
-func _is_curated_action(action: StringName) -> bool:
-	for item in ACTION_CATALOG:
-		if item.action == action:
-			return true
-	return false
 
 
 func _is_capture_event_valid(event: InputEvent) -> bool:

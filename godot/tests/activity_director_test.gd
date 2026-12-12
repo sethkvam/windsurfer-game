@@ -102,12 +102,12 @@ func _run() -> void:
 	director.call("_on_exit_requested")
 
 	var published := {}
-	bridge.match_updated.connect(func(match: Dictionary, _snapshot: Dictionary) -> void: published.match = match)
+	bridge.match_updated.connect(func(match_state: Dictionary, _snapshot: Dictionary) -> void: published.match = match_state)
 	for activity_id in ["gale-run", "storm-crown", "warboard"]:
 		published.clear()
 		director.call("_on_solo_requested", activity_id)
-		var match: Dictionary = published.get("match", {})
-		_expect(bridge.call("is_solo_activity") and str(match.mode) == activity_id and str(match.phase) == "countdown", "%s starts locally with bot authority and countdown" % activity_id)
+		var match_state: Dictionary = published.get("match", {})
+		_expect(bridge.call("is_solo_activity") and str(match_state.mode) == activity_id and str(match_state.phase) == "countdown", "%s starts locally with bot authority and countdown" % activity_id)
 		_expect(not bool(course.activity_enabled) and not bool(player.freestyle_enabled), "%s leaves unrelated local rules inactive" % activity_id)
 		director.call("_on_exit_requested")
 		_expect(_connection_label(activity_hud, activity_id).is_empty(), "after Exit the %s card shows no connection label (%s)" % [activity_id, _connection_label(activity_hud, activity_id)])
@@ -124,7 +124,7 @@ func _run() -> void:
 	# activity starts.
 	var failing := FailingBridge.new()
 	game.add_child(failing)
-	director.configure(player, course, game.hud, activity_hud, multiplayer_hud, failing)
+	director.configure(player, course, game.hud, activity_hud, failing)
 	director.call("_on_solo_requested", "gale-run")
 	_expect(_connection_label(activity_hud, "gale-run") == "Could not start the local activity.", "a failed local start says so on its card")
 	director.call("_on_solo_requested", "windward-circuit")
@@ -143,7 +143,7 @@ func _run() -> void:
 		quit(1)
 
 
-## The connection message an activity's selector card shows; empty when none.
+# The connection message an activity's selector card shows, or empty when none.
 func _connection_label(activity_hud: Node, activity_id: String) -> String:
 	var label := activity_hud.find_child("Activity_%s_Connection" % activity_id.replace("-", "_"), true, false) as Label
 	return label.text if label != null and label.visible else ""

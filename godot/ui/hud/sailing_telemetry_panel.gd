@@ -1,13 +1,14 @@
 extends "res://ui/hud/hud_panel.gd"
 
 ## Top-left sailing gauges. The focused view keeps the information needed to
-## sail and follow the next objective; diagnostic forces and duplicate wind/flow
+## sail and follow the next objective. Diagnostic forces and duplicate wind/flow
 ## readouts appear only with the Instrumented HUD setting.
 
 const INSTRUMENTED_ROWS: Array[String] = ["wind", "apparent", "sail", "board", "drive", "heel", "flow", "phase"]
 
-## Row containers and value labels keyed by gauge id ("speed", "wind", ...).
+## Row containers keyed by gauge id ("speed", "wind", and so on).
 var rows: Dictionary = {}
+## Value labels keyed by gauge id.
 var values: Dictionary = {}
 
 func _init() -> void:
@@ -39,6 +40,7 @@ func _init() -> void:
 		_add_row(box, item[0], item[1], item[2])
 	(rows["foil"] as Control).visible = false
 
+## Updates all gauge readouts from the latest telemetry observation.
 func show_telemetry(data: Dictionary) -> void:
 	var wind := float(data.get("true_wind_mps", 0.0))
 	var flow := float(data.get("planing_factor", 0.0))
@@ -55,12 +57,13 @@ func show_telemetry(data: Dictionary) -> void:
 	var phase := str(data.get("maneuver_phase", ""))
 	_set_value("phase", phase if not phase.is_empty() else "—")
 	_set_value("point", str(data.get("point_of_sail", "—")))
-	_set_value("board", str(data.get("board_name", "—")) if not str(data.get("board_name", "")).is_empty() else "—")
+	var board_name := str(data.get("board_name", ""))
+	_set_value("board", board_name if not board_name.is_empty() else "—")
 	_set_value("harness", "HOOKED IN" if bool(data.get("hooked_in", false)) else "unhooked")
 	_show_ride_height(bool(data.get("foil_board", false)), bool(data.get("foiling", false)), float(data.get("foil_height", 0.0)))
 
-## A foil board's ride height: a bar from the water up to the breach line,
-## amber near the top where the wing is about to break the surface.
+# Shows a foil board's ride height as a bar from the water up to the breach
+# line, turning amber near the top where the wing is about to break the surface.
 func _show_ride_height(foil_board: bool, flying: bool, height: float) -> void:
 	(rows["foil"] as Control).visible = foil_board
 	if not foil_board:
@@ -75,10 +78,12 @@ func _show_ride_height(foil_board: bool, flying: bool, height: float) -> void:
 	label.text = "%.2f m  %s%s" % [height, "▮".repeat(bars), "▯".repeat(6 - bars)]
 	label.add_theme_color_override("font_color", Color("#ffb45c") if share > 0.8 else Color("#9df5ff"))
 
+## Shows or hides the extra diagnostic rows controlled by Instrumented HUD.
 func set_instrumented(enabled: bool) -> void:
 	for key in INSTRUMENTED_ROWS:
 		(rows[key] as Control).visible = enabled
 
+## Hides telemetry outside active sailing phases and during Warboard.
 func set_activity_context(activity_id: String, phase: String, _tutorial_course_active: bool) -> void:
 	visible = phase in ["countdown", "play"] and activity_id != "warboard"
 

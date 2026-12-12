@@ -1,8 +1,9 @@
 class_name SailingDynamics
 extends RefCounted
 
-## Complete deterministic horizontal sailing and attitude step. WindSurfer owns
-## input, maneuver/recovery policy, vertical motion, collisions, and presentation.
+## Complete deterministic horizontal sailing and attitude step. RiderSim owns
+## input handling, sail trim, maneuver and recovery policy, vertical motion,
+## jumps, and grinding.
 
 const _STALL_ANGLE_RAD := deg_to_rad(19.0)
 const _DEEP_STALL_ANGLE_RAD := deg_to_rad(68.0)
@@ -22,17 +23,17 @@ const _BOOST_NO_GO_EFFICIENCY := 0.28
 ## Charge an exhausted boost must refill to before it can fire again, so
 ## holding boost on an empty charge does not pulse it on every other tick.
 const BOOST_RESTART_CHARGE := 0.25
-## RMS distance of the reference sail's area aft of the mast. A sail swung about
-## the mast (sheeting in or out) moves through the air at its angular rate times
-## this radius, scaled with the sail's linear size.
+# RMS distance of the reference sail's area aft of the mast. A sail swung about
+# the mast (sheeting in or out) moves through the air at its angular rate times
+# this radius, scaled with the sail's linear size.
 const _SAIL_SWING_RADIUS_M := 0.8
 
 # Rider balance: an inverted pendulum pivoting at the feet. Body weight hangs
-# the rider out to windward and the boom pull holds them up; the rider corrects
-# with limited strength. Positive lean is backward, away from the sail.
+# the rider out to windward and the boom pull holds them up, while the rider
+# corrects with limited strength. Positive lean is backward, away from the sail.
 const RIDER_COM_HEIGHT_M := 1.0
 const RIDER_BOOM_HEIGHT_M := 1.35
-# Share of the sail force carried through the hands; the rest goes through the mast foot.
+# Share of the sail force carried through the hands, with the rest going through the mast foot.
 const RIDER_BOOM_LOAD_SHARE := 0.55
 const RIDER_MAX_HANG_RAD := deg_to_rad(55.0)
 const RIDER_FALL_BACK_RAD := deg_to_rad(80.0)
@@ -41,12 +42,12 @@ const RIDER_FALL_FORWARD_RAD := deg_to_rad(-30.0)
 const RIDER_STRENGTH_MIN := 0.45
 const RIDER_STRENGTH_MAX := 0.70
 const _RIDER_SIDE_SWITCH_RAD := deg_to_rad(8.0)
-## Overpowering (A32): the moment of the sail's pull about the mast foot a
-## rider hooked into the harness can hold with the sail fully powered, about
-## what a 6.2 m² sail pulls on a beam reach in 13 m/s. On their arms alone they
-## hold UNHOOKED_HOLD_FRACTION of it.
-## Past it the rider eases the sail (RiderSim's spill), giving up drive. A
-## bigger sail carries its centre of effort higher, so it reaches this sooner.
+## Moment of the sail's pull about the mast foot that a rider hooked into the
+## harness can hold with the sail fully powered, about what a 6.2 m² sail pulls
+## on a beam reach in 13 m/s. On their arms alone they hold
+## UNHOOKED_HOLD_FRACTION of it. Past this limit the rider eases the sail
+## (RiderSim's spill), giving up drive. A bigger sail carries its centre of
+## effort higher, so it reaches this sooner.
 const RIDER_HOLDABLE_MOMENT_NM := 1500.0
 ## Part of the drive an eased sail gives up comes back as drag: the twisted-off
 ## leech and flogging cloth still catch the wind.
@@ -70,29 +71,49 @@ const FOIL_CAVITATION_MPS := 15.0
 const FOIL_CAVITATION_DRAG := 40.0
 
 
+## Reusable per-tick input state passed into SailingDynamics.step().
 class StepInput:
 	extends RefCounted
 
+	## Physics step duration in seconds.
 	var delta_seconds := 1.0 / GameConfig.PHYSICS_HZ
+	## Current horizontal world velocity of the board in m/s.
 	var horizontal_velocity := Vector3.ZERO
+	## Local orbital water surface velocity in m/s.
 	var water_velocity := Vector3.ZERO
+	## Horizontal downhill wave-slope acceleration from BoardContact in m/s^2.
 	var surface_acceleration := Vector3.ZERO
+	## Unit world-space forward direction of the board hull.
 	var board_forward := Vector3.FORWARD
+	## Unit world-space chord vector pointing aft along the sail boom.
 	var sail_chord := Vector3.FORWARD
+	## Board-local yaw angle of the sail rig in radians.
 	var sail_rotation_angle_rad := 0.66
+	## Current board heel angle in radians.
 	var heel_angle_rad := 0.0
+	## Current board roll angular velocity in rad/s.
 	var roll_rate_rps := 0.0
+	## Current board yaw angular velocity in rad/s.
 	var yaw_rate_rps := 0.0
+	## External roll moment from blocked rig/body contact in newton-metres.
 	var rig_contact_moment_nm := 0.0
+	## Sampled lateral wave slope angle across the board rails in radians.
 	var surface_roll := 0.0
+	## Time derivative of the sampled lateral wave slope in rad/s.
 	var surface_roll_rate := 0.0
+	## Whether the board is supported on the water rather than airborne.
 	var on_water := true
+	## Steering command in -1..1.
 	var steering := 0.0
+	## Airborne roll balance command in -1..1.
 	var air_balance := 0.0
+	## Whether a tack is currently in progress, which gates boost activation.
 	var tack_in_progress := false
+	## Current rider balance lean angle from vertical in radians (positive backward).
 	var rider_lean_rad := 0.0
+	## Current rider balance lean angular velocity in rad/s.
 	var rider_lean_rate_rps := 0.0
-	# Board side the rider stands on, in board_right units; 0 lets the sail decide.
+	## Board side the rider stands on in board_right units, or 0 to let the sail decide.
 	var rider_side := 0.0
 	## 0..1: how much of the boom load the rider's hands carry. The sail only
 	## pulls or pushes the rider through a hand on the boom (0 with both off).
@@ -100,7 +121,9 @@ class StepInput:
 	## The rider is walking round the mast (a route stage past 0), so their feet
 	## are moving rather than planted where they hang from the boom.
 	var rider_stepping := false
+	## Whether the player or bot is requesting boost this tick.
 	var boost_requested := false
+	## Current boost charge level in 0..1.
 	var boost_charge := 1.0
 	## Boost ran the charge out and stays off until it refills to
 	## BOOST_RESTART_CHARGE. Carry StepOutput.boost_exhausted into the next step.
@@ -114,23 +137,27 @@ class StepInput:
 	## pull: the sail heaves through the air without turning, which tilts its
 	## lift forward.
 	var rig_pump_rate_rps := 0.0
+	## Resolved true wind velocity vector at the sail in m/s.
 	var effective_true_wind := Vector3.ZERO
+	## Stability assistance factor in 0..1 from the kit's sailing realism.
 	var stability_assist := 0.0
+	## Upwind no-go zone softening factor in 0..1 from the kit's sailing realism.
 	var no_go_softening := 0.0
+	## Longitudinal hydrodynamic drag multiplier from the kit's sailing realism.
 	var drag_scale := 1.0
-	## Rigged sail area. A bigger sail drives harder and carries its centre of
-	## effort higher, so it also heels the rig harder; a smaller one does the
-	## opposite.
+	## Rigged sail area in m^2. A bigger sail drives harder and carries its centre
+	## of effort higher, so it also heels the rig harder, while a smaller one does
+	## the opposite.
 	var sail_area_m2 := GameConfig.SAIL_AREA_M2
 	## How far the rider has the sail sheeted in, 0..1. A sail nobody sheets
-	## swings free and luffs, keeping only its feathered drag; sheeting in
+	## swings free and luffs, keeping only its feathered drag. Sheeting in
 	## loads it up to the force its rig angle gives.
 	var sail_sheeting := 1.0
 	## 0..1: how much lift an overpowered rider spills by easing the sail. It
 	## gives up that share of lift and keeps SPILL_DRAG_FRACTION of it as drag.
 	var sail_spill := 0.0
 	## The rider's board (an entry of BoardTypes.BOARDS): its planing speed,
-	## hull drag, fin grip and turning.
+	## hull drag, fin grip, and turning.
 	var board: Dictionary = BoardTypes.BOARDS[BoardTypes.DEFAULT_BOARD]
 	## 0..1: how much of the rider's hang the harness lines carry (RiderSim).
 	var harness_load := 0.0
@@ -139,65 +166,104 @@ class StepInput:
 	var foil_flying := false
 
 
+## Reusable per-tick output state and diagnostics filled by SailingDynamics.step().
 class StepOutput:
 	extends RefCounted
 
 	# Complete next horizontal and attitude state.
+	## Next horizontal world velocity in m/s after forces and speed cap.
 	var horizontal_velocity := Vector3.ZERO
+	## Next board heel angle in radians.
 	var heel_angle_rad := 0.0
+	## Next board roll angular velocity in rad/s.
 	var roll_rate_rps := 0.0
+	## Next board yaw angular velocity in rad/s.
 	var yaw_rate_rps := 0.0
+	## Yaw angle increment in radians to apply to the board this tick.
 	var yaw_delta_rad := 0.0
+	## Next boost charge level in 0..1.
 	var boost_charge := 1.0
+	## Whether boost thrust fired on this tick.
 	var boost_active := false
+	## Whether boost is currently locked out waiting to refill to BOOST_RESTART_CHARGE.
 	var boost_exhausted := false
+	## Next rider balance lean angle from vertical in radians.
 	var rider_lean_rad := 0.0
+	## Next rider balance lean angular velocity in rad/s.
 	var rider_lean_rate_rps := 0.0
+	## Resolved board side the rider stands on (+1 or -1 in board_right units).
 	var rider_side := 1.0
+	## Whether the rider lost balance and requested a wipeout on this tick.
 	var wipeout_requested := false
+	## Unit world-space direction of the wipeout shove impulse.
 	var wipeout_push_world := Vector3.ZERO
+	## Sail force magnitude in newtons used to scale the wipeout impulse.
 	var wipeout_sail_force_n := 0.0
+	## Human-readable reason for a requested wipeout, or "" when none.
 	var wipeout_reason := ""
 
 	# The retained diagnostics are the facts used by gameplay and telemetry.
+	## Effective true wind velocity used for this tick in m/s.
 	var effective_true_wind := Vector3.ZERO
+	## Apparent wind velocity vector (true wind minus board velocity) in m/s.
 	var apparent_wind := Vector3.ZERO
+	## Net aerodynamic sail force vector in newtons.
 	var sail_force := Vector3.ZERO
+	## Magnitude of the aerodynamic sail force in newtons.
 	var sail_force_n := 0.0
+	## Signed lateral component of sail force along board_right in newtons.
 	var lateral_sail_force_n := 0.0
+	## Heeling roll moment produced by the sail in newton-metres.
 	var sail_heel_moment_nm := 0.0
+	## Counterbalancing righting moment produced by the rider in newton-metres.
 	var rider_righting_moment_nm := 0.0
+	## Hydrostatic roll restoring and damping moment of the board in newton-metres.
 	var board_restoring_moment_nm := 0.0
+	## Net yaw moment from sail, fin, and steering in newton-metres.
 	var yaw_moment_nm := 0.0
+	## Magnitude of lateral fin resistance force in newtons.
 	var fin_load_n := 0.0
+	## Normalized counterbalance lean target in -1..1.
 	var rider_lean_ratio := 0.0
+	## Signed sail pull carried by the rider's hands along the boom in newtons.
 	var rider_boom_pull_n := 0.0
 	## How hard the boom pulls the rider forward against what they can hold
 	## from planted feet: the passive forward torque over their strength. At 1
-	## they are being pulled over the boom; 0 when the pull is no load.
+	## they are being pulled over the boom, and 0 when the pull is no load.
 	var rider_pull_load := 0.0
+	## Ratio of sail heeling moment to passive roll capacity.
 	var overload_ratio := 0.0
 	## The heel moment the sail would make fully powered, over the rider's
-	## holdable moment; past 1 the rider has to spill (see sail_spill).
+	## holdable moment. Past 1 the rider has to spill (see sail_spill).
 	var overpower_ratio := 0.0
 	## The same fully powered moment over RIDER_HOLDABLE_MOMENT_NM, whatever the
 	## harness: how big the sail is for the wind.
 	var power_ratio := 0.0
+	## Unsigned angle of attack between apparent wind and sail chord in radians.
 	var angle_of_attack_rad := 0.0
+	## Effective sail lift coefficient after sheeting.
 	var lift_coefficient := 0.0
+	## Sail drag coefficient at the current angle of attack.
 	var drag_coefficient := 0.0
+	## Upwind no-go zone efficiency factor in 0..1.
 	var no_go_efficiency := 0.0
+	## Whether the sail angle of attack exceeds the stall angle.
 	var stalled := false
+	## Planing transition factor in 0..1 (1.0 when flying on a hydrofoil).
 	var planing_factor := 0.0
+	## Signed hydrodynamic leeway angle in radians.
 	var leeway_angle_rad := 0.0
 
 
+## Resolves the effective true wind vector from a `WindSample`.
 static func resolve_true_wind(sample: WindSample) -> Vector3:
 	assert(sample != null, "SailingDynamics requires a WindSample")
 	# Difficulty changes rider assistance, never the shared physical wind.
 	return sample.velocity
 
 
+## Runs one deterministic sailing tick from `input`, writing the next velocity,
+## attitude, rider balance, boost state, and diagnostics into `output`.
 static func step(input: StepInput, output: StepOutput) -> void:
 	assert(input != null, "SailingDynamics requires StepInput")
 	assert(output != null, "SailingDynamics requires StepOutput")
@@ -227,8 +293,8 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	output.apparent_wind = input.effective_true_wind - velocity
 	# A sail the rider moves (pumping, or sheeting in or out) feels its own
 	# motion through the air as wind. Pulled to windward, a drawing sail loads
-	# up with its lift tilted forward; a backwinded one shoves the rider back;
-	# next to a planing board's apparent wind the motion adds little.
+	# up with its lift tilted forward, while a backwinded one shoves the rider
+	# back. Next to a planing board's apparent wind the motion adds little.
 	var sail_flow := output.apparent_wind
 	if not is_zero_approx(input.sail_swing_rate_rps):
 		var swing_point := -sail_chord * _SAIL_SWING_RADIUS_M * sail_scale
@@ -250,12 +316,13 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	# the wind an overpowered sail pitches them over the nose rather than
 	# heeling the board.
 	var powered_moment := _horizontal(output.sail_force).length() * _SAIL_CENTER_OF_EFFORT_HEIGHT_M * sail_scale
-	var holdable := RIDER_HOLDABLE_MOMENT_NM * lerpf(UNHOOKED_HOLD_FRACTION, 1.0, clampf(input.harness_load, 0.0, 1.0))
+	var harness_load := clampf(input.harness_load, 0.0, 1.0)
+	var holdable := RIDER_HOLDABLE_MOMENT_NM * lerpf(UNHOOKED_HOLD_FRACTION, 1.0, harness_load)
 	output.overpower_ratio = powered_moment / holdable
 	output.power_ratio = powered_moment / RIDER_HOLDABLE_MOMENT_NM
 	var spill := clampf(input.sail_spill, 0.0, 1.0)
 	if spill > 0.0 and not output.sail_force.is_zero_approx():
-		# Easing the sail spills lift along the flow's normal; what it gives up
+		# Easing the sail spills lift along the flow's normal, and what it gives up
 		# partly returns as drag along the flow.
 		var flow := _horizontal(sail_flow).normalized()
 		var drag_part := flow * output.sail_force.dot(flow)
@@ -318,7 +385,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 
 	var passive_capacity := maximum_righting_moment + _BOARD_ROLL_STIFFNESS_NM_PER_RAD * deg_to_rad(18.0)
 	output.overload_ratio = absf(output.sail_heel_moment_nm) / maxf(passive_capacity, 1.0)
-	_update_rider_balance(input, output, board_right)
+	_update_rider_balance(input, output, board_right, stability_assist, spill, harness_load)
 
 	var integration_velocity := velocity
 	var integration_heel := input.heel_angle_rad
@@ -327,12 +394,7 @@ static func step(input: StepInput, output: StepOutput) -> void:
 			output.wipeout_push_world = _wipeout_direction(output.sail_force, output.apparent_wind, board_right)
 		if output.wipeout_sail_force_n <= 0.0:
 			output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
-		var shove_mps := clampf(
-			output.wipeout_sail_force_n / GameConfig.RIDER_MASS_KG * 0.22,
-			1.2,
-			4.2
-		)
-		integration_velocity += output.wipeout_push_world * shove_mps
+		integration_velocity += output.wipeout_push_world * _wipeout_shove_mps(output.wipeout_sail_force_n)
 		integration_heel -= clampf(
 			output.wipeout_push_world.dot(board_right),
 			-1.0,
@@ -394,6 +456,8 @@ static func step(input: StepInput, output: StepOutput) -> void:
 	output.heel_angle_rad = lerpf(integration_heel, air_target, 1.0 - exp(-3.0 * delta))
 
 
+## Adds a lifecycle-triggered wipeout impulse after the normal force and boost
+## step, preserving landing-bail ordering without exposing force integration.
 static func apply_external_wipeout(
 	input: StepInput,
 	output: StepOutput,
@@ -401,8 +465,6 @@ static func apply_external_wipeout(
 	sail_force_n: float,
 	reason := "Bailed landing"
 ) -> void:
-	## Adds a real lifecycle-triggered impulse after the normal force/boost step.
-	## This preserves landing-bail ordering without exposing force integration.
 	assert(input != null, "SailingDynamics requires StepInput")
 	assert(output != null, "SailingDynamics requires StepOutput")
 	var board_forward := _horizontal(input.board_forward).normalized()
@@ -411,8 +473,7 @@ static func apply_external_wipeout(
 	var board_right := board_forward.cross(Vector3.UP).normalized()
 	var push := _wipeout_direction(output.sail_force, apparent_wind, board_right)
 	var bounded_force := maxf(sail_force_n, 1.0)
-	var shove_mps := clampf(bounded_force / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
-	output.horizontal_velocity += push * shove_mps
+	output.horizontal_velocity += push * _wipeout_shove_mps(bounded_force)
 	var heel_impulse := -clampf(push.dot(board_right), -1.0, 1.0) * deg_to_rad(13.0)
 	if input.on_water:
 		output.heel_angle_rad = clampf(
@@ -433,9 +494,9 @@ static func apply_external_wipeout(
 	output.wipeout_reason = reason
 
 
-## The board side (in board_right units) the rider balances on: across the boom
-## from the sail. `rider_side` is the current side, 0 to let the sail decide; it
-## only changes once the sail is clearly over on the other side.
+## The board side (in board_right units) the rider balances on, across the boom
+## from the sail. `rider_side` is the current side, or 0 to let the sail decide.
+## It only changes once the sail is clearly over on the other side.
 static func rider_side_for(sail_rotation_angle_rad: float, rider_side: float) -> float:
 	var side := signf(rider_side)
 	if absf(sail_rotation_angle_rad) > _RIDER_SIDE_SWITCH_RAD or is_zero_approx(side):
@@ -446,7 +507,10 @@ static func rider_side_for(sail_rotation_angle_rad: float, rider_side: float) ->
 static func _update_rider_balance(
 	input: StepInput,
 	output: StepOutput,
-	board_right: Vector3
+	board_right: Vector3,
+	stability_assist: float,
+	spill: float,
+	harness_load: float
 ) -> void:
 	var delta := input.delta_seconds
 	var lean := input.rider_lean_rad
@@ -458,7 +522,7 @@ static func _update_rider_balance(
 		lean = 0.0
 		rate = 0.0
 	output.rider_side = side
-	# Pull toward the sail through the hands; negative when backwinded. With
+	# Pull toward the sail through the hands, negative when backwinded. With
 	# both hands off the boom (walking to the mast in a tack) none reaches them.
 	var pull_n := output.sail_force.dot(-board_right * side) * RIDER_BOOM_LOAD_SHARE * clampf(input.rider_boom_hold, 0.0, 1.0)
 	output.rider_boom_pull_n = pull_n
@@ -475,8 +539,8 @@ static func _update_rider_balance(
 	# The rider aims for the lean where weight balances pull, and cancels the
 	# passive torque as far as their strength allows.
 	var target := clampf(atan2(maxf(pull_n, 0.0) * RIDER_BOOM_HEIGHT_M, weight_moment), 0.0, RIDER_MAX_HANG_RAD)
-	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, clampf(input.stability_assist, 0.0, 1.0))
-	strength *= 1.0 - SPILL_STRENGTH_LOSS * clampf(input.sail_spill, 0.0, 1.0)
+	var strength := weight_moment * lerpf(RIDER_STRENGTH_MIN, RIDER_STRENGTH_MAX, stability_assist)
+	strength *= 1.0 - SPILL_STRENGTH_LOSS * spill
 	output.rider_pull_load = maxf(-passive, 0.0) / strength
 	if input.rider_stepping:
 		# Walking round the mast, the rider steps their feet back under their
@@ -496,10 +560,14 @@ static func _update_rider_balance(
 		output.wipeout_reason = "Fell backward"
 		output.wipeout_push_world = board_right * side
 		output.wipeout_sail_force_n = maxf(absf(pull_n), 1.0)
-	elif lean <= lerpf(RIDER_FALL_FORWARD_RAD, HOOKED_FALL_FORWARD_RAD, clampf(input.harness_load, 0.0, 1.0)):
+	elif lean <= lerpf(RIDER_FALL_FORWARD_RAD, HOOKED_FALL_FORWARD_RAD, harness_load):
 		output.wipeout_requested = true
 		output.wipeout_reason = "Catapulted"
 		output.wipeout_sail_force_n = maxf(output.sail_force_n, 1.0)
+
+
+static func _wipeout_shove_mps(force_n: float) -> float:
+	return clampf(force_n / GameConfig.RIDER_MASS_KG * 0.22, 1.2, 4.2)
 
 
 static func _wipeout_direction(sail_force: Vector3, apparent_wind: Vector3, board_right: Vector3) -> Vector3:
@@ -538,8 +606,8 @@ static func _calculate_aerodynamics(
 	var projected_area := sail_area_m2 * (0.24 + 0.76 * absf(sin(alpha)))
 	var dynamic_pressure := 0.5 * GameConfig.AIR_DENSITY * apparent.length_squared()
 	var lift_direction := Vector3.UP.cross(flow).normalized()
-	# Signed incidence determines the loaded face. A backed sail can brake;
-	# it must not receive a free favorable lift direction during a hand-over.
+	# Signed incidence determines the loaded face. A backed sail can brake and
+	# must not receive a free favorable lift direction during a hand-over.
 	lift_direction *= signf(sin(2.0 * signed_alpha))
 	var lift_force := lift_direction * dynamic_pressure * projected_area * lift_coefficient * no_go_efficiency
 	var drag_force := flow * dynamic_pressure * projected_area * drag_coefficient
@@ -593,7 +661,7 @@ static func _calculate_hydrodynamics(
 		lateral_speed
 		* GameConfig.TOTAL_MASS_KG
 		* GameConfig.LATERAL_RESISTANCE
-		* maxf(lateral_resistance_scale, 0.0)
+		* lateral_resistance_scale
 	)
 	# At planing speed, fin-induced drag pays for lateral grip. Displacement
 	# side-slip is hull resistance, not foil lift, and must not add induced drag.
@@ -618,8 +686,7 @@ static func _calculate_hydrodynamics(
 	return hydrodynamic_force
 
 
-static func _lift_coefficient(angle_of_attack_rad: float) -> float:
-	var alpha := clampf(absf(angle_of_attack_rad), 0.0, PI * 0.5)
+static func _lift_coefficient(alpha: float) -> float:
 	if alpha <= _STALL_ANGLE_RAD:
 		return _MAX_LIFT_COEFFICIENT * sin(alpha / _STALL_ANGLE_RAD * PI * 0.5)
 	var stall_progress := clampf(
@@ -653,7 +720,7 @@ static func _no_go_efficiency(true_wind: Vector3, board_forward: Vector3, soften
 	var direction_to_wind := -wind_horizontal.normalized()
 	var upwind_angle := acos(clampf(board_forward.dot(direction_to_wind), -1.0, 1.0))
 	var physical := smoothstep(_NO_GO_ANGLE_RAD, _NO_GO_ANGLE_RAD + deg_to_rad(17.0), upwind_angle)
-	var assisted_floor := clampf(softening, 0.0, 1.0) * 0.34
+	var assisted_floor := softening * 0.34
 	return lerpf(assisted_floor, 1.0, physical)
 
 
