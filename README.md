@@ -48,3 +48,8 @@ for the no-coaching protocol and evidence threshold.
 - `go.sh` — root launcher for the Godot project.
 
 Blender is an authoring tool only; it is not required to run the game. See [tools/blender/README.md](tools/blender/README.md) to rebuild the checked-in Godot assets.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE). The rider's base body is generated from MakeHuman's CC0 base mesh, targets and rigs.
+The textures, music, surf and other models come from the scripts in `tools/`.
