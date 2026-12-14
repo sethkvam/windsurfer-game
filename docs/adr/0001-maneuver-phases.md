@@ -100,7 +100,7 @@ before turning, are left out on both builds (8 on Gentle Chop, 18 on Rolling
 Swell): that is A32's overpowered reach, not the turn. The bot race is 4 bots
 × 4 wind offsets × 180 s round the Windward Circuit on the main scene's sea.
 
-| | main (0a4c6c9) | this decision |
+| | main (c5d69ec) | this decision |
 | --- | --- | --- |
 | Gentle Chop: turns that sail away | 225 / 232 | 231 / 232 |
 | Gentle Chop: stalls / catapults | 4 / 3 | 1 / 0 |
@@ -119,7 +119,7 @@ wind field whose clock never moved. The sea stood still, and each rider's wind
 shadow stayed fresh for every later case, so later riders sailed into up to 11
 earlier wakes. Most of the stalls, and the unfinished walk, came from that. With
 each case starting the clock afresh, advancing it every tick and clearing its
-own shadow, the same build (6083510) measures:
+own shadow, the same build (f49ae47) measures:
 
 | | leaky probe | fixed probe |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 The rough-water pass left a visible obstruction during tacks: the crouched
 rider's head approached boom height, and the runtime sail shader treated the
-viewing area as nearly opaque fabric. This focused follow-up starts at `810147f`.
+viewing area as nearly opaque fabric. This focused follow-up starts at `90f9e4a`.
 
 The first-person camera now sits 30 cm above the posed head centre, with its
 existing 10 cm forward offset. The fixed comfort offset avoids an additional

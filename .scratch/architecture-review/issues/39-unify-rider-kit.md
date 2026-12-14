@@ -23,7 +23,7 @@ presentation entry point for local and remote riders.
 
 ## Comments
 
-2026-10-13 — Filed as completed: commit `c334cab` already implements this
+2026-10-13 — Filed as completed: commit `0cbe060` already implements this
 candidate. Current source inspection confirms `godot/physics/kit.gd`,
 `godot/player/kit_visuals.gd`, `WindSurfer.kit`, and `LocalInputSource._kit`.
 `godot/tests/test_wind_surfer.gd` covers borrowing, sending and returning a board;

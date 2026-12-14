@@ -25,4 +25,4 @@ Several labels keep values from an earlier activity: Exit leaves "Offline" on th
 - Skill trial best: `SkillTrialPanel.set_activity_context` clears the best label with the status, timer and bar; the attempt's first update shows this trial's best. `skill_trial_test` started the pump-to-plane trial after the carve gybes: its countdown showed "BEST  14.2 KN" before the fix and nothing after.
 - Realism help: it is now added straight after the Sailing realism button. A probe of the Settings column found it at row 16 under View, with the button at row 6. It is now at row 7, directly under Sailing realism. No test, since only the row order changed.
 
-2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at f361f3e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.

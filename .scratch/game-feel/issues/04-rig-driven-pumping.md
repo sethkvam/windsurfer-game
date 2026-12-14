@@ -191,7 +191,7 @@ Tuning found:
 The "broad reaches never catapult" follow-up above no longer applies. Since
 then A32 judges overpowering from the sail's whole horizontal pull, and
 pumping catapults past `PUMP_OVERPOWER_CATAPULT` of that steady power as well
-as past the arm force. Re-measured on `main` (`587a874`) with a disposable
+as past the arm force. Re-measured on `main` (`b487f8c`) with a disposable
 probe: heading held for 60 s from rest on Gentle Chop, freeride board, all
 wipeouts "Catapulted".
 

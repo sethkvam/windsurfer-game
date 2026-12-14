@@ -50,7 +50,7 @@ Decorative foam still uses its own animation clock and does not displace water.
 
 ## Measured evidence
 
-Baseline: clean `a3f9783` on `codex/windsurfing-realism`, before edits. Four native
+Baseline: clean `ee3d85f` on `codex/windsurfing-realism`, before edits. Four native
 real-time baseline trials and close-up captures established the original
 flat-datum board/decorative-wave mismatch. A temporary copy of that commit was
 used for isolated handling and performance comparisons.

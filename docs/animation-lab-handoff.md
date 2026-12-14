@@ -1,7 +1,7 @@
 # Animation Lab workstream handoff
 
 Updated 2026-10-02; the Sail Grab milestone it describes landed on `main` as
-`6972c4a`.
+`3cceb23`.
 
 ## Outcome and next milestone
 
@@ -139,7 +139,7 @@ changes (`load_steps` dropped; generated ext-resource id).
 ```bash
 # Lab comparison: Load… the original, Use copy as reference, then Load… the
 # runtime profile. Inspect Sail Grab in Close view: Launch → Express → Land.
-git show d2da8ab:godot/player/rider_animation_defaults.tres > /tmp/sail-grab-original.tres
+git show a4fa781:godot/player/rider_animation_defaults.tres > /tmp/sail-grab-original.tres
 ./animation-lab.sh
 
 # Gameplay, intent-driven: 3 realism modes × both tacks, headless (~2 s).

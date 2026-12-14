@@ -172,4 +172,4 @@ Follow-up verification (bare commands, Godot 4.7.2):
   Full-suite shutdown reports 200 leaked ObjectDB instances, 13 resources still
   in use and VariantPools pages in use. Both commands completed successfully.
 
-2026-10-15 — Closed: merged to main in PR #39 (`0d5857d`, with the minute-carry follow-up `82c932c`; merge `a905f0b`). Every acceptance criterion is covered by the 2026-10-14 implementation and review notes above.
+2026-10-15 — Closed: merged to main in PR #39 (`214e5d0`, with the minute-carry follow-up `0169fd7`; merge `082d119`). Every acceptance criterion is covered by the 2026-10-14 implementation and review notes above.

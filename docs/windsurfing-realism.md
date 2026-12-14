@@ -6,7 +6,7 @@ strong wind still demands appropriate trim.
 
 ## Baseline and priorities
 
-Reviewed the clean `f0bc271` native Godot implementation, launched Freeride,
+Reviewed the clean `7797294` native Godot implementation, launched Freeride,
 tried trim/steering inputs, and inspected rendered close-ups. The original 44
 regression scripts plus main-scene smoke passed in **17.6 seconds**.
 

@@ -78,7 +78,7 @@ stranded the bot. There were three causes:
   to tack, the bot keeps bearing away (`_bearing_away`) until the rest of the
   turn no longer passes the wind.
 
-**Evidence.** Baselines are `main` at ec81714, from a temporary worktree.
+**Evidence.** Baselines are `main` at 1f5ec1f, from a temporary worktree.
 
 - `bot_strategy_test`: 112.8 s → **61.1 s**, HomeIsland margin 9.0 →
   **7.6 m**, no restart, identical on the rerun (`main` before A36: 55.8 s /

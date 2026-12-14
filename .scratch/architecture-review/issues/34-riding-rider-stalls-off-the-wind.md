@@ -109,7 +109,7 @@ mast goes wrong.
   rule.
 
 **Evidence.** Bot probe, 4 bots × 180 s on `main.tscn`. Seeds offset the wind
-clock by 0/37/91 s. Before = `main` at 446c668 (temp worktree), after = this
+clock by 0/37/91 s. Before = `main` at 4f4bcc6 (temp worktree), after = this
 branch. Format: restarts / wipeouts / seconds with no headway.
 
 | | Freeride 0 | 37 | 91 | Gale Run 0 | 37 | 91 | Total |

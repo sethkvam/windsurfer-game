@@ -76,4 +76,4 @@ also reported 200 leaked ObjectDB instances, 13 resources still in use and a
 PagedAllocator cleanup error at exit. No suite test failures or script errors
 were reported in the successful runs. `git diff --check` passed.
 
-2026-10-15 — Closed: merged to main in PR #38 (`bdffb4a`, merge `f44d4b2`). Every acceptance criterion is covered by the 2026-10-14 implementation notes above.
+2026-10-15 — Closed: merged to main in PR #38 (`74d01e2`, merge `41dc24e`). Every acceptance criterion is covered by the 2026-10-14 implementation notes above.

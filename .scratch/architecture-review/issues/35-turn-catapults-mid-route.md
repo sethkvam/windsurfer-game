@@ -92,7 +92,7 @@ That keeps the reset and the ramp on the same tick. The lean then follows
 the pull as it builds, and in the traced case the rider reaches +18° hang
 at full sheet. Backing during stages 1–2 of a manoeuvre is unchanged (A34).
 
-**Evidence.** Before = `main` at 2076f05. Where an A/B needed more runs, I used
+**Evidence.** Before = `main` at b245068. Where an A/B needed more runs, I used
 a temporary switch on the same branch (since removed). Its "off" runs matched
 `main` exactly: the tack probe gave 29/14/8 on both.
 

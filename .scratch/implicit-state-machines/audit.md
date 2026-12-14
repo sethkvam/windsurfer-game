@@ -1,6 +1,6 @@
 # Implicit state machines: audit
 
-Date: 2026-11-06, at commit 6083510. Read-only audit. No game code was changed.
+Date: 2026-11-06, at commit f49ae47. Read-only audit. No game code was changed.
 
 ## What this covers
 
@@ -32,7 +32,7 @@ Date: 2026-11-06, at commit 6083510. Read-only audit. No game code was changed.
 - **Traced**: the code path was followed statically.
 - **Suspected**: plausible, not followed through.
 
-Line numbers are as of 6083510.
+Line numbers are as of f49ae47.
 
 ---
 
@@ -317,25 +317,25 @@ Two agents found this (network, UI).
 These came out of implicit state but don't need a design discussion.
 
 **Fixed on `fix/implicit-state-top6` (2026-11-06):**
-- B1 and B2: 9728219
-- B3: a2d3927
-- B5: 1ee93d6
-- B4: 5752da4
-- B14: b384c73
+- B1 and B2: a1ead7a
+- B3: dc38078
+- B5: e9127cd
+- B4: 8002e50
+- B14: 346b035
 
 Each has a regression test that fails on the old code, except B14, which is a tool. For B14 the fixed probe changed the turn matrix. On Rolling Swell it went from 204/224 to 216/222, and every stall and unfinished walk disappeared. See the correction in ADR 0001.
 
 **Fixed on `fix/implicit-state-remaining` (2026-11-06):**
-- B6: ce4266d
-- B7: 0de8e17
-- B8: 5a70166
-- B9: 4c6915b
-- B10: a054a2d
-- B11: c8c1aa7
-- B12: 9c44cec
-- B13: 66f6ac2
-- B15: dea754c
-- B16: 8746ecf
+- B6: 197a446
+- B7: 38a398a
+- B8: f406643
+- B9: 2ec0a9c
+- B10: e42bed0
+- B11: 7fe0f21
+- B12: 3a0e75c
+- B13: 3044871
+- B15: fd481c0
+- B16: 200ab62
 
 Every bug in Part 2 is now fixed. B11 and B13 were checked with probes rather than suite tests. For B15 the dead handler was removed, not connected, because every landing already reaches the camera through `water_impact`.
 

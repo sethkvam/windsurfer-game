@@ -7,7 +7,7 @@ Category: enhancement
 Finding: Ideas
 Original status: Open (after A10)
 Migrated: 2026-10-02
-Source commit: 3ec654bdac319611a5bd84d271b7feb2aa20bb60
+Source commit: 0a34a5c8e9aa7cd92a86347b826d868462b3976f
 Source: [Architecture review](../../../docs/ARCHITECTURE_REVIEW.md#feature-ideas)
 
 ## What to build
@@ -72,7 +72,7 @@ board actually moved, so a bot pinned on a pillar counts as stalled.
 `main.tscn`, builds the server with the live wind field, rails and island/reef
 collision bodies, runs 4 bots at 60 Hz; counts contact onsets with island,
 reef and other bodies, time with no headway, time in irons (under 0.5 m/s and
-within 55°) and restarts. Before = `main` at 5894e6b, after = this branch.
+within 55°) and restarts. Before = `main` at 685a1a8, after = this branch.
 
 | 4 bots | Gale Run 180 s | Freeride 180 s | Storm Crown 120 s |
 | --- | --- | --- | --- |

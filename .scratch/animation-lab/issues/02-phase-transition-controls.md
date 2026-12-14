@@ -109,7 +109,7 @@ No hard prerequisite recorded in the source. Confirm dependencies during triage.
     ticks). The full suite passed 65 tests in 43.3 s. The rig replay subset
     had no invariant errors (1.6 s), and the main-scene smoke passed.
 - **Found on the way.** On main, `trick_trial` Sail Grab failed 3/6 (port
-  cases), because 10b3149 made `reset_to_spawn` sheet to leeward of the world
+  cases), because a949b22 made `reset_to_spawn` sheet to leeward of the world
   spawn heading. Fixed in a separate commit: the trial now spawns on its port
   heading, as `rider_input_trials` does.
 - **Transition inspection and follow-ups.** Lab sheets for jump, tack and

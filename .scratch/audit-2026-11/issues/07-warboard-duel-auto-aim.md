@@ -25,4 +25,4 @@ The second criterion is only half met, on purpose: the host decides the aim for 
 
 2026-11-23 — The follow-up is done in protocol 14 (see [06](06-remove-interact-action.md)). `LocalInputSource` no longer puts `aim_yaw` in duel input, or `aim_yaw` and `aim_pitch` in sailing input, and `NetworkContract` no longer requires or forwards them. The client now sends no aim. `local_input_source_test` checks that the duel input it samples satisfies the contract, and `warboard_authority_test` still passes.
 
-2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at f361f3e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.

@@ -27,4 +27,4 @@ Pad Y is both `reset_board` and `cycle_weapon`, and pad X is both `trick_signatu
 
 The probe ran in the real game (`main.tscn`, solo Gale Run through `NetworkGameplayBridge`). Once the race went live (3.0 s), `combat_live` was true. Pad Y changed the room's weapon from `zephyr-rifle` to `coral-scatter`, and the rider stayed 40.1 m from spawn. After `go_offline()`, `combat_live` was false and pad Y reset the rider (0.2 m from spawn).
 
-2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at f361f3e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.

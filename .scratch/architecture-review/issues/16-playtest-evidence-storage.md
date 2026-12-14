@@ -6,7 +6,7 @@ Category: enhancement
 Finding: F6
 Original status: Open (needs decision)
 Migrated: 2026-10-02
-Source commit: 3ec654bdac319611a5bd84d271b7feb2aa20bb60
+Source commit: 0a34a5c8e9aa7cd92a86347b826d868462b3976f
 Source: [Architecture review](../../../docs/ARCHITECTURE_REVIEW.md#f6-repository-size)
 
 ## What to build
@@ -39,7 +39,7 @@ Migrated from the architecture review on 2026-10-02. Original wording and status
   351 MB, in `.git/lfs`.
 - Outside `docs/playtests` and `.gitattributes`, the tree is identical to the
   pre-rewrite `main`, which is kept locally as `backup/pre-lfs-main`
-  (`b553b2a`) until the owner has verified the push.
+  (`412c7cc`) until the owner has verified the push.
 - The 19 remote branches merged into the old `main` are listed for deletion.
   These 5 stay, because they aren't merged:
   `codex/input-prompts-rider-presentation`,

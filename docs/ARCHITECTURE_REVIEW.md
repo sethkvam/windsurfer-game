@@ -1,6 +1,6 @@
 # Architecture review — 2026-09
 
-A snapshot review of the Godot runtime at `0d8239c` (rig-body contact physics).
+A snapshot review of the Godot runtime at `4b29009` (rig-body contact physics).
 Findings are ranked; their numbered actions are tracked as individual
 [Local Markdown issues](../.scratch/architecture-review/README.md).
 Line references are to that commit and will drift.

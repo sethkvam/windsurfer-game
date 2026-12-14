@@ -6,7 +6,7 @@ Category: bug
 Finding: Playtest
 Original status: Done (headless reproduction: automatic End session focus made Space/controller A finish the session; removed play-phase autofocus. Regression covers both jump inputs, a 24-hour activity-clock advance, and deliberate session ending; owner replay pending)
 Migrated: 2026-10-02
-Source commit: 3ec654bdac319611a5bd84d271b7feb2aa20bb60
+Source commit: 0a34a5c8e9aa7cd92a86347b826d868462b3976f
 Source: [Architecture review](../../../docs/ARCHITECTURE_REVIEW.md#action-list)
 
 ## What to build

@@ -22,4 +22,4 @@ The sim had no state for "left its support by falling", so the fall looked like 
 
 Evidence: `rider_sim_test` `_test_rail_exits` rides a rail 1.4 m above the water through the sim. Before: "a rail fall opens no air or trick before the water (1 opened, spin 0 deg)", "a falling rider is not taken back by the rail (2 grinds)", "a rail fall's splash scores nothing (1 clean landings, score 83)". After: passes, and the clean-pop half (one air opened with takeoff "rail", one clean landing, grind banked) passed before and after. `trick_system_test`, `grind_rail_course_test`, `rider_event_dispatch_test`, `test_wind_surfer`, `rider_stance_test`, `rider_balance_test`, `trick_trial.gd` (6 cases) and the rig input replay subset (`invariant_errors: []`) pass.
 
-2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at f361f3e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.

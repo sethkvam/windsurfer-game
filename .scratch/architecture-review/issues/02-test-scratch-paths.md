@@ -6,7 +6,7 @@ Category: bug
 Finding: F5
 Original status: Done (`tests/test_temp.gd`)
 Migrated: 2026-10-02
-Source commit: 3ec654bdac319611a5bd84d271b7feb2aa20bb60
+Source commit: 0a34a5c8e9aa7cd92a86347b826d868462b3976f
 Source: [Architecture review](../../../docs/ARCHITECTURE_REVIEW.md#f5-test-and-tooling-gaps)
 
 ## What to build

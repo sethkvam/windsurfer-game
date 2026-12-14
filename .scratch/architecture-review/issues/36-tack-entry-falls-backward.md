@@ -106,7 +106,7 @@ the route.
   route nothing changes. A rider who loses pull while hanging (a lull, or a
   hand released past 58°) still falls in to windward.
 
-**Evidence.** Before = `main` at 4d2ca34, from a temporary worktree.
+**Evidence.** Before = `main` at e37f6bb, from a temporary worktree.
 
 - **Entry probe** (170 tacks): "Fell backward" 15 → 0, catapults 4 → 4,
   "Bailed landing" (chop, unrelated) 13 → 14. Clean tacks by realism:

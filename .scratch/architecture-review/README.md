@@ -74,7 +74,7 @@ This index maps every original action to its ticket. Current status lives in eac
 These tickets preserve the seven candidates from the thread's architecture
 review, plus its remaining standalone settings finding. Strength is the review's
 assessment, not an implementation priority or readiness decision. Current state
-is recorded in each ticket; candidate 1 was already implemented in `c334cab`.
+is recorded in each ticket; candidate 1 was already implemented in `0cbe060`.
 
 The [review handoff and source map](review-2026-10-13.md) retain the notes,
 defect dispositions, prerequisites and focused validation starting points.

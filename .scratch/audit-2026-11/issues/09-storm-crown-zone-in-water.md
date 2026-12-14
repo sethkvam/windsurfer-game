@@ -24,4 +24,4 @@ Placement was searched against the islands, both courses' gates, the ramps, rail
 
 Evidence: new `mode_authority_test` check `_test_storm_zone_stays_in_open_water`. Before: `the Storm Crown zone reaches no farther than bots sail (206.4 m out, bots 145.0 m, reef 162.0 m)` and `never covers an island (-18.0 m clear)` failed. After: 144.3 m out, 66.4 m from centre (sanctuary 52), 3.3 m clear of islands; passes. A probe sailing the solo bot through a full round: before, 11.7 s of 45 s inside the zone (score 140.2); after, 20.6 s (score 246.8).
 
-2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at 4a9246e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.
+2026-11-23 — Closed (lead). Full `godot/scripts/validate.sh` passed at f361f3e: 84 suite tests on 4 workers, `trick_trial.gd`, the rig input replay and the main-scene smoke run.

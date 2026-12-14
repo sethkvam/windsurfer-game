@@ -46,7 +46,7 @@ Record why each proposed direct connection reduces coupling before adopting it.
 
 ## Inventory (2026-10-14)
 
-Baseline: `a310422`; `git merge --ff-only main` reported `Already up to date.`
+Baseline: `511eaad`; `git merge --ff-only main` reported `Already up to date.`
 Inspected every declared signal with `rg -n '\b<signal>\b' godot`, then
 cross-checked `emit_signal`, `connect`, `disconnect`, `has_signal`, `callv`,
 `_emit_event`, `_listen`, `_connect_event`, `_disconnect_event`,
@@ -205,4 +205,4 @@ Local raw logs for reviewer inspection: `/tmp/windfall-45-import.log`,
 These temporary logs are not committed; the commands, results, limitations
 and wall times above are the repository record.
 
-2026-10-15 — Closed: merged to main in PR #40 (`2fdb95a`, merge `3c79801`). Every acceptance criterion is covered by the inventory and the 2026-10-14 implementation notes above.
+2026-10-15 — Closed: merged to main in PR #40 (`e20240f`, merge `1d190f7`). Every acceptance criterion is covered by the inventory and the 2026-10-14 implementation notes above.
