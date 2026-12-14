@@ -12,6 +12,7 @@ Issues and specs live in the workstream folders below. Each issue file holds its
 | Playtests | [Hands-on sessions that close out feel-dependent work](playtests/README.md) |
 | Visuals | [Time of day, foam, shelves, weather scatter, rider springs and silhouette](visuals/README.md) |
 | Audit 2026-11 | [Fixes and follow-ups from the November whole-project audit](audit-2026-11/README.md) |
+| Inspiration 2026-12 | [Trim readability, a quarter camera, a wind map and Freeride polish from a study of another windsurfing game](inspiration-2026-12/README.md) |
 
 [Claude's build prioritization thoughts](build-prioritization/claude-build-prioritization-thoughts.md) suggests an order across these workstreams.
 
