@@ -41,7 +41,9 @@ Controls:
 | P | Pump the sail: hold to reach the rig out, release to pull. Repeat to get onto the plane in light wind |
 | C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
-| V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
+| V | Change view: Chase, First Person, then Quarter. First person keeps a stable horizon and shows the board, sail, and hands; Quarter sits low on the aft quarter the rider stands on |
+| Right mouse drag, or , / . | Orbit the Chase or Quarter camera round the rider. It stays where you leave it until you recentre or change view |
+| / or middle mouse | Recentre the camera |
 | Escape | Pause and open settings |
 | H | Photo mode (offline only): pause, hide the HUD and orbit a free camera (mouse drag, A/D, W/S; wheel or Q/E zoom). Space saves `user://screenshots/windfall-<timestamp>.png`; H or Escape returns |
 | 1 | Cycle art direction |
@@ -55,8 +57,9 @@ Controls:
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for the
-signature trick, Y to reset, RT to fire, right-stick click for Chase / First
-Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode.
+signature trick, Y to reset, RT to fire, right-stick click to change view,
+right stick left/right to orbit the camera, D-pad left to recentre it,
+Start for Settings, Back for Rider Lab, and D-pad right for photo mode.
 While weapons are live, as in Gale Run, Storm Crown and online free sailing
 (not during a countdown or results), X reloads and Y cycles weapons: a press that also
 fires a combat action counts only as that action, so it neither fires the
@@ -81,8 +84,10 @@ Long swells shoal to calm water near islands and the boundary reef. See
 Rolling Swell is the default for new profiles; existing saved sea choices remain
 available. Shared traveling waves drive the rendered ocean, buoyancy, downhill
 wave-face acceleration, and water-relative drag. The wake follows that same sea.
-Settings → **View** also selects First Person, and both choices persist locally.
-Recovery temporarily uses chase view, then restores the selected view. Reduced
+Settings → **View** also selects Chase, First Person or Quarter, and the
+choice persists locally. Quarter follows the rider to the other side of the
+board after a tack or gybe, crossing behind the board. First person's
+recovery temporarily uses chase view, then restores the selected view. Reduced
 motion steadies first person and removes impact shake. See the
 [water overhaul evidence](../docs/water-overhaul.md) for captures and
 measurements. Online, everyone sails the host's sea condition.
