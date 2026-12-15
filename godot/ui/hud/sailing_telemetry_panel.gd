@@ -36,9 +36,24 @@ func _init() -> void:
 		["phase", "ROUND THE MAST", "—"],
 		["harness", "HARNESS", "unhooked"],
 		["foil", "RIDE HEIGHT", "on the water"],
+		["session", "SESSION", "0.00 km  ·  0:00"],
 	]:
 		_add_row(box, item[0], item[1], item[2])
 	(rows["foil"] as Control).visible = false
+	(rows["session"] as Control).visible = false
+
+func _ready() -> void:
+	_listen(&"freeride_session_updated", _show_freeride_session)
+
+# A running Freeride session's distance and session time; hidden otherwise.
+func _show_freeride_session(data: Dictionary) -> void:
+	var active := bool(data.get("active", false))
+	(rows["session"] as Control).visible = active
+	if active:
+		_set_value("session", "%s  ·  %s" % [
+			PersonalRecords.format_kilometres(float(data.get("distance_m", 0.0))),
+			PersonalRecords.format_duration(float(data.get("session_seconds", 0.0))),
+		])
 
 ## Updates all gauge readouts from the latest telemetry observation.
 func show_telemetry(data: Dictionary) -> void:
