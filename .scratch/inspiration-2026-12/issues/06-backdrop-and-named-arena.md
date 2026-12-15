@@ -1,7 +1,7 @@
 # 06: Tall backdrop and a named arena
 
 State: open
-Status: needs-triage
+Status: ready-for-human
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), Windline's mountain backdrop and place title

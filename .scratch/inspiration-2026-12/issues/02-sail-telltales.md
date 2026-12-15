@@ -1,7 +1,7 @@
 # 02: Telltales on the sail
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), two yellow streamers on Windline's sail

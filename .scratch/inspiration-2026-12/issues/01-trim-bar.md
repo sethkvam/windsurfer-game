@@ -1,7 +1,7 @@
 # 01: Trim bar with a sweet zone
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), Windline's trim bar and "IN TRIM" label

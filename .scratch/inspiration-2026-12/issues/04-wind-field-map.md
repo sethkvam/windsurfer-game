@@ -1,7 +1,7 @@
 # 04: Wind field on the map
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), the drifting wind arrows on Windline's course map

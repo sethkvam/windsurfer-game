@@ -1,7 +1,7 @@
 # 09: Prompts for named moves
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), Windline's "Press J on a rising wave" prompt

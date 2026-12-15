@@ -1,7 +1,7 @@
 # 05: Freeride conditions picker
 
 State: open
-Status: needs-triage
+Status: ready-for-agent
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), Windline's "Light breeze / Trade winds / Strong wind" switch
