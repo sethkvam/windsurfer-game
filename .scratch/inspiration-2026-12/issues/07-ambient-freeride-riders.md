@@ -1,7 +1,7 @@
 # 07: Ambient riders in solo Freeride
 
 State: open
-Status: needs-triage
+Status: needs-info
 Category: enhancement
 Created: 2026-12-14
 Source: [Inspiration 2026-12](../README.md), the distant sails in Windline's free ride

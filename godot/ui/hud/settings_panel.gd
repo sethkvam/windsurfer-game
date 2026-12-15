@@ -26,6 +26,7 @@ var _device := "keyboard_mouse"
 var _art_button: Button
 var _graphics_button: Button
 var _sea_button: Button
+var _freeride_wind_button: Button
 var _time_of_day_button: Button
 var _camera_button: Button
 var _realism_button: Button
@@ -37,10 +38,12 @@ var _camera_shake_button: Button
 var _rumble_button: Button
 var _readability_button: Button
 var _instrumented_hud_button: Button
+var _coaching_hints_button: Button
 var _rider_lab_button: Button
 var _volume_slider: HSlider
 var _volume_value: Label
 var _realism_help: Label
+var _control_strip_button: Button
 
 func _init() -> void:
 	super()
@@ -78,6 +81,9 @@ func _init() -> void:
 	column.add_child(_board_help)
 	_sea_button = option_button(column, "Sea condition", _cycle_setting.bind("sea_condition", "set_sea_condition"))
 	column.add_child(help_label("Big Wave Sets brings long, steep swells. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online, everyone sails the host's sea condition."))
+	_freeride_wind_button = option_button(column, "Freeride wind", _cycle_setting.bind("freeride_wind", "set_freeride_wind"))
+	_freeride_wind_button.name = "FreerideWind"
+	column.add_child(help_label(_freeride_wind_help()))
 	_time_of_day_button = option_button(column, "Time of day", _cycle_setting.bind("time_of_day", "set_time_of_day"))
 	_time_of_day_button.name = "TimeOfDay"
 	column.add_child(help_label("Midday, dawn, golden hour or dusk light for your own sessions. The Daily Circuit sails in the day's own light."))
@@ -92,9 +98,15 @@ func _init() -> void:
 	_build_volume_control(column)
 	_readability_button = option_button(column, "High readability", _toggle_setting.bind("high_readability", "set_high_readability"))
 	column.add_child(help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone."))
+	_coaching_hints_button = option_button(column, "Coaching hints", _toggle_setting.bind("coaching_hints", "set_coaching_hints"))
+	_coaching_hints_button.name = "CoachingHints"
+	column.add_child(help_label("The light-wind pumping hint, and in Freeride a prompt naming each freestyle move and its keys when you meet its entry, until you have landed it."))
 	_instrumented_hud_button = option_button(column, "Instrumented HUD", instrumented_hud_toggled.emit)
 	_instrumented_hud_button.name = "InstrumentedHud"
 	show_instrumented_hud(false)
+	_control_strip_button = option_button(column, "Control strip", _cycle_setting.bind("control_strip", "set_control_strip"))
+	_control_strip_button.name = "ControlStripMode"
+	column.add_child(help_label("Lists the pump, jump, trick and weapon controls live in the activity along the bottom of the view. Fading dims each one you use and hides the strip once they are all used or after a while; it comes back after a pause or a change of controller."))
 	var controls_button := option_button(column, "Remap controls and analog dead zones", controls_requested.emit)
 	controls_button.name = "OpenInputRemapping"
 	_rider_lab_button = option_button(column, "Open Rider Lab                                      [C]", rider_lab_requested.emit)
@@ -127,6 +139,7 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
 	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
 	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
+	_freeride_wind_button.text = "Freeride wind     %s" % FreerideWind.describe(int(snapshot.get("freeride_wind", FreerideWind.CHANGING)))
 	_time_of_day_button.text = "Time of day                                %s" % snapshot.get("time_of_day_name", "Midday")
 	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
@@ -137,11 +150,13 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
 	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
 	_readability_button.text = "High readability                               %s" % ("ON" if bool(snapshot.get("high_readability", true)) else "OFF")
+	_coaching_hints_button.text = "Coaching hints                                %s" % ("ON" if bool(snapshot.get("coaching_hints", true)) else "OFF")
 	var volume_percent := roundi(clampf(float(snapshot.master_volume), 0.0, 1.0) * 100.0)
 	_volume_slider.set_value_no_signal(volume_percent)
 	_volume_value.text = "%d %%" % volume_percent
 	_rider_lab_button.text = "Open Rider Lab                                      [%s]" % InputBindingsScript.primary_prompt("toggle_customization", _device, "C" if keyboard_hints else "BACK")
 	_realism_help.text = REALISM_EXPLANATIONS[clampi(int(snapshot.sailing_realism), 0, 2)]
+	_control_strip_button.text = "Control strip                                   %s" % snapshot.get("control_strip_name", "Fading")
 
 ## Advances to the next art style preset in GameSettings.
 func cycle_art() -> void:
@@ -162,6 +177,12 @@ func cycle_sail_size() -> void:
 ## Advances the kit's board type in GameSettings.
 func cycle_board() -> void:
 	_change_kit(func(kit: Kit) -> void: kit.board_type = wrapi(kit.board_type + 1, 0, BoardTypes.BOARDS.size()))
+
+func _freeride_wind_help() -> String:
+	var lines: Array[String] = []
+	for choice in [FreerideWind.LIGHT, FreerideWind.STEADY, FreerideWind.STRONG, FreerideWind.CHANGING]:
+		lines.append(FreerideWind.describe(choice))
+	return "%s. A change eases in over a few seconds. Online, everyone sails the host's wind; trials, courses and matches keep their own." % ". ".join(lines)
 
 func _change_kit(change: Callable) -> void:
 	var settings := _settings()

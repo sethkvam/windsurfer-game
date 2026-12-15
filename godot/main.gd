@@ -129,6 +129,7 @@ func _ready() -> void:
 	hud = GameHUD.new()
 	hud.name = "GameHUD"
 	add_child(hud)
+	hud.bind_wind_map(player)
 
 	network_riders = Node3D.new()
 	network_riders.name = "NetworkRiders"
@@ -179,6 +180,7 @@ func _ready() -> void:
 		persist
 	)
 	hud.set_profile_director(profile_director)
+	hud.set_move_prompt_sources(player, profile_director)
 	activity_director.set_profile_director(profile_director)
 
 	input_remap_hud = InputRemapHUD.new()

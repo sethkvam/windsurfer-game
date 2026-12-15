@@ -39,6 +39,7 @@ var _play_action: Button
 var _results_panel: PanelContainer
 var _results_title: Label
 var _results_summary: Label
+var _results_stats: Label
 var _rematch_button: Button
 var _exit_button: Button
 var _start_playtest_button: Button
@@ -52,6 +53,8 @@ var _connection_messages: Dictionary = {}
 var _notes: Dictionary = {}
 var _note_labels: Dictionary = {}
 var _daily_label := "Daily"
+# Freeride's wind picker toggles by FreerideWind choice.
+var _wind_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -59,6 +62,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
 	apply_snapshot({"phase": "selection", "catalog": []})
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
+		settings.settings_changed.connect(_on_settings_changed)
 
 
 ## Snapshot values are copied before rendering so callers may safely reuse or
@@ -374,6 +380,13 @@ func _build_interface() -> void:
 	_results_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_results_summary.add_theme_font_size_override("font_size", 18)
 	results_column.add_child(_results_summary)
+	_results_stats = Label.new()
+	_results_stats.name = "ActivityResultsStats"
+	_results_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_results_stats.add_theme_font_size_override("font_size", 17)
+	_results_stats.add_theme_color_override("font_color", Color("#d8f8ff"))
+	_results_stats.visible = false
+	results_column.add_child(_results_stats)
 	var results_actions := HBoxContainer.new()
 	results_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	results_actions.add_theme_constant_override("separation", 8)
@@ -438,6 +451,8 @@ func _rebuild_catalog(catalog: Array) -> void:
 		players.add_theme_font_size_override("font_size", 13)
 		players.add_theme_color_override("font_color", Color("#88ecff"))
 		copy.add_child(players)
+		if bool(activity.get("wind_choice", false)):
+			copy.add_child(_make_wind_picker(key))
 		var connection := Label.new()
 		connection.name = "Activity_%s_Connection" % key
 		connection.visible = false
@@ -485,6 +500,59 @@ func _rebuild_catalog(catalog: Array) -> void:
 		_update_optional_label(_note_labels, _notes, _node_key(note_id))
 
 
+# Freeride's wind picker: one toggle per FreerideWind choice, fixed strengths
+# first, each naming its wind in knots and the sail that suits it. It writes
+# GameSettings, as Settings' Freeride wind does, and follows that setting.
+func _make_wind_picker(key: String) -> Control:
+	var picker := VBoxContainer.new()
+	picker.name = "Activity_%s_Wind" % key
+	picker.add_theme_constant_override("separation", 4)
+	var caption := Label.new()
+	caption.text = "Wind · online, everyone sails the host's choice"
+	caption.add_theme_font_size_override("font_size", 12)
+	caption.add_theme_color_override("font_color", Color("#b9cbd1"))
+	picker.add_child(caption)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	picker.add_child(row)
+	var group := ButtonGroup.new()
+	_wind_buttons.clear()
+	for choice in [FreerideWind.LIGHT, FreerideWind.STEADY, FreerideWind.STRONG, FreerideWind.CHANGING]:
+		var button := Button.new()
+		button.name = "Activity_%s_Wind_%s" % [key, FreerideWind.NAMES[choice].split(" ")[0]]
+		button.text = "%s\n%s\n%s" % [FreerideWind.NAMES[choice], FreerideWind.knots_label(choice), FreerideWind.sail_label(choice)]
+		button.tooltip_text = FreerideWind.describe(choice)
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_ALL
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 13)
+		button.pressed.connect(_on_wind_chosen.bind(choice))
+		row.add_child(button)
+		_wind_buttons[choice] = button
+	var settings := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	_show_wind_choice(int(settings.freeride_wind) if settings != null else FreerideWind.CHANGING)
+	return picker
+
+
+func _on_wind_chosen(choice: int) -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		settings.set_freeride_wind(choice)
+
+
+func _on_settings_changed(snapshot: Dictionary) -> void:
+	_show_wind_choice(int(snapshot.get("freeride_wind", FreerideWind.CHANGING)))
+
+
+func _show_wind_choice(choice: int) -> void:
+	var selected := FreerideWind.clamp_choice(choice)
+	for value: int in _wind_buttons:
+		var button := _wind_buttons[value] as Button
+		if is_instance_valid(button):
+			button.set_pressed_no_signal(value == selected)
+
+
 func _add_skill_trials_heading() -> void:
 	var heading := Label.new()
 	heading.name = "SkillTrialsHeading"
@@ -519,6 +587,14 @@ func _apply_results(selected: Dictionary, result: Dictionary, can_rematch: bool,
 	var fallback_title := "%s complete" % str(selected.get("title", "Activity"))
 	_results_title.text = str(result.get("title", fallback_title))
 	_results_summary.text = str(result.get("summary", ""))
+	# A Freeride session's figures, one per line, each new best called out.
+	var stat_lines: Array[String] = []
+	var stats_value: Variant = result.get("stats", [])
+	for stat: Variant in (stats_value if stats_value is Array else []):
+		if stat is Dictionary:
+			stat_lines.append("%s   %s%s" % [str(stat.get("label", "")), str(stat.get("value", "")), "   NEW BEST!" if bool(stat.get("new_best", false)) else ""])
+	_results_stats.text = "\n".join(stat_lines)
+	_results_stats.visible = not stat_lines.is_empty()
 	_rematch_button.text = "Retry" if str(selected.get("group", "")) == "skill-trial" else "Rematch"
 	_rematch_button.visible = can_rematch
 	_exit_button.visible = can_exit

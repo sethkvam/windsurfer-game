@@ -97,6 +97,7 @@ func _exercise_rig(authored: bool) -> void:
 	settings.set_reduced_motion(true)
 	_expect(windsock.is_reduced_motion(), "composed windsock responds to reduced-motion changes")
 	settings.set_reduced_motion(reduced_before)
+	_exercise_telltales(visual, canopy, settings)
 	var trick_torso := rider.transform
 	visual.clear_trick_pose(frame.heel_angle)
 	_expect(visual.position == Vector3.ZERO and is_zero_approx(visual.rotation.y), "clearing tricks restores visual offsets")
@@ -142,6 +143,53 @@ func _exercise_rig(authored: bool) -> void:
 	_expect(body.transform.is_equal_approx(body_transform) and body.velocity == body_velocity, "all presentation operations preserve physical transform and velocity")
 	body.queue_free()
 	await process_frame
+
+## Trim telltales: built on the canopy only for the rider the camera follows,
+## streaming, lifting and drooping with the trim state, hanging in calm air,
+## and riding the canopy's camber to either side.
+func _exercise_telltales(visual: Presentation, canopy: MeshInstance3D, settings: Node) -> void:
+	visual.update_telltales(false, SailTrim.State.IN_TRIM, 9.0, 1.0)
+	_expect(visual.telltales == null and visual.find_child("SailTelltales", true, false) == null, "a rider the camera does not follow builds no telltales")
+	visual.update_telltales(true, SailTrim.State.IN_TRIM, 9.0, 1.0)
+	var telltales := visual.telltales
+	_expect(telltales != null and telltales.get_parent() == canopy, "telltales sit on the canopy, in the sail rig")
+	if telltales == null:
+		return
+	var material := telltales.get_telltale_material()
+	_expect(telltales.mesh.get_faces().size() > 0 and material != null and telltales.material_override == material, "telltales draw a shader-driven mesh")
+	_expect(telltales.layers & 1 == 1 and telltales.layers & Presentation.FIRST_PERSON_HIDDEN_LAYER == 0, "telltales show to the chase and first-person cameras")
+	# Each streamer starts inside the canopy's outline, on the clear window.
+	var bounds := canopy.get_aabb()
+	for root_point in SailTelltales.ROOTS:
+		_expect(root_point.x > bounds.position.z and root_point.x + SailTelltales.LENGTH_METERS < bounds.end.z and root_point.y > 1.10 and root_point.y < 2.26, "a streamer lies on the canopy's window (%s)" % root_point)
+	_expect(is_equal_approx(float(material.get_shader_parameter("canopy_plane_x")), bounds.get_center().x), "streamers stand off the canopy's own surface")
+	_expect(telltales.display_flow > 0.9 and telltales.display_lift < 0.05 and telltales.display_droop < 0.05, "attached flow streams the telltales flat")
+	visual.update_telltales(true, SailTrim.State.LUFFING, 9.0, 1.0)
+	_expect(telltales.display_lift > 0.9 and telltales.display_droop < 0.05 and float(material.get_shader_parameter("lift")) > 0.9, "a luffing sail lifts the telltales")
+	visual.update_telltales(true, SailTrim.State.STALLED, 9.0, 1.0)
+	_expect(telltales.display_droop > 0.9 and telltales.display_lift < 0.05 and float(material.get_shader_parameter("droop")) > 0.9, "a stalled sail droops the telltales")
+	visual.update_telltales(true, SailTrim.State.NEUTRAL, 0.4, 1.0)
+	_expect(telltales.display_flow < 0.05 and float(material.get_shader_parameter("flow")) < 0.05, "calm air hangs the telltales")
+	# The streamers follow the canopy's camber as it fills and as it flips.
+	var canopy_side := float(visual.get_sail_surface_material().get_shader_parameter("camber_side"))
+	var camber := float(material.get_shader_parameter("camber"))
+	_expect(not is_zero_approx(camber) and signf(camber) == signf(canopy_side), "telltales ride the canopy's camber (%.2f on side %.0f)" % [camber, canopy_side])
+	var flipped := Presentation.Frame.new()
+	flipped.apparent_wind = Vector3.LEFT * 12.0
+	flipped.sail_force_n = 800.0
+	flipped.sail_force_world = canopy.global_basis.x * -canopy_side * 800.0
+	visual.advance(flipped, 1.0)
+	visual.update_telltales(true, SailTrim.State.IN_TRIM, 9.0, 1.0)
+	_expect(signf(float(material.get_shader_parameter("camber"))) == -signf(camber), "telltales flip with the canopy's camber")
+	var reduced_before: bool = settings.reduced_motion
+	settings.set_reduced_motion(true)
+	_expect(telltales.is_reduced_motion() and float(material.get_shader_parameter("motion_scale")) < 0.5, "reduced motion lowers the telltales' flutter")
+	settings.set_reduced_motion(reduced_before)
+	_expect(is_equal_approx(float(material.get_shader_parameter("motion_scale")), 1.0), "full motion restores the flutter")
+	visual.update_telltales(false, SailTrim.State.IN_TRIM, 9.0, 1.0)
+	_expect(not telltales.visible, "telltales hide when the camera leaves the rider")
+	visual.update_telltales(true, SailTrim.State.IN_TRIM, 9.0, 1.0)
+	_expect(telltales.visible, "telltales return with the camera")
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

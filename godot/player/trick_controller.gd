@@ -694,24 +694,30 @@ func _named_move(spin_target: int, flip_target: int) -> Dictionary:
 	return {"note": note} if not note.is_empty() else {}
 
 func _entry_met(label: String) -> bool:
-	var speed := float(takeoff.get("speed_mps", 0.0))
-	var off_bow := float(takeoff.get("wind_off_bow_degrees", 0.0))
+	return entry_met(label, takeoff, air_time)
+
+## Whether `takeoff_facts` (see begin_airborne) meet the named move `label`'s
+## entry for an air of `air_seconds`. Landings are judged with it, and
+## MoveCoach's prompts read it, so a prompt never promises what scoring refuses.
+static func entry_met(label: String, takeoff_facts: Dictionary, air_seconds: float) -> bool:
+	var speed := float(takeoff_facts.get("speed_mps", 0.0))
+	var off_bow := float(takeoff_facts.get("wind_off_bow_degrees", 0.0))
 	match label:
 		"Double Forward Loop", "Forward Loop":
-			return bool(takeoff.get("kicker", false)) and speed >= LOOP_SPEED_MPS
+			return bool(takeoff_facts.get("kicker", false)) and speed >= LOOP_SPEED_MPS
 		"Backloop":
 			return speed >= BACKLOOP_SPEED_MPS
 		"Spock", "Vulcan":
 			return (
-				str(takeoff.get("source", "")) == "pop"
-				and not bool(takeoff.get("kicker", false))
-				and float(takeoff.get("planing", 0.0)) >= POP_PLANING
+				str(takeoff_facts.get("source", "")) == "pop"
+				and not bool(takeoff_facts.get("kicker", false))
+				and float(takeoff_facts.get("planing", 0.0)) >= POP_PLANING
 				and off_bow >= REACH_DEGREES.x and off_bow <= REACH_DEGREES.y
 			)
 		"Air Jibe":
 			return off_bow >= OFF_THE_WIND_DEGREES
 		"Table Top":
-			return speed >= TABLE_TOP_SPEED_MPS and air_time >= TABLE_TOP_AIR_SECONDS
+			return speed >= TABLE_TOP_SPEED_MPS and air_seconds >= TABLE_TOP_AIR_SECONDS
 	return false
 
 func _refresh_airborne_preview() -> void:

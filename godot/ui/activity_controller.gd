@@ -194,13 +194,17 @@ func observe_trial_result(trial_id: String, passed: bool, summary: String) -> vo
 
 
 ## Ends a local Freeride session with summary and enters the results phase.
-func finish_local(summary: String) -> void:
+## figures is the session's FreerideSession summary, and new_bests names the
+## figures that set a profile best ({"top_speed": true}, say).
+func finish_local(summary: String, figures: Dictionary = {}, new_bests: Dictionary = {}) -> void:
 	if not bool(_activity(_selected_activity_id).get("freestyle", false)) or _phase != PHASE_PLAY:
 		return
 	var readable_summary := summary.strip_edges()
 	if readable_summary.is_empty():
 		readable_summary = "Freeride session complete."
 	_result = {"kind": "freeride", "summary": readable_summary}
+	if not figures.is_empty():
+		_result.merge(_freeride_figures(figures, new_bests), true)
 	_phase = PHASE_RESULTS
 	_clear_countdown()
 	_emit_if_changed()
@@ -323,6 +327,32 @@ func _map_authority_phase(match_phase: String) -> String:
 		"results":
 			return PHASE_RESULTS
 	return ""
+
+
+# A Freeride session's four figures in base units, plus the rows the results
+# screen shows: distance in kilometres, speed in knots, and each new best
+# called out.
+func _freeride_figures(figures: Dictionary, new_bests: Dictionary) -> Dictionary:
+	var distance_m := maxf(float(figures.get("distance_m", 0.0)), 0.0)
+	var top_speed_mps := maxf(float(figures.get("top_speed_mps", 0.0)), 0.0)
+	var longest_plane_seconds := maxf(float(figures.get("longest_plane_seconds", 0.0)), 0.0)
+	var session_seconds := maxf(float(figures.get("session_seconds", 0.0)), 0.0)
+	var top_speed_best := bool(new_bests.get("top_speed", false))
+	var longest_plane_best := bool(new_bests.get("longest_plane", false))
+	return {
+		"distance_m": distance_m,
+		"top_speed_mps": top_speed_mps,
+		"longest_plane_seconds": longest_plane_seconds,
+		"session_seconds": session_seconds,
+		"new_top_speed_best": top_speed_best,
+		"new_longest_plane_best": longest_plane_best,
+		"stats": [
+			{"label": "Distance", "value": PersonalRecordsScript.format_kilometres(distance_m), "new_best": false},
+			{"label": "Top speed", "value": PersonalRecordsScript.format_knots(top_speed_mps), "new_best": top_speed_best},
+			{"label": "Longest plane", "value": PersonalRecordsScript.format_duration(longest_plane_seconds), "new_best": longest_plane_best},
+			{"label": "Session time", "value": PersonalRecordsScript.format_duration(session_seconds), "new_best": false},
+		],
+	}
 
 
 func _authority_result(match_state: Dictionary) -> Dictionary:

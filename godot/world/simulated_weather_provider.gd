@@ -80,7 +80,24 @@ func _phase_index(cycle_time: float) -> int:
 	return 0
 
 
-func _phase_values(phase_name: String) -> Dictionary:
+## The weather of `phase_name` (one of PHASE_NAMES) before the seeded
+## variation: presentation values and its wind regime.
+static func phase_values(phase_name: String) -> Dictionary:
+	return _phase_values(phase_name)
+
+
+## The lightest and strongest base wind (m/s) of the cycle's phases.
+static func wind_range_mps() -> Vector2:
+	var low := INF
+	var high := 0.0
+	for phase_name in PHASE_NAMES:
+		var wind := float(_phase_values(phase_name).wind_mps)
+		low = minf(low, wind)
+		high = maxf(high, wind)
+	return Vector2(low, high)
+
+
+static func _phase_values(phase_name: String) -> Dictionary:
 	match phase_name:
 		"overcast":
 			return {"precipitation": 0.04, "humidity": 0.74, "sunlight": 0.34, "uv_index": 1.8, "salt_air": 0.56, "temperature_c": 20.0, "wind_mps": 12.0, "wind_from_degrees": 304.0, "gust_delta_mps": 6.0, "gust_period_seconds": 9.0, "direction_variation_degrees": 6.0, "turbulence_mps": 2.0}

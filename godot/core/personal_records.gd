@@ -5,6 +5,8 @@ extends RefCounted
 ## persistence and record identities while callers keep their Course, Daily
 ## Circuit, and Skill trial keys.
 
+const GameEventsScript := preload("res://core/game_events.gd")
+
 
 ## Returns true if result is a positive finite number suitable for persistence.
 ## Validation stays separate from is_better() so live timing call sites retain
@@ -33,3 +35,21 @@ static func format_seconds(seconds: float) -> String:
 static func format_lap_time(seconds: float) -> String:
 	var total := maxi(0, roundi(seconds * 100.0))
 	return "%02d:%02d.%02d" % [total / 6000, (total / 100) % 60, total % 100]
+
+
+## Formats a speed given in m/s as knots to one decimal place.
+static func format_knots(speed_mps: float) -> String:
+	return "%.1f kn" % (maxf(speed_mps, 0.0) * GameEventsScript.KNOTS_PER_MPS)
+
+
+## Formats a distance given in metres as kilometres to two decimal places.
+static func format_kilometres(metres: float) -> String:
+	return "%.2f km" % (maxf(metres, 0.0) / 1000.0)
+
+
+## Formats a session clock as M:SS, or H:MM:SS from an hour, in whole seconds.
+static func format_duration(seconds: float) -> String:
+	var total := maxi(0, floori(seconds)) if is_finite(seconds) else 0
+	if total >= 3600:
+		return "%d:%02d:%02d" % [total / 3600, (total / 60) % 60, total % 60]
+	return "%d:%02d" % [total / 60, total % 60]

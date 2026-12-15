@@ -39,6 +39,8 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"sail_spill",
 	&"harness_load",
 	&"foil_height",
+	# The sheet angle trim assistance steers to (RiderSim.trim_target_rad).
+	&"sail_trim_target_degrees",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -55,6 +57,8 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 	&"hooked_in",
 	&"foil_board",
 	&"foiling",
+	# Weapons are live for the local rider (LocalInputSource, from the room's phase).
+	&"combat_live",
 ]
 
 const STRING_TELEMETRY_KEYS: Array[StringName] = [
@@ -66,6 +70,9 @@ const STRING_TELEMETRY_KEYS: Array[StringName] = [
 	&"trick_label",
 	&"wind_shift_pattern",
 	&"board_name",
+	# A SailTrim.STATE_NAMES entry: "in trim", "luffing", "stalled", or empty
+	# when trim cannot be judged.
+	&"sail_trim_state",
 ]
 
 ## Emitted with a canonical, read-only telemetry observation snapshot.
@@ -123,6 +130,9 @@ signal style_applied(snapshot: Dictionary)
 signal run_reset()
 ## Emitted with the running Skill trial's clock and status.
 signal skill_trial_updated(data: Dictionary)
+## Emitted when the running Freeride session's distance or session time moves
+## on, with its FreerideSession summary and `active` (false once it ends).
+signal freeride_session_updated(data: Dictionary)
 
 ## Normalizes raw simulation facts into the canonical telemetry schema, marks the
 ## resulting Dictionary read-only, emits telemetry_updated, and returns it.

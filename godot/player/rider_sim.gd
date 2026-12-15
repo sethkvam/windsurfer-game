@@ -34,6 +34,7 @@ const BoardContactScript := preload("res://physics/board_contact.gd")
 const RigBodyContactScript := preload("res://physics/rig_body_contact.gd")
 const RiderStanceScript := preload("res://physics/rider_stance.gd")
 const ManeuverSequenceScript := preload("res://physics/maneuver_sequence.gd")
+const SailTrimScript := preload("res://physics/sail_trim.gd")
 
 ## Emitted for every gameplay event produced by the simulation (such as maneuvers,
 ## jumps, landings, wipeouts, recovery phases, tricks, harness, and foil cues).
@@ -495,13 +496,39 @@ func _update_sail_trim(input_axis: float, apparent: Vector3, forward: Vector3, a
 	sail_sheet_angle = clampf(sail_sheet_angle + input_axis * GameConfig.SAIL_TRIM_RATE * delta, MIN_SHEET_RAD, MAX_SHEET_RAD)
 	if absf(input_axis) > 0.05 or auto_trim <= 0.001 or apparent.length_squared() < 0.1:
 		return
+	var target := trim_target_rad(apparent, forward)
+	var assist_weight := 1.0 - exp(-auto_trim * 2.4 * delta)
+	sail_sheet_angle = lerpf(sail_sheet_angle, target, assist_weight)
+
+## Returns the sheet angle trim assistance steers to: the apparent wind's angle
+## off the bow (`forward`) less the angle of attack that keeps flow attached,
+## within the sheet's range. Telemetry publishes the same target, so the HUD's
+## trim band is centred on what the assist aims for.
+static func trim_target_rad(apparent: Vector3, forward: Vector3) -> float:
 	var incoming := -Vector3(apparent.x, 0.0, apparent.z).normalized()
 	var wind_angle := absf(forward.signed_angle_to(incoming, Vector3.UP))
 	# Trim to attached flow relative to apparent wind. Scaling the wind angle
 	# leaves the sail deeply stalled on reaches, loading the rider with drag.
-	var target := clampf(wind_angle - deg_to_rad(15.0), MIN_SHEET_RAD, MAX_SHEET_RAD)
-	var assist_weight := 1.0 - exp(-auto_trim * 2.4 * delta)
-	sail_sheet_angle = lerpf(sail_sheet_angle, target, assist_weight)
+	return clampf(wind_angle - SailTrimScript.ATTACHED_ANGLE_RAD, MIN_SHEET_RAD, MAX_SHEET_RAD)
+
+## Returns this tick's `SailTrim.State` for the sheet in `apparent` wind. Trim
+## reads NEUTRAL in calm air, off the water, through a change of sides and
+## during Recovery.
+func trim_state(apparent: Vector3) -> SailTrimScript.State:
+	var transform: Transform3D = body.global_transform
+	var readable := not is_wiped_out \
+		and contact_phase == Contact.WATER \
+		and maneuver == Maneuver.NONE \
+		and sequence.phase == ManeuverSequenceScript.Phase.SAILING \
+		and rig_contact.stage == 0 \
+		and Vector2(apparent.x, apparent.z).length() >= SailTrimScript.CALM_APPARENT_MPS
+	return SailTrimScript.classify(
+		readable,
+		sail_sheet_angle,
+		trim_target_rad(apparent, -transform.basis.z.normalized()),
+		sailing_output.angle_of_attack_rad,
+		sailing_output.stalled
+	)
 
 func _signed_sheet_angle(apparent: Vector3, board_right: Vector3) -> float:
 	var incoming := -Vector3(apparent.x, 0.0, apparent.z)
@@ -897,6 +924,11 @@ func _land(velocity: Vector3) -> void:
 		_emit_event("landing_scored", ["Clean landing", score])
 	if not trick_bailed:
 		_clear_trick_pose(false)
+
+## The takeoff facts a pop would record now (see _takeoff_facts), so coaching
+## prompts judge a named move's entry exactly as the air would.
+func takeoff_facts(source: String) -> Dictionary:
+	return _takeoff_facts(source)
 
 # How an air began, for named freestyle moves (TrickController.begin_airborne):
 # "pop" off the jump button, "launch" off a ramp or crest without it, or

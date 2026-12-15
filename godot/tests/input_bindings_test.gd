@@ -75,10 +75,10 @@ func _test_capture_and_duplicate_rejection(bindings) -> void:
 	unsupported.axis_value = 0.2
 	_expect(not bindings.apply_binding("jump", unsupported), "small analog noise is not accepted by the capture API")
 	var remapped_axis := InputEventJoypadMotion.new()
-	remapped_axis.axis = JOY_AXIS_RIGHT_X
+	remapped_axis.axis = JOY_AXIS_LEFT_Y
 	remapped_axis.axis_value = -1.0
 	_expect(bindings.apply_binding("steer_left", remapped_axis), "a deliberate analog axis can be remapped")
-	_expect(_has_joy_axis(InputMap.action_get_events("steer_left"), JOY_AXIS_RIGHT_X, -1.0) and not _has_joy_axis(InputMap.action_get_events("steer_left"), JOY_AXIS_LEFT_X, -1.0), "analog remap replaces only the controller slot")
+	_expect(_has_joy_axis(InputMap.action_get_events("steer_left"), JOY_AXIS_LEFT_Y, -1.0) and not _has_joy_axis(InputMap.action_get_events("steer_left"), JOY_AXIS_LEFT_X, -1.0), "analog remap replaces only the controller slot")
 	_expect(_has_key(InputMap.action_get_events("steer_left"), KEY_A), "analog remap preserves keyboard steering")
 	_expect(not bindings.apply_binding("ui_accept", replacement), "actions outside the curated catalog are rejected")
 
@@ -181,10 +181,16 @@ func _test_prompt_facts(bindings) -> void:
 	_expect(InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "missing") == "K", "gameplay uses the first binding")
 	_expect(InputBindingsScript.primary_prompt("missing_action", "controller", "fallback") == "fallback", "missing binding uses caller fallback")
 	var axis := InputEventJoypadMotion.new()
-	axis.axis = JOY_AXIS_RIGHT_X
+	axis.axis = JOY_AXIS_LEFT_Y
 	axis.axis_value = -1.0
 	_expect(bindings.apply_binding("steer_left", axis), "accept an axis prompt")
-	_expect(InputBindingsScript.primary_prompt("steer_left", "controller", "missing") == "RIGHT STICK ←", "axis direction has the shared readable name")
+	_expect(InputBindingsScript.primary_prompt("steer_left", "controller", "missing") == "LEFT STICK ↑", "axis direction has the shared readable name")
+	# The right stick's sideways axis orbits the view, so no other action can take it.
+	var orbit_axis := InputEventJoypadMotion.new()
+	orbit_axis.axis = JOY_AXIS_RIGHT_X
+	orbit_axis.axis_value = 1.0
+	_expect(not bindings.apply_binding("steer_right", orbit_axis) and InputBindingsScript.primary_prompt("camera_orbit_right", "controller", "missing") == "RIGHT STICK →", "the right stick's sideways axis belongs to the view orbit")
+	_expect(InputBindingsScript.primary_prompt("camera_orbit_drag", "keyboard_mouse", "missing") == "RMB" and InputBindingsScript.primary_prompt("combat_fire", "keyboard_mouse", "missing") == "LMB", "orbit drags with the right mouse button and leaves the left to firing")
 	bindings.reset_to_defaults()
 	_expect(InputBindingsScript.primary_prompt("jump", "keyboard_mouse", "missing") == "SPACE", "reset prompts read current InputMap")
 

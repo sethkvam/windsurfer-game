@@ -41,7 +41,9 @@ Controls:
 | P | Pump the sail: hold to reach the rig out, release to pull. Repeat to get onto the plane in light wind |
 | C | Pause and open the Rider Lab for outfit, helmet, skin tone, board livery, and sail livery |
 | R | Immediately reset to the launch point (optional recovery shortcut) |
-| V | Toggle Chase / First Person; first person keeps a stable horizon and shows the board, sail, and hands |
+| V | Change view: Chase, First Person, then Quarter. First person keeps a stable horizon and shows the board, sail, and hands; Quarter sits low on the aft quarter the rider stands on |
+| Right mouse drag, or , / . | Orbit the Chase or Quarter camera round the rider. It stays where you leave it until you recentre or change view |
+| / or middle mouse | Recentre the camera |
 | Escape | Pause and open settings |
 | H | Photo mode (offline only): pause, hide the HUD and orbit a free camera (mouse drag, A/D, W/S; wheel or Q/E zoom). Space saves `user://screenshots/windfall-<timestamp>.png`; H or Escape returns |
 | 1 | Cycle art direction |
@@ -55,8 +57,9 @@ Controls:
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
 A to jump/pop, LT to boost, left-stick click to pump, LB/RB for grabs, X for the
-signature trick, Y to reset, RT to fire, right-stick click for Chase / First
-Person, Start for Settings, Back for Rider Lab, and D-pad right for photo mode.
+signature trick, Y to reset, RT to fire, right-stick click to change view,
+right stick left/right to orbit the camera, D-pad left to recentre it,
+Start for Settings, Back for Rider Lab, and D-pad right for photo mode.
 While weapons are live, as in Gale Run, Storm Crown and online free sailing
 (not during a countdown or results), X reloads and Y cycles weapons: a press that also
 fires a combat action counts only as that action, so it neither fires the
@@ -64,7 +67,13 @@ signature nor resets the board. Keyboard F and R, and a remap that gives either
 action its own button, still work there. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
-most recently used device.
+most recently used device. A control strip along the bottom of the view lists
+the controls live in the activity besides sail and steering: pump, jump and
+boost everywhere, the grabs and signature in Freeride, and the weapon actions
+while weapons are live. Settings → **Control strip** chooses Fading (each
+control dims once used and the strip fades when all are used or after 25
+seconds, returning after a pause or a change of device), Always shown or
+Hidden.
 
 Settings → **Sea condition** offers Flat Water, Gentle Chop, **Rolling Swell**,
 and **Big Wave Sets**. Big Wave Sets adds long, grouped swells with bright crest
@@ -75,8 +84,10 @@ Long swells shoal to calm water near islands and the boundary reef. See
 Rolling Swell is the default for new profiles; existing saved sea choices remain
 available. Shared traveling waves drive the rendered ocean, buoyancy, downhill
 wave-face acceleration, and water-relative drag. The wake follows that same sea.
-Settings → **View** also selects First Person, and both choices persist locally.
-Recovery temporarily uses chase view, then restores the selected view. Reduced
+Settings → **View** also selects Chase, First Person or Quarter, and the
+choice persists locally. Quarter follows the rider to the other side of the
+board after a tack or gybe, crossing behind the board. First person's
+recovery temporarily uses chase view, then restores the selected view. Reduced
 motion steadies first person and removes impact shake. See the
 [water overhaul evidence](../docs/water-overhaul.md) for captures and
 measurements. Online, everyone sails the host's sea condition.
@@ -168,11 +179,15 @@ The active weather snapshot is the authoritative macro wind regime. It supplies 
 
 Races sail **wind shifts**: `WindField.set_shift_pattern` swings the direction slowly back and forth (Oscillating, Slow swings, Shifty, or a persistent Veering or Backing trend with swings about it) from each countdown. Course time trials and Gale Run sail Oscillating, each day's Daily its own pattern, and Freeride and Skill trials a steady direction. The compass marks the mean wind with a white diamond and draws the swing as a green (lift) or orange (header) arc, and the panel below it suggests the tactic: tack on a header upwind, gybe on a lift downwind.
 
-**Gear.** Settings → Sail size picks 4.7, 6.2 or 7.8 m², and Settings → Board picks a Freeride, Slalom, Wave or Freestyle board (`physics/board_types.gd`). A rider can only hold so much pull: past `SailingDynamics.RIDER_HOLDABLE_MOMENT_NM` they ease the sail, give up drive to flogging drag and lose some balance, so on a beam reach the 7.8 is fastest below about 11 m/s, the 6.2 around 14 m/s and the 4.7 from 16 m/s. The slalom board planes earliest and is fastest flat out and upwind but turns widest and pops lowest; the wave board carves tightest; the freestyle board pops highest and spins fastest but is slowest. The freeride sits between them. Both choices travel with network input so the host sails them.
+**Gear.** Settings → Sail size picks 4.7, 6.2 or 7.8 m², and Settings → Board picks a Freeride, Slalom, Wave or Freestyle board (`physics/board_types.gd`). A rider can only hold so much pull: past `SailingDynamics.RIDER_HOLDABLE_MOMENT_NM` they ease the sail, give up drive to flogging drag and lose some balance, so on a beam reach the 7.8 is fastest below about 11 m/s, the 6.2 around 14 m/s and the 4.7 from 16 m/s (measured crossovers in `Kit.SAIL_FASTEST_FROM_MPS`). The slalom board planes earliest and is fastest flat out and upwind but turns widest and pops lowest; the wave board carves tightest; the freestyle board pops highest and spins fastest but is slowest. The freeride sits between them. Both choices travel with network input so the host sails them.
+
+**Freeride wind.** The Freeride card and Settings → Freeride wind choose **Light** (17–20 kn, suits the 7.8), **Steady** (24–27 kn, the 6.2), **Strong** (34–40 kn, the 4.7) or **Changing weather**, the default simulated cycle (`gameplay/freeride_wind.gd`). A fixed strength pins wind, gusts and sky through `WeatherDirector.start_fixed_weather` from the countdown, on the player's own sea; a change during play eases in through `WindField.set_weather`. A room's clients sail the host's choice with its weather. Trials, courses, the Daily Circuit and matches keep their own wind.
 
 **Hydrofoil.** The fifth board flies on a wing (`physics/hydrofoil.gd`). From about 4 m/s board speed the wing lifts the hull clear of the water; flying, only the foil drags, so it makes 9–11 m/s in 6 m/s of wind where no hull planes. Ride height is the rider's: Q (back foot) lifts the nose, E (front foot) presses it down, and the tail wing only slowly trims out a gust. Past 0.72 m the wing breaches, ventilates and drops the board, which crashes at speed. Accessible holds a 0.42 m cruise for you, Balanced helps, Simulation leaves it to you. The telemetry panel shows RIDE HEIGHT, the control panel coaches it, and the **Fly the foil** Skill trial asks for 15 s of flight in gusty 8 m/s.
 
 **Harness lines.** Settled on the plane with both hands on a drawing sail, the rider hooks into the harness (a clack, and the telemetry panel's HARNESS row). Hooked in they hold the sail's full power, hang deeper on bent arms, and the lines run taut from the boom to the harness; unhooked they hold 75 % of it. They unhook to tack, gybe, pump or jump, off the plane and in a lull. Hooked in, a gust is harder to escape: easing the sail is slower, and an overload the rider cannot spill carries them over the boom, so an overpowered sail catapults more.
+
+**Sail trim.** The telemetry panel shows the sheet as a bar: a marker at the sheet angle over a green band of the angles that keep flow attached in the current apparent wind. The band is centred on the angle trim assistance steers to (`RiderSim.trim_target_rad`), the same in every realism mode, and moves outward as you bear away. The label reads `IN TRIM` in the band and otherwise names the correction with its binding, such as `SAIL OUT · W` for a stalled sail. Two yellow telltales on the sail window of the rider you sail show the same judgement (`SailTrim.classify`): streaming flat in trim, lifting and fluttering when the sail luffs, drooping when it stalls and hanging in calm air. In calm air, in the air, through a change of sides and during recovery the bar shows no band.
 
 Every sail casts a **wind shadow**. Each rider publishes its sail through `WindField.cast_shadow` every tick it is up, and `sample_at(position, time, exclude_caster)` slows the air in other sails' wakes: about 29 % right behind a 6.2 m² sail, 19 % two board lengths back, fading out over 34 m along the caster's apparent wind, with some sideways flutter. The ocean shows each wake as a pale, smoother slick, and the wind line turns amber with "DIRTY AIR −N%". Bots tack on headers and out of dirty air; one in three ignores both. Online, the host's `world` carries the shift pattern and each snapshot rider whether its sail is up, so clients feel the same shifts and wakes (protocol 9).
 
@@ -211,7 +226,11 @@ wake/spray activity, animated wind density, camera FOV change, banking, and
 impact impulses. Camera impact feedback can also be disabled independently,
 master volume is adjustable, and Instrumented HUD reveals advanced telemetry
 without changing physics. High readability enlarges interface text and
-strengthens information backing. The ocean uses multi-scale directional
+strengthens information backing. Coaching hints shows the light-wind pumping
+hint and, in Freeride after the first ride, a prompt naming each named
+freestyle move and its keys when the rider meets its entry (`MoveCoach` reads
+`TrickController.entry_met`); a move stops prompting once the profile records
+it landed. The ocean uses multi-scale directional
 displacement, reconstructed normals, Fresnel response, crest foam, scene-depth
 shoreline foam, and sun glint while retaining each profile's palette.
 

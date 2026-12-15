@@ -17,6 +17,26 @@ const PLANING_RESPONSE := 1.4
 # A small, fixed comfort offset keeps the boom below the horizon during the
 # supported transfer crouch, without adding a side-switch or a moving zoom.
 const FIRST_PERSON_EYE_LIFT := 0.30
+## Indices into GameSettings.CAMERA_NAMES.
+const VIEW_CHASE := 0
+const VIEW_FIRST_PERSON := 1
+const VIEW_QUARTER := 2
+## Quarter view sits lower and closer than Chase, off the aft quarter the rider
+## stands on, so the rider and the face of the sail fill the frame.
+const QUARTER_DISTANCE := 6.4
+const QUARTER_HEIGHT := 2.3
+const QUARTER_LOOK_AHEAD := 1.4
+const QUARTER_LOOK_HEIGHT := 1.5
+const QUARTER_ANGLE_DEGREES := 38.0
+## Sides per second the Quarter camera crosses astern after a change of sides
+## (one side to the other is two).
+const QUARTER_SIDE_RATE := 1.5
+const VIEW_BLEND_RESPONSE := 4.0
+const ORBIT_STICK_RATE_RPS := 1.8
+const ORBIT_MOUSE_RAD_PER_PX := 0.006
+const ORBIT_RECENTRE_RESPONSE := 5.0
+## Selected view, an index into GameSettings.CAMERA_NAMES.
+var view := VIEW_CHASE
 ## Whether the player has selected first-person rider-eye view.
 var first_person := false
 ## Whether first-person view is currently active (temporarily false during recovery).
@@ -47,7 +67,18 @@ var lateral_framing := 0.0
 var bank_degrees := 0.0
 ## Smoothed 0..1 blend representing chase pullback and FOV bonus while planing.
 var planing_blend := 0.0
+## Angle in radians the player has swung the chase or Quarter camera round the
+## rider, positive toward the board's right. It holds until the player
+## recentres or changes view.
+var orbit_yaw := 0.0
+## Smoothed 0..1 blend from Chase framing to Quarter framing.
+var quarter_blend := 0.0
+## Smoothed -1..1 side of the board the Quarter camera sits on, positive to the
+## board's right. It follows the side the rider stands on.
+var quarter_side := 1.0
 
+var _rider_side_sign := 1.0
+var _orbit_recentring := false
 var _look_point := Vector3.ZERO
 var _camera: Camera3D
 var _settings: Node
@@ -111,8 +142,18 @@ func _process(delta: float) -> void:
 	planing_blend = lerpf(planing_blend, 1.0 if _planing else 0.0, _response_weight(PLANING_RESPONSE, delta))
 	var speed_pullback := clampf(speed * 0.055, 0.0, 1.8)
 	var planing_pullback := planing_blend * PLANING_PULLBACK * (0.4 if _reduced_motion else 1.0)
-	var desired_position := target.global_position - travel_forward * (follow_distance + speed_pullback + planing_pullback) + Vector3.UP * follow_height
-	var desired_look := target.global_position + travel_forward * (look_ahead + speed * 0.12) + right * lateral_framing * 1.15 + Vector3.UP * 0.8
+	quarter_blend = lerpf(quarter_blend, 1.0 if view == VIEW_QUARTER else 0.0, _response_weight(VIEW_BLEND_RESPONSE, delta))
+	# The side moves at a steady rate, so the camera passes dead astern, clear
+	# of the sail, on its way to the rider's new side.
+	quarter_side = move_toward(quarter_side, _rider_side(), QUARTER_SIDE_RATE * maxf(delta, 0.0))
+	_update_orbit(delta)
+	var swing := _swing_angle()
+	var behind := (-travel_forward).rotated(Vector3.UP, swing)
+	# Swung round to the side or the front, the camera looks at the rider
+	# instead of at the water ahead of them.
+	var ahead := maxf(cos(swing), 0.0)
+	var desired_position := target.global_position + behind * (_framing(follow_distance, QUARTER_DISTANCE) + speed_pullback + planing_pullback) + Vector3.UP * _framing(follow_height, QUARTER_HEIGHT)
+	var desired_look := target.global_position + travel_forward * (_framing(look_ahead, QUARTER_LOOK_AHEAD) + speed * 0.12) * ahead + right * lateral_framing * 1.15 + Vector3.UP * _framing(0.8, QUARTER_LOOK_HEIGHT)
 	var shake_offset := _update_impulse(delta)
 	desired_position += shake_offset
 	desired_look += shake_offset * 0.32
@@ -130,8 +171,62 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_camera") and not event.is_echo():
 		if is_instance_valid(_settings):
-			_settings.set_camera_view(0 if first_person else 1)
+			_settings.set_camera_view(view + 1)
 		get_viewport().set_input_as_handled()
+	elif first_person:
+		return
+	elif event is InputEventMouseMotion:
+		if Input.is_action_pressed(&"camera_orbit_drag"):
+			# Dragging pulls the scene with the pointer, as in photo mode.
+			orbit_by(-(event as InputEventMouseMotion).relative.x * ORBIT_MOUSE_RAD_PER_PX)
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"camera_orbit_drag"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"camera_recentre") and not event.is_echo():
+		# D-pad left is also `ui_left`: with a control focused, the press was
+		# menu navigation.
+		if event is InputEventJoypadButton and get_viewport().gui_get_focus_owner() != null:
+			return
+		recentre_orbit()
+		get_viewport().set_input_as_handled()
+
+## Swings the chase or Quarter camera round the rider by `radians`, positive
+## toward the board's right. The camera stays there until recentred.
+func orbit_by(radians: float) -> void:
+	if first_person:
+		return
+	_orbit_recentring = false
+	orbit_yaw = wrapf(orbit_yaw + radians, -PI, PI)
+
+## Eases the orbit angle back to the view's own framing.
+func recentre_orbit() -> void:
+	_orbit_recentring = true
+
+func _update_orbit(delta: float) -> void:
+	var stick := Input.get_axis(&"camera_orbit_left", &"camera_orbit_right")
+	if not is_zero_approx(stick):
+		orbit_by(stick * ORBIT_STICK_RATE_RPS * maxf(delta, 0.0))
+	elif _orbit_recentring:
+		orbit_yaw = lerpf(orbit_yaw, 0.0, _response_weight(ORBIT_RECENTRE_RESPONSE, delta))
+		if absf(orbit_yaw) < 0.002:
+			orbit_yaw = 0.0
+			_orbit_recentring = false
+
+# Angle from dead astern to the camera, positive toward the board's right:
+# the Quarter offset to the rider's side plus the player's orbit.
+func _swing_angle() -> float:
+	return quarter_blend * deg_to_rad(QUARTER_ANGLE_DEGREES) * sin(quarter_side * PI * 0.5) + orbit_yaw
+
+func _framing(chase_value: float, quarter_value: float) -> float:
+	return lerpf(chase_value, quarter_value, quarter_blend)
+
+# The side of the board the rider stands on, positive to the board's right.
+# It keeps its last value while the rider has no side, as in the water.
+func _rider_side() -> float:
+	var side: Variant = target.sim.rider_side if target is WindSurfer else target.get(&"rider_side")
+	if (side is float or side is int) and not is_zero_approx(side):
+		_rider_side_sign = signf(side)
+	return _rider_side_sign
 
 func _eye_position() -> Vector3:
 	if target is WindSurfer and is_instance_valid(target.presentation):
@@ -239,7 +334,15 @@ func _set_event_connections(connect_signals: bool) -> void:
 			_events.disconnect(signal_name, callback)
 
 func _on_settings_changed(snapshot: Dictionary) -> void:
-	first_person = int(snapshot.get("camera_view", 0)) == 1
+	var chosen_view := int(snapshot.get("camera_view", VIEW_CHASE))
+	if chosen_view != view:
+		# A new view starts from its own framing. Between Chase and Quarter the
+		# orbit eases home; first person and its recovery chase drop it at once.
+		view = chosen_view
+		_orbit_recentring = true
+		if view == VIEW_FIRST_PERSON:
+			orbit_yaw = 0.0
+	first_person = view == VIEW_FIRST_PERSON
 	_reduced_motion = bool(snapshot.get("reduced_motion", false))
 	_camera_shake_enabled = bool(snapshot.get("camera_shake", true))
 	if not _motion_feedback_enabled():
@@ -296,9 +399,12 @@ func _snap_to_target() -> void:
 		_process_first_person(0.0)
 		_camera.fov = FIRST_PERSON_FOV
 		return
-	global_position = target.global_position - forward * follow_distance + Vector3.UP * follow_height
+	quarter_blend = 1.0 if view == VIEW_QUARTER else 0.0
+	quarter_side = _rider_side()
+	var swing := _swing_angle()
+	global_position = target.global_position + (-forward).rotated(Vector3.UP, swing) * _framing(follow_distance, QUARTER_DISTANCE) + Vector3.UP * _framing(follow_height, QUARTER_HEIGHT)
 	_keep_above_water()
-	_look_point = target.global_position + forward * look_ahead + Vector3.UP * 0.8
+	_look_point = target.global_position + forward * _framing(look_ahead, QUARTER_LOOK_AHEAD) * maxf(cos(swing), 0.0) + Vector3.UP * _framing(0.8, QUARTER_LOOK_HEIGHT)
 	bank_degrees = 0.0
 	planing_blend = 0.0
 	current_impulse_magnitude = 0.0
