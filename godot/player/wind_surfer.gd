@@ -284,6 +284,7 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"trick_label": String(trick_state.get("current_label", "")),
 		"grinding": bool(trick_state.get("grinding", false)),
 		"grind_balance": float(trick_state.get("grind_balance", 0.0)),
+		"combat_live": combat_live,
 	})
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null:

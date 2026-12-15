@@ -55,6 +55,8 @@ const BOOLEAN_TELEMETRY_KEYS: Array[StringName] = [
 	&"hooked_in",
 	&"foil_board",
 	&"foiling",
+	# Weapons are live for the local rider (LocalInputSource, from the room's phase).
+	&"combat_live",
 ]
 
 const STRING_TELEMETRY_KEYS: Array[StringName] = [

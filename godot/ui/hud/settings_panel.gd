@@ -41,6 +41,7 @@ var _rider_lab_button: Button
 var _volume_slider: HSlider
 var _volume_value: Label
 var _realism_help: Label
+var _control_strip_button: Button
 
 func _init() -> void:
 	super()
@@ -95,6 +96,9 @@ func _init() -> void:
 	_instrumented_hud_button = option_button(column, "Instrumented HUD", instrumented_hud_toggled.emit)
 	_instrumented_hud_button.name = "InstrumentedHud"
 	show_instrumented_hud(false)
+	_control_strip_button = option_button(column, "Control strip", _cycle_setting.bind("control_strip", "set_control_strip"))
+	_control_strip_button.name = "ControlStripMode"
+	column.add_child(help_label("Lists the pump, jump, trick and weapon controls live in the activity along the bottom of the view. Fading dims each one you use and hides the strip once they are all used or after a while; it comes back after a pause or a change of controller."))
 	var controls_button := option_button(column, "Remap controls and analog dead zones", controls_requested.emit)
 	controls_button.name = "OpenInputRemapping"
 	_rider_lab_button = option_button(column, "Open Rider Lab                                      [C]", rider_lab_requested.emit)
@@ -142,6 +146,7 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_volume_value.text = "%d %%" % volume_percent
 	_rider_lab_button.text = "Open Rider Lab                                      [%s]" % InputBindingsScript.primary_prompt("toggle_customization", _device, "C" if keyboard_hints else "BACK")
 	_realism_help.text = REALISM_EXPLANATIONS[clampi(int(snapshot.sailing_realism), 0, 2)]
+	_control_strip_button.text = "Control strip                                   %s" % snapshot.get("control_strip_name", "Fading")
 
 ## Advances to the next art style preset in GameSettings.
 func cycle_art() -> void:

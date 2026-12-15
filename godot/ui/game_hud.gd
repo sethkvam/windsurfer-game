@@ -28,6 +28,7 @@ const EventToast := preload("res://ui/hud/event_toast.gd")
 const TutorialCard := preload("res://ui/hud/tutorial_card.gd")
 const SettingsPanel := preload("res://ui/hud/settings_panel.gd")
 const RiderLabPanel := preload("res://ui/hud/rider_lab_panel.gd")
+const ControlStrip := preload("res://ui/hud/control_strip.gd")
 const PauseScript := preload("res://core/pause.gd")
 ## The HUD's layer, under the activity screens (30) and progress (40).
 const HUD_LAYER := 20
@@ -176,6 +177,7 @@ func _build_interface() -> void:
 	_add_panel(safe_area, SkillTrialPanel.new())
 	_add_panel(safe_area, EventToast.new())
 	_add_panel(safe_area, TrickPanel.new())
+	_add_panel(safe_area, ControlStrip.new())
 	_add_panel(safe_area, _tutorial)
 
 	_add_panel(safe_area, _settings_panel)
