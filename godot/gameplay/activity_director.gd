@@ -39,6 +39,10 @@ var _session_trial_bests: Dictionary = {}
 var _resetting := false
 # The activity card carrying the last connection message.
 var _message_activity_id := ""
+# The Freeride wind in place (a FreerideWind choice); CHANGING when none is.
+var _freeride_wind := FreerideWind.CHANGING
+# Joined to another rider's room, whose host decides the wind.
+var _room_client := false
 
 
 ## Binds the player, course director, HUDs, and network bridge, and initializes
@@ -142,6 +146,9 @@ func _connect_runtime() -> void:
 		_network_bridge.match_updated.connect(_on_match_updated)
 	if not _network_bridge.activity_status_changed.is_connected(_on_activity_status_changed):
 		_network_bridge.activity_status_changed.connect(_on_activity_status_changed)
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
+		settings.settings_changed.connect(_on_settings_changed)
 
 
 func _on_solo_requested(activity_id: String, tutorial: bool = false) -> void:
@@ -213,6 +220,8 @@ func _on_match_updated(match_state: Dictionary, room_snapshot: Dictionary) -> vo
 func _on_activity_status_changed(status: String, detail: String) -> void:
 	# Only the host changes or restarts a room's activity.
 	controller.set_owns_room(status != "connected")
+	_room_client = status == "connected"
+	_sync_freeride_wind()
 	var selected_id := str(controller.snapshot().get("selected_activity_id", ""))
 	if not selected_id.is_empty():
 		# A bare "Offline" is the session ending (Exit, or a cancelled setup):
@@ -263,6 +272,9 @@ func _apply_snapshot(next: Dictionary) -> void:
 	if entering:
 		if not _conditions_activity_id.is_empty() and (activity_id != _conditions_activity_id or phase == "selection"):
 			_restore_conditions()
+		# Before the phase's entry: leaving Freeride releases its wind before
+		# a Skill trial or Daily Circuit pins its own.
+		_sync_freeride_wind(next)
 		match phase:
 			"selection":
 				_enter_selection()
@@ -346,6 +358,40 @@ func _start_attempt() -> void:
 		if style != null:
 			style.set_time_of_day_override(int(conditions.get("time_of_day", -1)))
 	_player.wind_field.set_shift_pattern(int(_session.get("shift_pattern", WindField.SHIFT_NONE)))
+
+
+func _on_settings_changed(_snapshot: Dictionary) -> void:
+	_sync_freeride_wind()
+
+
+# Freeride sails the player's wind choice (GameSettings.freeride_wind) from its
+# countdown to its end, solo or as a room's host, whose wind its clients sail
+# with the rest of the host's weather. A fixed strength pins the wind through
+# the fixed-weather path. From the countdown it starts fully in place on the
+# player's own sea; changed during play, the wind eases to it as weather does,
+# and Changing weather resumes the player's weather where it paused.
+func _sync_freeride_wind(state: Dictionary = {}) -> void:
+	if controller == null:
+		return
+	if state.is_empty():
+		state = controller.snapshot()
+	var phase := str(state.get("phase", "selection"))
+	var activity := ActivityCatalogScript.find(str(state.get("selected_activity_id", "")))
+	var settings := get_node_or_null("/root/GameSettings")
+	var choice := FreerideWind.CHANGING
+	if settings != null and bool(activity.get("wind_choice", false)) and phase in ["countdown", "play"] and not _room_client:
+		choice = FreerideWind.clamp_choice(int(settings.freeride_wind))
+	var weather := _weather_director()
+	if choice == _freeride_wind or weather == null:
+		return
+	_freeride_wind = choice
+	if not FreerideWind.is_fixed(choice):
+		weather.stop_fixed_weather()
+		return
+	weather.start_fixed_weather(FreerideWind.WEATHER_SEED, 0.0, FreerideWind.overrides(choice))
+	if phase == "countdown":
+		var field: WindField = _player.wind_field
+		field.start_fixed_conditions(weather.weather_snapshot(), -1, field.simulation_time_seconds)
 
 
 # Pressing R in a local activity restarts the attempt as a rematch would: the

@@ -52,6 +52,8 @@ var _connection_messages: Dictionary = {}
 var _notes: Dictionary = {}
 var _note_labels: Dictionary = {}
 var _daily_label := "Daily"
+# Freeride's wind picker toggles by FreerideWind choice.
+var _wind_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -59,6 +61,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
 	apply_snapshot({"phase": "selection", "catalog": []})
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null and not settings.settings_changed.is_connected(_on_settings_changed):
+		settings.settings_changed.connect(_on_settings_changed)
 
 
 ## Snapshot values are copied before rendering so callers may safely reuse or
@@ -438,6 +443,8 @@ func _rebuild_catalog(catalog: Array) -> void:
 		players.add_theme_font_size_override("font_size", 13)
 		players.add_theme_color_override("font_color", Color("#88ecff"))
 		copy.add_child(players)
+		if bool(activity.get("wind_choice", false)):
+			copy.add_child(_make_wind_picker(key))
 		var connection := Label.new()
 		connection.name = "Activity_%s_Connection" % key
 		connection.visible = false
@@ -483,6 +490,59 @@ func _rebuild_catalog(catalog: Array) -> void:
 		_connection_labels[key] = connection
 		_update_optional_label(_connection_labels, _connection_messages, key)
 		_update_optional_label(_note_labels, _notes, _node_key(note_id))
+
+
+# Freeride's wind picker: one toggle per FreerideWind choice, fixed strengths
+# first, each naming its wind in knots and the sail that suits it. It writes
+# GameSettings, as Settings' Freeride wind does, and follows that setting.
+func _make_wind_picker(key: String) -> Control:
+	var picker := VBoxContainer.new()
+	picker.name = "Activity_%s_Wind" % key
+	picker.add_theme_constant_override("separation", 4)
+	var caption := Label.new()
+	caption.text = "Wind · online, everyone sails the host's choice"
+	caption.add_theme_font_size_override("font_size", 12)
+	caption.add_theme_color_override("font_color", Color("#b9cbd1"))
+	picker.add_child(caption)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	picker.add_child(row)
+	var group := ButtonGroup.new()
+	_wind_buttons.clear()
+	for choice in [FreerideWind.LIGHT, FreerideWind.STEADY, FreerideWind.STRONG, FreerideWind.CHANGING]:
+		var button := Button.new()
+		button.name = "Activity_%s_Wind_%s" % [key, FreerideWind.NAMES[choice].split(" ")[0]]
+		button.text = "%s\n%s\n%s" % [FreerideWind.NAMES[choice], FreerideWind.knots_label(choice), FreerideWind.sail_label(choice)]
+		button.tooltip_text = FreerideWind.describe(choice)
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_ALL
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 13)
+		button.pressed.connect(_on_wind_chosen.bind(choice))
+		row.add_child(button)
+		_wind_buttons[choice] = button
+	var settings := get_node_or_null("/root/GameSettings") if is_inside_tree() else null
+	_show_wind_choice(int(settings.freeride_wind) if settings != null else FreerideWind.CHANGING)
+	return picker
+
+
+func _on_wind_chosen(choice: int) -> void:
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		settings.set_freeride_wind(choice)
+
+
+func _on_settings_changed(snapshot: Dictionary) -> void:
+	_show_wind_choice(int(snapshot.get("freeride_wind", FreerideWind.CHANGING)))
+
+
+func _show_wind_choice(choice: int) -> void:
+	var selected := FreerideWind.clamp_choice(choice)
+	for value: int in _wind_buttons:
+		var button := _wind_buttons[value] as Button
+		if is_instance_valid(button):
+			button.set_pressed_no_signal(value == selected)
 
 
 func _add_skill_trials_heading() -> void:

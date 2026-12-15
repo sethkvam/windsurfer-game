@@ -26,6 +26,7 @@ var _device := "keyboard_mouse"
 var _art_button: Button
 var _graphics_button: Button
 var _sea_button: Button
+var _freeride_wind_button: Button
 var _time_of_day_button: Button
 var _camera_button: Button
 var _realism_button: Button
@@ -78,6 +79,9 @@ func _init() -> void:
 	column.add_child(_board_help)
 	_sea_button = option_button(column, "Sea condition", _cycle_setting.bind("sea_condition", "set_sea_condition"))
 	column.add_child(help_label("Big Wave Sets brings long, steep swells. Watch the bright crests, choose a line across the face, and ease the sail when overpowered. Sets build over 12 seconds. Online, everyone sails the host's sea condition."))
+	_freeride_wind_button = option_button(column, "Freeride wind", _cycle_setting.bind("freeride_wind", "set_freeride_wind"))
+	_freeride_wind_button.name = "FreerideWind"
+	column.add_child(help_label(_freeride_wind_help()))
 	_time_of_day_button = option_button(column, "Time of day", _cycle_setting.bind("time_of_day", "set_time_of_day"))
 	_time_of_day_button.name = "TimeOfDay"
 	column.add_child(help_label("Midday, dawn, golden hour or dusk light for your own sessions. The Daily Circuit sails in the day's own light."))
@@ -127,6 +131,7 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_art_button.text = "Art style                                      %s%s" % [snapshot.art_style_name, "   [1]" if keyboard_hints else ""]
 	_graphics_button.text = "Graphics                                    %s%s" % [snapshot.graphics_quality_name, "   [2]" if keyboard_hints else ""]
 	_sea_button.text = "Sea condition                            %s" % snapshot.get("sea_condition_name", "Flat Water")
+	_freeride_wind_button.text = "Freeride wind     %s" % FreerideWind.describe(int(snapshot.get("freeride_wind", FreerideWind.CHANGING)))
 	_time_of_day_button.text = "Time of day                                %s" % snapshot.get("time_of_day_name", "Midday")
 	_camera_button.text = "View                                      %s" % snapshot.get("camera_view_name", "Chase")
 	_realism_button.text = "Sailing realism                         %s%s" % [snapshot.sailing_realism_name, "   [3]" if keyboard_hints else ""]
@@ -162,6 +167,12 @@ func cycle_sail_size() -> void:
 ## Advances the kit's board type in GameSettings.
 func cycle_board() -> void:
 	_change_kit(func(kit: Kit) -> void: kit.board_type = wrapi(kit.board_type + 1, 0, BoardTypes.BOARDS.size()))
+
+func _freeride_wind_help() -> String:
+	var lines: Array[String] = []
+	for choice in [FreerideWind.LIGHT, FreerideWind.STEADY, FreerideWind.STRONG, FreerideWind.CHANGING]:
+		lines.append(FreerideWind.describe(choice))
+	return "%s. A change eases in over a few seconds. Online, everyone sails the host's wind; trials, courses and matches keep their own." % ". ".join(lines)
 
 func _change_kit(change: Callable) -> void:
 	var settings := _settings()

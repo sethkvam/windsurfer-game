@@ -44,6 +44,12 @@ const DEFAULT_REALISM := Realism.BALANCED
 ## and wipeout-prone once it blows).
 const SAIL_SIZES_M2: Array[float] = [4.7, 6.2, 7.8]
 const DEFAULT_SAIL_SIZE := 1
+## The steady wind (m/s) from which each sail in SAIL_SIZES_M2 is the fastest
+## on a held beam reach on the freeride board. Past
+## SailingDynamics.RIDER_HOLDABLE_MOMENT_NM the rider eases a bigger sail and
+## it slows, so the 7.8 leads up to about 11.4 m/s, the 6.2 to about 15.3 m/s
+## and the 4.7 beyond. Measured with RiderSim; freeride_wind_test checks them.
+const SAIL_FASTEST_FROM_MPS: Array[float] = [15.3, 11.4, 0.0]
 
 ## Index into BoardTypes.BOARDS.
 var board_type := BoardTypes.DEFAULT_BOARD
@@ -72,6 +78,15 @@ static func from_dict(values: Dictionary) -> Kit:
 		_choice(values, "sail_size", DEFAULT_SAIL_SIZE),
 		_choice(values, "sailing_realism", DEFAULT_REALISM)
 	)
+
+
+## The index of the sail in SAIL_SIZES_M2 that is fastest in a steady
+## `wind_mps` (see SAIL_FASTEST_FROM_MPS).
+static func suited_sail_size(wind_mps: float) -> int:
+	for index in SAIL_SIZES_M2.size():
+		if wind_mps >= SAIL_FASTEST_FROM_MPS[index]:
+			return index
+	return SAIL_SIZES_M2.size() - 1
 
 
 ## The first key in `values` that names no choice, or "" when every present
