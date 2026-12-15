@@ -41,9 +41,9 @@ The commonly referenced `ahujasid/blender-mcp` source was unavailable during ins
 Install the STDIO server:
 
 ```bash
-env UV_PYTHON_DOWNLOADS=manual /Users/kvams/.local/bin/uv python install 3.13
-/Users/kvams/.local/bin/uv tool install \
-  --python /Users/kvams/.local/share/uv/python/cpython-3.13.8-macos-aarch64-none/bin/python3.13 \
+env UV_PYTHON_DOWNLOADS=manual ~/.local/bin/uv python install 3.13
+~/.local/bin/uv tool install \
+  --python ~/.local/share/uv/python/cpython-3.13.8-macos-aarch64-none/bin/python3.13 \
   --force --with 'mcp==1.29.0' \
   'git+https://github.com/djeada/blender-mcp-server.git@7eed33edf4aca2ab0ca84a6da27321f89f68b504'
 ```
@@ -63,7 +63,7 @@ Verify with Blender open:
 
 ```bash
 codex mcp get blender
-/Users/kvams/.local/share/uv/tools/blender-mcp-server/bin/python tools/blender/verify_mcp.py
+~/.local/share/uv/tools/blender-mcp-server/bin/python tools/blender/verify_mcp.py
 ```
 
 After the initial configuration, restart the ChatGPT/Codex desktop task so its tool inventory includes the new local MCP. A running task cannot hot-load a newly configured server.

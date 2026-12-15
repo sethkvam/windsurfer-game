@@ -11,7 +11,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-SERVER = "/Users/kvams/.local/bin/blender-mcp-server"
+SERVER = str(Path.home() / ".local/bin/blender-mcp-server")
 PROJECT_CONFIG = Path(__file__).resolve().parents[2] / ".codex/config.toml"
 EXPECTED_CODEX_TOOLS = {
     "blender_scene_get_info",

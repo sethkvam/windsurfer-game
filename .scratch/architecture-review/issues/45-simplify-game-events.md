@@ -185,18 +185,18 @@ inventory, with current dispatch evidence and the report linked for context.
 Exact successful commands (absolute paths):
 
 ```sh
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot --import
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot --fixed-fps 60 --script res://tests/run_tests.gd -- rider_event_dispatch_test telemetry_observation_test test_wind_surfer adaptive_audio_test recovery_feedback_test camera_polish_test course_director_test activity_director_test activity_hud_test skill_trial_test foil_test
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot --fixed-fps 60 --script res://tests/run_tests.gd
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot --quit-after 30
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot --script res://tests/trick_trial.gd
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot --import
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot --fixed-fps 60 --script res://tests/run_tests.gd -- rider_event_dispatch_test telemetry_observation_test test_wind_surfer adaptive_audio_test recovery_feedback_test camera_polish_test course_director_test activity_director_test activity_hud_test skill_trial_test foil_test
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot --fixed-fps 60 --script res://tests/run_tests.gd
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot --quit-after 30
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot --script res://tests/trick_trial.gd
 ```
 
 The regression test's child command (expected exit 1, captured and asserted by
 its passing parent test):
 
 ```sh
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-02063c08/godot/ --script res://tests/run_tests.gd -- rider_event_dispatch_test --unknown-rider-event-probe
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-02063c08/godot/ --script res://tests/run_tests.gd -- rider_event_dispatch_test --unknown-rider-event-probe
 ```
 
 Local raw logs for reviewer inspection: `/tmp/windfall-45-import.log`,

@@ -120,10 +120,10 @@ and [GlobalScope reference](https://docs.godotengine.org/en/4.7/classes/class_@g
 Verification commands (each timed with `/usr/bin/time -p`; paths are absolute):
 
 ```sh
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --import
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd -- personal_records_test course_director_test player_profile_test profile_director_test daily_circuit_test ghost_replay_test skill_trial_test activity_controller_test activity_director_test profile_hud_test
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --quit-after 30
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --import
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd -- personal_records_test course_director_test player_profile_test profile_director_test daily_circuit_test ghost_replay_test skill_trial_test activity_controller_test activity_director_test profile_hud_test
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --quit-after 30
 git diff --check
 ```
 
@@ -159,8 +159,8 @@ The focused formatter assertions cover `59.999` -> `01:00.00`, negative time
 Follow-up verification (bare commands, Godot 4.7.2):
 
 ```sh
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd -- personal_records_test profile_hud_test course_director_test skill_trial_test daily_circuit_test activity_controller_test
-/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd -- personal_records_test profile_hud_test course_director_test skill_trial_test daily_circuit_test activity_controller_test
+/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-65893fb5/godot --script res://tests/run_tests.gd
 ```
 
 - Focused: exit 0, all 6 suites passed in 7.9s (runner-reported).

@@ -421,5 +421,5 @@ Every non-test `.gd` was assigned to exactly one agent, and each agent listed th
 `tests/` were not audited, only cited.
 
 **Scratch probes,** outside the repo:
-- `wind_field` shift and host-follow: `/private/tmp/claude-501/-Users-kvams--t3-worktrees-windsurfer-game-t3-00be89a4/d030b17f-75a9-4349-a3fb-c01274e30e75/scratchpad/proj/`
-- playtest plan: `/private/tmp/claude-501/-Users-kvams--t3-worktrees-windsurfer-game-t3-00be89a4/d030b17f-75a9-4349-a3fb-c01274e30e75/scratchpad/plan_probe.gd`
+- `wind_field` shift and host-follow: `/private/tmp/claude-501/-Users-you--t3-worktrees-windsurfer-game-t3-00be89a4/d030b17f-75a9-4349-a3fb-c01274e30e75/scratchpad/proj/`
+- playtest plan: `/private/tmp/claude-501/-Users-you--t3-worktrees-windsurfer-game-t3-00be89a4/d030b17f-75a9-4349-a3fb-c01274e30e75/scratchpad/plan_probe.gd`
