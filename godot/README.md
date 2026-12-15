@@ -217,7 +217,11 @@ wake/spray activity, animated wind density, camera FOV change, banking, and
 impact impulses. Camera impact feedback can also be disabled independently,
 master volume is adjustable, and Instrumented HUD reveals advanced telemetry
 without changing physics. High readability enlarges interface text and
-strengthens information backing. The ocean uses multi-scale directional
+strengthens information backing. Coaching hints shows the light-wind pumping
+hint and, in Freeride after the first ride, a prompt naming each named
+freestyle move and its keys when the rider meets its entry (`MoveCoach` reads
+`TrickController.entry_met`); a move stops prompting once the profile records
+it landed. The ocean uses multi-scale directional
 displacement, reconstructed normals, Fresnel response, crest foam, scene-depth
 shoreline foam, and sun glint while retaining each profile's palette.
 

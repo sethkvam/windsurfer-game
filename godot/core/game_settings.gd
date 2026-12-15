@@ -76,6 +76,8 @@ var board_livery := 0
 var sail_livery := 0
 ## Control strip behaviour, an index into CONTROL_STRIP_NAMES.
 var control_strip: int = ControlStrip.FADING
+## Shows coaching hints (the pumping hint and named-move prompts) when true.
+var coaching_hints := true
 
 ## Returns a detached Dictionary containing all current settings and labels.
 func snapshot() -> Dictionary:
@@ -108,6 +110,7 @@ func snapshot() -> Dictionary:
 		"sail_livery_name": SAIL_LIVERY_NAMES[sail_livery],
 		"control_strip": control_strip,
 		"control_strip_name": CONTROL_STRIP_NAMES[control_strip],
+		"coaching_hints": coaching_hints,
 	}
 	values.merge(kit.describe())
 	return values
@@ -202,6 +205,11 @@ func set_control_strip(value: int) -> void:
 	control_strip = wrapi(value, 0, CONTROL_STRIP_NAMES.size())
 	_emit_change()
 
+## Sets whether coaching hints are shown.
+func set_coaching_hints(value: bool) -> void:
+	coaching_hints = value
+	_emit_change()
+
 ## Applies one detached persisted settings record and emits one update.
 ## Unknown or malformed values fall back to the current safe value.
 func apply_persisted(values: Dictionary) -> void:
@@ -225,6 +233,7 @@ func apply_persisted(values: Dictionary) -> void:
 	board_livery = clampi(int(values.get("board_livery", board_livery)), 0, BOARD_LIVERY_NAMES.size() - 1)
 	sail_livery = clampi(int(values.get("sail_livery", sail_livery)), 0, SAIL_LIVERY_NAMES.size() - 1)
 	control_strip = clampi(int(values.get("control_strip", control_strip)), 0, CONTROL_STRIP_NAMES.size() - 1)
+	coaching_hints = bool(values.get("coaching_hints", coaching_hints))
 	_emit_change()
 
 ## Returns particle and wind-streak counts for the active graphics quality tier.

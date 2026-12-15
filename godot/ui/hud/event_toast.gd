@@ -1,10 +1,13 @@
 extends "res://ui/hud/hud_panel.gd"
 
 ## Centre callout that fades in for gates, laps, tricks, grinds and one-time
-## coaching hints, then fades out on its own.
+## coaching hints, then fades out on its own. The Coaching hints setting turns
+## every hint off: the pumping hint and the named-move prompts (MoveCoach).
 
 const PersonalRecordsScript := preload("res://core/personal_records.gd")
 const InputBindingsScript := preload("res://core/input_bindings.gd")
+const MoveCoachScript := preload("res://ui/move_coach.gd")
+const HINT_COLOR := Color("#d9f6ff")
 
 ## Light-wind pumping hint: shown once per session after a sustained stall
 ## below planing.
@@ -19,6 +22,15 @@ var _device := "keyboard_mouse"
 var _pump_marginal := false
 var _pump_hint_seconds := 0.0
 var _pump_hint_shown := false
+var _coaching_hints := true
+var _activity_id := ""
+var _phase := ""
+var _first_ride := false
+var _move_coach := MoveCoachScript.new()
+# Returns the local rider's MoveCoach.rider_facts, or {} without a rider.
+var _move_facts := Callable()
+# Returns the named moves the profile records as landed.
+var _landed_moves := Callable()
 
 func _init() -> void:
 	super()
@@ -53,8 +65,12 @@ func _process(delta: float) -> void:
 		modulate.a = move_toward(modulate.a, 0.0, delta * 2.8)
 	# Telemetry arrives below the frame rate, so the stall is timed here in
 	# frame time. A paused tree freezes it just as it freezes the rider.
-	if not _pump_hint_shown and not get_tree().paused:
+	if not _coaching_hints or get_tree().paused:
+		_move_coach.interrupt()
+		return
+	if not _pump_hint_shown:
 		_advance_pump_hint(delta)
+	_advance_move_prompts(delta)
 
 ## Displays message in color for duration seconds, replacing any active toast.
 func show_message(message: String, duration: float, color: Color) -> void:
@@ -73,9 +89,43 @@ func show_telemetry(data: Dictionary) -> void:
 		and not bool(data.get("wiped_out", false))
 	)
 
-## Stores the active input device for formatting the pumping hint prompt.
+## Stores the active input device for formatting the coaching hint prompts.
 func refresh_prompts(device: String) -> void:
 	_device = device
+
+## Reads the Coaching hints setting.
+func apply_settings(snapshot: Dictionary) -> void:
+	_coaching_hints = bool(snapshot.get("coaching_hints", true))
+
+## Named-move prompts run in Freeride's play phase after the first ride.
+func set_activity_context(activity_id: String, phase: String, tutorial_course_active: bool) -> void:
+	_activity_id = activity_id
+	_phase = phase
+	_first_ride = tutorial_course_active
+
+## Sets the sources the named-move prompts read: `facts` returns the local
+## rider's MoveCoach.rider_facts ({} without one) and `landed_moves` the named
+## moves the profile records as landed.
+func set_move_prompt_sources(facts: Callable, landed_moves: Callable) -> void:
+	_move_facts = facts
+	_landed_moves = landed_moves
+
+# Prompts a named move when the rider meets its entry at a clear moment: in
+# Freeride's play phase after the first ride, on the water (MoveCoach), and
+# with no other toast showing.
+func _advance_move_prompts(delta: float) -> void:
+	if _activity_id != "freeride" or _phase != "play" or _first_ride or not _move_facts.is_valid():
+		_move_coach.interrupt()
+		return
+	var facts: Dictionary = _move_facts.call()
+	if facts.is_empty():
+		_move_coach.interrupt()
+		return
+	var landed: Array = _landed_moves.call() if _landed_moves.is_valid() else []
+	var clear := _remaining <= 0.0 and modulate.a <= 0.01
+	var label := _move_coach.advance(facts, delta, landed, clear)
+	if not label.is_empty():
+		show_message(MoveCoachScript.prompt_text(label, _device, facts), MoveCoachScript.PROMPT_SECONDS, HINT_COLOR)
 
 # Shows one session hint when the rider is stuck just short of planing in light
 # wind, where pumping is the skill that gets them going.
@@ -85,7 +135,7 @@ func _advance_pump_hint(delta: float) -> void:
 		return
 	_pump_hint_shown = true
 	var pump_label := InputBindingsScript.primary_prompt(&"pump", _device, "P" if _device == "keyboard_mouse" else "LS")
-	show_message("LIGHT WIND   •   HOLD %s TO REACH THE RIG OUT, RELEASE TO PUMP" % pump_label, 5.0, Color("#d9f6ff"))
+	show_message("LIGHT WIND   •   HOLD %s TO REACH THE RIG OUT, RELEASE TO PUMP" % pump_label, 5.0, HINT_COLOR)
 
 func _on_gate_cleared(gate_index: int, gate_count: int, split_seconds: float) -> void:
 	show_message("GATE %d / %d   •   %s" % [gate_index, gate_count, PersonalRecordsScript.format_lap_time(split_seconds)], 1.25, Color("#a7f4ff"))

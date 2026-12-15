@@ -37,6 +37,7 @@ var _camera_shake_button: Button
 var _rumble_button: Button
 var _readability_button: Button
 var _instrumented_hud_button: Button
+var _coaching_hints_button: Button
 var _rider_lab_button: Button
 var _volume_slider: HSlider
 var _volume_value: Label
@@ -93,6 +94,9 @@ func _init() -> void:
 	_build_volume_control(column)
 	_readability_button = option_button(column, "High readability", _toggle_setting.bind("high_readability", "set_high_readability"))
 	column.add_child(help_label("Larger type, opaque telemetry backing, and redundant labels keep information legible without relying on color alone."))
+	_coaching_hints_button = option_button(column, "Coaching hints", _toggle_setting.bind("coaching_hints", "set_coaching_hints"))
+	_coaching_hints_button.name = "CoachingHints"
+	column.add_child(help_label("The light-wind pumping hint, and in Freeride a prompt naming each freestyle move and its keys when you meet its entry, until you have landed it."))
 	_instrumented_hud_button = option_button(column, "Instrumented HUD", instrumented_hud_toggled.emit)
 	_instrumented_hud_button.name = "InstrumentedHud"
 	show_instrumented_hud(false)
@@ -141,6 +145,7 @@ func apply_settings(snapshot: Dictionary) -> void:
 	_camera_shake_button.text = "Camera impact feedback                  %s" % ("ON" if snapshot.camera_shake else "OFF")
 	_rumble_button.text = "Controller rumble                            %s" % ("ON" if snapshot.get("controller_rumble", true) else "OFF")
 	_readability_button.text = "High readability                               %s" % ("ON" if bool(snapshot.get("high_readability", true)) else "OFF")
+	_coaching_hints_button.text = "Coaching hints                                %s" % ("ON" if bool(snapshot.get("coaching_hints", true)) else "OFF")
 	var volume_percent := roundi(clampf(float(snapshot.master_volume), 0.0, 1.0) * 100.0)
 	_volume_slider.set_value_no_signal(volume_percent)
 	_volume_value.text = "%d %%" % volume_percent
