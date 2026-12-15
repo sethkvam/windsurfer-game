@@ -98,6 +98,13 @@ func skill_trial_best(trial_id: String) -> float:
 	return float(profile.snapshot().records.skill_trial_bests.get(trial_id, 0.0))
 
 
+## Returns the named moves the profile records as landed.
+func landed_moves() -> Array:
+	if profile == null:
+		return []
+	return profile.snapshot().records.landed_moves
+
+
 ## Opens the progress HUD with the latest profile records and challenges.
 func show_progress() -> void:
 	if profile != null:
@@ -123,6 +130,8 @@ func _connect_runtime() -> void:
 		events.trick_state_updated.connect(_on_trick_state_updated)
 	if not events.recovery_completed.is_connected(_on_recovery_completed):
 		events.recovery_completed.connect(_on_recovery_completed)
+	if not events.trick_landed.is_connected(_on_trick_landed):
+		events.trick_landed.connect(_on_trick_landed)
 
 
 func _restore_runtime(profile_snapshot: Dictionary) -> void:
@@ -172,6 +181,11 @@ func _on_trick_state_updated(data: Dictionary) -> void:
 func _on_recovery_completed() -> void:
 	if profile != null:
 		profile.observe_recovery()
+
+
+func _on_trick_landed(label: String, _score: int, _combo_count: int, _total_score: int) -> void:
+	if profile != null:
+		profile.observe_landed_trick(label)
 
 
 func _on_reset_requested() -> void:

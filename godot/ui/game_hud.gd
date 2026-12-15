@@ -29,6 +29,7 @@ const TutorialCard := preload("res://ui/hud/tutorial_card.gd")
 const SettingsPanel := preload("res://ui/hud/settings_panel.gd")
 const RiderLabPanel := preload("res://ui/hud/rider_lab_panel.gd")
 const PauseScript := preload("res://core/pause.gd")
+const MoveCoachScript := preload("res://ui/move_coach.gd")
 ## The HUD's layer, under the activity screens (30) and progress (40).
 const HUD_LAYER := 20
 ## While Settings or the Rider Lab is open: above the activity selector and
@@ -40,6 +41,7 @@ var _telemetry: SailingTelemetryPanel
 var _tutorial: TutorialCard
 var _settings_panel: SettingsPanel
 var _rider_lab: RiderLabPanel
+var _event_toast: EventToast
 var _style_chip: Label
 var _interface_theme: Theme
 var _device := "keyboard_mouse"
@@ -104,6 +106,14 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Connects the Rider Lab panel to profile_director so cosmetic choices persist.
 func set_profile_director(profile_director: Node) -> void:
 	_rider_lab.profile_director = profile_director
+
+## Points the named-move prompts at the local `rider` (a WindSurfer) and the
+## moves `profile_director` records as landed.
+func set_move_prompt_sources(rider: Node, profile_director: Node) -> void:
+	_event_toast.set_move_prompt_sources(
+		func() -> Dictionary: return MoveCoachScript.rider_facts(rider) if is_instance_valid(rider) else {},
+		func() -> Array: return profile_director.landed_moves() if is_instance_valid(profile_director) else []
+	)
 
 ## Shows or hides diagnostic telemetry rows and updates the Settings toggle label.
 func set_instrumented_hud(enabled: bool) -> void:
@@ -174,7 +184,8 @@ func _build_interface() -> void:
 
 	_add_panel(safe_area, CoursePanel.new())
 	_add_panel(safe_area, SkillTrialPanel.new())
-	_add_panel(safe_area, EventToast.new())
+	_event_toast = EventToast.new()
+	_add_panel(safe_area, _event_toast)
 	_add_panel(safe_area, TrickPanel.new())
 	_add_panel(safe_area, _tutorial)
 

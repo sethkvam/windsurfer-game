@@ -38,6 +38,7 @@ const SETTINGS_DEFAULTS := {
 	"skin_tone": 1,
 	"board_livery": 0,
 	"sail_livery": 0,
+	"coaching_hints": true,
 }
 
 const BASE_COSMETIC_IDS := [
@@ -244,6 +245,20 @@ func observe_trick_score(score: int) -> bool:
 	return true
 
 
+## Records the named moves (TrickController.NAMED_MOVES) in a landed trick's
+## label, such as "Forward Loop + Sail Grab". Returns true when one is new.
+func observe_landed_trick(label: String) -> bool:
+	var landed: Array = _profile.records.landed_moves
+	var added := false
+	for move_label in _named_moves_in(label):
+		if move_label not in landed:
+			landed.append(move_label)
+			added = true
+	if added:
+		_publish_change()
+	return added
+
+
 ## Records a completed wipeout recovery and advances the recovery challenge.
 func observe_recovery() -> bool:
 	var challenge: Dictionary = _profile.challenges["recover-three-times"]
@@ -302,6 +317,9 @@ func _default_profile() -> Dictionary:
 			"freestyle_high_score": 0,
 			# Best passing score per Skill trial id: exit speed in m/s or seconds.
 			"skill_trial_bests": {},
+			# Named freestyle moves landed at least once, which retire their
+			# coaching prompts (MoveCoach).
+			"landed_moves": [],
 		},
 		"settings": SETTINGS_DEFAULTS.duplicate(true),
 		"challenges": challenges,
@@ -348,6 +366,13 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 		clean.records.course_best_seconds = _sanitize_record_map(records.get("course_best_seconds"))
 		# Profiles saved before Skill trials simply have no trial bests yet.
 		clean.records.skill_trial_bests = _sanitize_record_map(records.get("skill_trial_bests"))
+		# Profiles saved before move prompts have landed no moves yet.
+		var landed: Variant = records.get("landed_moves")
+		if landed is Array:
+			for value in landed:
+				for move_label in _named_moves_in(str(value)):
+					if move_label not in clean.records.landed_moves:
+						clean.records.landed_moves.append(move_label)
 
 	var settings: Variant = candidate.get("settings")
 	if settings is Dictionary:
@@ -391,6 +416,17 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.board_livery = clampi(int(clean.board_livery), 0, GameSettingsScript.BOARD_LIVERY_NAMES.size() - 1)
 	clean.sail_livery = clampi(int(clean.sail_livery), 0, GameSettingsScript.SAIL_LIVERY_NAMES.size() - 1)
 	return clean
+
+
+# The TrickController.NAMED_MOVES labels among a trick label's " + " parts.
+static func _named_moves_in(label: String) -> Array[String]:
+	var moves: Array[String] = []
+	for part in label.split(" + ", false):
+		for move: Dictionary in TrickController.NAMED_MOVES:
+			var move_label := str(move.label)
+			if part.strip_edges() == move_label and move_label not in moves:
+				moves.append(move_label)
+	return moves
 
 
 # Returns value when it matches fallback's type (treating int and float as

@@ -179,6 +179,7 @@ func _ready() -> void:
 		persist
 	)
 	hud.set_profile_director(profile_director)
+	hud.set_move_prompt_sources(player, profile_director)
 	activity_director.set_profile_director(profile_director)
 
 	input_remap_hud = InputRemapHUD.new()

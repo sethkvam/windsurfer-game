@@ -898,6 +898,11 @@ func _land(velocity: Vector3) -> void:
 	if not trick_bailed:
 		_clear_trick_pose(false)
 
+## The takeoff facts a pop would record now (see _takeoff_facts), so coaching
+## prompts judge a named move's entry exactly as the air would.
+func takeoff_facts(source: String) -> Dictionary:
+	return _takeoff_facts(source)
+
 # How an air began, for named freestyle moves (TrickController.begin_airborne):
 # "pop" off the jump button, "launch" off a ramp or crest without it, or
 # "rail". A pop counts as off a kicker when the bow is riding up a wave face.
