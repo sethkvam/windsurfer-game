@@ -54,6 +54,8 @@ const TELEMETRY_HZ := 30.0
 const TELEMETRY_STRIDE_TICKS := int(GameConfig.PHYSICS_HZ / TELEMETRY_HZ)
 var _ticks_since_telemetry := TELEMETRY_STRIDE_TICKS
 var _published_recovery_phase := ""
+# This tick's SailTrim.State, shown by the telltales and published in telemetry.
+var _trim_state: int = SailTrim.State.NEUTRAL
 
 # Rider state lives in sim, and these properties keep the node's typed surface.
 ## Active spatial wind field sampled by the rider simulation.
@@ -195,6 +197,11 @@ func publish_rider_step(
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, off_water, delta, sim.foil.is_flying())
 	_emit_wind_events(wind_sample)
 	_update_planing(planing_factor, off_water)
+	# One trim judgement per tick feeds the telltales here and the HUD's trim
+	# bar through telemetry. Only the rider you sail carries telltales, and a
+	# sail lying in the water has no airflow over it.
+	_trim_state = sim.trim_state(apparent)
+	presentation.update_telltales(reads_local_input, _trim_state, 0.0 if sim.is_wiped_out else Vector2(apparent.x, apparent.z).length(), delta)
 	_ticks_since_telemetry += 1
 	var recovery_phase_name := sim.recovery_phase_name()
 	if _ticks_since_telemetry >= TELEMETRY_STRIDE_TICKS or recovery_phase_name != _published_recovery_phase:
@@ -238,6 +245,8 @@ func _emit_telemetry(sample: WindSample, apparent: Vector3) -> void:
 		"heading_radians": rotation.y,
 		"sail_trim": inverse_lerp(MIN_SHEET_RAD, MAX_SHEET_RAD, sim.sail_sheet_angle),
 		"sail_trim_degrees": rad_to_deg(sim.sail_sheet_angle),
+		"sail_trim_target_degrees": rad_to_deg(RiderSimScript.trim_target_rad(apparent, -global_transform.basis.z.normalized())),
+		"sail_trim_state": SailTrim.STATE_NAMES[_trim_state],
 		"sail_rotation_degrees": rad_to_deg(sim.sail_rotation_angle),
 		"sail_area_m2": sim.sail_area_m2,
 		"sail_spill": sim.sail_spill,

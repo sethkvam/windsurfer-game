@@ -38,6 +38,9 @@ var _sail_surface_material: ShaderMaterial
 var _sail_canopy: MeshInstance3D
 ## The rider's outline through waves and the sail (see `update_silhouette()`).
 var silhouette: RiderSilhouette
+## Trim telltales on the canopy of the rider the camera follows (see
+## `update_telltales()`), or null for every other rider.
+var telltales: SailTelltales
 ## Springs on the body, torso, breath, and free hands (skinned rider only).
 var secondary: RiderSecondaryMotion = RiderSecondaryMotionScript.new()
 # Maps the stance's contacts into the rig after the secondary body offset,
@@ -57,6 +60,7 @@ var _kit_visuals: KitVisuals
 var _mast_top_base := 4.30
 var _visual_wind_pressure := 0.0
 var _visual_gust_strength := 0.0
+var _visual_camber_side := 1.0
 var _uses_authored_visuals := false
 var _rider_base_position := Vector3.ZERO
 var _rider_base_rotation := Vector3.ZERO
@@ -238,6 +242,8 @@ func set_preview_time(seconds: float) -> void:
 		_sail_surface_material.set_shader_parameter("preview_time", seconds)
 	if _mast_windsock != null:
 		_mast_windsock.set_preview_time(seconds)
+	if telltales != null:
+		telltales.set_preview_time(seconds)
 
 
 ## Restarts an authoring replay without rebuilding meshes or shaders. Shows its
@@ -303,7 +309,8 @@ func advance(frame: Frame, delta: float) -> void:
 		var force_pressure := frame.sail_force_n / 1150.0
 		var target_pressure := clampf(force_pressure, 0.0, 1.0)
 		var local_force := _sail_pivot.global_basis.inverse() * frame.sail_force_world
-		_sail_surface_material.set_shader_parameter("camber_side", -1.0 if local_force.x < 0.0 else 1.0)
+		_visual_camber_side = -1.0 if local_force.x < 0.0 else 1.0
+		_sail_surface_material.set_shader_parameter("camber_side", _visual_camber_side)
 		_sail_surface_material.set_shader_parameter("airflow_strength", clampf(frame.apparent_wind.length() / 18.0, 0.0, 1.0))
 		_visual_wind_pressure = lerpf(_visual_wind_pressure, target_pressure, 1.0 - exp(-4.8 * delta))
 		_visual_gust_strength = lerpf(_visual_gust_strength, frame.gust_factor, 1.0 - exp(-7.2 * delta))
@@ -1091,9 +1098,34 @@ func update_silhouette(enabled: bool, waves: WaveSurface, time: float) -> void:
 	silhouette.set_enabled(enabled)
 	silhouette.update(waves, time)
 
+## Shows trim telltales on the canopy while `enabled` (the rider the camera
+## follows) and moves them toward `trim_state`, a `SailTrim.State`, in
+## `airflow_mps` of apparent wind. Display only: they are built on first use.
+func update_telltales(enabled: bool, trim_state: int, airflow_mps: float, delta: float) -> void:
+	if telltales == null:
+		if not enabled or _sail_canopy == null:
+			return
+		telltales = SailTelltales.new()
+		var bounds := _sail_canopy.get_aabb()
+		telltales.fit_canopy(bounds.get_center().x, bounds.size.x)
+		_sail_canopy.add_child(telltales)
+		var settings := get_node_or_null("/root/GameSettings")
+		telltales.set_reduced_motion(bool(settings.reduced_motion) if settings != null else false)
+	telltales.visible = enabled
+	if not enabled:
+		return
+	# The canopy's own camber, so the streamers stay on the cloth as it fills
+	# and flips sides.
+	var camber := 0.0
+	if _sail_surface_material != null:
+		camber = clampf(_visual_wind_pressure, 0.0, 1.0) * _visual_camber_side * (SailSurfaceMaterialScript.REDUCED_MOTION_SCALE if telltales.is_reduced_motion() else SailSurfaceMaterialScript.NORMAL_MOTION_SCALE)
+	telltales.update_state(trim_state, airflow_mps, camber, delta)
+
 func _on_visual_settings_changed(snapshot: Dictionary) -> void:
 	var reduced_motion := bool(snapshot.get("reduced_motion", false))
 	SailSurfaceMaterialScript.apply_reduced_motion(_sail_surface_material, reduced_motion)
 	if _mast_windsock != null:
 		_mast_windsock.set_reduced_motion(reduced_motion)
+	if telltales != null:
+		telltales.set_reduced_motion(reduced_motion)
 	secondary.reduced_motion = reduced_motion
