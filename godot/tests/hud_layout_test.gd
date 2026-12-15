@@ -14,6 +14,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# The smallest supported window, with high readability (the default).
+	root.size = Vector2i(1280, 800)
 	var game: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	await process_frame
@@ -27,6 +29,28 @@ func _run() -> void:
 	director.controller.tick(Time.get_ticks_msec() + 4000)
 	await _frames(10)
 	_expect_apart(game, "Gale Run play")
+	# The weapons join the control strip once the room's own 3 s countdown
+	# ends and the rider's telemetry says they are live.
+	var strip := game.hud.find_child("ControlStrip", true, false) as Control
+	var waited_from := Time.get_ticks_msec()
+	while strip != null and (strip.call("listed_controls") as Array).size() != 6 and Time.get_ticks_msec() - waited_from < 6000:
+		await process_frame
+	await _frames(3)
+	if strip == null or not strip.is_visible_in_tree() or (strip.call("listed_controls") as Array).size() != 6:
+		_failures.append("FAIL hud_layout_test: Gale Run play with live weapons shows no six-control strip")
+	_expect_apart(game, "Gale Run play with live weapons")
+	director.call("_on_exit_requested")
+	await process_frame
+
+	# Plain Freeride: the control strip with its trick controls beside the
+	# freestyle card and under the wind and control map.
+	var high_readability := bool(game.get_node("/root/GameSettings").high_readability)
+	director.call("_on_solo_requested", "freeride")
+	director.controller.tick(Time.get_ticks_msec() + 4000)
+	await _frames(10)
+	if not high_readability or strip == null or not strip.is_visible_in_tree() or (strip.call("listed_controls") as Array).size() < 5:
+		_failures.append("FAIL hud_layout_test: Freeride play shows no control strip with its trick controls in high readability")
+	_expect_apart(game, "Freeride play")
 	director.call("_on_exit_requested")
 	await process_frame
 

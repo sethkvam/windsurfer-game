@@ -64,7 +64,13 @@ signature nor resets the board. Keyboard F and R, and a remap that gives either
 action its own button, still work there. D-pad/left-stick navigation,
 A accept, and B cancel cover the activity selector, settings, connection setup,
 progress, controls, and Warboard. Tutorial and HUD control labels follow the
-most recently used device.
+most recently used device. A control strip along the bottom of the view lists
+the controls live in the activity besides sail and steering: pump, jump and
+boost everywhere, the grabs and signature in Freeride, and the weapon actions
+while weapons are live. Settings → **Control strip** chooses Fading (each
+control dims once used and the strip fades when all are used or after 25
+seconds, returning after a pause or a change of device), Always shown or
+Hidden.
 
 Settings → **Sea condition** offers Flat Water, Gentle Chop, **Rolling Swell**,
 and **Big Wave Sets**. Big Wave Sets adds long, grouped swells with bright crest

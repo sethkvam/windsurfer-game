@@ -31,6 +31,15 @@ const SKIN_TONE_NAMES := ["Deep", "Warm", "Tan", "Light"]
 const BOARD_LIVERY_NAMES := ["Pearl Current", "Coral Flash", "Aqua Circuit", "Night Voltage"]
 const SAIL_LIVERY_NAMES := ["Signal Coral", "Pacific Blue", "Solar Gold", "Ultraviolet"]
 
+## How the HUD's control strip behaves: fades once its controls are used,
+## stays up, or never shows.
+enum ControlStrip {
+	FADING,
+	ALWAYS_SHOWN,
+	HIDDEN,
+}
+const CONTROL_STRIP_NAMES := ["Fading", "Always shown", "Hidden"]
+
 ## Active art direction profile.
 var art_style: ArtStyle = ArtStyle.COASTAL_INK
 ## Active graphics quality tier.
@@ -65,6 +74,8 @@ var skin_tone := 1
 var board_livery := 0
 ## Selected Rider Lab sail livery index into SAIL_LIVERY_NAMES.
 var sail_livery := 0
+## Control strip behaviour, an index into CONTROL_STRIP_NAMES.
+var control_strip: int = ControlStrip.FADING
 
 ## Returns a detached Dictionary containing all current settings and labels.
 func snapshot() -> Dictionary:
@@ -95,6 +106,8 @@ func snapshot() -> Dictionary:
 		"board_livery_name": BOARD_LIVERY_NAMES[board_livery],
 		"sail_livery": sail_livery,
 		"sail_livery_name": SAIL_LIVERY_NAMES[sail_livery],
+		"control_strip": control_strip,
+		"control_strip_name": CONTROL_STRIP_NAMES[control_strip],
 	}
 	values.merge(kit.describe())
 	return values
@@ -184,6 +197,11 @@ func set_sail_livery(value: int) -> void:
 	sail_livery = wrapi(value, 0, SAIL_LIVERY_NAMES.size())
 	_emit_change()
 
+## Wraps and sets the control strip behaviour index.
+func set_control_strip(value: int) -> void:
+	control_strip = wrapi(value, 0, CONTROL_STRIP_NAMES.size())
+	_emit_change()
+
 ## Applies one detached persisted settings record and emits one update.
 ## Unknown or malformed values fall back to the current safe value.
 func apply_persisted(values: Dictionary) -> void:
@@ -206,6 +224,7 @@ func apply_persisted(values: Dictionary) -> void:
 	skin_tone = clampi(int(values.get("skin_tone", skin_tone)), 0, SKIN_TONE_NAMES.size() - 1)
 	board_livery = clampi(int(values.get("board_livery", board_livery)), 0, BOARD_LIVERY_NAMES.size() - 1)
 	sail_livery = clampi(int(values.get("sail_livery", sail_livery)), 0, SAIL_LIVERY_NAMES.size() - 1)
+	control_strip = clampi(int(values.get("control_strip", control_strip)), 0, CONTROL_STRIP_NAMES.size() - 1)
 	_emit_change()
 
 ## Returns particle and wind-streak counts for the active graphics quality tier.

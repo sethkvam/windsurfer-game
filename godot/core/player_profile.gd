@@ -38,6 +38,7 @@ const SETTINGS_DEFAULTS := {
 	"skin_tone": 1,
 	"board_livery": 0,
 	"sail_livery": 0,
+	"control_strip": 0,
 }
 
 const BASE_COSMETIC_IDS := [
@@ -390,6 +391,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.skin_tone = clampi(int(clean.skin_tone), 0, GameSettingsScript.SKIN_TONE_NAMES.size() - 1)
 	clean.board_livery = clampi(int(clean.board_livery), 0, GameSettingsScript.BOARD_LIVERY_NAMES.size() - 1)
 	clean.sail_livery = clampi(int(clean.sail_livery), 0, GameSettingsScript.SAIL_LIVERY_NAMES.size() - 1)
+	clean.control_strip = clampi(int(clean.control_strip), 0, GameSettingsScript.CONTROL_STRIP_NAMES.size() - 1)
 	return clean
 
 
