@@ -39,6 +39,8 @@ const NUMERIC_TELEMETRY_KEYS: Array[StringName] = [
 	&"sail_spill",
 	&"harness_load",
 	&"foil_height",
+	# The sheet angle trim assistance steers to (RiderSim.trim_target_rad).
+	&"sail_trim_target_degrees",
 ]
 
 const INTEGER_TELEMETRY_KEYS: Array[StringName] = [
@@ -66,6 +68,9 @@ const STRING_TELEMETRY_KEYS: Array[StringName] = [
 	&"trick_label",
 	&"wind_shift_pattern",
 	&"board_name",
+	# A SailTrim.STATE_NAMES entry: "in trim", "luffing", "stalled", or empty
+	# when trim cannot be judged.
+	&"sail_trim_state",
 ]
 
 ## Emitted with a canonical, read-only telemetry observation snapshot.
