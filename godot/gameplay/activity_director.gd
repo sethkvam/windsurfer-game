@@ -11,11 +11,14 @@ const SkillTrialDirectorScript := preload("res://gameplay/skill_trial_director.g
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 const ActivityCatalogScript := preload("res://gameplay/activity_catalog.gd")
 const PauseScript := preload("res://core/pause.gd")
+const FreerideSessionScript := preload("res://gameplay/freeride_session.gd")
 
 ## Pure activity phase controller that tracks selection, countdown, play, and results.
 var controller: RefCounted
 ## Child director that runs Skill trial objectives during play.
 var skill_trials: SkillTrialDirectorScript
+## The running Freeride session's distance, top speed, longest plane and time.
+var freeride_session := FreerideSessionScript.new()
 
 var _player: Node
 var _course_director: Node
@@ -39,6 +42,10 @@ var _session_trial_bests: Dictionary = {}
 var _resetting := false
 # The activity card carrying the last connection message.
 var _message_activity_id := ""
+# True while a Freeride session is in play and its figures are counting.
+var _freeride_tracking := false
+# The whole seconds and tens of metres the HUD last showed.
+var _freeride_published := Vector2i(-1, -1)
 
 
 ## Binds the player, course director, HUDs, and network bridge, and initializes
@@ -71,9 +78,13 @@ func configure(
 	_apply_snapshot(controller.snapshot())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if controller == null:
 		return
+	if _freeride_tracking:
+		# Paused time (Settings, the Rider Lab, photo mode) counts for nothing.
+		freeride_session.advance(delta, get_tree().paused)
+		_publish_freeride_session()
 	var now_ms := Time.get_ticks_msec()
 	# Settings, the Rider Lab or photo mode opened mid-countdown hold it, so
 	# the attempt does not start behind the menu.
@@ -138,6 +149,8 @@ func _connect_runtime() -> void:
 		events.lap_completed.connect(_on_lap_completed)
 	if events != null and not events.run_reset.is_connected(_on_run_reset):
 		events.run_reset.connect(_on_run_reset)
+	if events != null and not events.telemetry_updated.is_connected(_on_telemetry):
+		events.telemetry_updated.connect(_on_telemetry)
 	if not _network_bridge.match_updated.is_connected(_on_match_updated):
 		_network_bridge.match_updated.connect(_on_match_updated)
 	if not _network_bridge.activity_status_changed.is_connected(_on_activity_status_changed):
@@ -185,6 +198,9 @@ func _on_rematch_requested() -> void:
 
 
 func _on_exit_requested() -> void:
+	# Leaving Freeride without Finish still keeps the session's bests.
+	if _freeride_tracking:
+		_record_freeride_bests(freeride_session.summary())
 	_tutorial_session = false
 	_connection_setup = false
 	_network_bridge.go_offline()
@@ -194,7 +210,40 @@ func _on_exit_requested() -> void:
 
 
 func _on_finish_requested() -> void:
-	controller.finish_local("Freeride session complete.")
+	if not _freeride_tracking:
+		controller.finish_local("Freeride session complete.")
+		return
+	var figures := freeride_session.summary()
+	controller.finish_local("Freeride session complete.", figures, _record_freeride_bests(figures))
+
+
+func _on_telemetry(data: Dictionary) -> void:
+	if _freeride_tracking:
+		freeride_session.observe_telemetry(data)
+
+
+# Saves the session's top speed and longest plane to the profile and returns
+# which set a new best.
+func _record_freeride_bests(figures: Dictionary) -> Dictionary:
+	if _profile_director == null:
+		return {}
+	return _profile_director.observe_freeride_session(figures)
+
+
+# Tells the HUD the session's distance and time when either moves on by
+# what it shows (tens of metres, whole seconds), or when the session starts
+# or ends.
+func _publish_freeride_session(force := false) -> void:
+	var shown := Vector2i(floori(freeride_session.session_seconds), floori(freeride_session.distance_m / 10.0)) if _freeride_tracking else Vector2i(-1, -1)
+	if shown == _freeride_published and not force:
+		return
+	_freeride_published = shown
+	var events := get_node_or_null("/root/GameEvents") if is_inside_tree() else null
+	if events == null:
+		return
+	var data := freeride_session.summary()
+	data.active = _freeride_tracking
+	events.freeride_session_updated.emit(data)
 
 
 func _on_tutorial_requested() -> void:
@@ -307,6 +356,8 @@ func _enter_play(activity_id: String, activity: Dictionary) -> void:
 	if _session.is_empty() or activity_id != _previous_activity_id:
 		_session = ActivityCatalogScript.session(activity_id, DailyCircuitScript.today())
 		_select_course(_session.get("course", CourseCatalogScript.WINDWARD_CIRCUIT))
+	if bool(activity.get("freestyle", false)):
+		freeride_session.reset()
 	# Reset first: a Skill trial's start sets the rider's starting speed.
 	_reset_player()
 	if bool(activity.get("skill_trial", false)):
@@ -321,6 +372,9 @@ func _sync_rules(activity_id: String, activity: Dictionary, phase: String) -> vo
 	_game_hud.set_activity_context(activity_id, phase, first_ride)
 	_course_director.set_activity_enabled(gameplay_active and (bool(activity.get("times_course", false)) or first_ride))
 	_player.set_freestyle_enabled(gameplay_active and freestyle)
+	if _freeride_tracking != (gameplay_active and freestyle):
+		_freeride_tracking = gameplay_active and freestyle
+		_publish_freeride_session(true)
 	if gameplay_active:
 		PauseScript.release_for(self, PauseScript.ACTIVITY)
 	else:
@@ -352,6 +406,8 @@ func _start_attempt() -> void:
 # lap and Skill trial restart on run_reset, and the conditions restart here.
 # Resets this director makes itself, and an authority match's respawns, do not.
 func _on_run_reset() -> void:
+	# Every reset teleports the rider: the jump counts for nothing.
+	freeride_session.observe_reset()
 	if _resetting or controller == null:
 		return
 	var state: Dictionary = controller.snapshot()

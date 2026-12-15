@@ -17,6 +17,7 @@ const MODAL_ID := &"progress"
 var _root: Control
 var _course_personal_best: Label
 var _highest_freestyle_score: Label
+var _freeride_bests: Label
 var _challenge_list: VBoxContainer
 var _cosmetics_list: VBoxContainer
 var _scroll: ScrollContainer
@@ -164,6 +165,16 @@ func _build_interface() -> void:
 	_highest_freestyle_score.add_theme_font_size_override("font_size", 24)
 	freestyle_box.add_child(_highest_freestyle_score)
 
+	var freeride_card := _make_card("FreerideBestCard")
+	freeride_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(freeride_card)
+	var freeride_box := freeride_card.get_child(0) as VBoxContainer
+	freeride_box.add_child(_section_title("FREERIDE BESTS", "FreerideBestTitle"))
+	_freeride_bests = Label.new()
+	_freeride_bests.name = "FreerideBests"
+	_freeride_bests.add_theme_font_size_override("font_size", 20)
+	freeride_box.add_child(_freeride_bests)
+
 	body.add_child(_section_title("CHALLENGES", "ChallengesTitle"))
 	_challenge_list = VBoxContainer.new()
 	_challenge_list.name = "ChallengeList"
@@ -237,6 +248,12 @@ func _render_progress(snapshot: Dictionary) -> void:
 	_render_course_bests(snapshot.get("course_personal_bests", snapshot.get("course_bests", {})))
 	var freestyle := _numeric(snapshot.get("highest_freestyle_score", snapshot.get("freestyle_high_score", 0)), 0.0)
 	_highest_freestyle_score.text = "%d points" % maxi(0, roundi(freestyle))
+	var top_speed := _numeric(snapshot.get("freeride_top_speed_mps", 0.0), 0.0)
+	var longest_plane := _numeric(snapshot.get("freeride_longest_plane_seconds", 0.0), 0.0)
+	_freeride_bests.text = "Top speed · %s\nLongest plane · %s" % [
+		PersonalRecordsScript.format_knots(top_speed) if top_speed > 0.0 else "—",
+		PersonalRecordsScript.format_duration(longest_plane) if longest_plane > 0.0 else "—",
+	]
 	var challenges_value: Variant = snapshot.get("challenges", [])
 	_render_challenges(challenges_value if challenges_value is Array else [])
 	var cosmetics_value: Variant = snapshot.get("unlocked_cosmetics", [])

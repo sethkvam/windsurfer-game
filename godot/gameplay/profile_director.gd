@@ -91,6 +91,14 @@ func observe_skill_trial(trial_id: String, score: float) -> bool:
 	return profile.observe_skill_trial(trial_id, score, higher_is_better)
 
 
+## Saves a Freeride session's bests from its FreerideSession summary and
+## returns which set a new best, as {"top_speed": bool, "longest_plane": bool}.
+func observe_freeride_session(summary: Dictionary) -> Dictionary:
+	if profile == null:
+		return {"top_speed": false, "longest_plane": false}
+	return profile.observe_freeride_session(float(summary.get("top_speed_mps", 0.0)), float(summary.get("longest_plane_seconds", 0.0)))
+
+
 ## Returns the best passing score for a Skill trial, or 0 before its first pass.
 func skill_trial_best(trial_id: String) -> float:
 	if profile == null:
@@ -231,6 +239,8 @@ func _presentation_snapshot(source: Dictionary) -> Dictionary:
 	return {
 		"course_personal_bests": course_bests,
 		"highest_freestyle_score": int(records.get("freestyle_high_score", 0)),
+		"freeride_top_speed_mps": float(records.get("freeride_top_speed_mps", 0.0)),
+		"freeride_longest_plane_seconds": float(records.get("freeride_longest_plane_seconds", 0.0)),
 		"challenges": challenge_rows,
 		"unlocked_cosmetics": cosmetic_labels,
 	}

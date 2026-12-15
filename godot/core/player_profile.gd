@@ -244,6 +244,22 @@ func observe_trick_score(score: int) -> bool:
 	return true
 
 
+## Records a finished Freeride session's top speed (m/s) and longest plane
+## (seconds). Returns which of them set a new best, as
+## {"top_speed": bool, "longest_plane": bool}.
+func observe_freeride_session(top_speed_mps: float, longest_plane_seconds: float) -> Dictionary:
+	var records: Dictionary = _profile.records
+	var new_bests := {"top_speed": false, "longest_plane": false}
+	for entry in [["top_speed", "freeride_top_speed_mps", top_speed_mps], ["longest_plane", "freeride_longest_plane_seconds", longest_plane_seconds]]:
+		var result := float(entry[2])
+		if PersonalRecords.is_valid_result(result) and PersonalRecords.is_better(result, float(records[entry[1]]), true):
+			records[entry[1]] = result
+			new_bests[entry[0]] = true
+	if new_bests.values().has(true):
+		_publish_change()
+	return new_bests
+
+
 ## Records a completed wipeout recovery and advances the recovery challenge.
 func observe_recovery() -> bool:
 	var challenge: Dictionary = _profile.challenges["recover-three-times"]
@@ -302,6 +318,9 @@ func _default_profile() -> Dictionary:
 			"freestyle_high_score": 0,
 			# Best passing score per Skill trial id: exit speed in m/s or seconds.
 			"skill_trial_bests": {},
+			# Freeride session bests: top speed in m/s and longest plane in seconds.
+			"freeride_top_speed_mps": 0.0,
+			"freeride_longest_plane_seconds": 0.0,
 		},
 		"settings": SETTINGS_DEFAULTS.duplicate(true),
 		"challenges": challenges,
@@ -348,6 +367,10 @@ func _sanitize_profile(candidate: Dictionary) -> Dictionary:
 		clean.records.course_best_seconds = _sanitize_record_map(records.get("course_best_seconds"))
 		# Profiles saved before Skill trials simply have no trial bests yet.
 		clean.records.skill_trial_bests = _sanitize_record_map(records.get("skill_trial_bests"))
+		# Profiles saved before Freeride session bests load them at zero.
+		for key in ["freeride_top_speed_mps", "freeride_longest_plane_seconds"]:
+			var best := float(_typed(records.get(key, 0.0), 0.0))
+			clean.records[key] = best if PersonalRecords.is_valid_result(best) else 0.0
 
 	var settings: Variant = candidate.get("settings")
 	if settings is Dictionary:

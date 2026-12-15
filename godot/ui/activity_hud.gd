@@ -39,6 +39,7 @@ var _play_action: Button
 var _results_panel: PanelContainer
 var _results_title: Label
 var _results_summary: Label
+var _results_stats: Label
 var _rematch_button: Button
 var _exit_button: Button
 var _start_playtest_button: Button
@@ -374,6 +375,13 @@ func _build_interface() -> void:
 	_results_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_results_summary.add_theme_font_size_override("font_size", 18)
 	results_column.add_child(_results_summary)
+	_results_stats = Label.new()
+	_results_stats.name = "ActivityResultsStats"
+	_results_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_results_stats.add_theme_font_size_override("font_size", 17)
+	_results_stats.add_theme_color_override("font_color", Color("#d8f8ff"))
+	_results_stats.visible = false
+	results_column.add_child(_results_stats)
 	var results_actions := HBoxContainer.new()
 	results_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	results_actions.add_theme_constant_override("separation", 8)
@@ -519,6 +527,14 @@ func _apply_results(selected: Dictionary, result: Dictionary, can_rematch: bool,
 	var fallback_title := "%s complete" % str(selected.get("title", "Activity"))
 	_results_title.text = str(result.get("title", fallback_title))
 	_results_summary.text = str(result.get("summary", ""))
+	# A Freeride session's figures, one per line, each new best called out.
+	var stat_lines: Array[String] = []
+	var stats_value: Variant = result.get("stats", [])
+	for stat: Variant in (stats_value if stats_value is Array else []):
+		if stat is Dictionary:
+			stat_lines.append("%s   %s%s" % [str(stat.get("label", "")), str(stat.get("value", "")), "   NEW BEST!" if bool(stat.get("new_best", false)) else ""])
+	_results_stats.text = "\n".join(stat_lines)
+	_results_stats.visible = not stat_lines.is_empty()
 	_rematch_button.text = "Retry" if str(selected.get("group", "")) == "skill-trial" else "Rematch"
 	_rematch_button.visible = can_rematch
 	_exit_button.visible = can_exit

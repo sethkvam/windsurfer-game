@@ -123,6 +123,9 @@ signal style_applied(snapshot: Dictionary)
 signal run_reset()
 ## Emitted with the running Skill trial's clock and status.
 signal skill_trial_updated(data: Dictionary)
+## Emitted when the running Freeride session's distance or session time moves
+## on, with its FreerideSession summary and `active` (false once it ends).
+signal freeride_session_updated(data: Dictionary)
 
 ## Normalizes raw simulation facts into the canonical telemetry schema, marks the
 ## resulting Dictionary read-only, emits telemetry_updated, and returns it.
