@@ -221,3 +221,12 @@ func _wind_from_cardinal(wind_vector: Vector3) -> String:
 	var angle := wrapf(atan2(source.x, -source.y), 0.0, TAU)
 	var names: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	return names[wrapi(roundi(angle / (TAU / 8.0)), 0, names.size())]
+
+## Maps the wind round `rider` on the compass, sampled from the field the rider
+## sails in (on an online client, the field it follows from the host) with the
+## rider's own wind shadow left out.
+func bind_wind_map(rider: WindSurfer) -> void:
+	var map := WindFieldMap.new()
+	map.dirty_air_notice = DIRTY_AIR_NOTICE
+	map.bind(rider.wind_field, rider, rider.sim.get_instance_id())
+	compass.field_map = map
