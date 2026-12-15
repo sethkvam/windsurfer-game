@@ -64,10 +64,10 @@ not choice-list bounds and remain unchanged.
 Extended `player_profile_test.gd` with every supported choice plus -1 and
 the choice count through raw version-1 JSON profile load and direct runtime
 application, and checked time-of-day UI wrapping separately. Targeted command:
-`/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-67499920/godot --script res://tests/run_tests.gd -- player_profile_test`.
+`/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --audio-driver Dummy --fixed-fps 60 --path ~/.t3/worktrees/windsurfer-game/t3-67499920/godot --script res://tests/run_tests.gd -- player_profile_test`.
 The initial attempt hit missing global classes and stalled after autoload
 failure; interrupted (elapsed time not captured). Ran
-`/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path /Users/kvams/.t3/worktrees/windsurfer-game/t3-67499920/godot --import`
+`/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path ~/.t3/worktrees/windsurfer-game/t3-67499920/godot --import`
 once (exit 0, 4.19s), then targeted passed in 0.24s.
 Full suite: same targeted command without `-- player_profile_test`, passed
 74 tests, exit 0, 81.90s wall time (runner: 81.6s). Sandbox log/editor-settings
