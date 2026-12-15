@@ -78,6 +78,9 @@ var sail_livery := 0
 var control_strip: int = ControlStrip.FADING
 ## Shows coaching hints (the pumping hint and named-move prompts) when true.
 var coaching_hints := true
+## Freeride's wind, an index into FreerideWind.NAMES: Changing weather (the
+## simulated cycle) or a fixed Light, Steady or Strong wind.
+var freeride_wind := FreerideWind.CHANGING
 
 ## Returns a detached Dictionary containing all current settings and labels.
 func snapshot() -> Dictionary:
@@ -111,6 +114,8 @@ func snapshot() -> Dictionary:
 		"control_strip": control_strip,
 		"control_strip_name": CONTROL_STRIP_NAMES[control_strip],
 		"coaching_hints": coaching_hints,
+		"freeride_wind": freeride_wind,
+		"freeride_wind_name": FreerideWind.NAMES[freeride_wind],
 	}
 	values.merge(kit.describe())
 	return values
@@ -210,6 +215,11 @@ func set_coaching_hints(value: bool) -> void:
 	coaching_hints = value
 	_emit_change()
 
+## Wraps and sets Freeride's wind choice (FreerideWind.NAMES).
+func set_freeride_wind(value: int) -> void:
+	freeride_wind = wrapi(value, 0, FreerideWind.NAMES.size())
+	_emit_change()
+
 ## Applies one detached persisted settings record and emits one update.
 ## Unknown or malformed values fall back to the current safe value.
 func apply_persisted(values: Dictionary) -> void:
@@ -234,6 +244,7 @@ func apply_persisted(values: Dictionary) -> void:
 	sail_livery = clampi(int(values.get("sail_livery", sail_livery)), 0, SAIL_LIVERY_NAMES.size() - 1)
 	control_strip = clampi(int(values.get("control_strip", control_strip)), 0, CONTROL_STRIP_NAMES.size() - 1)
 	coaching_hints = bool(values.get("coaching_hints", coaching_hints))
+	freeride_wind = FreerideWind.clamp_choice(int(values.get("freeride_wind", freeride_wind)))
 	_emit_change()
 
 ## Returns particle and wind-streak counts for the active graphics quality tier.

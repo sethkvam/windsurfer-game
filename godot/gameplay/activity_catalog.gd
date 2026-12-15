@@ -13,6 +13,7 @@ extends RefCounted
 ## - `freestyle`: Freeride trick rules apply.
 ## - `skill_trial`: SkillTrialDirector judges the attempt.
 ## - `records_per_day`: its record is the UTC day's (the Daily Circuit).
+## - `wind_choice`: it sails the player's FreerideWind choice (Freeride).
 
 const CourseCatalogScript := preload("res://gameplay/courses/course_catalog.gd")
 const DailyCircuitScript := preload("res://gameplay/daily_circuit.gd")
@@ -27,6 +28,7 @@ static func all() -> Array:
 			"multiplayer_supported": true,
 			"match_mode": "open-world",
 			"freestyle": true,
+			"wind_choice": true,
 		}),
 		_course(CourseCatalogScript.WINDWARD_CIRCUIT, "Clear the course and set a faster lap.", {
 			"daily_activity_id": DailyCircuitScript.ACTIVITY_ID,

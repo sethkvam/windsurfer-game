@@ -133,7 +133,8 @@ func set_weather(snapshot: Dictionary) -> void:
 ## already fully in place, with no transition from the previous wind, swell
 ## direction or sea. Given the same later weather updates, every attempt at a
 ## Daily Circuit or Skill trial then samples the same wind and sea. The sea
-## stays fixed until stop_fixed_conditions().
+## stays fixed until stop_fixed_conditions(). A negative `sea_condition`
+## leaves the sea to the player's setting, as Freeride's fixed wind does.
 func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, time := 0.0) -> void:
 	simulation_time_seconds = time
 	_latest_sample_time = time
@@ -146,9 +147,10 @@ func start_fixed_conditions(weather_snapshot: Dictionary, sea_condition: int, ti
 	_transition_from = _weather_target.duplicate()
 	_transition_start_time = time
 	_transition_gust_cycles = 0.0
-	sea_override = clampi(sea_condition, 0, WaveSurface.SEA_GAINS.size() - 1)
 	waves.set_wind_direction(Vector3(_weather_target.direction), time, true)
-	waves.set_sea_state(sea_override, time, true)
+	if sea_condition >= 0:
+		sea_override = clampi(sea_condition, 0, WaveSurface.SEA_GAINS.size() - 1)
+		waves.set_sea_state(sea_override, time, true)
 	if ocean_material != null:
 		waves.apply_to(ocean_material, time)
 		apply_gusts_to(ocean_material, time)

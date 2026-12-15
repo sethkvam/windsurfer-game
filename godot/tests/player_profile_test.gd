@@ -209,6 +209,7 @@ func _test_saved_choices() -> void:
 		"board_livery": GameSettingsScript.BOARD_LIVERY_NAMES,
 		"sail_livery": GameSettingsScript.SAIL_LIVERY_NAMES,
 		"control_strip": GameSettingsScript.CONTROL_STRIP_NAMES,
+		"freeride_wind": FreerideWind.NAMES,
 	}
 	for key in choices:
 		var count: int = choices[key].size()

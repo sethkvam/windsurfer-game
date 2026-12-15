@@ -40,6 +40,7 @@ const SETTINGS_DEFAULTS := {
 	"sail_livery": 0,
 	"control_strip": 0,
 	"coaching_hints": true,
+	"freeride_wind": FreerideWind.CHANGING,
 }
 
 const BASE_COSMETIC_IDS := [
@@ -440,6 +441,7 @@ func _sanitize_settings(candidate: Dictionary, fallback: Dictionary) -> Dictiona
 	clean.board_livery = clampi(int(clean.board_livery), 0, GameSettingsScript.BOARD_LIVERY_NAMES.size() - 1)
 	clean.sail_livery = clampi(int(clean.sail_livery), 0, GameSettingsScript.SAIL_LIVERY_NAMES.size() - 1)
 	clean.control_strip = clampi(int(clean.control_strip), 0, GameSettingsScript.CONTROL_STRIP_NAMES.size() - 1)
+	clean.freeride_wind = FreerideWind.clamp_choice(int(clean.freeride_wind))
 	return clean
 
 
