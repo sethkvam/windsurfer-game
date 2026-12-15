@@ -209,14 +209,16 @@ func _test_published_trim() -> void:
 			continue
 		var state := SailTrim.state_from_name(str(last_telemetry.sail_trim_state))
 		states[state] = true
+		agreed = agreed and surfer.presentation.telltales != null and surfer.presentation.telltales.state == state
 		var forward := -surfer.global_transform.basis.z.normalized()
 		var target := rad_to_deg(RiderSimScript.trim_target_rad(last_telemetry.apparent_wind_vector, forward))
 		agreed = agreed and is_equal_approx(float(last_telemetry.sail_trim_target_degrees), target)
 	Input.action_release("sail_in")
 	Input.action_release("sail_out")
 	events.telemetry_updated.disconnect(_on_telemetry)
-	_expect(agreed, "telemetry carries the assist's target on every observation")
+	_expect(agreed, "the telltales show the published trim state and telemetry carries the assist's target on every observation")
 	_expect(states.has(SailTrim.State.STALLED) and states.has(SailTrim.State.LUFFING), "sheeting in and easing out publish stalled and luffing (%s)" % [states.keys()])
+	_expect(other.presentation.telltales == null, "a rider the camera does not follow carries no telltales")
 	surfer.queue_free()
 	other.queue_free()
 	field.queue_free()

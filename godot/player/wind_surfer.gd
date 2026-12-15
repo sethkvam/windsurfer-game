@@ -197,8 +197,11 @@ func publish_rider_step(
 		_board_vfx.update_from_state(Vector2(velocity.x, velocity.z).length(), planing_factor, boost_active, off_water, delta, sim.foil.is_flying())
 	_emit_wind_events(wind_sample)
 	_update_planing(planing_factor, off_water)
-	# One trim judgement per tick feeds the HUD's trim bar through telemetry.
+	# One trim judgement per tick feeds the telltales here and the HUD's trim
+	# bar through telemetry. Only the rider you sail carries telltales, and a
+	# sail lying in the water has no airflow over it.
 	_trim_state = sim.trim_state(apparent)
+	presentation.update_telltales(reads_local_input, _trim_state, 0.0 if sim.is_wiped_out else Vector2(apparent.x, apparent.z).length(), delta)
 	_ticks_since_telemetry += 1
 	var recovery_phase_name := sim.recovery_phase_name()
 	if _ticks_since_telemetry >= TELEMETRY_STRIDE_TICKS or recovery_phase_name != _published_recovery_phase:
