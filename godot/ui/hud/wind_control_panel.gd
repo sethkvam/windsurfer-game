@@ -81,7 +81,7 @@ func _init() -> void:
 	_add_control_hint(controls, "sail_in", "S", "PULL SAIL TOWARD YOU")
 	_add_control_hint(controls, "steer_left", "A", "PIVOT BOARD LEFT")
 	_add_control_hint(controls, "steer_right", "D", "PIVOT BOARD RIGHT")
-	_add_control_hint(controls, "toggle_camera", "V", "CHASE / FIRST PERSON")
+	_add_control_hint(controls, "toggle_camera", "V", "CHANGE VIEW")
 
 func _process(_delta: float) -> void:
 	for action_id in _key_labels:

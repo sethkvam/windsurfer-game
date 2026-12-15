@@ -19,7 +19,7 @@ func _run() -> void:
 
 	for action_id in [
 		"steer_left", "steer_right", "sail_in", "sail_out", "jump", "boost", "pump", "reset_board",
-		"toggle_camera",
+		"toggle_camera", "camera_orbit_left", "camera_orbit_right", "camera_recentre",
 		"trick_grab_left", "trick_grab_right", "trick_signature", "combat_fire", "combat_reload",
 		"cycle_weapon", "toggle_settings", "toggle_customization", "photo_mode",
 	]:
@@ -42,10 +42,10 @@ func _run() -> void:
 	_expect(String(game_hud.tutorial_snapshot().instruction).contains("K"), "tutorial prompt refreshes to the remapped active-device binding")
 	remap_hud.rebind_requested.emit("steer_left")
 	var axis := InputEventJoypadMotion.new()
-	axis.axis = JOY_AXIS_RIGHT_X
+	axis.axis = JOY_AXIS_LEFT_Y
 	axis.axis_value = -0.9
 	director.call("_input", axis)
-	_expect(_has_joy_motion("steer_left", JOY_AXIS_RIGHT_X, -0.9) and not _has_joy_motion("steer_left", JOY_AXIS_LEFT_X, -1.0), "deliberate analog movement remaps the steering controller slot")
+	_expect(_has_joy_motion("steer_left", JOY_AXIS_LEFT_Y, -0.9) and not _has_joy_motion("steer_left", JOY_AXIS_LEFT_X, -1.0), "deliberate analog movement remaps the steering controller slot")
 	_expect(_has_physical_key("steer_left", KEY_A), "analog remap preserves keyboard steering")
 
 	remap_hud.rebind_requested.emit("steer_left")

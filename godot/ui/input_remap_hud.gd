@@ -34,7 +34,16 @@ const ACTION_GROUPS := [
 			["boost", "Boost"],
 			["pump", "Pump sail"],
 			["reset_board", "Reset board"],
-			["toggle_camera", "Chase / First Person"],
+			["toggle_camera", "Change view"],
+		],
+	},
+	{
+		"title": "VIEW",
+		"actions": [
+			["camera_orbit_drag", "Orbit view (hold + drag)"],
+			["camera_orbit_left", "Orbit view left"],
+			["camera_orbit_right", "Orbit view right"],
+			["camera_recentre", "Recentre view"],
 		],
 	},
 	{

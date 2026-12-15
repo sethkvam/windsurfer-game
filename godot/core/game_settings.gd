@@ -24,7 +24,7 @@ enum GraphicsQuality {
 const ART_STYLE_NAMES := ["Coastal Ink", "Natural Realism", "Stormglass"]
 const GRAPHICS_NAMES := ["Performance", "Balanced", "High"]
 const SEA_NAMES := ["Flat Water", "Gentle Chop", "Rolling Swell", "Big Wave Sets"]
-const CAMERA_NAMES := ["Chase", "First Person"]
+const CAMERA_NAMES := ["Chase", "First Person", "Quarter"]
 const OUTFIT_NAMES := ["Ocean Pro", "Sunset Heat", "Storm Tech", "Retro Wave"]
 const HELMET_NAMES := ["Solar", "Aqua", "Carbon", "No helmet"]
 const SKIN_TONE_NAMES := ["Deep", "Warm", "Tan", "Light"]
