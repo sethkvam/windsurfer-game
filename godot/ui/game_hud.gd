@@ -266,3 +266,9 @@ func _exit_tree() -> void:
 
 func _settings() -> Node:
 	return get_node_or_null("/root/GameSettings")
+
+## Draws the wind field round `rider` on the wind and control map.
+func bind_wind_map(rider: WindSurfer) -> void:
+	var panel := find_child("WindCompassPanel", true, false)
+	if panel != null:
+		panel.bind_wind_map(rider)

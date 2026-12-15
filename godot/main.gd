@@ -129,6 +129,7 @@ func _ready() -> void:
 	hud = GameHUD.new()
 	hud.name = "GameHUD"
 	add_child(hud)
+	hud.bind_wind_map(player)
 
 	network_riders = Node3D.new()
 	network_riders.name = "NetworkRiders"

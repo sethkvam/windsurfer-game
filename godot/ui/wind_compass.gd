@@ -6,7 +6,9 @@ extends Control
 ## The map, cardinals, and wind arrows rotate beneath it. On a course with
 ## wind shifts, a white diamond on the rim marks the mean wind and an arc from
 ## it to the wind's current source shows the shift: green when it lifts the
-## rider's tack, orange when it heads it.
+## rider's tack, orange when it heads it. Beneath it all, small arrows map the
+## wind 40 m round the rider (WindFieldMap): brighter and longer in a gust,
+## amber in another sail's dirty air.
 
 const CALM_THRESHOLD_MPS := 0.35
 const STRONG_WIND_MPS := 22.0
@@ -19,6 +21,14 @@ const UPWIND_DEGREES := 80.0
 const DOWNWIND_DEGREES := 110.0
 const LIFT_COLOR := Color("#7dff9a")
 const HEADER_COLOR := Color("#ff9a5c")
+## Field map arrows in clean air, and in another sail's dirty air (the wind
+## line's DIRTY AIR colour).
+const FIELD_ARROW_COLOR := Color("#9ff3ff")
+const DIRTY_AIR_COLOR := Color("#ffc46b")
+## A field map cell this fast against the mean draws shortest and dimmest, and
+## one FIELD_GUST_RATIO as fast draws longest and brightest.
+const FIELD_LULL_RATIO := 0.7
+const FIELD_GUST_RATIO := 1.4
 
 ## Smoothed horizontal true wind vector in world X/Z space (m/s).
 var true_wind := Vector2.ZERO
@@ -40,6 +50,9 @@ var yaw_moment_nm := 0.0
 var shift_degrees := 0.0
 ## Whether the current course has active wind shifts.
 var shifts_active := false
+## The wind round the rider, drawn as a grid of small arrows behind the board
+## and wind arrows. Null until the HUD binds a rider.
+var field_map: WindFieldMap
 
 var _target_true_wind := Vector2.ZERO
 var _target_apparent_wind := Vector2.ZERO
@@ -51,6 +64,7 @@ var _target_yaw_moment_nm := 0.0
 var _target_shift_degrees := 0.0
 var _animation_phase := 0.0
 var _initialized := false
+var _field_arrow_head := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(204.0, 204.0)
@@ -134,6 +148,8 @@ func _process(delta: float) -> void:
 	yaw_moment_nm = lerpf(yaw_moment_nm, _target_yaw_moment_nm, response)
 	shift_degrees = lerpf(shift_degrees, _target_shift_degrees, response)
 	_animation_phase = fposmod(_animation_phase + delta * (0.55 + true_wind.length() * 0.035), 1.0)
+	if field_map != null and is_visible_in_tree():
+		field_map.advance(delta, _target_heading)
 	queue_redraw()
 
 ## Toggles opaque high-readability compass backing and schedules a redraw.
@@ -146,6 +162,7 @@ func _draw() -> void:
 	var radius := minf(size.x, size.y) * 0.39
 	var backing := Color(0.015, 0.035, 0.06, 0.92 if high_readability else 0.72)
 	draw_circle(center, radius + 17.0, backing)
+	_draw_field_map(center, radius)
 	draw_arc(center, radius, 0.0, TAU, 72, Color(0.88, 0.96, 1.0, 0.9), 2.0, true)
 	for index in range(16):
 		var angle := float(index) * TAU / 16.0 - PI * 0.5 + heading_radians
@@ -198,6 +215,53 @@ func _draw_shift(center: Vector2, radius: float) -> void:
 	var diamond := PackedVector2Array([tip, tip + outward * 0.5 + side, tip + outward, tip + outward * 0.5 - side, tip])
 	draw_colored_polygon(diamond.slice(0, 4), Color(0.015, 0.035, 0.06, 0.95))
 	draw_polyline(diamond, Color.WHITE, 2.0, true)
+
+
+# Draws the field map's grid inside the disc, under the ring, board and wind
+# arrows. Each arrow points with its cell's wind; its length and brightness
+# grow with that cell's speed against the mean, and dirty air is amber.
+func _draw_field_map(center: Vector2, radius: float) -> void:
+	if not _draws_field_map():
+		return
+	var reach := radius * 0.86
+	var spacing := reach / float(WindFieldMap.CELLS_EACH_SIDE)
+	var dimmest := 0.34 if high_readability else 0.22
+	var width := 2.0 if high_readability else 1.5
+	for index in field_map.cell_count():
+		var wind := field_map.cell_wind(index)
+		if wind.length() < CALM_THRESHOLD_MPS:
+			continue
+		var strength := clampf(inverse_lerp(FIELD_LULL_RATIO, FIELD_GUST_RATIO, field_map.cell_ratio(index)), 0.0, 1.0)
+		var color := FIELD_ARROW_COLOR
+		color.a = lerpf(dimmest, 0.95, strength)
+		if field_map.cell_dirty(index):
+			# Dirty air is slow, so it would draw dim: the amber stays bright to read.
+			color = DIRTY_AIR_COLOR
+		var direction := to_player_view(wind).normalized()
+		var half_length := spacing * lerpf(0.2, 0.45, strength)
+		var middle := center + field_map.cell_offset(index) * reach
+		var tip := middle + direction * half_length
+		draw_line(middle - direction * half_length, tip, color, width, true)
+		var side := direction.rotated(PI * 0.5) * spacing * 0.16
+		_field_arrow_head[0] = tip
+		_field_arrow_head[1] = tip - direction * spacing * 0.26 + side
+		_field_arrow_head[2] = tip - direction * spacing * 0.26 - side
+		draw_colored_polygon(_field_arrow_head, color)
+
+
+## Returns how many field map arrows the next draw shows: none in calm air.
+func field_arrow_count() -> int:
+	if not _draws_field_map():
+		return 0
+	var count := 0
+	for index in field_map.cell_count():
+		if field_map.cell_wind(index).length() >= CALM_THRESHOLD_MPS:
+			count += 1
+	return count
+
+
+func _draws_field_map() -> bool:
+	return field_map != null and field_map.has_samples() and field_map.mean_speed >= CALM_THRESHOLD_MPS
 
 
 func _draw_board_and_sail(center: Vector2, radius: float) -> void:

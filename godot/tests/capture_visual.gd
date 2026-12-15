@@ -3,7 +3,7 @@ extends SceneTree
 const TestTemp := preload("res://tests/test_temp.gd")
 
 ## Manual visual-regression capture.
-## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|board-<index>|sail-shadow|wind-shadow|windsock|gusts|trick|harness|harness-off|foil|rail|custom|profile|controls] [clean|wet|weathered]
+## Usage: Godot --path godot --script res://tests/capture_visual.gd -- /tmp/frame.png 0 [ride|focused|instrumented|shift-hud|wind-map|playtest-result|shore|course|ghost|catapult|treading|climbing|lean-<degrees>|board|board-<index>|sail-shadow|wind-shadow|windsock|gusts|trick|harness|harness-off|foil|rail|custom|profile|controls] [clean|wet|weathered]
 
 func _initialize() -> void:
 	call_deferred("_capture")
@@ -47,6 +47,8 @@ func _capture() -> void:
 		_prepare_hud_capture(game, player)
 	elif capture_mode == "shift-hud":
 		_prepare_shift_hud_capture(game, player)
+	elif capture_mode == "wind-map":
+		_prepare_wind_map_capture(game, player)
 	elif capture_mode in ["catapult", "treading", "climbing"]:
 		_prepare_recovery_capture(player, capture_mode)
 	elif capture_mode.begins_with("lean-"):
@@ -96,7 +98,7 @@ func _capture() -> void:
 		for child in game.get_children():
 			if child is CanvasLayer:
 				child.visible = false
-	var settle_frames := 18 if capture_mode == "shore" else 60 if capture_mode == "shift-hud" else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
+	var settle_frames := 18 if capture_mode == "shore" else 60 if capture_mode in ["shift-hud", "wind-map"] else (12 if capture_mode in ["focused", "instrumented", "playtest-result"] else 4)
 	for _frame in settle_frames:
 		await process_frame
 
@@ -184,6 +186,57 @@ func _prepare_shift_hud_capture(game: Node, player: WindSurfer) -> void:
 			"wind_shift_degrees": -9.0,
 			"wind_shift_pattern": "Oscillating",
 			"wind_shadow": 0.16,
+		})
+
+
+## The wind and control map's field arrows: a close-hauled rider with a gust
+## band 25 m upwind, brightening the arrows ahead before it reaches the rider,
+## and a rival's wake tinting the cells behind it amber.
+func _prepare_wind_map_capture(game: Node, player: WindSurfer) -> void:
+	_prepare_hud_capture(game, player)
+	player.set_physics_process(false)
+	var field := game.get_node("WindField") as WindField
+	game.get_node("WeatherDirector").set_physics_process(false)
+	field.set_weather({"wind_mps": 9.0, "wind_from_degrees": 0.0, "gust_delta_mps": 6.0, "gust_period_seconds": 9.0, "turbulence_mps": 0.6})
+	field.simulation_time_seconds += 30.0
+	# A still clock holds the gust and keeps the rival's wake fresh.
+	field.set_physics_process(false)
+	var heading := deg_to_rad(-40.0)
+	player.rotation.y = heading
+	var origin := player.global_position
+	var along := Vector3(0.0, 0.0, 1.0)
+	var best_time := field.simulation_time_seconds
+	var best_gust := -1.0
+	for step in 90:
+		var time := field.simulation_time_seconds + step * 0.1
+		var gust := field.sample_at(origin - along * 25.0, time).gust_velocity.length()
+		if gust > best_gust:
+			best_gust = gust
+			best_time = time
+	field.simulation_time_seconds = best_time
+	# The rival reaches east upwind, so its wake runs back beside the rider.
+	var rival := origin + Vector3(24.0, 0.0, -22.0)
+	field.cast_shadow(99, rival, field.sample_at(rival, best_time).velocity - Vector3(6.0, 0.0, 0.0), 7.8)
+	var wind := field.sample_at(origin, best_time, player.sim.get_instance_id())
+	var forward := Vector3(-sin(heading), 0.0, -cos(heading))
+	var events := root.get_node_or_null("GameEvents")
+	if events != null:
+		events.publish_telemetry({
+			"speed_mps": 7.0,
+			"true_wind_mps": wind.velocity.length(),
+			"true_wind_vector": wind.velocity,
+			"base_wind_vector": wind.base_velocity,
+			"apparent_wind_vector": wind.velocity - forward * 7.0,
+			"heading_radians": heading,
+			"sail_trim": 0.3,
+			"sail_rotation_degrees": -14.0,
+			"drive_force_n": 520.0,
+			"yaw_moment_nm": 20.0,
+			"planing_factor": 0.6,
+			"point_of_sail": "close-hauled",
+			"maneuver": "port tack",
+			"gust_factor": wind.gust_factor,
+			"wind_shadow": wind.shadow_deficit,
 		})
 
 
