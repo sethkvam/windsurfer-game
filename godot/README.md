@@ -53,6 +53,7 @@ Controls:
 | Tab | Cycle weapon |
 | X | Reload |
 | F8 | Playtest sound-mapping panel: audition, remap, and level every sound live |
+| F1 | Send Claude or Codex a note about the frame on screen (runs from source only; see [the feedback chat guide](../docs/feedback-chat.md)) |
 
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
@@ -293,7 +294,7 @@ result in the active sandbox; permissions can differ between agent providers.
 - `network/` — bounded protocol, explicit native host/client lifecycle, local input intent, reconciliation, and remote-rider presentation.
 - `world/` — deterministic arena/collisions, spatial MultiMesh prop batching/LOD, animated ocean, and wind visualization.
 - `styles/` — three art profiles and quality application.
-- `ui/` and `audio/` — telemetry/settings, synthesized cues, adaptive music, positional ambience, and the playtest sound-mapping panel.
+- `ui/` and `audio/` — telemetry/settings, synthesized cues, adaptive music, positional ambience, the playtest sound-mapping panel, and the feedback chat.
 - `tests/` — headless deterministic and integration checks.
 
 Blender generator scripts, audited MCP setup, and editable `.blend` sources live in the repository-level `tools/blender/` directory. See its README and `docs/BLENDER_GRAPHICS_ORCHESTRATION.md` for the reproducible asset contract and small-team execution prompt.
