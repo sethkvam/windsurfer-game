@@ -1,12 +1,13 @@
 extends CanvasLayer
 
-## In-game chat with the coding agent working in this checkout, toggled with
-## F1. Opening it keeps the frame that was on screen, pauses the game and takes
-## a short note. Sending writes the note, the screenshot, the game state and the
-## recent log to a directory of their own in inbox_dir and returns to play.
-## `tools/feedback.sh` hands notes to the agent and brings its replies back;
-## docs/feedback-chat.md describes both ends. Main adds the chat only to a game
-## run from source, so exported builds never carry it.
+## In-game notes to a coding agent, toggled with F1. Opening the chat keeps the
+## frame that was on screen, pauses the game and takes a short note. Sending
+## writes the note, the screenshot, the game state and the recent log to a
+## directory of their own in inbox_dir, and has `t3-feedback`, a program outside
+## this repository, start an agent on it. That program keeps what became of the
+## note in `<agent>.json` beside it. docs/feedback-chat.md describes both ends.
+## Main adds the chat only to a game run from source, so exported builds never
+## carry it.
 
 const HudPanel := preload("res://ui/hud/hud_panel.gd")
 const PauseScript := preload("res://core/pause.gd")
@@ -17,17 +18,26 @@ const LOG_PATH := "user://logs/godot.log"
 const LOG_LINES := 200
 const SHOWN_NOTES := 8
 const POLL_SECONDS := 1.0
-# `feedback.sh listen` touches its heartbeat every second.
-const LISTENING_SECONDS := 5.0
+const SENDING_POLL_SECONDS := 0.25
+## Who a note can go to, by the names t3-feedback has for them. Enter sends to
+## the first.
+const AGENTS: Array[String] = ["Claude", "Codex"]
+## What t3-feedback passes on to the agent.
+const INSTRUCTIONS := "Follow 'For the agent' in docs/feedback-chat.md."
 const TOAST_SECONDS := 6.0
 const INK := Color("#f3fbff")
 const MUTED := Color("#b9cbd1")
 const ACCENT := Color("#8fe3d6")
+const ALERT := Color("#ff8a80")
 # Separates the player's words from the file list below them in note.md.
 const NOTE_FOOTER := "\n\n---\n"
 
 ## Directory that holds one directory per note.
 var inbox_dir := ProjectSettings.globalize_path("res://").path_join("../.feedback").simplify_path()
+## The program that starts the agents, by its full path, because a game opened
+## from the Finder has no shell PATH. A test puts its own here, after the shell
+## that runs it.
+var feedback := [OS.get_environment("HOME").path_join(".local/bin/t3-feedback")]
 
 var _state_source := Callable()
 var _state := {}
@@ -35,18 +45,22 @@ var _telemetry := {}
 var _shot: Image
 # Mouse position when the chat opened, as a fraction of the frame.
 var _pointer := Vector2.ZERO
-# The newest notes, oldest first: {id, text, delivered: bool, reply}.
+# The newest notes, oldest first: {id, text, records: {agent: its record}}.
 var _threads: Array[Dictionary] = []
+# The open note's directory, once written. Sending it again uses the same one.
+var _id := ""
+# {id, to, pid} while t3-feedback starts an agent.
+var _sending := {}
 var _poll_seconds := 0.0
 var _toast_seconds := 0.0
 
 var _window: Control
-var _status: Label
 var _scroll: ScrollContainer
 var _history: VBoxContainer
 var _thumbnail: TextureRect
 var _note: TextEdit
-var _error: Label
+var _status: Label
+var _send_buttons: Array[Button] = []
 var _toast: Label
 
 
@@ -76,17 +90,19 @@ func is_open() -> bool:
 func open(shot: Image) -> void:
 	if is_open():
 		return
-	_shot = shot
-	_thumbnail.texture = ImageTexture.create_from_image(shot) if shot != null else null
-	_pointer = get_viewport().get_mouse_position() / get_viewport().get_visible_rect().size
-	_state = _state_source.call() if _state_source.is_valid() else {}
-	_state["telemetry"] = _telemetry
+	if _sending.is_empty():
+		_shot = shot
+		_thumbnail.texture = ImageTexture.create_from_image(shot) if shot != null else null
+		_pointer = get_viewport().get_mouse_position() / get_viewport().get_visible_rect().size
+		_state = _state_source.call() if _state_source.is_valid() else {}
+		_state["telemetry"] = _telemetry
+		_id = ""
+		_show_status("The agent starts in a T3 thread and a worktree of its own.")
 	var pause := PauseScript.of(self)
 	if pause == null or pause.can_pause_room():
 		PauseScript.hold_for(self, PauseScript.FEEDBACK)
 	if pause != null:
 		pause.open_modal(MODAL_ID, close)
-	_error.text = ""
 	_toast.visible = false
 	_window.visible = true
 	visible = true
@@ -106,28 +122,38 @@ func close() -> void:
 		pause.close_modal(MODAL_ID)
 
 
-## Saves the note for the agent and closes the chat. Returns the note's id, or
-## an empty string when there is nothing to send or it could not be saved.
-func send() -> String:
+## Saves the note and has t3-feedback start an agent, one of AGENTS, on it. The
+## chat closes once the agent has the note; until then it keeps the note, to send
+## again. Does nothing without any text.
+func send(agent: String) -> void:
 	var text := _note.text.strip_edges()
-	if text.is_empty():
-		return ""
-	var id := _new_id()
-	var error := _write_note(inbox_dir.path_join(id), text)
+	if text.is_empty() or not _sending.is_empty():
+		return
+	if _id.is_empty():
+		_id = _new_id()
+	var dir := inbox_dir.path_join(_id)
+	var error := _write_note(dir, text)
 	if error != OK:
-		_error.text = "Could not save the note: %s" % error_string(error)
-		return ""
-	_threads.append(_thread(id, text))
-	_note.clear()
-	close()
-	_show_toast("Sent to Claude" if _is_listening() else "Saved. Claude gets it the next time it listens")
-	return id
+		_show_status("Could not save the note: %s" % error_string(error), ALERT)
+		return
+	if not FileAccess.file_exists(feedback[-1]):
+		_show_status("This computer has no %s. docs/feedback-chat.md sets it up. The note is kept." % feedback[-1], ALERT)
+		return
+	var arguments := feedback.slice(1) + [
+		"send", "--project", "windsurfer-game", "--agent", agent, "--note", dir, "--base", _commit(),
+		"--title", "Game note", "--instructions", INSTRUCTIONS, "--wait",
+	]
+	_sending = {"id": _id, "to": agent, "pid": OS.create_process(feedback[0], arguments)}
+	_show_status("Sending to %s…" % agent)
+	_hold_note(true)
 
 
-## Reads what the agent has done with the shown notes. A new reply appears in
-## the open chat, or as a toast while the player sails on.
+## Reads what became of the note being sent and of the shown notes. News appears
+## in the open chat, or as a toast while the player sails on.
 func poll() -> void:
-	var news := ""
+	if not _sending.is_empty():
+		_check_sending()
+	var news := PackedStringArray()
 	var changed := false
 	for index in _threads.size():
 		var before := _threads[index]
@@ -136,14 +162,51 @@ func poll() -> void:
 			continue
 		_threads[index] = now
 		changed = true
-		if now.reply != before.reply:
-			news = now.reply.get_slice("\n", now.reply.get_slice_count("\n") - 1)
+		for agent: String in now.records:
+			var record: Dictionary = now.records[agent]
+			if record.state != "started" and record.state != before.records.get(agent, {}).get("state"):
+				news.append(_answer(agent, record))
 	if is_open():
-		_refresh_status()
 		if changed:
 			_refresh_history()
 	elif not news.is_empty():
-		_show_toast("Claude: %s   (F1)" % news)
+		_show_toast("%s   (F1)" % "\n".join(news))
+
+
+# t3-feedback runs until the agent has finished, or ends at once when it can't
+# start one. A refusal counts only once it has ended, because the record may
+# still hold the refusal of an earlier try.
+func _check_sending() -> void:
+	# Asked first, so that the record read next is its last.
+	var ended := not OS.is_process_running(_sending.pid)
+	var id: String = _sending.id
+	var agent: String = _sending.to
+	var record := _record(id, agent)
+	if not _taken(record) and not ended:
+		return
+	_sending = {}
+	_hold_note(false)
+	if not _taken(record):
+		var why: String = record.message if record.get("state") == "refused" else "t3-feedback stopped without saying why."
+		_show_status("The note didn't reach %s. %s The note is kept, so send it again." % [agent, why], ALERT)
+		if not is_open():
+			_show_toast("%s   (F1)" % _status.text)
+		return
+	_threads = _threads.filter(func(thread: Dictionary) -> bool: return thread.id != id)
+	var sent := _thread(id, _note.text.strip_edges())
+	sent.records[agent] = {"state": "started", "message": "%s is working on it." % agent}
+	_threads.append(sent)
+	_id = ""
+	_note.clear()
+	close()
+	_show_toast("Sent to %s. Its thread opens in T3" % agent)
+
+
+# While an agent is being started, the note stays as it was sent.
+func _hold_note(on: bool) -> void:
+	_note.editable = not on
+	for button in _send_buttons:
+		button.disabled = on
 
 
 # The chat reads keys before anything else does, so a note never steers the
@@ -162,7 +225,7 @@ func _input(event: InputEvent) -> void:
 	elif key.keycode == KEY_ESCAPE:
 		close()
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER] and not key.shift_pressed:
-		send()
+		send(AGENTS[0])
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -181,7 +244,8 @@ func _process(delta: float) -> void:
 			visible = is_open()
 	_poll_seconds += delta
 	# A toast during photo mode would end up in the photo.
-	if _poll_seconds < POLL_SECONDS or (not is_open() and _in_photo_mode()):
+	var wait := POLL_SECONDS if _sending.is_empty() else SENDING_POLL_SECONDS
+	if _poll_seconds < wait or (not is_open() and _in_photo_mode()):
 		return
 	_poll_seconds = 0.0
 	poll()
@@ -207,9 +271,29 @@ func _in_photo_mode() -> bool:
 	return pause != null and pause.is_held(PauseScript.PHOTO)
 
 
-func _is_listening() -> bool:
-	var heartbeat := inbox_dir.path_join(".listening")
-	return FileAccess.file_exists(heartbeat) and Time.get_unix_time_from_system() - FileAccess.get_modified_time(heartbeat) < LISTENING_SECONDS
+# The commit the checkout is on, which the agent's worktree starts from.
+func _commit() -> String:
+	var output := []
+	OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "HEAD"], output)
+	return "".join(output).strip_edges()
+
+
+# What t3-feedback last wrote about a note sent to an agent: its state, and a
+# message for the player. Empty before that.
+func _record(id: String, agent: String) -> Dictionary:
+	var text := _read(inbox_dir.path_join(id).path_join(agent + ".json"))
+	var record = JSON.parse_string(text) if not text.is_empty() else null
+	return record if record is Dictionary else {}
+
+
+# A record's message, with the agent's name in front unless it has it.
+func _answer(agent: String, record: Dictionary) -> String:
+	return record.message if record.message.begins_with(agent) else "%s: %s" % [agent, record.message]
+
+
+# True once the agent has the note.
+func _taken(record: Dictionary) -> bool:
+	return record.get("state", "starting") not in ["starting", "refused"]
 
 
 func _new_id() -> String:
@@ -222,8 +306,8 @@ func _new_id() -> String:
 	return id
 
 
-# note.md goes last, under its final name only once complete: it is what tells
-# the listener that a note is ready.
+# note.md goes last, under its final name only once complete, so a directory
+# that has one is a finished note.
 func _write_note(dir: String, text: String) -> Error:
 	var error := DirAccess.make_dir_recursive_absolute(dir)
 	if error != OK:
@@ -265,25 +349,17 @@ func _load_threads() -> void:
 	for id: String in ids.slice(maxi(0, ids.size() - SHOWN_NOTES)):
 		var note := _read(inbox_dir.path_join(id).path_join("note.md"))
 		_threads.append(_thread(id, note.left(note.rfind(NOTE_FOOTER))))
-	_refresh_status()
 	_refresh_history()
 
 
-# One shown note with what the agent has done with it so far.
+# One shown note, with the record of each agent that has it.
 func _thread(id: String, text: String) -> Dictionary:
-	var dir := inbox_dir.path_join(id)
-	return {
-		"id": id,
-		"text": text,
-		"delivered": FileAccess.file_exists(dir.path_join("delivered")),
-		"reply": _read(dir.path_join("reply.md")).strip_edges(),
-	}
-
-
-func _refresh_status() -> void:
-	var listening := _is_listening()
-	_status.text = "Claude is listening" if listening else "Claude is busy or away. Notes wait for it"
-	_status.add_theme_color_override("font_color", ACCENT if listening else MUTED)
+	var records := {}
+	for agent in AGENTS:
+		var record := _record(id, agent)
+		if _taken(record):
+			records[agent] = record
+	return {"id": id, "text": text, "records": records}
 
 
 func _refresh_history() -> void:
@@ -291,10 +367,11 @@ func _refresh_history() -> void:
 		child.queue_free()
 	for thread in _threads:
 		_history.add_child(_wrapped(thread.text, INK))
-		var answer: String = thread.reply
-		if answer.is_empty():
-			answer = "Claude has this note" if thread.delivered else "Waiting for Claude"
-		_history.add_child(_wrapped(answer, MUTED if thread.reply.is_empty() else ACCENT))
+		for agent: String in thread.records:
+			var record: Dictionary = thread.records[agent]
+			_history.add_child(_wrapped(_answer(agent, record), MUTED if record.state == "started" else ACCENT))
+		if thread.records.is_empty():
+			_history.add_child(_wrapped("Sending…" if thread.id == _sending.get("id") else "Not sent", MUTED))
 		_history.add_child(HSeparator.new())
 	# The scroll range is known once the new rows are laid out.
 	await get_tree().process_frame
@@ -309,17 +386,9 @@ func _show_toast(text: String) -> void:
 	visible = true
 
 
-# Starts the game again through go.sh, which imports changed assets and scripts
-# first, so a fix can be tried without leaving the game.
-func _restart() -> void:
-	var arguments := OS.get_cmdline_user_args()
-	if not arguments.is_empty():
-		arguments.insert(0, "--")
-	var launcher := ProjectSettings.globalize_path("res://").path_join("../go.sh").simplify_path()
-	if OS.create_process(launcher, arguments) > 0:
-		get_tree().quit()
-	else:
-		_error.text = "Could not run %s" % launcher
+func _show_status(text: String, color := MUTED) -> void:
+	_status.text = text
+	_status.add_theme_color_override("font_color", color)
 
 
 func _build() -> void:
@@ -344,14 +413,7 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
 
-	var header := HBoxContainer.new()
-	column.add_child(header)
-	var title := HudPanel.caption_label("Message Claude", 20, INK)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	_button(header, "Restart game", _restart)
-	_status = HudPanel.caption_label("", 13, MUTED)
-	column.add_child(_status)
+	column.add_child(HudPanel.caption_label("Note to an agent", 20, INK))
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -374,16 +436,16 @@ func _build() -> void:
 	_note.placeholder_text = "What looks wrong? This frame goes with your note."
 	_note.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	column.add_child(_note)
-	_error = HudPanel.caption_label("", 13, Color("#ff8a80"))
-	_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(_error)
+	_status = HudPanel.caption_label("", 13, MUTED)
+	_status.name = "Status"
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_status)
 
 	var footer := HBoxContainer.new()
 	column.add_child(footer)
-	var hint := HudPanel.caption_label("Enter sends · Shift+Enter new line · Esc closes", 13, MUTED)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(hint)
-	_button(footer, "Send", send)
+	for agent in AGENTS:
+		_send_buttons.append(_button(footer, "Send to %s" % agent, send.bind(agent)))
+	column.add_child(HudPanel.caption_label("Enter sends to %s · Shift+Enter new line · Esc closes" % AGENTS[0], 13, MUTED))
 
 	_toast = HudPanel.caption_label("", 16, INK)
 	_toast.name = "Toast"
@@ -400,12 +462,14 @@ func _build() -> void:
 
 
 # Buttons never take focus, so typing always reaches the note.
-func _button(parent: Control, caption: String, callback: Callable) -> void:
+func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.focus_mode = Control.FOCUS_NONE
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(callback)
 	parent.add_child(button)
+	return button
 
 
 func _wrapped(text: String, color: Color) -> Label:

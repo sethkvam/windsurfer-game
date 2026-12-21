@@ -36,7 +36,7 @@ denying, scoring or commenting on each step:
 
 Answers are written straight into the issue files. See [the Playtest Studio guide](docs/playtest-studio.md).
 
-While playing, press F1 to send the coding agent a note with a screenshot. See [the feedback chat guide](docs/feedback-chat.md).
+While playing, press F1 to start a coding agent on a note with a screenshot. See [the feedback chat guide](docs/feedback-chat.md).
 
 First-session playtests can be recorded anonymously and locally from the
 activity selector. See [godot/docs/FIRST_SESSION_PLAYTEST.md](godot/docs/FIRST_SESSION_PLAYTEST.md)

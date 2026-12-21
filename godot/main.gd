@@ -55,7 +55,7 @@ var audio_tuning_panel: CanvasLayer
 var haptics_director: HapticsDirector
 ## Offline free-camera photo mode controller.
 var photo_mode: Node
-## Chat with the coding agent, only in a game run from source.
+## Notes to a coding agent, only in a game run from source.
 var feedback_chat: CanvasLayer
 ## Path of the Animation Lab draft the local rider uses for this launch, if any.
 var draft_animation_profile := ""

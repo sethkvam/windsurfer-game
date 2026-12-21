@@ -53,7 +53,7 @@ Controls:
 | Tab | Cycle weapon |
 | X | Reload |
 | F8 | Playtest sound-mapping panel: audition, remap, and level every sound live |
-| F1 | Message the coding agent about the frame on screen (runs from source only; see [the feedback chat guide](../docs/feedback-chat.md)) |
+| F1 | Send Claude or Codex a note about the frame on screen (runs from source only; see [the feedback chat guide](../docs/feedback-chat.md)) |
 
 The default gamepad layout uses the left stick to pivot the board and the right
 stick up/down to push the sail away or pull it toward the rider,
