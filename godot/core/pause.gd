@@ -9,7 +9,7 @@ extends Node
 ##
 ## Reasons:
 ## - ACTIVITY: an activity's selection, countdown, or results screen.
-## - SETTINGS, RIDER_LAB, PHOTO, PLAYTEST_NOTE: player-initiated pauses that
+## - SETTINGS, RIDER_LAB, PHOTO, PLAYTEST_NOTE, FEEDBACK: player-initiated pauses that
 ##   also hold a solo room's clock and local activity countdowns.
 ##
 ## Online, the host owns the room clock, so Settings and the Rider Lab open
@@ -21,7 +21,8 @@ const SETTINGS := &"settings"
 const RIDER_LAB := &"rider_lab"
 const PHOTO := &"photo"
 const PLAYTEST_NOTE := &"playtest_note"
-const PLAYER_REASONS: Array[StringName] = [SETTINGS, RIDER_LAB, PHOTO, PLAYTEST_NOTE]
+const FEEDBACK := &"feedback"
+const PLAYER_REASONS: Array[StringName] = [SETTINGS, RIDER_LAB, PHOTO, PLAYTEST_NOTE, FEEDBACK]
 
 var _reasons := {}
 # Open overlays, oldest first: {id, close: Callable, focus: Control or null}.

@@ -3,3 +3,5 @@ __pycache__/
 *.log
 .env*
 !.env.example
+# Notes from the in-game feedback chat: screenshots and logs of one machine.
+.feedback/

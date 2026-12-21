@@ -5,6 +5,7 @@ extends Node3D
 
 const PhotoModeScript := preload("res://ui/photo_mode.gd")
 const AudioTuningPanelScript := preload("res://ui/audio_tuning_panel.gd")
+const FeedbackChatScript := preload("res://ui/feedback_chat.gd")
 
 ## Spatial wind and wave authority shared by physics and presentation.
 var wind_field: WindField
@@ -54,6 +55,8 @@ var audio_tuning_panel: CanvasLayer
 var haptics_director: HapticsDirector
 ## Offline free-camera photo mode controller.
 var photo_mode: Node
+## Chat with the coding agent, only in a game run from source.
+var feedback_chat: CanvasLayer
 ## Path of the Animation Lab draft the local rider uses for this launch, if any.
 var draft_animation_profile := ""
 
@@ -232,6 +235,14 @@ func _ready() -> void:
 	if pause != null:
 		pause.configure(session_is_online)
 
+	# Notes go to the checkout the game runs from, so an exported build has no
+	# chat. In the Playtest Studio F1 belongs to the studio's own panel.
+	if OS.has_feature("editor") and get_tree().current_scene == self:
+		feedback_chat = FeedbackChatScript.new()
+		feedback_chat.name = "FeedbackChat"
+		add_child(feedback_chat)
+		feedback_chat.configure(_feedback_state)
+
 	var events := get_node_or_null("/root/GameEvents")
 	if events != null:
 		events.telemetry_updated.connect(_on_player_telemetry)
@@ -264,6 +275,35 @@ func apply_draft_animation_profile(arguments: PackedStringArray) -> void:
 		layer.add_child(badge)
 		add_child(layer)
 		return
+
+# What an agent needs to find or rebuild the moment a feedback note is about.
+func _feedback_state() -> Dictionary:
+	var activity := activity_director.snapshot()
+	activity.erase("catalog")
+	var camera := get_viewport().get_camera_3d()
+	return {
+		"activity": activity,
+		"course": {
+			"id": course_director.course_id,
+			"next_gate_index": course_director.next_gate_index,
+			"lap_active": course_director.lap_active,
+			"elapsed_seconds": course_director.elapsed_seconds,
+		},
+		"rider": {
+			"position": player.global_position,
+			"rotation_degrees": player.global_rotation_degrees,
+			"velocity": player.velocity,
+		},
+		"camera": {
+			"position": camera.global_position,
+			"rotation_degrees": camera.global_rotation_degrees,
+			"fov": camera.fov,
+		} if camera != null else {},
+		"simulation_time_seconds": wind_field.simulation_time_seconds,
+		"weather": wind_field.weather,
+		"settings": get_node("/root/GameSettings").snapshot(),
+		"frames_per_second": Engine.get_frames_per_second(),
+	}
 
 func _on_player_telemetry(data: Dictionary) -> void:
 	if not is_instance_valid(weather_director):

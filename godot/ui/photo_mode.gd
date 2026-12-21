@@ -184,9 +184,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # While active, photo mode owns every press so menus and gameplay shortcuts
-# stay closed behind the hidden HUD.
+# stay closed behind the hidden HUD. Only the feedback chat opens over it, and
+# then the keys are the note's.
 func _input(event: InputEvent) -> void:
-	if not active:
+	if not active or PauseScript.input_blocked_for(self):
 		return
 	if event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask != 0:
 		var motion := event as InputEventMouseMotion
@@ -213,7 +214,7 @@ func _process(delta: float) -> void:
 		_toast_seconds -= delta
 		_toast.visible = _toast_seconds > 0.0
 		_refresh_overlay()
-	if not active:
+	if not active or PauseScript.input_blocked_for(self):
 		return
 	_yaw += Input.get_axis("steer_left", "steer_right") * ORBIT_RATE_RPS * delta
 	_pitch = clampf(_pitch + Input.get_axis("sail_in", "sail_out") * ORBIT_RATE_RPS * delta, MIN_PITCH_RAD, MAX_PITCH_RAD)
