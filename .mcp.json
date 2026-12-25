@@ -7,6 +7,10 @@
       "env": {
         "BLENDER_BIN": "/Applications/Blender.app/Contents/MacOS/Blender"
       }
+    },
+    "blueprintbin": {
+      "type": "http",
+      "url": "https://blueprintbin.com/api/mcp"
     }
   }
 }

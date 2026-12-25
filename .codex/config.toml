@@ -25,3 +25,8 @@ enabled_tools = [
 
 [mcp_servers.blender.env]
 BLENDER_BIN = "/Applications/Blender.app/Contents/MacOS/Blender"
+
+[mcp_servers.blueprintbin]
+url = "https://blueprintbin.com/api/mcp"
+enabled = true
+required = false
